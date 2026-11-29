@@ -1,0 +1,33 @@
+{
+  "version": "1.0.1",
+  "version_code": 101,
+  "release_date": "29-Nov-2026",
+  "title": "v1.0.1 — v1.0.1 — Silver Green Mushroom",
+  "summary": "The setup is now named Silver Green Mushroom. The header is cleaner, and Parties and Products are no longer shown in the top bar.",
+  "highlights": [
+    {
+      "category": "improvement",
+      "badge": "Improvement",
+      "title": "Setup name",
+      "detail": "The installer and desktop shortcut now use the name Silver Green Mushroom."
+    },
+    {
+      "category": "improvement",
+      "badge": "Improvement",
+      "title": "Cleaner header",
+      "detail": "Parties and Products have been removed from the top-right corner, and the menu no longer shows a horizontal scrollbar."
+    }
+  ],
+  "download_url": "https://raw.githubusercontent.com/beyondexcelsolution-web/Projects/main/SilverFreshMushroom/installer_output/Silver_Green_Mushroom_Demo_Setup.exe",
+  "filesize_bytes": 44867476,
+  "filesize_mb": "42.8 MB",
+  "mandatory": false,
+  "history": [
+    {
+      "version": "1.0.0",
+      "release_date": "28-Nov-2026",
+      "title": "v1.0.0 — First demo release",
+      "summary": "Dashboard, vendors, ledger, quotation, challan, invoice, purchase, expense and reports."
+    }
+  ]
+}
