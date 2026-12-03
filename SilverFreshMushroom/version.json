@@ -1,56 +1,56 @@
 {
-  "version": "1.0.2",
-  "version_code": 102,
-  "release_date": "01-Dec-2026",
-  "title": "v1.0.2 — 15-Day Demo, Bank Settings, Avg Sheet, Day Book & Unified Reports",
-  "summary": "Extended demo to 15 days. Added Company & Bank Account Settings, Daily Average Sheet, Day Book Report, Item-Wise Purchase/Expense search & export, Party Opening Balance, Print & WhatsApp Share on all bills/reports, and unified official letterhead format across all invoices and PDF reports.",
+  "version": "1.0.3",
+  "version_code": 103,
+  "release_date": "03-Dec-2026",
+  "title": "v1.0.3 \u2014 Bank QR, Sign/Stamp, Auto Prefixes, Bulk Excel Import & Direct PDF Share",
+  "summary": "Major client update: UPI QR Code & Bank Branch settings, Authorised Signatory (Signature & Company Stamp upload with position controls), Automatic SFM/INV, SFM/DLC, SFM/QUA, SFM/PUR, SFM/EXP numbering, Bulk Excel Import for Sales/Purchases/Expenses, Direct PDF Share on WhatsApp for all 5 documents, Bank Details hidden on Purchase & Expense vouchers, fixed Purchase/Edit/Share buttons, and permanent delete fix.",
   "highlights": [
     {
       "category": "feature",
       "badge": "New",
-      "title": "15-Day Demo Trial",
-      "detail": "Demo trial extended to 15 days from first launch."
+      "title": "Invoice Bank Details + Branch + UPI QR Code & Sign/Stamp",
+      "detail": "Upload UPI QR Code (or auto-generate from UPI ID), Signature, and Company Stamp once in Admin Settings with X/Y/Size/Opacity positioning \u2014 automatically prints on Invoices, Challans & Quotations."
     },
     {
       "category": "feature",
       "badge": "New",
-      "title": "Dynamic Bank Account & Company Settings",
-      "detail": "Update Bank Account No., IFSC, Bank Name, UPI ID and Company details anytime from Bank / Settings — all invoices and reports update immediately."
+      "title": "Bulk Excel Import (Sales, Purchases & Expenses)",
+      "detail": "Download ready-to-use Excel templates (.xlsx), fill bulk entries, and upload to import all rows automatically with auto-calculated totals and sequential SFM prefixes."
     },
     {
       "category": "feature",
       "badge": "New",
-      "title": "Daily Average Sheet & Day Book Report",
-      "detail": "Calculate daily Avg Price, Avg Cost, Avg Transport & Avg Margin per Kg, plus a complete Day Book register of all daily transactions."
+      "title": "Direct PDF Share on WhatsApp (All 5 Modules)",
+      "detail": "Generate and share crisp A4 PDFs directly instead of plain text for Invoice, Purchase, Expense, Delivery Challan, and Quotation \u2014 with Bank Details hidden on Purchase & Expense vouchers."
     },
     {
-      "category": "feature",
-      "badge": "New",
-      "title": "Item-Wise Purchase & Expense Search + Party Opening Balance",
-      "detail": "Search any item for date-wise rate history with Excel/PDF download & WhatsApp share, and set Opening Balance when creating vendors or customers."
-    },
-    {
-      "category": "improvement",
-      "badge": "Improvement",
-      "title": "Unified Letterhead Format & Clean Product Modal",
-      "detail": "All invoices and exported PDF/Print reports use the unified Silver Fresh Mushroom letterhead format (without pre-printed signature), and product rate inputs are cleanly aligned."
+      "category": "fix",
+      "badge": "Bug Fix",
+      "title": "Automatic SFM Prefixes, Purchase Edit & Permanent Delete Fix",
+      "detail": "Auto-filled SFM/INV/, SFM/DLC/, SFM/QUA/, SFM/PUR/, SFM/EXP/ numbers across all modals; fixed Edit & WhatsApp buttons; deleted old data now stays permanently deleted with 1-Click Fresh Start."
     }
   ],
   "download_url": "https://raw.githubusercontent.com/beyondexcelsolution-web/Projects/main/SilverFreshMushroom/installer_output/Silver_Green_Mushroom_Demo_Setup.exe",
-  "filesize_bytes": 44913801,
-  "filesize_mb": "42.8 MB",
+  "filesize_bytes": 44978991,
+  "filesize_mb": "42.9 MB",
   "mandatory": false,
   "history": [
     {
+      "version": "1.0.2",
+      "release_date": "01-Dec-2026",
+      "title": "v1.0.2 \u2014 15-Day Demo, Bank Settings, Avg Sheet, Day Book & Unified Reports",
+      "summary": "15-day demo trial, Bank Account Settings, Daily Average Sheet, Day Book Report, Item-Wise search & export, Party Opening Balance, and unified letterhead reports."
+    },
+    {
       "version": "1.0.1",
       "release_date": "29-Nov-2026",
-      "title": "v1.0.1 — Silver Green Mushroom",
+      "title": "v1.0.1 \u2014 Silver Green Mushroom",
       "summary": "The setup is now named Silver Green Mushroom. Cleaner header without horizontal scrollbar."
     },
     {
       "version": "1.0.0",
       "release_date": "28-Nov-2026",
-      "title": "v1.0.0 — First demo release",
+      "title": "v1.0.0 \u2014 First demo release",
       "summary": "Dashboard, vendors, ledger, quotation, challan, invoice, purchase, expense and reports."
     }
   ]
