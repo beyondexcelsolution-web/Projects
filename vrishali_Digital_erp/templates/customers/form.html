@@ -1,0 +1,107 @@
+{% extends 'base.html' %}
+
+{% block title %}{% if customer %}Edit Customer{% else %}Add New Customer{% endif %} - PRINTER FLEX ERP{% endblock %}
+
+{% block content %}
+<div class="max-w-2xl mx-auto space-y-6">
+
+    <div>
+        <div class="flex items-center space-x-2 text-xs text-slate-500 mb-1">
+            <a href="{{ url_for('customers_list') }}" class="hover:underline">Customers</a>
+            <span>/</span>
+            <span class="text-slate-700 font-medium">{% if customer %}Edit{% else %}New{% endif %}</span>
+        </div>
+        <h1 class="text-2xl font-black text-slate-900 tracking-tight">{% if customer %}Edit Customer: {{ customer.name }}{% else %}Register New Customer{% endif %}</h1>
+    </div>
+
+    <div class="aesthetic-card p-6">
+        <form method="POST" class="space-y-4 text-xs">
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                    <label class="block font-bold text-slate-700 uppercase mb-1">Customer / Contact Name <span class="text-rose-500">*</span></label>
+                    <input type="text" name="name" required value="{{ customer.name if customer else '' }}" placeholder="e.g. Bharat Industries" class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-medium outline-none focus:bg-white">
+                </div>
+                <div>
+                    <label class="block font-bold text-slate-700 uppercase mb-1">Company / Firm Name</label>
+                    <input type="text" name="company_name" value="{{ customer.company_name if customer else '' }}" placeholder="e.g. Bharat Heavy Machinery" class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-medium outline-none focus:bg-white">
+                </div>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                    <label class="block font-bold text-slate-700 uppercase mb-1">Mobile Number <span class="text-rose-500">*</span></label>
+                    <input type="text" name="phone" required value="{{ customer.phone if customer else '' }}" placeholder="e.g. 9999900000" class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-medium outline-none focus:bg-white">
+                </div>
+                <div>
+                    <label class="block font-bold text-slate-700 uppercase mb-1">Email Address</label>
+                    <input type="email" name="email" value="{{ customer.email if customer else '' }}" placeholder="e.g. accounts@demo.example" class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-medium outline-none focus:bg-white">
+                </div>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                    <label class="block font-bold text-slate-700 uppercase mb-1">Customer Group (Pricing Tier)</label>
+                    <select name="group_id" class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-medium outline-none focus:bg-white">
+                        <option value="">-- Standard Retail --</option>
+                        {% for g in groups %}
+                        <option value="{{ g.id }}" {% if customer and customer.group_id == g.id %}selected{% endif %}>
+                            {{ g.name }} (Modifier: {{ g.flex_rate_modifier }} ₹/sqft)
+                        </option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div>
+                    <label class="block font-bold text-slate-700 uppercase mb-1">Default Custom Flex Rate (₹/sqft)</label>
+                    <input type="number" step="0.5" name="custom_flex_rate" value="{{ customer.custom_flex_rate if customer and customer.custom_flex_rate else '' }}" placeholder="Optional override rate" class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-bold text-indigo-700 outline-none focus:bg-white">
+                </div>
+            </div>
+
+            <!-- Opening Balance & Credit Limit -->
+            <div class="p-4 rounded-2xl bg-indigo-50/40 border border-indigo-100 grid grid-cols-1 sm:grid-cols-3 gap-4">
+                <div>
+                    <label class="block font-bold text-slate-700 uppercase mb-1">Opening Balance (₹)</label>
+                    <input type="number" step="0.01" name="opening_balance" value="{{ customer.opening_balance if customer else 0 }}" class="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl font-bold outline-none">
+                </div>
+                <div>
+                    <label class="block font-bold text-slate-700 uppercase mb-1">Balance Type</label>
+                    <select name="opening_balance_type" class="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl font-bold outline-none">
+                        <option value="COLLECT" {% if not customer or customer.opening_balance_type == 'COLLECT' %}selected{% endif %}>COLLECT (Receivable Due)</option>
+                        <option value="PAY" {% if customer and customer.opening_balance_type == 'PAY' %}selected{% endif %}>PAY (Advance Credit)</option>
+                    </select>
+                </div>
+                <div>
+                    <label class="block font-bold text-slate-700 uppercase mb-1">Credit Limit (₹)</label>
+                    <input type="number" step="100" name="credit_limit" value="{{ customer.credit_limit if customer else 0 }}" class="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl font-bold outline-none">
+                </div>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                <div>
+                    <label class="block font-bold text-slate-700 uppercase mb-1">GSTIN</label>
+                    <input type="text" name="gstin" value="{{ customer.gstin if customer else '' }}" placeholder="27XXXXX0000X1Z0" class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl font-mono outline-none focus:bg-white">
+                </div>
+                <div>
+                    <label class="block font-bold text-slate-700 uppercase mb-1">PAN Number</label>
+                    <input type="text" name="pan" value="{{ customer.pan if customer else '' }}" placeholder="ABCDE1234F" class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl font-mono uppercase outline-none focus:bg-white">
+                </div>
+                <div>
+                    <label class="block font-bold text-slate-700 uppercase mb-1">State</label>
+                    <input type="text" name="state" value="{{ customer.state if customer else '' }}" placeholder="e.g. Maharashtra" class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl outline-none focus:bg-white">
+                </div>
+            </div>
+
+            <div>
+                <label class="block font-bold text-slate-700 uppercase mb-1">Billing &amp; Delivery Address</label>
+                <textarea name="address" rows="2" placeholder="Full address..." class="w-full px-3.5 py-2 bg-slate-50 border border-slate-200 rounded-xl font-medium outline-none focus:bg-white">{{ customer.address if customer else '' }}</textarea>
+            </div>
+
+            <div class="pt-4 border-t border-slate-100 flex items-center justify-end space-x-3">
+                <a href="{{ url_for('customers_list') }}" class="px-4 py-2 border rounded-xl font-semibold text-slate-600 hover:bg-slate-50">Cancel</a>
+                <button type="submit" class="px-5 py-2.5 bg-gradient-to-r from-pink-600 to-indigo-600 hover:from-pink-700 hover:to-indigo-700 text-white font-bold rounded-xl shadow transition">
+                    Save Customer Profile
+                </button>
+            </div>
+        </form>
+    </div>
+</div>
+{% endblock %}

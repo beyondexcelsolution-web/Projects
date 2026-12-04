@@ -1,0 +1,105 @@
+/* aesthetic.css - Premium Modern Light Theme for PRINTER FLEX ERP */
+
+:root {
+    --bg-base: #f8fafc;
+    --card-bg: rgba(255, 255, 255, 0.95);
+    --accent-primary: #6366f1;
+    --accent-secondary: #ec4899;
+}
+
+body {
+    background-color: #f8fafc;
+    background-image: 
+        radial-gradient(at 0% 0%, rgba(236, 72, 153, 0.05) 0px, transparent 50%),
+        radial-gradient(at 100% 0%, rgba(99, 102, 241, 0.06) 0px, transparent 50%),
+        radial-gradient(at 50% 100%, rgba(20, 184, 166, 0.04) 0px, transparent 50%);
+    background-attachment: fixed;
+    color: #1e293b;
+    font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+}
+
+/* Glassmorphism Cards */
+.aesthetic-card {
+    background: rgba(255, 255, 255, 0.95);
+    backdrop-filter: blur(8px);
+    border: 1px solid rgba(226, 232, 240, 0.9);
+    box-shadow: 0 10px 25px -5px rgba(15, 23, 42, 0.04), 0 8px 10px -6px rgba(15, 23, 42, 0.02);
+    border-radius: 1rem;
+    transition: all 0.2s ease-in-out;
+}
+
+.aesthetic-card:hover {
+    box-shadow: 0 15px 30px -5px rgba(15, 23, 42, 0.07), 0 10px 12px -6px rgba(15, 23, 42, 0.03);
+}
+
+/* Metric Cards with Dual-tone Gradients */
+.metric-card-1 {
+    background: linear-gradient(135deg, rgba(255, 255, 255, 0.95) 0%, rgba(238, 242, 255, 0.6) 100%);
+    border-left: 4px solid #6366f1;
+}
+
+.metric-card-2 {
+    background: linear-gradient(135deg, rgba(255, 255, 255, 0.95) 0%, rgba(236, 253, 245, 0.6) 100%);
+    border-left: 4px solid #10b981;
+}
+
+.metric-card-3 {
+    background: linear-gradient(135deg, rgba(255, 255, 255, 0.95) 0%, rgba(240, 253, 250, 0.6) 100%);
+    border-left: 4px solid #14b8a6;
+}
+
+.metric-card-4 {
+    background: linear-gradient(135deg, rgba(255, 255, 255, 0.95) 0%, rgba(255, 241, 242, 0.6) 100%);
+    border-left: 4px solid #f43f5e;
+}
+
+.metric-card-5 {
+    background: linear-gradient(135deg, rgba(255, 255, 255, 0.95) 0%, rgba(250, 245, 255, 0.6) 100%);
+    border-left: 4px solid #a855f7;
+}
+
+/* Polished Form Inputs */
+input[type="text"],
+input[type="number"],
+input[type="email"],
+input[type="date"],
+select,
+textarea {
+    transition: all 0.15s ease-in-out;
+}
+
+input:focus,
+select:focus,
+textarea:focus {
+    box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.15) !important;
+    border-color: #6366f1 !important;
+}
+
+/* Modern Pill Tabs */
+.tab-btn {
+    position: relative;
+    transition: all 0.2s ease;
+}
+
+.tab-btn.active {
+    background: linear-gradient(to right, rgba(253, 242, 248, 0.9), rgba(245, 243, 255, 0.9)) !important;
+    color: #db2777 !important;
+    border-bottom: 2.5px solid #db2777 !important;
+    font-weight: 700 !important;
+}
+
+/* Custom Scrollbar */
+::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+}
+::-webkit-scrollbar-track {
+    background: #f1f5f9;
+}
+::-webkit-scrollbar-thumb {
+    background: #cbd5e1;
+    border-radius: 4px;
+}
+::-webkit-scrollbar-thumb:hover {
+    background: #94a3b8;
+}

@@ -1,0 +1,160 @@
+{% extends 'base.html' %}
+{% from '_table_tools.html' import export_buttons, bulk_bar %}
+{% block title %}HR: Staff, Attendance & Salary - vrishali_Digital_erp{% endblock %}
+{% block content %}
+<div class="space-y-6">
+    <div class="aesthetic-card p-5 bg-gradient-to-r from-white via-cyan-50/30 to-indigo-50/20 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div>
+            <h1 class="text-2xl font-black text-slate-900">HR: Staff, Daily Attendance &amp; Salary Payout</h1>
+            <p class="text-xs text-slate-500 mt-0.5">Manage workshop staff, mark daily attendance (Present / Half Day / Absent / Leave), and auto-calculate monthly pro-rata salaries.</p>
+        </div>
+        {{ export_buttons('hr') }}
+    </div>
+    {{ bulk_bar('hr', allow_edit=True, allow_delete=True) }}
+
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 text-xs">
+        <!-- 1. Add Employee -->
+        <div class="lg:col-span-4 aesthetic-card p-5 space-y-3">
+            <h2 class="font-extrabold text-sm text-slate-900 border-b pb-2"><i class="fa-solid fa-user-plus text-cyan-600 mr-1.5"></i> Add Staff / Employee</h2>
+            <form method="POST" action="{{ url_for('extra.add_employee') }}" class="space-y-2.5">
+                <input type="text" name="name" required placeholder="Employee Full Name *" class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl font-bold outline-none">
+                <div class="grid grid-cols-2 gap-2">
+                    <input type="text" name="role" value="Machine Operator" placeholder="Role / Designation" class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl outline-none">
+                    <input type="text" name="phone" placeholder="Mobile (Dummy)" class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl outline-none">
+                </div>
+                <input type="number" step="100" name="monthly_salary" required placeholder="Monthly Salary (₹) *" class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl font-black text-indigo-700 outline-none">
+                <button type="submit" class="w-full py-2.5 bg-cyan-600 hover:bg-cyan-700 text-white font-extrabold rounded-xl">Add Employee</button>
+            </form>
+        </div>
+
+        <!-- 2. Daily Attendance -->
+        <div class="lg:col-span-8 aesthetic-card p-5 space-y-3">
+            <div class="flex flex-wrap items-center justify-between gap-2 border-b pb-2">
+                <h2 class="font-extrabold text-sm text-slate-900"><i class="fa-solid fa-calendar-check text-emerald-600 mr-1.5"></i> Daily Attendance Register</h2>
+                <form method="GET" class="flex items-center gap-2">
+                    <input type="date" name="att_date" value="{{ att_date }}" onchange="this.form.submit()" class="px-2.5 py-1 bg-slate-50 border border-slate-200 rounded-xl font-bold">
+                    <input type="month" name="month" value="{{ month_str }}" onchange="this.form.submit()" class="px-2.5 py-1 bg-slate-50 border border-slate-200 rounded-xl font-bold" title="Month for summary">
+                </form>
+            </div>
+            <form method="POST" action="{{ url_for('extra.save_attendance') }}" class="space-y-3">
+                <input type="hidden" name="att_date" value="{{ att_date }}">
+                <table class="w-full text-left border-collapse">
+                    <thead class="bg-slate-100 text-slate-600 uppercase text-[10px] font-bold">
+                        <tr><th class="p-2 w-8 text-center"><input type="checkbox" id="selectAllCb" onchange="toggleSelectAllRows(this)" class="w-4 h-4 rounded text-pink-600"></th><th class="p-2.5">Employee</th><th class="p-2.5 text-center">{{ month_str }} Summary</th><th class="p-2.5 text-right">Status ({{ att_date }})</th></tr>
+                    </thead>
+                    <tbody class="divide-y divide-slate-100">
+                        {% for emp in employees %}
+                        {% set ms = month_summary.get(emp.id, {}) %}
+                        {% set cur_st = day_atts.get(emp.id, 'PRESENT') %}
+                        <tr>
+                            <td class="p-2 text-center"><input type="checkbox" class="row-select-cb w-4 h-4 rounded text-pink-600" value="{{ emp.id }}" onchange="onRowSelectChange(this)"></td>
+                            <td class="p-2.5 font-bold text-slate-900">{{ emp.name }} <span class="block text-[10px] text-slate-400 font-normal">{{ emp.role }} • ₹{{ "{:,.0f}".format(emp.monthly_salary) }}/mo</span></td>
+                            <td class="p-2.5 text-center text-[11px]">
+                                <span class="text-emerald-700 font-bold">P:{{ ms.get('present',0) }}</span> /
+                                <span class="text-amber-600 font-bold">H:{{ ms.get('half',0) }}</span> /
+                                <span class="text-rose-600 font-bold">A:{{ ms.get('absent',0) }}</span>
+                                <span class="block text-[10px] text-indigo-700 font-bold">Est: ₹{{ "{:,.0f}".format(ms.get('earned',0)) }}</span>
+                            </td>
+                            <td class="p-2.5 text-right">
+                                <select name="att_{{ emp.id }}" class="px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-xl font-bold">
+                                    <option value="PRESENT" {% if cur_st=='PRESENT' %}selected{% endif %}>Present</option>
+                                    <option value="HALF_DAY" {% if cur_st=='HALF_DAY' %}selected{% endif %}>Half Day (0.5x)</option>
+                                    <option value="ABSENT" {% if cur_st=='ABSENT' %}selected{% endif %}>Absent</option>
+                                    <option value="LEAVE" {% if cur_st=='LEAVE' %}selected{% endif %}>Leave</option>
+                                </select>
+                            </td>
+                        </tr>
+                        {% else %}
+                        <tr><td colspan="3" class="py-6 text-center text-slate-400">Add employees first to mark attendance.</td></tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+                {% if employees %}
+                <div class="text-right">
+                    <button type="submit" class="px-5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold rounded-xl shadow-sm">Save Attendance</button>
+                </div>
+                {% endif %}
+            </form>
+        </div>
+    </div>
+
+    <!-- 3. Monthly Salary Payout Generator & History -->
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 text-xs">
+        <div class="lg:col-span-5 aesthetic-card p-5 space-y-3">
+            <h2 class="font-extrabold text-sm text-slate-900 border-b pb-2"><i class="fa-solid fa-money-bill-wave text-indigo-600 mr-1.5"></i> Generate Pro-Rata Salary Payout</h2>
+            <p class="text-[11px] text-slate-500">Formula: <code>((Present + 0.5 × Half Days) / 30 × Monthly Salary) + Bonus - Deduction</code></p>
+            <form method="POST" action="{{ url_for('extra.generate_salary') }}" class="space-y-2.5">
+                <div class="grid grid-cols-2 gap-2">
+                    <select name="employee_id" required class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl font-bold">
+                        <option value="">-- Employee --</option>
+                        {% for emp in employees %}<option value="{{ emp.id }}">{{ emp.name }} (₹{{ "{:,.0f}".format(emp.monthly_salary) }})</option>{% endfor %}
+                    </select>
+                    <input type="month" name="month_year" value="{{ month_str }}" class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl font-bold">
+                </div>
+                <div class="grid grid-cols-2 gap-2">
+                    <div>
+                        <label class="block text-[10px] font-bold uppercase text-slate-500 mb-0.5">Present Days</label>
+                        <input type="number" name="present_days" value="26" min="0" max="31" class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl font-bold">
+                    </div>
+                    <div>
+                        <label class="block text-[10px] font-bold uppercase text-slate-500 mb-0.5">Half Days</label>
+                        <input type="number" name="half_days" value="0" min="0" max="31" class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl font-bold">
+                    </div>
+                </div>
+                <div class="grid grid-cols-2 gap-2">
+                    <div>
+                        <label class="block text-[10px] font-bold uppercase text-emerald-700 mb-0.5">Bonus / Overtime (₹)</label>
+                        <input type="number" step="50" name="bonus" value="0" class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl font-bold">
+                    </div>
+                    <div>
+                        <label class="block text-[10px] font-bold uppercase text-rose-600 mb-0.5">Deduction / Advance (₹)</label>
+                        <input type="number" step="50" name="deduction" value="0" class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl font-bold">
+                    </div>
+                </div>
+                <div class="grid grid-cols-2 gap-2">
+                    <select name="payment_mode" class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl font-bold"><option value="Cash">Cash</option><option value="UPI">UPI</option><option value="Bank Transfer">Bank</option></select>
+                    <input type="text" name="notes" placeholder="Notes" class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl">
+                </div>
+                <button type="submit" class="w-full py-2.5 bg-gradient-to-r from-indigo-600 to-pink-600 text-white font-extrabold rounded-xl shadow">Generate &amp; Record Payout</button>
+            </form>
+        </div>
+
+        <div class="lg:col-span-7 aesthetic-card overflow-hidden">
+            <div class="p-4 border-b border-slate-100 font-extrabold text-sm text-slate-900">Salary Payout History</div>
+            <table class="w-full text-left border-collapse">
+                <thead class="bg-slate-100/70 text-slate-600 uppercase text-[10px] font-bold">
+                    <tr><th class="py-2.5 px-3">Month</th><th class="py-2.5 px-3">Employee</th><th class="py-2.5 px-3 text-center">P / H</th><th class="py-2.5 px-3 text-right">Net Paid</th></tr>
+                </thead>
+                <tbody class="divide-y divide-slate-100">
+                    {% for sp in payouts %}
+                    <tr>
+                        <td class="py-2.5 px-3 font-bold text-indigo-700">{{ sp.month_year }}</td>
+                        <td class="py-2.5 px-3 font-bold text-slate-900">{{ sp.employee.name }} <span class="block text-[10px] text-slate-400 font-normal">{{ sp.payment_mode }} • {{ sp.paid_date }}</span></td>
+                        <td class="py-2.5 px-3 text-center">{{ sp.present_days }}P / {{ sp.half_days }}H</td>
+                        <td class="py-2.5 px-3 text-right font-black text-emerald-700">₹{{ "{:,.2f}".format(sp.net_payable) }}</td>
+                    </tr>
+                    {% else %}
+                    <tr><td colspan="4" class="py-8 text-center text-slate-400">No salary payouts recorded yet.</td></tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<!-- Bulk Edit Employees Modal -->
+<div id="bulkEditModal" class="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-50 flex items-center justify-center hidden">
+    <div class="bg-white rounded-3xl border border-slate-200 shadow-2xl max-w-md w-full mx-4 overflow-hidden">
+        <div class="p-4 bg-gradient-to-r from-cyan-600 to-indigo-600 text-white flex justify-between items-center">
+            <h3 class="font-extrabold text-sm">Bulk Edit <span id="bulkEditCount">0</span> Employee(s)</h3>
+            <button onclick="closeBulkEditModal()" class="text-white/80 hover:text-white"><i class="fa-solid fa-xmark"></i></button>
+        </div>
+        <form id="bulkEditForm" class="p-5 space-y-3 text-xs">
+            <div><label class="block font-bold text-slate-700 uppercase mb-1">Update Role / Designation</label><input type="text" name="role" placeholder="e.g. Senior Operator" class="w-full px-3 py-2 bg-slate-50 border rounded-xl font-bold"></div>
+            <div><label class="block font-bold text-slate-700 uppercase mb-1">Update Monthly Salary (₹)</label><input type="number" step="100" name="monthly_salary" placeholder="e.g. 18000" class="w-full px-3 py-2 bg-slate-50 border rounded-xl font-bold"></div>
+            <div><label class="block font-bold text-slate-700 uppercase mb-1">Active Status</label><select name="is_active" class="w-full px-3 py-2 bg-slate-50 border rounded-xl font-bold"><option value="">-- No Change --</option><option value="true">Active</option><option value="false">Inactive</option></select></div>
+            <button type="button" onclick="submitBulkEdit('hr')" class="w-full py-2.5 bg-gradient-to-r from-cyan-600 to-indigo-600 text-white font-extrabold rounded-xl shadow">Save Bulk Changes</button>
+        </form>
+    </div>
+</div>
+{% endblock %}

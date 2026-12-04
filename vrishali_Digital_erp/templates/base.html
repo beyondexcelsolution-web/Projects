@@ -1,0 +1,491 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{% block title %}vrishali_Digital_erp - Smart Printing Suite{% endblock %}</title>
+    <link rel="icon" type="image/x-icon" href="{{ url_for('static', filename='img/favicon.ico') }}">
+    <link rel="shortcut icon" href="{{ url_for('static', filename='img/vd_logo.png') }}">
+    <!-- Tailwind CSS CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        brand: {
+                            50: '#fdf2f8', 100: '#fce7f3', 500: '#ec4899',
+                            600: '#db2777', 700: '#be185d',
+                            primary: '#6366f1', primaryHover: '#4f46e5'
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/aesthetic.css') }}">
+    <style>
+        body { font-family: 'Plus Jakarta Sans', 'Inter', sans-serif; }
+        @media print {
+            .no-print { display: none !important; }
+            .print-only { display: block !important; }
+            body { background: white !important; color: black !important; margin: 0; padding: 0; }
+        }
+    </style>
+    {% block extra_css %}{% endblock %}
+</head>
+<body class="antialiased min-h-screen flex flex-col">
+
+    <!-- Top Navigation Bar (Aesthetic Glassmorphism) -->
+    <header class="bg-white/90 backdrop-blur-md border-b border-slate-200/80 sticky top-0 z-40 no-print shadow-[0_2px_15px_-3px_rgba(0,0,0,0.04)]">
+        <div class="px-4 sm:px-6">
+            <div class="flex justify-between h-16 items-center gap-3">
+                <!-- Left: Mobile Sidebar Toggle + Brand -->
+                <div class="flex items-center space-x-3">
+                    {% if workspace_mode == 'admin' and request.endpoint not in ['extra.workspace_chooser', 'extra.login'] %}
+                    <button onclick="document.getElementById('adminSidebar').classList.toggle('hidden')" class="lg:hidden p-2 rounded-xl bg-slate-100 text-slate-700 hover:bg-slate-200">
+                        <i class="fa-solid fa-bars"></i>
+                    </button>
+                    {% endif %}
+                    <a href="{{ url_for('extra.billing_home') if workspace_mode == 'billing' else url_for('dashboard') }}" class="flex items-center space-x-2.5 group">
+                        <img src="{{ url_for('static', filename='img/vd_logo.png') }}" alt="VD" class="w-9 h-9 rounded-xl shadow-md group-hover:scale-105 transition-transform">
+                        <div>
+                            <span class="text-base sm:text-lg font-extrabold tracking-tight text-slate-900">vrishali_<span class="text-transparent bg-clip-text bg-gradient-to-r from-pink-600 to-indigo-600">Digital_erp</span></span>
+                            <span class="text-[9px] block font-bold text-slate-400 tracking-wider -mt-1 uppercase">
+                                {{ 'Counter Billing Mode' if workspace_mode == 'billing' else 'Smart Printing ERP' }} • v{{ app_version }}
+                            </span>
+                        </div>
+                    </a>
+                </div>
+
+                <!-- Right: Mode Controls, Trial Badge & Quick Actions -->
+                <div class="flex items-center space-x-2">
+                    {% if request.endpoint not in ['extra.workspace_chooser', 'extra.login'] %}
+                        {% if workspace_mode == 'billing' %}
+                        <a href="{{ url_for('extra.billing_home') }}" class="px-3 py-1.5 rounded-xl bg-indigo-50 border border-indigo-200 text-indigo-700 hover:bg-indigo-100 text-xs font-bold transition">
+                            <i class="fa-solid fa-house mr-1"></i> Billing Home
+                        </a>
+                        {% endif %}
+
+                        <a href="{{ url_for('extra.workspace_chooser') }}" class="hidden sm:inline-flex items-center px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition" title="Switch between Billing Counter & Admin ERP">
+                            <i class="fa-solid fa-repeat mr-1.5 text-indigo-500"></i> Switch Mode
+                        </a>
+
+                        <button type="button" onclick="openWalkinModal()" class="inline-flex items-center px-3 py-1.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-emerald-700 text-xs font-bold transition">
+                            <i class="fa-solid fa-bolt mr-1.5 text-emerald-600"></i> Quick Bill
+                        </button>
+
+                        <a href="{{ url_for('new_order') }}" class="inline-flex items-center px-3.5 py-2 bg-gradient-to-r from-pink-600 via-rose-600 to-indigo-600 hover:from-pink-700 hover:to-indigo-700 text-white text-xs font-bold rounded-xl shadow-md shadow-pink-500/20 transition transform active:scale-95">
+                            <i class="fa-solid fa-plus-circle mr-1.5"></i> New Job Card
+                        </a>
+                    {% endif %}
+
+                    <!-- 15-Day Trial Badge -->
+                    {% if trial and not trial.is_activated %}
+                    <div class="hidden xl:flex items-center space-x-1.5 px-2.5 py-1.5 rounded-xl bg-amber-50 border border-amber-300 text-amber-800 text-[11px] font-bold" title="Demo expires on {{ trial.expiry_date_str or '' }}">
+                        <i class="fa-solid fa-clock-rotate-left text-amber-500"></i>
+                        <span>{{ trial.badge_text or trial.status_text }}</span>
+                    </div>
+                    {% elif trial and trial.is_activated %}
+                    <div class="hidden xl:flex items-center space-x-1.5 px-2.5 py-1.5 rounded-xl bg-emerald-50 border border-emerald-300 text-emerald-700 text-[11px] font-bold">
+                        <i class="fa-solid fa-circle-check text-emerald-600"></i>
+                        <span>Licensed</span>
+                    </div>
+                    {% endif %}
+
+                    <!-- User Pill -->
+                    {% if current_user and current_user.username and request.endpoint != 'extra.login' %}
+                    <div class="hidden md:flex items-center space-x-1.5 pl-2 border-l border-slate-200">
+                        <span class="px-2.5 py-1 rounded-lg bg-slate-100 text-slate-700 text-[11px] font-bold">
+                            <i class="fa-solid fa-user-shield mr-1 text-indigo-500"></i>{{ current_user.username }} ({{ current_user.role }})
+                        </span>
+                        <a href="{{ url_for('extra.logout') }}" class="p-1.5 text-slate-400 hover:text-rose-600 transition" title="Sign Out">
+                            <i class="fa-solid fa-right-from-bracket text-xs"></i>
+                        </a>
+                    </div>
+                    {% endif %}
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <!-- Body Shell: Optional Admin Sidebar + Main Area -->
+    <div class="flex-1 flex min-h-0">
+
+        {% if workspace_mode == 'admin' and request.endpoint not in ['extra.workspace_chooser', 'extra.login'] %}
+        <!-- Sleek Aesthetic Light Sidebar (Admin ERP Mode) -->
+        <aside id="adminSidebar" class="hidden lg:flex flex-col w-60 bg-white/85 backdrop-blur-md border-r border-slate-200/80 p-3 space-y-4 overflow-y-auto no-print shrink-0">
+            {% set ep = request.endpoint or '' %}
+
+            <div>
+                <p class="px-3 text-[10px] font-extrabold uppercase tracking-widest text-slate-400 mb-1.5">Operations & Billing</p>
+                <div class="space-y-0.5 text-xs font-semibold">
+                    <a href="{{ url_for('dashboard') }}" class="flex items-center px-3 py-2 rounded-xl transition {% if ep == 'dashboard' %}bg-gradient-to-r from-pink-50 to-indigo-50 text-indigo-700 font-extrabold shadow-sm border border-indigo-100{% else %}text-slate-600 hover:bg-slate-100/80{% endif %}">
+                        <i class="fa-solid fa-chart-pie w-5 text-indigo-500"></i> Dashboard
+                    </a>
+                    <a href="{{ url_for('new_order') }}" class="flex items-center px-3 py-2 rounded-xl transition {% if ep == 'new_order' %}bg-gradient-to-r from-pink-50 to-indigo-50 text-pink-700 font-extrabold shadow-sm border border-pink-100{% else %}text-slate-600 hover:bg-slate-100/80{% endif %}">
+                        <i class="fa-solid fa-file-circle-plus w-5 text-pink-500"></i> New Job Card
+                    </a>
+                    <a href="{{ url_for('orders_list') }}" class="flex items-center px-3 py-2 rounded-xl transition {% if ep in ['orders_list', 'view_order', 'extra.edit_order'] %}bg-gradient-to-r from-pink-50 to-indigo-50 text-indigo-700 font-extrabold shadow-sm border border-indigo-100{% else %}text-slate-600 hover:bg-slate-100/80{% endif %}">
+                        <i class="fa-solid fa-receipt w-5 text-rose-500"></i> Job Cards & Orders
+                    </a>
+                    <a href="{{ url_for('extra.quotations_list') }}" class="flex items-center px-3 py-2 rounded-xl transition {% if 'quotation' in ep %}bg-gradient-to-r from-pink-50 to-indigo-50 text-indigo-700 font-extrabold shadow-sm border border-indigo-100{% else %}text-slate-600 hover:bg-slate-100/80{% endif %}">
+                        <i class="fa-solid fa-file-signature w-5 text-violet-500"></i> Quotations / Estimates
+                    </a>
+                    <a href="{{ url_for('extra.credit_work_list') }}" class="flex items-center px-3 py-2 rounded-xl transition {% if 'credit_work' in ep %}bg-gradient-to-r from-pink-50 to-indigo-50 text-indigo-700 font-extrabold shadow-sm border border-indigo-100{% else %}text-slate-600 hover:bg-slate-100/80{% endif %}">
+                        <i class="fa-solid fa-clipboard-list w-5 text-amber-500"></i> Credit Work Register
+                    </a>
+                </div>
+            </div>
+
+            <div>
+                <p class="px-3 text-[10px] font-extrabold uppercase tracking-widest text-slate-400 mb-1.5">Customers & Accounts</p>
+                <div class="space-y-0.5 text-xs font-semibold">
+                    <a href="{{ url_for('customers_list') }}" class="flex items-center px-3 py-2 rounded-xl transition {% if 'customer' in ep %}bg-gradient-to-r from-pink-50 to-indigo-50 text-indigo-700 font-extrabold shadow-sm border border-indigo-100{% else %}text-slate-600 hover:bg-slate-100/80{% endif %}">
+                        <i class="fa-solid fa-users w-5 text-teal-500"></i> Customers & Ledgers
+                    </a>
+                    <a href="{{ url_for('extra.pending_receivables') }}" class="flex items-center px-3 py-2 rounded-xl transition {% if ep == 'extra.pending_receivables' %}bg-gradient-to-r from-pink-50 to-indigo-50 text-indigo-700 font-extrabold shadow-sm border border-indigo-100{% else %}text-slate-600 hover:bg-slate-100/80{% endif %}">
+                        <i class="fa-solid fa-hand-holding-dollar w-5 text-rose-500"></i> Pending Receivables
+                    </a>
+                    <a href="{{ url_for('extra.payments_page') }}" class="flex items-center px-3 py-2 rounded-xl transition {% if 'payment' in ep %}bg-gradient-to-r from-pink-50 to-indigo-50 text-indigo-700 font-extrabold shadow-sm border border-indigo-100{% else %}text-slate-600 hover:bg-slate-100/80{% endif %}">
+                        <i class="fa-solid fa-money-bill-transfer w-5 text-emerald-500"></i> Payments & FIFO
+                    </a>
+                    <a href="{{ url_for('extra.suppliers_list') }}" class="flex items-center px-3 py-2 rounded-xl transition {% if 'supplier' in ep %}bg-gradient-to-r from-pink-50 to-indigo-50 text-indigo-700 font-extrabold shadow-sm border border-indigo-100{% else %}text-slate-600 hover:bg-slate-100/80{% endif %}">
+                        <i class="fa-solid fa-truck-field w-5 text-sky-500"></i> Suppliers & Purchases
+                    </a>
+                </div>
+            </div>
+
+            <div>
+                <p class="px-3 text-[10px] font-extrabold uppercase tracking-widest text-slate-400 mb-1.5">Inventory & Workshop</p>
+                <div class="space-y-0.5 text-xs font-semibold">
+                    <a href="{{ url_for('extra.stock_page') }}" class="flex items-center px-3 py-2 rounded-xl transition {% if 'stock' in ep %}bg-gradient-to-r from-pink-50 to-indigo-50 text-indigo-700 font-extrabold shadow-sm border border-indigo-100{% else %}text-slate-600 hover:bg-slate-100/80{% endif %}">
+                        <i class="fa-solid fa-boxes-stacked w-5 text-orange-500"></i> Stock & Roll Master
+                    </a>
+                    <a href="{{ url_for('machine_counter') }}" class="flex items-center px-3 py-2 rounded-xl transition {% if ep == 'machine_counter' %}bg-gradient-to-r from-pink-50 to-indigo-50 text-indigo-700 font-extrabold shadow-sm border border-indigo-100{% else %}text-slate-600 hover:bg-slate-100/80{% endif %}">
+                        <i class="fa-solid fa-gauge-high w-5 text-purple-500"></i> Machine Tracker
+                    </a>
+                    <a href="{{ url_for('extra.whatsapp_templates_page') }}" class="flex items-center px-3 py-2 rounded-xl transition {% if 'whatsapp' in ep %}bg-gradient-to-r from-pink-50 to-indigo-50 text-indigo-700 font-extrabold shadow-sm border border-indigo-100{% else %}text-slate-600 hover:bg-slate-100/80{% endif %}">
+                        <i class="fa-brands fa-whatsapp w-5 text-emerald-600"></i> WhatsApp Templates
+                    </a>
+                    <a href="{{ url_for('extra.excel_page') }}" class="flex items-center px-3 py-2 rounded-xl transition {% if 'excel' in ep %}bg-gradient-to-r from-pink-50 to-indigo-50 text-indigo-700 font-extrabold shadow-sm border border-indigo-100{% else %}text-slate-600 hover:bg-slate-100/80{% endif %}">
+                        <i class="fa-solid fa-file-excel w-5 text-green-600"></i> Excel Import / Export
+                    </a>
+                </div>
+            </div>
+
+            {% if current_user.role == 'ADMIN' %}
+            <div>
+                <p class="px-3 text-[10px] font-extrabold uppercase tracking-widest text-slate-400 mb-1.5">Admin & Management</p>
+                <div class="space-y-0.5 text-xs font-semibold">
+                    <a href="{{ url_for('extra.expenses_page') }}" class="flex items-center px-3 py-2 rounded-xl transition {% if 'expense' in ep %}bg-gradient-to-r from-pink-50 to-indigo-50 text-indigo-700 font-extrabold shadow-sm border border-indigo-100{% else %}text-slate-600 hover:bg-slate-100/80{% endif %}">
+                        <i class="fa-solid fa-wallet w-5 text-rose-500"></i> Business Expenses
+                    </a>
+                    <a href="{{ url_for('extra.reports_page') }}" class="flex items-center px-3 py-2 rounded-xl transition {% if 'report' in ep %}bg-gradient-to-r from-pink-50 to-indigo-50 text-indigo-700 font-extrabold shadow-sm border border-indigo-100{% else %}text-slate-600 hover:bg-slate-100/80{% endif %}">
+                        <i class="fa-solid fa-chart-line w-5 text-indigo-600"></i> Operational P&amp;L &amp; Audit
+                    </a>
+                    <a href="{{ url_for('extra.hr_page') }}" class="flex items-center px-3 py-2 rounded-xl transition {% if 'hr' in ep %}bg-gradient-to-r from-pink-50 to-indigo-50 text-indigo-700 font-extrabold shadow-sm border border-indigo-100{% else %}text-slate-600 hover:bg-slate-100/80{% endif %}">
+                        <i class="fa-solid fa-id-badge w-5 text-cyan-600"></i> HR: Staff &amp; Salary
+                    </a>
+                    <a href="{{ url_for('extra.users_list') }}" class="flex items-center px-3 py-2 rounded-xl transition {% if 'user' in ep %}bg-gradient-to-r from-pink-50 to-indigo-50 text-indigo-700 font-extrabold shadow-sm border border-indigo-100{% else %}text-slate-600 hover:bg-slate-100/80{% endif %}">
+                        <i class="fa-solid fa-user-lock w-5 text-slate-600"></i> Users &amp; Roles
+                    </a>
+                    <a href="{{ url_for('extra.backup_page') }}" class="flex items-center px-3 py-2 rounded-xl transition {% if 'backup' in ep %}bg-gradient-to-r from-pink-50 to-indigo-50 text-indigo-700 font-extrabold shadow-sm border border-indigo-100{% else %}text-slate-600 hover:bg-slate-100/80{% endif %}">
+                        <i class="fa-solid fa-database w-5 text-indigo-500"></i> SQLite Backup &amp; Restore
+                    </a>
+                    <a href="{{ url_for('settings') }}" class="flex items-center px-3 py-2 rounded-xl transition {% if ep == 'settings' %}bg-gradient-to-r from-pink-50 to-indigo-50 text-indigo-700 font-extrabold shadow-sm border border-indigo-100{% else %}text-slate-600 hover:bg-slate-100/80{% endif %}">
+                        <i class="fa-solid fa-sliders w-5 text-slate-500"></i> Settings &amp; Masters
+                    </a>
+                    <a href="{{ url_for('extra.updates_page') }}" class="flex items-center justify-between px-3 py-2 rounded-xl transition {% if 'update' in ep %}bg-gradient-to-r from-pink-50 to-indigo-50 text-indigo-700 font-extrabold shadow-sm border border-indigo-100{% else %}text-slate-600 hover:bg-slate-100/80{% endif %}">
+                        <span class="flex items-center"><i class="fa-solid fa-arrows-rotate w-5 text-indigo-600"></i> Software Updates (v{{ app_version }})</span>
+                        <span id="sidebarUpdateBadge" class="hidden px-1.5 py-0.5 rounded-full bg-emerald-500 text-white text-[9px] font-black animate-pulse">NEW</span>
+                    </a>
+                </div>
+            </div>
+            {% endif %}
+        </aside>
+        {% endif %}
+
+        <!-- Main Workspace Column -->
+        <div class="flex-1 flex flex-col min-w-0">
+            <!-- AUTOMATIC UPDATE ALERT BANNER (Appears automatically whenever a new update is pushed) -->
+            <div id="globalUpdateAlert" class="hidden max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 mt-3 no-print w-full">
+                <div class="p-3.5 rounded-2xl bg-gradient-to-r from-emerald-600 via-teal-600 to-indigo-600 text-white shadow-lg flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div class="flex items-start sm:items-center space-x-3">
+                        <div class="w-9 h-9 rounded-xl bg-white/20 flex items-center justify-center text-lg shrink-0">
+                            <i class="fa-solid fa-bell fa-shake"></i>
+                        </div>
+                        <div class="text-xs">
+                            <div class="flex items-center space-x-2">
+                                <span class="px-2 py-0.5 rounded-full bg-white text-emerald-700 font-black text-[10px] uppercase">New Update Alert</span>
+                                <strong id="guaTitle" class="text-sm font-black">New Version Available!</strong>
+                            </div>
+                            <p id="guaSummary" class="text-emerald-50 text-[11px] mt-0.5"></p>
+                            <div id="guaProgressWrap" class="hidden mt-2">
+                                <div class="w-full max-w-md h-2 bg-white/25 rounded-full overflow-hidden">
+                                    <div id="guaProgressBar" class="h-full bg-white transition-all duration-300" style="width: 0%"></div>
+                                </div>
+                                <p id="guaProgressText" class="text-[10px] text-white/95 font-bold mt-1">Downloading...</p>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="flex items-center space-x-2 shrink-0">
+                        <a href="{{ url_for('extra.updates_page') }}" class="px-3 py-1.5 rounded-xl bg-white/15 hover:bg-white/25 text-white text-xs font-bold transition">
+                            View Changes
+                        </a>
+                        <button type="button" id="guaDownloadBtn" onclick="triggerGlobalUpdateDownload()" class="px-4 py-1.5 rounded-xl bg-white text-emerald-700 hover:bg-emerald-50 text-xs font-black shadow-md transition">
+                            <i class="fa-solid fa-download mr-1"></i> Download &amp; Install
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Flash Messages Container -->
+            <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 mt-4 no-print w-full">
+                {% with messages = get_flashed_messages(with_categories=true) %}
+                    {% if messages %}
+                        {% for category, message in messages %}
+                            <div class="p-3.5 mb-2.5 rounded-2xl border flex items-center justify-between shadow-sm {% if category == 'success' %}bg-emerald-50/90 border-emerald-200 text-emerald-900{% elif category == 'danger' %}bg-rose-50/90 border-rose-200 text-rose-900{% elif category == 'warning' %}bg-amber-50/90 border-amber-200 text-amber-900{% else %}bg-sky-50/90 border-sky-200 text-sky-900{% endif %}">
+                                <div class="flex items-center space-x-3">
+                                    <i class="fa-solid {% if category == 'success' %}fa-circle-check text-emerald-600{% elif category == 'danger' %}fa-circle-exclamation text-rose-600{% elif category == 'warning' %}fa-triangle-exclamation text-amber-600{% else %}fa-circle-info text-sky-600{% endif %} text-base"></i>
+                                    <span class="text-xs font-semibold">{{ message }}</span>
+                                </div>
+                                <button onclick="this.parentElement.remove()" class="text-slate-400 hover:text-slate-600">
+                                    <i class="fa-solid fa-xmark"></i>
+                                </button>
+                            </div>
+                        {% endfor %}
+                    {% endif %}
+                {% endwith %}
+            </div>
+
+            <!-- Main Content Area -->
+            <main class="flex-1 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-5 w-full">
+                {% block content %}{% endblock %}
+            </main>
+
+            <!-- Footer -->
+            <footer class="bg-white/80 backdrop-blur-sm border-t border-slate-200/80 py-3.5 text-center text-[11px] text-slate-500 no-print mt-auto">
+                <p class="font-medium">&copy; 2026 <strong>vrishali_Digital_erp</strong> v{{ app_version }} • Offline-First Printing Business Management</p>
+            </footer>
+        </div>
+    </div>
+
+    <!-- GLOBAL WALK-IN QUICK BILLING MODAL -->
+    <div id="walkinModal" class="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-50 flex items-center justify-center hidden no-print">
+        <div class="bg-white rounded-3xl border border-slate-200 shadow-2xl max-w-md w-full mx-4 overflow-hidden">
+            <div class="p-4 bg-gradient-to-r from-emerald-600 via-teal-600 to-indigo-600 text-white flex justify-between items-center">
+                <div>
+                    <h3 class="font-extrabold text-sm flex items-center"><i class="fa-solid fa-bolt mr-2"></i> Walk-in Quick Counter Bill</h3>
+                    <p class="text-[10px] text-emerald-100">Instant Paid retail sale under Walk-in Customer</p>
+                </div>
+                <button onclick="closeWalkinModal()" class="text-white/80 hover:text-white"><i class="fa-solid fa-xmark"></i></button>
+            </div>
+            <div class="p-5 space-y-3 text-xs">
+                <div>
+                    <label class="block font-bold text-slate-700 uppercase mb-1">Item / Job Description *</label>
+                    <input type="text" id="wk_item_name" placeholder="e.g. A4 Color Printout / Photo Print" class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl font-semibold outline-none focus:bg-white">
+                </div>
+                <div class="grid grid-cols-3 gap-2.5">
+                    <div>
+                        <label class="block font-bold text-slate-700 uppercase mb-1">Qty</label>
+                        <input type="number" id="wk_qty" value="1" min="1" oninput="calcWalkinTotal()" class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl font-bold text-center outline-none">
+                    </div>
+                    <div>
+                        <label class="block font-bold text-slate-700 uppercase mb-1">Rate (₹)</label>
+                        <input type="number" id="wk_rate" value="0" step="0.5" oninput="calcWalkinTotal()" class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl font-bold text-right outline-none">
+                    </div>
+                    <div>
+                        <label class="block font-bold text-slate-700 uppercase mb-1">Discount (₹)</label>
+                        <input type="number" id="wk_discount" value="0" step="0.5" oninput="calcWalkinTotal()" class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl font-bold text-right outline-none">
+                    </div>
+                </div>
+                <div class="grid grid-cols-2 gap-2.5">
+                    <div>
+                        <label class="block font-bold text-slate-700 uppercase mb-1">GST % (Optional)</label>
+                        <select id="wk_gst" onchange="calcWalkinTotal()" class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl font-bold outline-none">
+                            <option value="0" selected>0% (None)</option>
+                            <option value="5">5%</option>
+                            <option value="12">12%</option>
+                            <option value="18">18%</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block font-bold text-slate-700 uppercase mb-1">Payment Mode</label>
+                        <select id="wk_mode" class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl font-bold outline-none">
+                            <option value="Cash">Cash</option>
+                            <option value="UPI">UPI (GPay / PhonePe)</option>
+                            <option value="Card">Card</option>
+                        </select>
+                    </div>
+                </div>
+                <div class="grid grid-cols-3 gap-2.5 pt-1 border-t border-slate-100">
+                    <div class="col-span-2">
+                        <label class="block font-bold text-slate-500 uppercase mb-1">Optional Stock Deduction</label>
+                        <select id="wk_stock_id" class="w-full px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-xl text-[11px] font-medium outline-none">
+                            <option value="">-- No Stock Deduction --</option>
+                            {% for st in quick_stocks %}
+                            <option value="{{ st.id }}">{{ st.name }} ({{ st.unit }})</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block font-bold text-slate-500 uppercase mb-1">Deduct Qty</label>
+                        <input type="number" id="wk_stock_qty" value="0" step="0.5" class="w-full px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-xl text-[11px] font-bold text-center outline-none">
+                    </div>
+                </div>
+                <div class="p-3 bg-slate-900 text-white rounded-2xl flex justify-between items-center">
+                    <span class="text-[11px] font-bold uppercase tracking-wider text-emerald-300">Paid Total</span>
+                    <span id="wk_total_display" class="text-xl font-black text-white">₹0.00</span>
+                </div>
+                <button type="button" onclick="submitWalkinBill()" class="w-full py-3 bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 text-white font-extrabold rounded-xl shadow-md transition">
+                    <i class="fa-solid fa-print mr-1.5"></i> Save as Paid &amp; Print Bill
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        function openWalkinModal() {
+            document.getElementById('walkinModal').classList.remove('hidden');
+            document.getElementById('wk_item_name').focus();
+        }
+        function closeWalkinModal() {
+            document.getElementById('walkinModal').classList.add('hidden');
+        }
+        function calcWalkinTotal() {
+            const q = parseFloat(document.getElementById('wk_qty').value) || 0;
+            const r = parseFloat(document.getElementById('wk_rate').value) || 0;
+            const d = parseFloat(document.getElementById('wk_discount').value) || 0;
+            const g = parseFloat(document.getElementById('wk_gst').value) || 0;
+            const taxable = Math.max(0, (q * r) - d);
+            const total = taxable + (taxable * g / 100);
+            document.getElementById('wk_total_display').innerText = '₹' + total.toLocaleString('en-IN', {minimumFractionDigits: 2, maximumFractionDigits: 2});
+        }
+        function submitWalkinBill() {
+            const payload = {
+                item_name: document.getElementById('wk_item_name').value.trim() || 'Counter Print Job',
+                quantity: document.getElementById('wk_qty').value,
+                rate: document.getElementById('wk_rate').value,
+                discount: document.getElementById('wk_discount').value,
+                gst_percent: document.getElementById('wk_gst').value,
+                payment_mode: document.getElementById('wk_mode').value,
+                stock_item_id: document.getElementById('wk_stock_id').value || null,
+                stock_qty: document.getElementById('wk_stock_qty').value || 0
+            };
+            fetch('/api/orders/walkin', {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify(payload)
+            })
+            .then(r => r.json())
+            .then(res => {
+                if (res.success) {
+                    closeWalkinModal();
+                    window.open(res.print_url, '_blank');
+                    window.location.href = res.view_url;
+                } else {
+                    alert(res.message || 'Error creating quick bill');
+                }
+            })
+            .catch(err => alert('Error: ' + err));
+        }
+    </script>
+    <script>
+        let _globalUpdateInfo = null;
+        let _globalDlTimer = null;
+
+        function checkAutoUpdateAlert() {
+            fetch('/api/updates/check')
+                .then(r => r.json())
+                .then(res => {
+                    if (res && res.success && res.update_available) {
+                        _globalUpdateInfo = res;
+                        const badge = document.getElementById('sidebarUpdateBadge');
+                        if (badge) badge.classList.remove('hidden');
+
+                        // Show automatic top alert banner on every page (except if already viewing /updates)
+                        if (window.location.pathname !== '/updates') {
+                            const banner = document.getElementById('globalUpdateAlert');
+                            if (banner) {
+                                document.getElementById('guaTitle').innerText = `Version v${res.latest_version} Available!`;
+                                const firstChange = (res.changes && res.changes.length) ? res.changes[0] : 'New features and improvements are ready to install.';
+                                document.getElementById('guaSummary').innerText = `What's New: ${firstChange}`;
+                                const btn = document.getElementById('guaDownloadBtn');
+                                if (btn && res.asset_size_mb) {
+                                    btn.innerHTML = `<i class="fa-solid fa-download mr-1"></i> Download &amp; Install (${res.asset_size_mb} MB)`;
+                                }
+                                banner.classList.remove('hidden');
+                            }
+                        }
+                    }
+                })
+                .catch(() => {});
+        }
+
+        function triggerGlobalUpdateDownload() {
+            if (!_globalUpdateInfo || !_globalUpdateInfo.download_url) {
+                window.location.href = '/updates';
+                return;
+            }
+            const wrap = document.getElementById('guaProgressWrap');
+            const btn = document.getElementById('guaDownloadBtn');
+            if (wrap) wrap.classList.remove('hidden');
+            if (btn) {
+                btn.disabled = true;
+                btn.innerHTML = '<i class="fa-solid fa-circle-notch fa-spin mr-1"></i> Downloading...';
+            }
+            fetch('/api/updates/download', {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({
+                    download_url: _globalUpdateInfo.download_url,
+                    asset_name: _globalUpdateInfo.asset_name
+                })
+            })
+            .then(r => r.json())
+            .then(res => {
+                if (!res.success) {
+                    alert(res.message);
+                    if (btn) { btn.disabled = false; btn.innerHTML = '<i class="fa-solid fa-download mr-1"></i> Download &amp; Install'; }
+                    return;
+                }
+                if (_globalDlTimer) clearInterval(_globalDlTimer);
+                _globalDlTimer = setInterval(() => {
+                    fetch('/api/updates/progress')
+                        .then(r => r.json())
+                        .then(p => {
+                            const bar = document.getElementById('guaProgressBar');
+                            const txt = document.getElementById('guaProgressText');
+                            if (bar) bar.style.width = p.percent + '%';
+                            if (txt) txt.innerText = `${p.percent}% (${p.downloaded_mb} MB / ${p.total_mb} MB) — ${p.message || ''}`;
+                            if (p.state === 'launched' || p.state === 'ready') {
+                                clearInterval(_globalDlTimer);
+                                if (btn) {
+                                    btn.disabled = false;
+                                    btn.innerHTML = '<i class="fa-solid fa-rocket mr-1"></i> Open Installer Screen';
+                                    btn.onclick = () => fetch('/api/updates/install', {method:'POST'});
+                                }
+                            } else if (p.state === 'error') {
+                                clearInterval(_globalDlTimer);
+                                if (btn) {
+                                    btn.disabled = false;
+                                    btn.innerHTML = '<i class="fa-solid fa-download mr-1"></i> Retry Download';
+                                }
+                            }
+                        });
+                }, 600);
+            });
+        }
+
+        document.addEventListener('DOMContentLoaded', () => {
+            setTimeout(checkAutoUpdateAlert, 800);
+            setInterval(checkAutoUpdateAlert, 300000);
+        });
+    </script>
+    <script src="{{ url_for('static', filename='js/table_tools.js') }}"></script>
+    {% block extra_js %}{% endblock %}
+</body>
+</html>

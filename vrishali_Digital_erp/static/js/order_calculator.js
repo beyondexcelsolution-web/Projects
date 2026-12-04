@@ -1,0 +1,751 @@
+// order_calculator.js - High-speed calculation engine for PRINTER FLEX ERP
+
+let flexRows = [];
+let digitalRows = [];
+let offsetRows = [];
+let otherRows = [];
+let splitReceipts = [];
+
+function getFlexRateForMedia(mediaName) {
+    if (typeof currentCustomerMediaRates !== 'undefined' && currentCustomerMediaRates && currentCustomerMediaRates[mediaName]) {
+        return parseFloat(currentCustomerMediaRates[mediaName]);
+    }
+    if (currentCustomerCustomRate) {
+        return parseFloat(currentCustomerCustomRate);
+    }
+    const m = FLEX_MEDIAS.find(item => item.name === mediaName);
+    return m ? parseFloat(m.rate) : 10.0;
+}
+
+// Tab switcher
+function switchSection(sectionId) {
+    ['flex', 'digital', 'offset', 'other'].forEach(sec => {
+        document.getElementById(`section_${sec}`).classList.add('hidden');
+        document.getElementById(`tab_${sec}`).classList.remove('active');
+    });
+    document.getElementById(`section_${sectionId}`).classList.remove('hidden');
+    document.getElementById(`tab_${sectionId}`).classList.add('active');
+}
+
+// ----------------- CUSTOMER HANDLER -----------------
+function onCustomerSelected(customerId) {
+    const advBox = document.getElementById('cust_advance_box');
+    if (!customerId) {
+        document.getElementById('cust_balance_badge').innerText = '₹0.00';
+        document.getElementById('cust_gst_badge').innerText = 'Not Provided';
+        document.getElementById('cust_rate_banner').classList.add('hidden');
+        if (advBox) advBox.classList.add('hidden');
+        currentCustomerCustomRate = null;
+        currentCustomerMediaRates = {};
+        currentCustomerAdvance = 0.0;
+        return;
+    }
+
+    fetch(`/api/customers/${customerId}`)
+        .then(res => res.json())
+        .then(cust => {
+            document.getElementById('cust_balance_badge').innerText = `₹${(cust.balance || 0).toLocaleString('en-IN', {minimumFractionDigits: 2})}`;
+            document.getElementById('cust_gst_badge').innerText = cust.gstin || 'Not Provided';
+
+            currentCustomerMediaRates = cust.media_rates || {};
+            currentCustomerAdvance = cust.advance_balance || 0.0;
+
+            if (advBox) {
+                if (currentCustomerAdvance > 0) {
+                    document.getElementById('cust_advance_avail').innerText = `₹${currentCustomerAdvance.toLocaleString('en-IN', {minimumFractionDigits: 2})}`;
+                    advBox.classList.remove('hidden');
+                } else {
+                    advBox.classList.add('hidden');
+                    const depInp = document.getElementById('calc_deposit_adjusted');
+                    if (depInp) depInp.value = '0.00';
+                }
+            }
+
+            if (cust.custom_flex_rate || Object.keys(currentCustomerMediaRates).length > 0) {
+                currentCustomerCustomRate = cust.custom_flex_rate || null;
+                const label = Object.keys(currentCustomerMediaRates).length > 0
+                    ? `${Object.keys(currentCustomerMediaRates).length} Custom Media Rates`
+                    : `₹${(cust.custom_flex_rate || 0).toFixed(2)}`;
+                document.getElementById('cust_special_rate_val').innerText = label;
+                document.getElementById('cust_rate_banner').classList.remove('hidden');
+            } else {
+                currentCustomerCustomRate = null;
+                document.getElementById('cust_rate_banner').classList.add('hidden');
+            }
+
+            // Update existing flex rows with customer selective rate (unless editing preloaded rows)
+            flexRows.forEach(r => {
+                const targetRate = getFlexRateForMedia(r.media_name);
+                if (currentCustomerMediaRates[r.media_name] || currentCustomerCustomRate) {
+                    r.rate_per_sqft = targetRate;
+                    r.base_amount = Math.round((r.total_sqft * r.rate_per_sqft) * 100) / 100;
+                    const extra = (r.design_charges || 0) + (r.rivet_charges || 0) + (r.framing_charges || 0) + (r.other_charges || 0);
+                    r.total_amount = Math.round((r.base_amount + extra) * 100) / 100;
+                }
+            });
+            renderFlexRows();
+            recalculateGrandTotal();
+        })
+        .catch(err => console.error("Error loading customer data:", err));
+}
+
+// Quick Add Customer Modal
+function openCustomerModal() {
+    document.getElementById('customerModal').classList.remove('hidden');
+}
+function closeCustomerModal() {
+    document.getElementById('customerModal').classList.add('hidden');
+}
+function saveNewCustomerAJAX() {
+    const name = document.getElementById('modal_cust_name').value.trim();
+    const phone = document.getElementById('modal_cust_phone').value.trim();
+    const group_id = document.getElementById('modal_cust_group').value;
+    const custom_flex_rate = document.getElementById('modal_cust_rate').value;
+    const gstin = document.getElementById('modal_cust_gstin').value.trim();
+
+    if (!name || !phone) {
+        alert("Please provide both Name and Mobile Number.");
+        return;
+    }
+
+    fetch('/api/customers/quick-add', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name, phone, group_id, custom_flex_rate, gstin })
+    })
+    .then(r => r.json())
+    .then(data => {
+        if (data.success) {
+            const select = document.getElementById('customer_id');
+            const opt = document.createElement('option');
+            opt.value = data.customer.id;
+            opt.text = `${data.customer.name} (${data.customer.phone})`;
+            select.appendChild(opt);
+            select.value = data.customer.id;
+            closeCustomerModal();
+            onCustomerSelected(data.customer.id);
+        } else {
+            alert(data.message || "Failed to add customer");
+        }
+    })
+    .catch(err => alert("Error: " + err));
+}
+
+// ----------------- 1. FLEX ITEMS ENGINE -----------------
+function addFlexRow() {
+    const defaultMedia = FLEX_MEDIAS.length > 0 ? FLEX_MEDIAS[0].name : "Normal Flex";
+    const defaultRate = getFlexRateForMedia(defaultMedia);
+
+    const row = {
+        id: Date.now() + Math.random(),
+        media_name: defaultMedia,
+        job_name: "",
+        width: 10,
+        height: 10,
+        unit: 'ft', // 'ft', 'in', 'cm'
+        quantity: 1,
+        total_sqft: 100.0,
+        rate_per_sqft: defaultRate,
+        base_amount: 1000.0,
+        design_charges: 0.0,
+        rivet_charges: 0.0,
+        framing_charges: 0.0,
+        other_charges: 0.0,
+        total_amount: 1000.0
+    };
+    flexRows.push(row);
+    renderFlexRows();
+    recalculateGrandTotal();
+}
+
+function removeFlexRow(id) {
+    flexRows = flexRows.filter(r => r.id !== id);
+    renderFlexRows();
+    recalculateGrandTotal();
+}
+
+function updateFlexRow(id, field, value) {
+    const row = flexRows.find(r => r.id === id);
+    if (!row) return;
+
+    if (field === 'media_name') {
+        row.media_name = value;
+        row.rate_per_sqft = getFlexRateForMedia(value);
+    } else if (field === 'unit') {
+        row.unit = value;
+    } else {
+        row[field] = parseFloat(value) || (field === 'job_name' ? value : 0);
+    }
+
+    // Area Calculation
+    let singleSqft = 0.0;
+    const w = parseFloat(row.width) || 0;
+    const h = parseFloat(row.height) || 0;
+    const q = parseInt(row.quantity) || 1;
+
+    if (row.unit === 'ft') {
+        singleSqft = w * h;
+    } else if (row.unit === 'in') {
+        // e.g. 100 inch x 90 inch / 144 = 62.5 sqft (Exactly as shown in video)
+        singleSqft = (w / 12.0) * (h / 12.0);
+    } else if (row.unit === 'cm') {
+        singleSqft = (w / 30.48) * (h / 30.48);
+    }
+
+    row.total_sqft = Math.round((singleSqft * q) * 100) / 100;
+    row.base_amount = Math.round((row.total_sqft * row.rate_per_sqft) * 100) / 100;
+
+    const extra = (row.design_charges || 0) + (row.rivet_charges || 0) + (row.framing_charges || 0) + (row.other_charges || 0);
+    row.total_amount = Math.round((row.base_amount + extra) * 100) / 100;
+
+    renderFlexRows();
+    recalculateGrandTotal();
+}
+
+function renderFlexRows() {
+    const tbody = document.getElementById('flex_items_tbody');
+    const emptyState = document.getElementById('flex_empty_state');
+    const badge = document.getElementById('badge_flex_count');
+
+    badge.innerText = flexRows.length;
+    if (flexRows.length === 0) {
+        tbody.innerHTML = '';
+        emptyState.classList.remove('hidden');
+        return;
+    }
+    emptyState.classList.add('hidden');
+
+    let html = '';
+    flexRows.forEach((r, idx) => {
+        let mediaOptions = FLEX_MEDIAS.map(m => `<option value="${m.name}" ${m.name === r.media_name ? 'selected' : ''}>${m.name}</option>`).join('');
+        
+        let unitBadge = '';
+        if (r.unit === 'in') {
+            unitBadge = `<span class="text-[10px] text-pink-600 block">Inch → SqFt</span>`;
+        }
+
+        html += `
+        <tr class="hover:bg-slate-50/70 border-b border-slate-100">
+            <td class="p-2">
+                <select onchange="updateFlexRow(${r.id}, 'media_name', this.value)" class="w-full text-xs p-1.5 bg-white border border-slate-200 rounded font-medium">
+                    ${mediaOptions}
+                </select>
+            </td>
+            <td class="p-2">
+                <input type="text" placeholder="Job/Board title" value="${r.job_name || ''}" oninput="updateFlexRow(${r.id}, 'job_name', this.value)" class="w-full text-xs p-1.5 bg-white border border-slate-200 rounded">
+            </td>
+            <td class="p-2">
+                <input type="number" step="0.1" value="${r.width}" oninput="updateFlexRow(${r.id}, 'width', this.value)" class="w-full text-xs p-1.5 bg-white border border-slate-200 rounded text-center font-bold">
+            </td>
+            <td class="p-2">
+                <input type="number" step="0.1" value="${r.height}" oninput="updateFlexRow(${r.id}, 'height', this.value)" class="w-full text-xs p-1.5 bg-white border border-slate-200 rounded text-center font-bold">
+            </td>
+            <td class="p-2">
+                <select onchange="updateFlexRow(${r.id}, 'unit', this.value)" class="w-full text-xs p-1.5 bg-white border border-slate-200 rounded font-semibold text-indigo-700">
+                    <option value="ft" ${r.unit === 'ft' ? 'selected' : ''}>Feet (ft)</option>
+                    <option value="in" ${r.unit === 'in' ? 'selected' : ''}>Inch (in)</option>
+                    <option value="cm" ${r.unit === 'cm' ? 'selected' : ''}>CM (cm)</option>
+                </select>
+                ${unitBadge}
+            </td>
+            <td class="p-2">
+                <input type="number" min="1" value="${r.quantity}" oninput="updateFlexRow(${r.id}, 'quantity', this.value)" class="w-full text-xs p-1.5 bg-white border border-slate-200 rounded text-center font-bold">
+            </td>
+            <td class="p-2 text-center">
+                <span class="font-bold text-slate-800 text-xs">${r.total_sqft}</span>
+                <span class="text-[10px] text-slate-400 block">sq.ft</span>
+            </td>
+            <td class="p-2">
+                <input type="number" step="0.5" value="${r.rate_per_sqft}" oninput="updateFlexRow(${r.id}, 'rate_per_sqft', this.value)" class="w-full text-xs p-1.5 bg-white border border-slate-200 rounded text-right font-bold text-indigo-600">
+            </td>
+            <td class="p-2">
+                <input type="number" step="10" placeholder="+ Extra" value="${(r.design_charges || 0) + (r.rivet_charges || 0)}" oninput="updateFlexRow(${r.id}, 'design_charges', this.value)" class="w-full text-xs p-1.5 bg-white border border-slate-200 rounded text-right">
+            </td>
+            <td class="p-2 text-right font-bold text-slate-900 text-xs">
+                ₹${r.total_amount.toLocaleString('en-IN', {minimumFractionDigits: 2})}
+            </td>
+            <td class="p-2 text-center">
+                <button type="button" onclick="removeFlexRow(${r.id})" class="text-slate-400 hover:text-rose-600 transition"><i class="fa-solid fa-trash-can"></i></button>
+            </td>
+        </tr>
+        `;
+    });
+    tbody.innerHTML = html;
+}
+
+// ----------------- 2. DIGITAL ITEMS ENGINE -----------------
+function addDigitalRow() {
+    const defaultMedia = DIGITAL_MEDIAS.length > 0 ? DIGITAL_MEDIAS[0].name : "108 GSM Maplitho Paper";
+    const row = {
+        id: Date.now() + Math.random(),
+        media_name: defaultMedia,
+        job_name: "",
+        paper_size: "18x23",
+        print_side: "single", // 'single' or 'both'
+        color_type: "color",
+        quantity: 25,
+        machine_impressions: 25,
+        rate_per_unit: 15.0,
+        total_amount: 375.0
+    };
+    digitalRows.push(row);
+    calculateDigitalRow(row);
+    renderDigitalRows();
+    recalculateGrandTotal();
+}
+
+function removeDigitalRow(id) {
+    digitalRows = digitalRows.filter(r => r.id !== id);
+    renderDigitalRows();
+    recalculateGrandTotal();
+}
+
+function calculateDigitalRow(row) {
+    const q = parseInt(row.quantity) || 1;
+    // Machine Impressions (Single = 1x, Both = 2x) as explained in video
+    row.machine_impressions = row.print_side === 'both' ? q * 2 : q;
+
+    // Check Slab Rates
+    let rate = 15.0; // fallback default
+    const matchingSlabs = DIGITAL_SLABS.filter(s => s.media_name === row.media_name);
+    if (matchingSlabs.length > 0) {
+        const found = matchingSlabs.find(s => q >= s.min_qty && q <= s.max_qty);
+        if (found) {
+            rate = row.print_side === 'both' ? found.both : found.single;
+        } else {
+            // Pick highest slab
+            const last = matchingSlabs[matchingSlabs.length - 1];
+            rate = row.print_side === 'both' ? last.both : last.single;
+        }
+    } else {
+        const m = DIGITAL_MEDIAS.find(item => item.name === row.media_name);
+        rate = m ? m.rate : 15.0;
+        if (row.print_side === 'both') rate = rate * 1.6;
+    }
+
+    row.rate_per_unit = rate;
+    row.total_amount = Math.round((q * rate) * 100) / 100;
+}
+
+function updateDigitalRow(id, field, value) {
+    const row = digitalRows.find(r => r.id === id);
+    if (!row) return;
+
+    if (field === 'quantity') {
+        row.quantity = parseInt(value) || 1;
+    } else {
+        row[field] = value;
+    }
+
+    calculateDigitalRow(row);
+    renderDigitalRows();
+    recalculateGrandTotal();
+}
+
+function renderDigitalRows() {
+    const tbody = document.getElementById('digital_items_tbody');
+    const emptyState = document.getElementById('digital_empty_state');
+    const badge = document.getElementById('badge_digital_count');
+
+    badge.innerText = digitalRows.length;
+    if (digitalRows.length === 0) {
+        tbody.innerHTML = '';
+        emptyState.classList.remove('hidden');
+        return;
+    }
+    emptyState.classList.add('hidden');
+
+    let html = '';
+    digitalRows.forEach((r) => {
+        let mediaOptions = DIGITAL_MEDIAS.map(m => `<option value="${m.name}" ${m.name === r.media_name ? 'selected' : ''}>${m.name}</option>`).join('');
+
+        html += `
+        <tr class="hover:bg-slate-50/70 border-b border-slate-100">
+            <td class="p-2">
+                <select onchange="updateDigitalRow(${r.id}, 'media_name', this.value)" class="w-full text-xs p-1.5 bg-white border border-slate-200 rounded font-medium">
+                    ${mediaOptions}
+                </select>
+            </td>
+            <td class="p-2">
+                <input type="text" placeholder="Title" value="${r.job_name || ''}" oninput="updateDigitalRow(${r.id}, 'job_name', this.value)" class="w-full text-xs p-1.5 bg-white border border-slate-200 rounded">
+            </td>
+            <td class="p-2">
+                <select onchange="updateDigitalRow(${r.id}, 'paper_size', this.value)" class="w-full text-xs p-1.5 bg-white border border-slate-200 rounded font-medium">
+                    <option value="18x23" ${r.paper_size === '18x23' ? 'selected' : ''}>18x23</option>
+                    <option value="12x18" ${r.paper_size === '12x18' ? 'selected' : ''}>12x18</option>
+                    <option value="13x19" ${r.paper_size === '13x19' ? 'selected' : ''}>13x19</option>
+                    <option value="A4" ${r.paper_size === 'A4' ? 'selected' : ''}>A4</option>
+                </select>
+            </td>
+            <td class="p-2">
+                <select onchange="updateDigitalRow(${r.id}, 'print_side', this.value)" class="w-full text-xs p-1.5 bg-white border border-slate-200 rounded font-semibold text-indigo-700">
+                    <option value="single" ${r.print_side === 'single' ? 'selected' : ''}>Single Side</option>
+                    <option value="both" ${r.print_side === 'both' ? 'selected' : ''}>Both Sides (2x)</option>
+                </select>
+            </td>
+            <td class="p-2">
+                <input type="number" min="1" value="${r.quantity}" oninput="updateDigitalRow(${r.id}, 'quantity', this.value)" class="w-full text-xs p-1.5 bg-white border border-slate-200 rounded text-center font-bold">
+            </td>
+            <td class="p-2 text-center">
+                <span class="font-bold text-indigo-700 text-xs">${r.machine_impressions}</span>
+                <span class="text-[10px] text-slate-400 block">clicks</span>
+            </td>
+            <td class="p-2 text-center">
+                <span class="font-bold text-slate-800 text-xs">₹${r.rate_per_unit.toFixed(2)}</span>
+                <span class="text-[9px] text-emerald-600 block font-semibold">Slab Active</span>
+            </td>
+            <td class="p-2 text-right font-bold text-slate-900 text-xs">
+                ₹${r.total_amount.toLocaleString('en-IN', {minimumFractionDigits: 2})}
+            </td>
+            <td class="p-2 text-center">
+                <button type="button" onclick="removeDigitalRow(${r.id})" class="text-slate-400 hover:text-rose-600 transition"><i class="fa-solid fa-trash-can"></i></button>
+            </td>
+        </tr>
+        `;
+    });
+    tbody.innerHTML = html;
+}
+
+// ----------------- 3. OFFSET ITEMS ENGINE -----------------
+function addOffsetRow() {
+    const row = {
+        id: Date.now() + Math.random(),
+        item_name: "Leaflet / Pamphlet",
+        job_name: "",
+        paper_gsm: "100 GSM Art",
+        size: "A4",
+        quantity: 1000,
+        total_amount: 1200.0
+    };
+    offsetRows.push(row);
+    renderOffsetRows();
+    recalculateGrandTotal();
+}
+
+function removeOffsetRow(id) {
+    offsetRows = offsetRows.filter(r => r.id !== id);
+    renderOffsetRows();
+    recalculateGrandTotal();
+}
+
+function updateOffsetRow(id, field, value) {
+    const row = offsetRows.find(r => r.id === id);
+    if (!row) return;
+
+    if (field === 'quantity') {
+        row.quantity = parseInt(value) || 1000;
+        // Lookup bulk price tier
+        const found = OFFSET_BULK_DATA.find(o => o.item_name === row.item_name && o.quantity === row.quantity);
+        if (found) {
+            row.total_amount = found.price;
+        } else {
+            row.total_amount = (row.quantity / 1000) * 1100;
+        }
+    } else {
+        row[field] = value;
+    }
+
+    renderOffsetRows();
+    recalculateGrandTotal();
+}
+
+function renderOffsetRows() {
+    const tbody = document.getElementById('offset_items_tbody');
+    const emptyState = document.getElementById('offset_empty_state');
+    const badge = document.getElementById('badge_offset_count');
+
+    badge.innerText = offsetRows.length;
+    if (offsetRows.length === 0) {
+        tbody.innerHTML = '';
+        emptyState.classList.remove('hidden');
+        return;
+    }
+    emptyState.classList.add('hidden');
+
+    let html = '';
+    offsetRows.forEach((r) => {
+        html += `
+        <tr class="hover:bg-slate-50/70 border-b border-slate-100">
+            <td class="p-2">
+                <select onchange="updateOffsetRow(${r.id}, 'item_name', this.value)" class="w-full text-xs p-1.5 bg-white border border-slate-200 rounded font-medium">
+                    <option value="Leaflet / Pamphlet" ${r.item_name === 'Leaflet / Pamphlet' ? 'selected' : ''}>Leaflet / Pamphlet</option>
+                    <option value="Brochure Tri-fold" ${r.item_name === 'Brochure Tri-fold' ? 'selected' : ''}>Brochure Tri-fold</option>
+                    <option value="Visiting Card Premium" ${r.item_name === 'Visiting Card Premium' ? 'selected' : ''}>Visiting Card Box</option>
+                    <option value="Bill Book" ${r.item_name === 'Bill Book' ? 'selected' : ''}>Bill Book</option>
+                </select>
+            </td>
+            <td class="p-2">
+                <input type="text" placeholder="Title" value="${r.job_name || ''}" oninput="updateOffsetRow(${r.id}, 'job_name', this.value)" class="w-full text-xs p-1.5 bg-white border border-slate-200 rounded">
+            </td>
+            <td class="p-2">
+                <input type="text" value="${r.paper_gsm}" oninput="updateOffsetRow(${r.id}, 'paper_gsm', this.value)" class="w-full text-xs p-1.5 bg-white border border-slate-200 rounded font-medium">
+            </td>
+            <td class="p-2">
+                <input type="text" value="${r.size}" oninput="updateOffsetRow(${r.id}, 'size', this.value)" class="w-full text-xs p-1.5 bg-white border border-slate-200 rounded text-center font-medium">
+            </td>
+            <td class="p-2">
+                <select onchange="updateOffsetRow(${r.id}, 'quantity', this.value)" class="w-full text-xs p-1.5 bg-white border border-slate-200 rounded font-bold text-slate-800">
+                    <option value="1000" ${r.quantity === 1000 ? 'selected' : ''}>1,000 Pcs</option>
+                    <option value="2000" ${r.quantity === 2000 ? 'selected' : ''}>2,000 Pcs</option>
+                    <option value="4000" ${r.quantity === 4000 ? 'selected' : ''}>4,000 Pcs</option>
+                    <option value="10000" ${r.quantity === 10000 ? 'selected' : ''}>10,000 Pcs</option>
+                </select>
+            </td>
+            <td class="p-2 text-right font-bold text-slate-900 text-xs">
+                ₹${r.total_amount.toLocaleString('en-IN', {minimumFractionDigits: 2})}
+            </td>
+            <td class="p-2 text-center">
+                <button type="button" onclick="removeOffsetRow(${r.id})" class="text-slate-400 hover:text-rose-600 transition"><i class="fa-solid fa-trash-can"></i></button>
+            </td>
+        </tr>
+        `;
+    });
+    tbody.innerHTML = html;
+}
+
+// ----------------- 4. OTHER ITEMS ENGINE -----------------
+function addOtherRow() {
+    const row = {
+        id: Date.now() + Math.random(),
+        item_name: "Trophy Wooden Base (Small)",
+        job_name: "",
+        specification: "Standard Event Size",
+        quantity: 10,
+        rate_per_unit: 250.0,
+        total_amount: 2500.0
+    };
+    otherRows.push(row);
+    renderOtherRows();
+    recalculateGrandTotal();
+}
+
+function removeOtherRow(id) {
+    otherRows = otherRows.filter(r => r.id !== id);
+    renderOtherRows();
+    recalculateGrandTotal();
+}
+
+function updateOtherRow(id, field, value) {
+    const row = otherRows.find(r => r.id === id);
+    if (!row) return;
+
+    if (field === 'quantity') {
+        row.quantity = parseInt(value) || 1;
+    } else if (field === 'rate_per_unit') {
+        row.rate_per_unit = parseFloat(value) || 0;
+    } else {
+        row[field] = value;
+    }
+
+    row.total_amount = Math.round((row.quantity * row.rate_per_unit) * 100) / 100;
+    renderOtherRows();
+    recalculateGrandTotal();
+}
+
+function renderOtherRows() {
+    const tbody = document.getElementById('other_items_tbody');
+    const emptyState = document.getElementById('other_empty_state');
+    const badge = document.getElementById('badge_other_count');
+
+    badge.innerText = otherRows.length;
+    if (otherRows.length === 0) {
+        tbody.innerHTML = '';
+        emptyState.classList.remove('hidden');
+        return;
+    }
+    emptyState.classList.add('hidden');
+
+    let html = '';
+    otherRows.forEach((r) => {
+        html += `
+        <tr class="hover:bg-slate-50/70 border-b border-slate-100">
+            <td class="p-2">
+                <input type="text" placeholder="Item Name" value="${r.item_name}" oninput="updateOtherRow(${r.id}, 'item_name', this.value)" class="w-full text-xs p-1.5 bg-white border border-slate-200 rounded font-medium">
+            </td>
+            <td class="p-2">
+                <input type="text" placeholder="Event / Client Ref" value="${r.job_name || ''}" oninput="updateOtherRow(${r.id}, 'job_name', this.value)" class="w-full text-xs p-1.5 bg-white border border-slate-200 rounded">
+            </td>
+            <td class="p-2">
+                <input type="text" placeholder="Specification" value="${r.specification || ''}" oninput="updateOtherRow(${r.id}, 'specification', this.value)" class="w-full text-xs p-1.5 bg-white border border-slate-200 rounded font-medium">
+            </td>
+            <td class="p-2">
+                <input type="number" min="1" value="${r.quantity}" oninput="updateOtherRow(${r.id}, 'quantity', this.value)" class="w-full text-xs p-1.5 bg-white border border-slate-200 rounded text-center font-bold">
+            </td>
+            <td class="p-2">
+                <input type="number" step="10" value="${r.rate_per_unit}" oninput="updateOtherRow(${r.id}, 'rate_per_unit', this.value)" class="w-full text-xs p-1.5 bg-white border border-slate-200 rounded text-right font-bold text-indigo-700">
+            </td>
+            <td class="p-2 text-right font-bold text-slate-900 text-xs">
+                ₹${r.total_amount.toLocaleString('en-IN', {minimumFractionDigits: 2})}
+            </td>
+            <td class="p-2 text-center">
+                <button type="button" onclick="removeOtherRow(${r.id})" class="text-slate-400 hover:text-rose-600 transition"><i class="fa-solid fa-trash-can"></i></button>
+            </td>
+        </tr>
+        `;
+    });
+    tbody.innerHTML = html;
+}
+
+// ----------------- GRAND TOTAL & SETTLEMENT ENGINE -----------------
+function recalculateGrandTotal() {
+    const flexSum = flexRows.reduce((acc, r) => acc + (r.total_amount || 0), 0);
+    const digitalSum = digitalRows.reduce((acc, r) => acc + (r.total_amount || 0), 0);
+    const offsetSum = offsetRows.reduce((acc, r) => acc + (r.total_amount || 0), 0);
+    const otherSum = otherRows.reduce((acc, r) => acc + (r.total_amount || 0), 0);
+
+    // Update section summary indicators
+    document.getElementById('summary_flex_total').innerText = `₹${flexSum.toLocaleString('en-IN', {minimumFractionDigits: 2})}`;
+    document.getElementById('summary_digital_total').innerText = `₹${digitalSum.toLocaleString('en-IN', {minimumFractionDigits: 2})}`;
+    document.getElementById('summary_offset_total').innerText = `₹${offsetSum.toLocaleString('en-IN', {minimumFractionDigits: 2})}`;
+    document.getElementById('summary_other_total').innerText = `₹${otherSum.toLocaleString('en-IN', {minimumFractionDigits: 2})}`;
+
+    const subtotal = flexSum + digitalSum + offsetSum + otherSum;
+    document.getElementById('calc_subtotal').value = subtotal.toFixed(2);
+
+    const billDesignInp = document.getElementById('calc_bill_design');
+    const billDesign = billDesignInp ? (parseFloat(billDesignInp.value) || 0.0) : 0.0;
+
+    const discount = parseFloat(document.getElementById('calc_discount').value) || 0.0;
+    const taxableAmount = Math.max(0, subtotal + billDesign - discount);
+
+    const gstPercent = parseFloat(document.getElementById('calc_gst_percent').value) || 0.0;
+    const gstAmount = Math.round((taxableAmount * (gstPercent / 100.0)) * 100) / 100;
+    document.getElementById('calc_gst_amount').value = gstAmount.toFixed(2);
+
+    const grandTotal = Math.round((taxableAmount + gstAmount) * 100) / 100;
+    document.getElementById('calc_grand_total').value = grandTotal.toFixed(2);
+
+    recalculateBalance();
+}
+
+function recalculateBalance() {
+    const grandTotal = parseFloat(document.getElementById('calc_grand_total').value) || 0.0;
+    const advInp = document.getElementById('calc_advance_paid');
+    const depInp = document.getElementById('calc_deposit_adjusted');
+    const balBadge = document.getElementById('calc_balance_badge');
+    if (!advInp || !balBadge) return;
+
+    let directPaid = 0.0;
+    if (splitReceipts.length > 0) {
+        directPaid = splitReceipts.reduce((acc, r) => acc + (parseFloat(r.amount) || 0), 0);
+        advInp.value = directPaid.toFixed(2);
+    } else {
+        directPaid = parseFloat(advInp.value) || 0.0;
+    }
+
+    const depAdj = depInp ? Math.min(currentCustomerAdvance, parseFloat(depInp.value) || 0.0) : 0.0;
+    let balance = grandTotal - directPaid - depAdj;
+    if (balance < 0) balance = 0.0;
+
+    balBadge.innerText = `₹${balance.toLocaleString('en-IN', {minimumFractionDigits: 2})}`;
+}
+
+function addSplitReceiptRow() {
+    splitReceipts.push({ id: Date.now() + Math.random(), payment_mode: 'Cash', amount: 0, reference_no: '' });
+    renderSplitReceipts();
+}
+function removeSplitReceiptRow(id) {
+    splitReceipts = splitReceipts.filter(r => r.id !== id);
+    renderSplitReceipts();
+    recalculateBalance();
+}
+function updateSplitReceipt(id, field, val) {
+    const r = splitReceipts.find(x => x.id === id);
+    if (!r) return;
+    r[field] = field === 'amount' ? (parseFloat(val) || 0) : val;
+    recalculateBalance();
+}
+function renderSplitReceipts() {
+    const box = document.getElementById('split_receipts_container');
+    if (!box) return;
+    if (splitReceipts.length === 0) {
+        box.classList.add('hidden');
+        box.innerHTML = '';
+        return;
+    }
+    box.classList.remove('hidden');
+    box.innerHTML = splitReceipts.map(r => `
+        <div class="flex items-center gap-2 p-2 bg-indigo-50/50 border border-indigo-100 rounded-xl text-xs">
+            <select onchange="updateSplitReceipt(${r.id}, 'payment_mode', this.value)" class="px-2 py-1.5 bg-white border border-slate-200 rounded-lg font-bold">
+                <option value="Cash" ${r.payment_mode==='Cash'?'selected':''}>Cash</option>
+                <option value="UPI" ${r.payment_mode==='UPI'?'selected':''}>UPI</option>
+                <option value="Bank Transfer" ${r.payment_mode==='Bank Transfer'?'selected':''}>Bank</option>
+                <option value="Cheque" ${r.payment_mode==='Cheque'?'selected':''}>Cheque</option>
+                <option value="Card" ${r.payment_mode==='Card'?'selected':''}>Card</option>
+            </select>
+            <input type="number" step="0.01" value="${r.amount}" placeholder="Amount" oninput="updateSplitReceipt(${r.id}, 'amount', this.value)" class="w-24 px-2 py-1.5 bg-white border border-slate-200 rounded-lg font-black text-right">
+            <input type="text" value="${r.reference_no || ''}" placeholder="Ref / UTR" oninput="updateSplitReceipt(${r.id}, 'reference_no', this.value)" class="flex-1 px-2 py-1.5 bg-white border border-slate-200 rounded-lg">
+            <button type="button" onclick="removeSplitReceiptRow(${r.id})" class="text-rose-500 hover:text-rose-700 px-1"><i class="fa-solid fa-xmark"></i></button>
+        </div>
+    `).join('');
+}
+
+function acceptFullPayment() {
+    const grandTotal = parseFloat(document.getElementById('calc_grand_total').value) || 0.0;
+    const depInp = document.getElementById('calc_deposit_adjusted');
+    const depAdj = depInp ? Math.min(currentCustomerAdvance, parseFloat(depInp.value) || 0.0) : 0.0;
+    splitReceipts = [];
+    renderSplitReceipts();
+    const advInp = document.getElementById('calc_advance_paid');
+    if (advInp) advInp.value = Math.max(0, grandTotal - depAdj).toFixed(2);
+    recalculateBalance();
+}
+
+function onPaymentModeChange(mode) {
+    const bankDiv = document.getElementById('bank_details_div');
+    if (!bankDiv) return;
+    if (mode === 'Cash') {
+        bankDiv.classList.add('hidden');
+    } else {
+        bankDiv.classList.remove('hidden');
+    }
+}
+
+// ----------------- FORM SUBMIT PACKER -----------------
+document.getElementById('orderForm').addEventListener('submit', function(e) {
+    const customerId = document.getElementById('customer_id').value;
+    if (!customerId) {
+        e.preventDefault();
+        alert("Please select a customer for this Job Card.");
+        return;
+    }
+
+    const totalItems = flexRows.length + digitalRows.length + offsetRows.length + otherRows.length;
+    if (totalItems === 0) {
+        e.preventDefault();
+        alert("Please add at least one item (Flex, Digital, Offset, or Other) to create the order.");
+        return;
+    }
+
+    // Pack into hidden inputs
+    document.getElementById('flex_items_json').value = JSON.stringify(flexRows);
+    document.getElementById('digital_items_json').value = JSON.stringify(digitalRows);
+    document.getElementById('offset_items_json').value = JSON.stringify(offsetRows);
+    document.getElementById('other_items_json').value = JSON.stringify(otherRows);
+    const srInp = document.getElementById('split_receipts_json');
+    if (srInp) srInp.value = JSON.stringify(splitReceipts);
+});
+
+// Initialize on page load (handles Edit Order, Credit Work Preload, or Fresh Order)
+document.addEventListener('DOMContentLoaded', function() {
+    if (typeof PRELOAD_CUSTOMER_ID !== 'undefined' && PRELOAD_CUSTOMER_ID) {
+        const sel = document.getElementById('customer_id');
+        if (sel) {
+            sel.value = String(PRELOAD_CUSTOMER_ID);
+            onCustomerSelected(PRELOAD_CUSTOMER_ID);
+        }
+    }
+    if (typeof PRELOAD_DATA !== 'undefined' && PRELOAD_DATA) {
+        flexRows = PRELOAD_DATA.flex || [];
+        digitalRows = PRELOAD_DATA.digital || [];
+        offsetRows = PRELOAD_DATA.offset || [];
+        otherRows = PRELOAD_DATA.other || [];
+        renderFlexRows();
+        renderDigitalRows();
+        renderOffsetRows();
+        renderOtherRows();
+        recalculateGrandTotal();
+    } else {
+        addFlexRow();
+    }
+});

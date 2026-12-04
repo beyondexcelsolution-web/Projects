@@ -1,0 +1,56 @@
+{% extends 'base.html' %}
+{% block title %}Select Workspace Mode - PRINTER FLEX ERP{% endblock %}
+{% block content %}
+<div class="max-w-4xl mx-auto py-8 space-y-8">
+    <div class="text-center space-y-2">
+        <div class="inline-flex items-center space-x-2 px-3 py-1 rounded-full bg-indigo-50 border border-indigo-200 text-indigo-700 text-xs font-extrabold">
+            <span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
+            <span>vrishali_Digital_erp • v{{ app_version }} Offline Desktop Edition</span>
+        </div>
+        <h1 class="text-3xl font-black text-slate-900 tracking-tight">Select Workspace Mode</h1>
+        <p class="text-sm text-slate-500">Choose your operating view — you can switch between Counter Mode and Full Admin Mode anytime.</p>
+    </div>
+
+    <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+        <!-- Mode 1: Billing Counter Mode -->
+        <a href="{{ url_for('extra.set_workspace_mode', mode='billing') }}" class="aesthetic-card p-7 group hover:-translate-y-1 transition-all border-2 border-transparent hover:border-pink-400 flex flex-col justify-between">
+            <div class="space-y-4">
+                <div class="w-14 h-14 rounded-2xl bg-gradient-to-tr from-pink-500 to-rose-500 text-white flex items-center justify-center text-2xl shadow-lg shadow-pink-500/25 group-hover:scale-105 transition-transform">
+                    <i class="fa-solid fa-cash-register"></i>
+                </div>
+                <div>
+                    <span class="text-[10px] font-extrabold uppercase tracking-widest text-pink-600">Fast Front Desk</span>
+                    <h2 class="text-xl font-black text-slate-900 mt-0.5">1. Billing Dashboard (Counter Mode)</h2>
+                    <p class="text-xs text-slate-500 mt-2 leading-relaxed">
+                        Clean distraction-free 6-tile launcher designed for fast daily counter billing: New Job Cards, Walk-in Quick Bills, Pending Payments, Advance Deposits, Credit Work & Customer Ledgers.
+                    </p>
+                </div>
+            </div>
+            <div class="mt-6 pt-4 border-t border-slate-100 flex items-center justify-between text-xs font-extrabold text-pink-600">
+                <span>Launch Counter Mode</span>
+                <i class="fa-solid fa-arrow-right group-hover:translate-x-1 transition-transform"></i>
+            </div>
+        </a>
+
+        <!-- Mode 2: Full Admin ERP Mode -->
+        <a href="{{ url_for('extra.set_workspace_mode', mode='admin') }}" class="aesthetic-card p-7 group hover:-translate-y-1 transition-all border-2 border-transparent hover:border-indigo-400 flex flex-col justify-between">
+            <div class="space-y-4">
+                <div class="w-14 h-14 rounded-2xl bg-gradient-to-tr from-indigo-600 to-purple-600 text-white flex items-center justify-center text-2xl shadow-lg shadow-indigo-500/25 group-hover:scale-105 transition-transform">
+                    <i class="fa-solid fa-chart-line"></i>
+                </div>
+                <div>
+                    <span class="text-[10px] font-extrabold uppercase tracking-widest text-indigo-600">Complete Management</span>
+                    <h2 class="text-xl font-black text-slate-900 mt-0.5">2. Admin Dashboard (Full ERP Mode)</h2>
+                    <p class="text-xs text-slate-500 mt-2 leading-relaxed">
+                        Full sidebar access to all modules: Live Charts & KPIs, Stock Rolls, Suppliers & Purchases, Quotations, Expenses, Operational P&amp;L, Excel Import/Export, HR Salary, Users &amp; SQLite Backups.
+                    </p>
+                </div>
+            </div>
+            <div class="mt-6 pt-4 border-t border-slate-100 flex items-center justify-between text-xs font-extrabold text-indigo-600">
+                <span>Open Full ERP Dashboard</span>
+                <i class="fa-solid fa-arrow-right group-hover:translate-x-1 transition-transform"></i>
+            </div>
+        </a>
+    </div>
+</div>
+{% endblock %}

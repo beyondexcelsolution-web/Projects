@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Receipt {{ payment.receipt_no }}</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <style>@media print { .no-print { display: none !important; } body { padding: 0; } }</style>
+</head>
+<body class="bg-slate-100 p-6 font-sans text-slate-900">
+    <div class="max-w-xl mx-auto bg-white p-8 rounded-2xl shadow-lg border border-slate-200">
+        <div class="no-print flex justify-end gap-2 mb-4">
+            <a href="{{ wa_url }}" target="_blank" class="px-3.5 py-2 bg-emerald-600 text-white text-xs font-bold rounded-lg"><i class="fa-brands fa-whatsapp mr-1"></i> WhatsApp</a>
+            <button onclick="window.print()" class="px-4 py-2 bg-indigo-600 text-white text-xs font-bold rounded-lg"><i class="fa-solid fa-print mr-1"></i> Print Receipt</button>
+        </div>
+
+        <div class="border-b-2 border-slate-900 pb-4 mb-5 flex justify-between items-start">
+            <div>
+                <h1 class="text-xl font-black">{{ company.company_name if company else 'PRINTER FLEX ERP' }}</h1>
+                <p class="text-xs text-slate-500">{{ company.address if company else '' }}</p>
+                <p class="text-xs font-mono text-slate-600">{{ company.phone if company else '' }}</p>
+            </div>
+            <div class="text-right">
+                <span class="px-3 py-1 bg-emerald-600 text-white text-xs font-extrabold uppercase rounded">{{ 'Advance Deposit Receipt' if payment.payment_type == 'DEPOSIT' else 'Payment Receipt' }}</span>
+                <p class="text-sm font-black mt-2 text-indigo-700">{{ payment.receipt_no }}</p>
+                <p class="text-xs text-slate-500">Date: {{ payment.payment_date.strftime('%d-%b-%Y') if payment.payment_date else '' }}</p>
+            </div>
+        </div>
+
+        <div class="space-y-3 text-xs mb-5">
+            <div class="flex justify-between p-3 bg-slate-50 rounded-xl border border-slate-200">
+                <span class="text-slate-500 font-bold">Received From:</span>
+                <span class="font-black text-slate-900 text-sm">{{ payment.customer.name }} ({{ payment.customer.phone }})</span>
+            </div>
+            <div class="flex justify-between p-4 bg-emerald-50 rounded-xl border border-emerald-200">
+                <span class="text-emerald-800 font-bold text-sm">Amount Received:</span>
+                <span class="font-black text-emerald-700 text-xl">₹{{ "{:,.2f}".format(payment.amount) }}</span>
+            </div>
+            <div class="grid grid-cols-2 gap-3">
+                <div class="p-3 bg-slate-50 rounded-xl border border-slate-200">
+                    <span class="text-slate-400 block text-[10px] font-bold uppercase">Payment Mode</span>
+                    <strong class="text-slate-800">{{ payment.payment_mode }}</strong>
+                </div>
+                <div class="p-3 bg-slate-50 rounded-xl border border-slate-200">
+                    <span class="text-slate-400 block text-[10px] font-bold uppercase">Ref / UTR</span>
+                    <strong class="text-slate-800 font-mono">{{ payment.reference_no or '-' }}</strong>
+                </div>
+            </div>
+        </div>
+
+        {% if payment.allocations %}
+        <div class="mb-5">
+            <h3 class="text-[11px] font-extrabold uppercase text-slate-500 mb-2">FIFO Allocation Breakdown</h3>
+            <table class="w-full text-xs border-collapse border border-slate-200">
+                <thead class="bg-slate-100">
+                    <tr><th class="p-2 text-left">Target</th><th class="p-2 text-right">Amount Adjusted</th></tr>
+                </thead>
+                <tbody class="divide-y divide-slate-200">
+                    {% for a in payment.allocations %}
+                    <tr>
+                        <td class="p-2 font-bold">{{ a.order.job_number if a.order else 'Opening Balance' }}</td>
+                        <td class="p-2 text-right font-bold">₹{{ "{:,.2f}".format(a.amount) }}</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% endif %}
+
+        <div class="flex justify-between items-center text-xs border-t pt-4">
+            <div>
+                <p>Remaining Pending Due: <strong class="text-rose-600">₹{{ "{:,.2f}".format(summary.total_pending) }}</strong></p>
+                <p>Advance Credit Held: <strong class="text-emerald-700">₹{{ "{:,.2f}".format(summary.advance_balance) }}</strong></p>
+            </div>
+            <div class="text-right">
+                <p class="mt-6 border-t border-slate-400 pt-1 font-bold text-[10px] uppercase">Authorized Signatory</p>
+            </div>
+        </div>
+    </div>
+</body>
+</html>

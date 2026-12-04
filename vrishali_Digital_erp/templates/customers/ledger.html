@@ -1,0 +1,83 @@
+{% extends 'base.html' %}
+{% from '_table_tools.html' import export_buttons %}
+{% block title %}Ledger: {{ summary.customer.name }} - vrishali_Digital_erp{% endblock %}
+{% block content %}
+<div class="space-y-6">
+    <!-- Header -->
+    <div class="aesthetic-card p-5 bg-gradient-to-r from-white via-indigo-50/20 to-pink-50/20 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div>
+            <div class="text-xs text-slate-500 mb-1"><a href="{{ url_for('customers_list') }}" class="hover:underline">Customers</a> / <span class="font-bold text-slate-800">Account Ledger</span></div>
+            <h1 class="text-2xl font-black text-slate-900">{{ summary.customer.name }}</h1>
+            <p class="text-xs text-slate-500 font-mono mt-0.5">{{ summary.customer.phone }} {% if summary.customer.company_name %}• {{ summary.customer.company_name }}{% endif %} {% if summary.customer.gstin %}• GSTIN: {{ summary.customer.gstin }}{% endif %}</p>
+        </div>
+        <div class="flex flex-wrap gap-2 items-center">
+            {{ export_buttons('customer_ledger', "{ref_id: '" + (summary.customer.id|string) + "'}") }}
+            <a href="{{ wa_reminder_url }}" target="_blank" class="px-3.5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-xl shadow-sm"><i class="fa-brands fa-whatsapp mr-1.5"></i> WhatsApp Reminder</a>
+            <a href="{{ url_for('extra.payments_page', customer_id=summary.customer.id) }}" class="px-3.5 py-2 bg-pink-600 hover:bg-pink-700 text-white text-xs font-bold rounded-xl shadow-sm"><i class="fa-solid fa-money-bill-transfer mr-1.5"></i> Receive Payment</a>
+            <a href="{{ url_for('extra.customer_ledger_print', cust_id=summary.customer.id) }}" target="_blank" class="px-3.5 py-2 bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold rounded-xl shadow-sm"><i class="fa-solid fa-print mr-1.5"></i> Print Ledger PDF</a>
+        </div>
+    </div>
+
+    <!-- Balance Summary Strip -->
+    <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
+        <div class="aesthetic-card p-4 border-l-4 border-slate-500">
+            <span class="text-[10px] font-bold uppercase text-slate-500">Opening Pending</span>
+            <h3 class="text-xl font-black text-slate-900 mt-0.5">₹{{ "{:,.2f}".format(summary.opening_remaining) }}</h3>
+        </div>
+        <div class="aesthetic-card p-4 border-l-4 border-rose-500">
+            <span class="text-[10px] font-bold uppercase text-rose-600">Orders Pending Due</span>
+            <h3 class="text-xl font-black text-rose-600 mt-0.5">₹{{ "{:,.2f}".format(summary.order_due) }}</h3>
+        </div>
+        <div class="aesthetic-card p-4 border-l-4 border-emerald-500">
+            <span class="text-[10px] font-bold uppercase text-emerald-600">Advance Credit Held</span>
+            <h3 class="text-xl font-black text-emerald-600 mt-0.5">₹{{ "{:,.2f}".format(summary.advance_balance) }}</h3>
+        </div>
+        <div class="aesthetic-card p-4 border-l-4 border-indigo-600">
+            <span class="text-[10px] font-bold uppercase text-indigo-600">Net Balance</span>
+            <h3 class="text-xl font-black {% if summary.net_balance > 0 %}text-rose-600{% else %}text-emerald-700{% endif %} mt-0.5">
+                ₹{{ "{:,.2f}".format(summary.net_balance) }}
+                <span class="text-[10px] font-bold block">{{ 'Receivable (Dr)' if summary.net_balance >= 0 else 'Advance Credit (Cr)' }}</span>
+            </h3>
+        </div>
+    </div>
+
+    <!-- Chronological Ledger Table -->
+    <div class="aesthetic-card overflow-hidden">
+        <div class="p-4 border-b border-slate-100 font-extrabold text-sm text-slate-800">Chronological Account Statement (Debit / Credit Running Balance)</div>
+        <div class="overflow-x-auto">
+            <table class="w-full text-left border-collapse text-xs">
+                <thead>
+                    <tr class="bg-slate-100/70 text-slate-600 uppercase font-bold text-[10px]">
+                        <th class="py-3 px-4">Date</th>
+                        <th class="py-3 px-4">Ref / Doc No.</th>
+                        <th class="py-3 px-4">Particulars</th>
+                        <th class="py-3 px-4 text-right">Debit (Billed)</th>
+                        <th class="py-3 px-4 text-right">Credit (Paid)</th>
+                        <th class="py-3 px-4 text-right">Running Balance</th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-100">
+                    {% for r in summary.ledger_rows %}
+                    <tr class="hover:bg-slate-50/70">
+                        <td class="py-3 px-4 text-slate-600 whitespace-nowrap">{{ r.date.strftime('%d-%b-%Y') if r.date else '' }}</td>
+                        <td class="py-3 px-4 font-bold text-indigo-700">
+                            {% if r.order_id %}<a href="{{ url_for('view_order', order_id=r.order_id) }}" class="hover:underline">{{ r.ref }}</a>
+                            {% elif r.payment_id %}<a href="{{ url_for('extra.print_payment_receipt', payment_id=r.payment_id) }}" target="_blank" class="hover:underline">{{ r.ref }}</a>
+                            {% else %}{{ r.ref }}{% endif %}
+                        </td>
+                        <td class="py-3 px-4 text-slate-700 font-medium">{{ r.particulars }}</td>
+                        <td class="py-3 px-4 text-right font-bold text-slate-900">{% if r.debit > 0 %}₹{{ "{:,.2f}".format(r.debit) }}{% else %}-{% endif %}</td>
+                        <td class="py-3 px-4 text-right font-bold text-emerald-600">{% if r.credit > 0 %}₹{{ "{:,.2f}".format(r.credit) }}{% else %}-{% endif %}</td>
+                        <td class="py-3 px-4 text-right font-black {% if r.running_balance > 0 %}text-rose-600{% else %}text-emerald-700{% endif %}">
+                            ₹{{ "{:,.2f}".format(r.running_balance) }} {{ 'Dr' if r.running_balance >= 0 else 'Cr' }}
+                        </td>
+                    </tr>
+                    {% else %}
+                    <tr><td colspan="6" class="py-10 text-center text-slate-400">No ledger transactions yet for this customer.</td></tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+{% endblock %}

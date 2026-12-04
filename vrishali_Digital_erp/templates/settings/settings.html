@@ -1,0 +1,244 @@
+{% extends 'base.html' %}
+
+{% block title %}Settings & Masters - PRINTER FLEX ERP{% endblock %}
+
+{% block content %}
+<div class="max-w-5xl mx-auto space-y-6">
+
+    <!-- Header -->
+    <div class="aesthetic-card p-5 bg-gradient-to-r from-white via-indigo-50/25 to-pink-50/25">
+        <h1 class="text-2xl font-black text-slate-900 tracking-tight">System Settings, Company Profile &amp; Editable Masters</h1>
+        <p class="text-xs text-slate-500 mt-0.5">Configure business identity, invoice prefix, printing cost/sq.ft, login toggle, media catalog, digital slabs, offset tiers &amp; designers.</p>
+    </div>
+
+    <!-- 1. Company Profile & ERP Settings Form -->
+    <div class="aesthetic-card p-6 space-y-4">
+        <h2 class="font-extrabold text-slate-900 text-sm border-b border-slate-100 pb-3 flex items-center">
+            <i class="fa-solid fa-building text-pink-600 mr-2"></i> Company Information &amp; ERP Configuration
+        </h2>
+
+        <form method="POST" class="space-y-4 text-xs">
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                    <label class="block font-bold text-slate-700 uppercase mb-1">Company / Studio Name</label>
+                    <input type="text" name="company_name" value="{{ profile.company_name }}" class="w-full px-3.5 py-2 bg-slate-50 border border-slate-200 rounded-xl font-bold text-sm outline-none focus:bg-white">
+                </div>
+                <div>
+                    <label class="block font-bold text-slate-700 uppercase mb-1">Tagline / Slogan</label>
+                    <input type="text" name="tagline" value="{{ profile.tagline }}" class="w-full px-3.5 py-2 bg-slate-50 border border-slate-200 rounded-xl font-medium outline-none focus:bg-white">
+                </div>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                <div>
+                    <label class="block font-bold text-slate-700 uppercase mb-1">Business Phone</label>
+                    <input type="text" name="phone" value="{{ profile.phone }}" class="w-full px-3.5 py-2 bg-slate-50 border border-slate-200 rounded-xl outline-none focus:bg-white">
+                </div>
+                <div>
+                    <label class="block font-bold text-slate-700 uppercase mb-1">Business Email</label>
+                    <input type="email" name="email" value="{{ profile.email }}" class="w-full px-3.5 py-2 bg-slate-50 border border-slate-200 rounded-xl outline-none focus:bg-white">
+                </div>
+                <div>
+                    <label class="block font-bold text-slate-700 uppercase mb-1">UPI ID (for Invoice QR)</label>
+                    <input type="text" name="upi_id" value="{{ profile.upi_id }}" class="w-full px-3.5 py-2 bg-slate-50 border border-slate-200 rounded-xl font-bold text-emerald-700 outline-none focus:bg-white">
+                </div>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                <div>
+                    <label class="block font-bold text-slate-700 uppercase mb-1">GSTIN</label>
+                    <input type="text" name="gstin" value="{{ profile.gstin }}" class="w-full px-3.5 py-2 bg-slate-50 border border-slate-200 rounded-xl font-bold font-mono outline-none focus:bg-white">
+                </div>
+                <div>
+                    <label class="block font-bold text-slate-700 uppercase mb-1">Job Card / Invoice Prefix</label>
+                    <input type="text" name="invoice_prefix" value="{{ profile.invoice_prefix or 'JOB' }}" class="w-full px-3.5 py-2 bg-slate-50 border border-slate-200 rounded-xl font-bold uppercase outline-none focus:bg-white">
+                </div>
+                <div>
+                    <label class="block font-bold text-slate-700 uppercase mb-1">Printing Cost / Sq.Ft (for P&amp;L ₹)</label>
+                    <input type="number" step="0.1" name="printing_cost_per_sqft" value="{{ profile.printing_cost_per_sqft or 2.5 }}" class="w-full px-3.5 py-2 bg-slate-50 border border-slate-200 rounded-xl font-bold text-indigo-700 outline-none focus:bg-white">
+                </div>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                    <label class="block font-bold text-slate-700 uppercase mb-1">Workshop Address</label>
+                    <textarea name="address" rows="2" class="w-full px-3.5 py-2 bg-slate-50 border border-slate-200 rounded-xl outline-none focus:bg-white">{{ profile.address }}</textarea>
+                </div>
+                <div>
+                    <label class="block font-bold text-slate-700 uppercase mb-1">Terms &amp; Conditions (Invoice Footer)</label>
+                    <textarea name="terms" rows="2" class="w-full px-3.5 py-2 bg-slate-50 border border-slate-200 rounded-xl outline-none focus:bg-white">{{ profile.terms }}</textarea>
+                </div>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 items-center p-3.5 bg-indigo-50/50 border border-indigo-100 rounded-2xl">
+                <div>
+                    <label class="block font-bold text-slate-700 uppercase mb-1">Optional External Backup Folder</label>
+                    <input type="text" name="external_backup_path" value="{{ profile.external_backup_path or '' }}" placeholder="e.g. D:\PrinterBackups" class="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl outline-none">
+                </div>
+                <label class="flex items-center space-x-2.5 cursor-pointer pt-2 sm:pt-4">
+                    <input type="checkbox" name="require_login" {% if profile.require_login %}checked{% endif %} class="w-4 h-4 text-indigo-600 rounded">
+                    <div>
+                        <span class="font-extrabold text-slate-800 block">Require Login on Startup</span>
+                        <span class="text-[10px] text-slate-500">Unchecked = auto-login Admin for instant desktop startup</span>
+                    </div>
+                </label>
+            </div>
+
+            <div class="pt-2 text-right">
+                <button type="submit" class="px-5 py-2.5 bg-gradient-to-r from-pink-600 to-indigo-600 text-white font-extrabold rounded-xl shadow-md">Save Profile &amp; Settings</button>
+            </div>
+        </form>
+    </div>
+
+    <!-- 1B. Clear Dummy Data & Fresh Clean Start -->
+    <div class="aesthetic-card p-6 border-2 border-amber-200/80 bg-gradient-to-r from-amber-50/40 via-white to-rose-50/30 space-y-4 text-xs">
+        <div class="flex items-center space-x-2.5 border-b border-amber-100 pb-3">
+            <div class="w-8 h-8 rounded-xl bg-amber-100 text-amber-700 flex items-center justify-center text-sm"><i class="fa-solid fa-broom"></i></div>
+            <div>
+                <h2 class="font-extrabold text-slate-900 text-sm">Clear Dummy Data &amp; Fresh Testing Reset</h2>
+                <p class="text-[11px] text-slate-500">Remove sample demo records anytime to start testing or production with your own real data. Automatic SQLite backup is created first!</p>
+            </div>
+        </div>
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div class="p-4 bg-white rounded-2xl border border-amber-200 flex flex-col justify-between space-y-3">
+                <div>
+                    <h3 class="font-extrabold text-slate-900 text-xs">Option 1: Clear Dummy / Demo Data Only</h3>
+                    <p class="text-[11px] text-slate-500 mt-1">Removes pre-loaded sample customers (like Bharat Industries (Demo), Famous Furniture (Demo)), their demo orders, and dummy contact placeholders. Keeps your real customers, Media Masters, Slabs &amp; Templates intact.</p>
+                </div>
+                <form method="POST" action="{{ url_for('extra.clear_demo_data') }}" onsubmit="return confirm('Remove all sample dummy/demo data? A safety backup will be created automatically.');">
+                    <button type="submit" class="w-full py-2.5 bg-amber-500 hover:bg-amber-600 text-slate-950 font-extrabold rounded-xl shadow-sm transition">
+                        <i class="fa-solid fa-broom mr-1.5"></i> Clear Dummy Data Only
+                    </button>
+                </form>
+            </div>
+
+            <div class="p-4 bg-white rounded-2xl border border-rose-200 flex flex-col justify-between space-y-3">
+                <div>
+                    <h3 class="font-extrabold text-rose-800 text-xs">Option 2: Fresh Clean Start (Reset All Transactions)</h3>
+                    <p class="text-[11px] text-slate-500 mt-1">Clears ALL customers, orders, payments, quotes, credit work, stock, suppliers, expenses &amp; HR records for a 100% blank start. Preserves Users, Media Rates, Slabs &amp; WhatsApp Templates.</p>
+                </div>
+                <form method="POST" action="{{ url_for('extra.reset_all_data') }}" onsubmit="return confirm('WARNING: This will clear ALL customers, orders, payments, stock, and expenses for a fresh clean start (safety backup saved first). Continue?');">
+                    <button type="submit" class="w-full py-2.5 bg-rose-600 hover:bg-rose-700 text-white font-extrabold rounded-xl shadow-sm transition">
+                        <i class="fa-solid fa-rotate-left mr-1.5"></i> Fresh Clean Start (Clear All Data)
+                    </button>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <!-- 2. Editable Media & Rate Master -->
+    <div class="aesthetic-card p-6 space-y-4 text-xs">
+        <h2 class="font-extrabold text-slate-900 text-sm border-b pb-2"><i class="fa-solid fa-boxes-stacked text-teal-600 mr-1.5"></i> Editable Media &amp; Rate Master (Flex, Digital, Offset, Other)</h2>
+        <form method="POST" action="{{ url_for('extra.settings_add_media') }}" class="grid grid-cols-2 sm:grid-cols-5 gap-2">
+            <select name="category" class="px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl font-bold">
+                <option value="flex">Flex</option><option value="digital">Digital</option><option value="offset">Offset</option><option value="other">Other</option>
+            </select>
+            <input type="text" name="name" required placeholder="Media Name *" class="sm:col-span-2 px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl font-bold">
+            <div class="flex gap-1">
+                <input type="text" name="unit" value="sqft" placeholder="Unit" class="w-1/2 px-2 py-2 bg-slate-50 border border-slate-200 rounded-xl">
+                <input type="number" step="0.5" name="default_rate" required placeholder="Rate ₹" class="w-1/2 px-2 py-2 bg-slate-50 border border-slate-200 rounded-xl font-bold">
+            </div>
+            <button type="submit" class="py-2 bg-teal-600 hover:bg-teal-700 text-white font-extrabold rounded-xl">+ Add Media</button>
+        </form>
+        <div class="max-h-60 overflow-y-auto border rounded-xl divide-y divide-slate-100">
+            {% for m in medias %}
+            <div class="p-2.5 flex justify-between items-center hover:bg-slate-50 {% if not m.is_active %}opacity-50{% endif %}">
+                <div>
+                    <span class="px-2 py-0.5 rounded bg-indigo-50 text-indigo-700 font-bold text-[10px] uppercase mr-1.5">{{ m.category }}</span>
+                    <span class="font-bold text-slate-800">{{ m.name }}</span>
+                </div>
+                <div class="flex items-center gap-2">
+                    <span class="font-black text-slate-900">₹{{ m.default_rate }} / {{ m.unit }}</span>
+                    <form method="POST" action="{{ url_for('extra.settings_toggle_media', media_id=m.id) }}" class="inline">
+                        <button class="px-2 py-0.5 rounded text-[10px] font-bold {% if m.is_active %}bg-emerald-50 text-emerald-700{% else %}bg-slate-200 text-slate-600{% endif %}">{{ 'Active' if m.is_active else 'Inactive' }}</button>
+                    </form>
+                    <form method="POST" action="{{ url_for('extra.settings_delete_media', media_id=m.id) }}" onsubmit="return confirm('Delete media?')" class="inline">
+                        <button class="text-slate-400 hover:text-rose-600"><i class="fa-solid fa-trash-can"></i></button>
+                    </form>
+                </div>
+            </div>
+            {% endfor %}
+        </div>
+    </div>
+
+    <!-- 3. Editable Digital Slabs & Offset Bulk Matrices -->
+    <div class="grid grid-cols-1 lg:grid-cols-2 gap-6 text-xs">
+        <div class="aesthetic-card p-5 space-y-3">
+            <h3 class="font-extrabold text-sm text-slate-900 border-b pb-2"><i class="fa-solid fa-copy text-indigo-600 mr-1.5"></i> Digital Slab Rates</h3>
+            <form method="POST" action="{{ url_for('extra.settings_add_digital_slab') }}" class="grid grid-cols-2 gap-2">
+                <input type="text" name="media_name" required placeholder="Paper / Media Name" class="col-span-2 px-3 py-1.5 bg-slate-50 border rounded-xl font-bold">
+                <input type="number" name="min_qty" placeholder="Min Qty" required class="px-2.5 py-1.5 bg-slate-50 border rounded-xl">
+                <input type="number" name="max_qty" placeholder="Max Qty" required class="px-2.5 py-1.5 bg-slate-50 border rounded-xl">
+                <input type="number" step="0.5" name="rate_single_side" placeholder="Single Side ₹" required class="px-2.5 py-1.5 bg-slate-50 border rounded-xl">
+                <input type="number" step="0.5" name="rate_both_side" placeholder="Both Side ₹" required class="px-2.5 py-1.5 bg-slate-50 border rounded-xl">
+                <button type="submit" class="col-span-2 py-2 bg-indigo-600 text-white font-bold rounded-xl">+ Add Slab</button>
+            </form>
+            <div class="max-h-44 overflow-y-auto divide-y text-[11px]">
+                {% for s in digital_slabs %}
+                <div class="py-1.5 flex justify-between items-center">
+                    <span><strong>{{ s.media_name }}</strong> ({{ s.min_qty }}-{{ s.max_qty }}): 1S ₹{{ s.rate_single_side }} | 2S ₹{{ s.rate_both_side }}</span>
+                    <form method="POST" action="{{ url_for('extra.settings_delete_digital_slab', slab_id=s.id) }}"><button class="text-rose-500"><i class="fa-solid fa-xmark"></i></button></form>
+                </div>
+                {% endfor %}
+            </div>
+        </div>
+
+        <div class="aesthetic-card p-5 space-y-3">
+            <h3 class="font-extrabold text-sm text-slate-900 border-b pb-2"><i class="fa-solid fa-newspaper text-pink-600 mr-1.5"></i> Offset Bulk Price Tiers</h3>
+            <form method="POST" action="{{ url_for('extra.settings_add_offset_bulk') }}" class="grid grid-cols-2 gap-2">
+                <input type="text" name="item_name" required placeholder="Item (e.g. Visiting Card)" class="col-span-2 px-3 py-1.5 bg-slate-50 border rounded-xl font-bold">
+                <input type="text" name="paper_gsm" value="100 GSM Art" placeholder="GSM" class="px-2.5 py-1.5 bg-slate-50 border rounded-xl">
+                <input type="text" name="size" value="A4" placeholder="Size" class="px-2.5 py-1.5 bg-slate-50 border rounded-xl">
+                <input type="number" name="quantity" placeholder="Bulk Qty (e.g. 1000)" required class="px-2.5 py-1.5 bg-slate-50 border rounded-xl">
+                <input type="number" step="10" name="total_price" placeholder="Total Price ₹" required class="px-2.5 py-1.5 bg-slate-50 border rounded-xl font-bold">
+                <button type="submit" class="col-span-2 py-2 bg-pink-600 text-white font-bold rounded-xl">+ Add Offset Tier</button>
+            </form>
+            <div class="max-h-44 overflow-y-auto divide-y text-[11px]">
+                {% for o in offset_bulk %}
+                <div class="py-1.5 flex justify-between items-center">
+                    <span><strong>{{ o.item_name }}</strong> ({{ o.paper_gsm }}, {{ o.size }}, {{ o.quantity }} pcs): <strong>₹{{ o.total_price }}</strong></span>
+                    <form method="POST" action="{{ url_for('extra.settings_delete_offset_bulk', rate_id=o.id) }}"><button class="text-rose-500"><i class="fa-solid fa-xmark"></i></button></form>
+                </div>
+                {% endfor %}
+            </div>
+        </div>
+    </div>
+
+    <!-- 4. Customer Groups & Designers -->
+    <div class="grid grid-cols-1 lg:grid-cols-2 gap-6 text-xs">
+        <div class="aesthetic-card p-5 space-y-3">
+            <h3 class="font-extrabold text-sm text-slate-900 border-b pb-2"><i class="fa-solid fa-users text-indigo-600 mr-1.5"></i> Customer Pricing Groups</h3>
+            <form method="POST" action="{{ url_for('extra.settings_add_group') }}" class="flex gap-2">
+                <input type="text" name="name" required placeholder="Group Name" class="flex-1 px-3 py-1.5 bg-slate-50 border rounded-xl font-bold">
+                <input type="number" step="0.5" name="flex_rate_modifier" placeholder="Mod ₹" value="0" class="w-20 px-2 py-1.5 bg-slate-50 border rounded-xl">
+                <button type="submit" class="px-3 py-1.5 bg-slate-900 text-white font-bold rounded-xl">Add</button>
+            </form>
+            <div class="space-y-1.5">
+                {% for g in groups %}
+                <div class="p-2 bg-slate-50 border rounded-xl flex justify-between">
+                    <span class="font-bold">{{ g.name }}</span>
+                    <span class="px-2 py-0.5 rounded bg-indigo-100 text-indigo-800 font-bold">{{ g.flex_rate_modifier }} ₹/sqft</span>
+                </div>
+                {% endfor %}
+            </div>
+        </div>
+
+        <div class="aesthetic-card p-5 space-y-3">
+            <h3 class="font-extrabold text-sm text-slate-900 border-b pb-2"><i class="fa-solid fa-palette text-pink-600 mr-1.5"></i> In-House Designers</h3>
+            <form method="POST" action="{{ url_for('extra.settings_add_designer') }}" class="flex gap-2">
+                <input type="text" name="name" required placeholder="Designer Name" class="flex-1 px-3 py-1.5 bg-slate-50 border rounded-xl font-bold">
+                <input type="text" name="phone" placeholder="Phone" class="w-28 px-2 py-1.5 bg-slate-50 border rounded-xl">
+                <button type="submit" class="px-3 py-1.5 bg-slate-900 text-white font-bold rounded-xl">Add</button>
+            </form>
+            <div class="space-y-1.5">
+                {% for d in designers %}
+                <div class="p-2 bg-slate-50 border rounded-xl flex justify-between">
+                    <span class="font-bold">{{ d.name }}</span>
+                    <span class="font-mono text-slate-500">{{ d.phone }}</span>
+                </div>
+                {% endfor %}
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

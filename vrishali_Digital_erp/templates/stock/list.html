@@ -1,0 +1,174 @@
+{% extends 'base.html' %}
+{% from '_table_tools.html' import export_buttons, bulk_bar %}
+{% block title %}Stock & Roll Management - vrishali_Digital_erp{% endblock %}
+{% block content %}
+<div class="space-y-6">
+    <div class="aesthetic-card p-5 bg-gradient-to-r from-white via-teal-50/30 to-indigo-50/20 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div>
+            <h1 class="text-2xl font-black text-slate-900">Stock &amp; Roll Management</h1>
+            <p class="text-xs text-slate-500 mt-0.5">Track Flex rolls, Vinyl, Ink &amp; paper stock with Roll Gap auto-consumption, weighted-average costing, and low-stock alerts.</p>
+        </div>
+        <div class="flex flex-wrap items-center gap-3">
+            {{ export_buttons('stock') }}
+            <div class="px-4 py-2 bg-teal-50 border border-teal-200 rounded-2xl text-right">
+                <span class="text-[10px] font-extrabold uppercase text-teal-700 block">Total Valuation</span>
+                <span class="text-lg font-black text-teal-900">₹{{ "{:,.2f}".format(total_valuation) }}</span>
+            </div>
+            <div class="px-4 py-2 bg-rose-50 border border-rose-200 rounded-2xl text-right">
+                <span class="text-[10px] font-extrabold uppercase text-rose-600 block">Low Stock</span>
+                <span class="text-lg font-black text-rose-700">{{ low_count }}</span>
+            </div>
+        </div>
+    </div>
+    {{ bulk_bar('stock', allow_edit=True, allow_delete=(current_user.role == 'ADMIN')) }}
+
+    <!-- 3 Management Cards -->
+    <div class="grid grid-cols-1 lg:grid-cols-3 gap-5 text-xs">
+        <!-- 1. Add Stock Item -->
+        <div class="aesthetic-card p-5 space-y-3">
+            <h2 class="font-extrabold text-sm text-slate-900 border-b pb-2"><i class="fa-solid fa-box-open text-teal-600 mr-1.5"></i> Add Stock Roll / Item</h2>
+            <form method="POST" action="{{ url_for('extra.add_stock_item') }}" class="space-y-2.5">
+                <input type="text" name="name" required placeholder="Item Name (e.g. Backlit Roll 440 GSM)" class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl font-bold outline-none">
+                <div class="grid grid-cols-2 gap-2">
+                    <input type="text" name="category" value="Flex Roll" placeholder="Category" class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl outline-none">
+                    <input type="text" name="unit" value="sqft" placeholder="Unit (sqft/ltr/pcs)" class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl outline-none">
+                </div>
+                <div class="grid grid-cols-2 gap-2">
+                    <input type="number" step="0.5" name="opening_qty" value="0" placeholder="Opening Qty" class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl font-bold outline-none">
+                    <input type="number" step="0.1" name="purchase_rate" value="0" placeholder="Cost Rate ₹" class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl font-bold outline-none">
+                </div>
+                <div class="grid grid-cols-2 gap-2">
+                    <input type="number" step="1" name="min_stock" value="200" placeholder="Min Alert Qty" class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl outline-none">
+                    <input type="number" step="0.5" name="roll_gap_inches" value="2" placeholder="Roll Gap (in)" class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl outline-none" title="Extra margin inches added during auto roll deduction">
+                </div>
+                <button type="submit" class="w-full py-2.5 bg-teal-600 hover:bg-teal-700 text-white font-extrabold rounded-xl">Add Stock Item</button>
+            </form>
+        </div>
+
+        <!-- 2. Manual Stock IN / OUT / ADJUST -->
+        <div class="aesthetic-card p-5 space-y-3">
+            <h2 class="font-extrabold text-sm text-slate-900 border-b pb-2"><i class="fa-solid fa-arrows-up-down text-indigo-600 mr-1.5"></i> Manual Stock IN / OUT / ADJUST</h2>
+            <form method="POST" action="{{ url_for('extra.add_stock_txn') }}" class="space-y-2.5">
+                <select name="stock_item_id" required class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl font-bold outline-none">
+                    <option value="">-- Select Stock Item --</option>
+                    {% for r in stock_rows %}<option value="{{ r.item.id }}">{{ r.item.name }} (Bal: {{ r.balance }} {{ r.item.unit }})</option>{% endfor %}
+                </select>
+                <div class="grid grid-cols-2 gap-2">
+                    <select name="txn_type" class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl font-bold outline-none">
+                        <option value="IN">Stock IN (+)</option>
+                        <option value="OUT">Stock OUT (-)</option>
+                        <option value="ADJUST">Adjustment (+/-)</option>
+                    </select>
+                    <input type="number" step="0.5" name="quantity" required placeholder="Quantity" class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl font-black outline-none">
+                </div>
+                <input type="number" step="0.1" name="unit_cost" value="0" placeholder="Unit Cost ₹ (0 = Auto Avg)" class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl outline-none">
+                <input type="text" name="notes" placeholder="Reason / Note (e.g. Wastage / Roll Opened)" class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl outline-none">
+                <button type="submit" class="w-full py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white font-extrabold rounded-xl">Record Stock Movement</button>
+            </form>
+        </div>
+
+        <!-- 3. Roll-to-Media Mapping -->
+        <div class="aesthetic-card p-5 space-y-3">
+            <h2 class="font-extrabold text-sm text-slate-900 border-b pb-2"><i class="fa-solid fa-link text-pink-600 mr-1.5"></i> Roll-to-Media Auto Mapping</h2>
+            <p class="text-[11px] text-slate-500">Link Flex Media names to Stock Rolls so orders automatically deduct consumed sq.ft. (with roll gap) &amp; calculate P&amp;L media cost.</p>
+            <form method="POST" action="{{ url_for('extra.add_roll_mapping') }}" class="space-y-2.5">
+                <select name="media_name" required class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl font-bold outline-none">
+                    {% for fm in flex_medias %}<option value="{{ fm.name }}">{{ fm.name }}</option>{% endfor %}
+                </select>
+                <select name="stock_item_id" required class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl font-bold outline-none">
+                    {% for it in items %}<option value="{{ it.id }}">{{ it.name }}</option>{% endfor %}
+                </select>
+                <button type="submit" class="w-full py-2 bg-pink-600 hover:bg-pink-700 text-white font-extrabold rounded-xl">Save Mapping</button>
+            </form>
+            <div class="pt-2 space-y-1 max-h-28 overflow-y-auto">
+                {% for mp in mappings %}
+                <div class="flex justify-between items-center p-1.5 bg-slate-50 rounded-lg border text-[11px]">
+                    <span class="font-bold text-slate-700 truncate">{{ mp.media_name }} &rarr; {{ mp.stock_item.name }}</span>
+                    <form method="POST" action="{{ url_for('extra.delete_roll_mapping', map_id=mp.id) }}"><button class="text-rose-500 px-1"><i class="fa-solid fa-xmark"></i></button></form>
+                </div>
+                {% endfor %}
+            </div>
+        </div>
+    </div>
+
+    <!-- Stock Balance Table -->
+    <div class="aesthetic-card overflow-hidden">
+        <div class="p-4 border-b border-slate-100 font-extrabold text-sm text-slate-900">Live Stock Balances &amp; Weighted-Average Valuation</div>
+        <div class="overflow-x-auto">
+            <table class="w-full text-left text-xs border-collapse">
+                <thead class="bg-slate-100/70 text-slate-600 uppercase text-[10px] font-bold">
+                    <tr>
+                        <th class="py-3 px-3 w-10 text-center"><input type="checkbox" id="selectAllCb" onchange="toggleSelectAllRows(this)" class="w-4 h-4 rounded text-pink-600"></th>
+                        <th class="py-3 px-4">Item / Roll Name</th>
+                        <th class="py-3 px-4">Category</th>
+                        <th class="py-3 px-4 text-center">Roll Gap</th>
+                        <th class="py-3 px-4 text-right">Live Balance</th>
+                        <th class="py-3 px-4 text-right">W.Avg Unit Cost</th>
+                        <th class="py-3 px-4 text-right">Valuation</th>
+                        <th class="py-3 px-4 text-center">Status</th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-100">
+                    {% for r in stock_rows %}
+                    <tr class="{% if r.is_low %}bg-rose-50/40{% endif %}">
+                        <td class="py-3 px-3 text-center"><input type="checkbox" class="row-select-cb w-4 h-4 rounded text-pink-600" value="{{ r.item.id }}" onchange="onRowSelectChange(this)"></td>
+                        <td class="py-3 px-4 font-bold text-slate-900">{{ r.item.name }}</td>
+                        <td class="py-3 px-4 text-slate-500">{{ r.item.category }}</td>
+                        <td class="py-3 px-4 text-center font-mono">{{ r.item.roll_gap_inches }} in</td>
+                        <td class="py-3 px-4 text-right font-black {% if r.is_low %}text-rose-600{% else %}text-teal-700{% endif %}">{{ r.balance }} {{ r.item.unit }}</td>
+                        <td class="py-3 px-4 text-right font-semibold">₹{{ "{:,.2f}".format(r.weighted_avg_cost) }}</td>
+                        <td class="py-3 px-4 text-right font-black text-slate-900">₹{{ "{:,.2f}".format(r.valuation) }}</td>
+                        <td class="py-3 px-4 text-center">
+                            {% if r.is_low %}<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-100 text-rose-700">Low Stock</span>
+                            {% else %}<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700">OK</span>{% endif %}
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <!-- Recent Stock Transactions -->
+    <div class="aesthetic-card overflow-hidden">
+        <div class="p-4 border-b border-slate-100 font-extrabold text-sm text-slate-900">Recent Stock Ledger Movements</div>
+        <div class="overflow-x-auto">
+            <table class="w-full text-left text-xs border-collapse">
+                <thead class="bg-slate-100/70 text-slate-600 uppercase text-[10px] font-bold">
+                    <tr><th class="py-2.5 px-4">Date</th><th class="py-2.5 px-4">Item</th><th class="py-2.5 px-4">Type / Source</th><th class="py-2.5 px-4 text-right">Qty</th><th class="py-2.5 px-4 text-right">Cost</th><th class="py-2.5 px-4">Notes</th></tr>
+                </thead>
+                <tbody class="divide-y divide-slate-100">
+                    {% for t in recent_txns %}
+                    <tr>
+                        <td class="py-2.5 px-4 text-slate-500">{{ t.txn_date }}</td>
+                        <td class="py-2.5 px-4 font-bold">{{ t.stock_item.name }}</td>
+                        <td class="py-2.5 px-4"><span class="px-2 py-0.5 rounded text-[10px] font-bold {% if t.txn_type=='IN' %}bg-emerald-50 text-emerald-700{% elif t.txn_type=='OUT' %}bg-rose-50 text-rose-700{% else %}bg-amber-50 text-amber-700{% endif %}">{{ t.txn_type }} ({{ t.source }})</span></td>
+                        <td class="py-2.5 px-4 text-right font-bold">{{ t.quantity }}</td>
+                        <td class="py-2.5 px-4 text-right">₹{{ "{:,.2f}".format(t.cost_amount) }}</td>
+                        <td class="py-2.5 px-4 text-slate-500">{{ t.notes }}</td>
+                    </tr>
+                    {% else %}
+                    <tr><td colspan="6" class="py-6 text-center text-slate-400">No stock movements recorded yet.</td></tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<!-- Bulk Edit Stock Modal -->
+<div id="bulkEditModal" class="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-50 flex items-center justify-center hidden">
+    <div class="bg-white rounded-3xl border border-slate-200 shadow-2xl max-w-md w-full mx-4 overflow-hidden">
+        <div class="p-4 bg-gradient-to-r from-teal-600 to-indigo-600 text-white flex justify-between items-center">
+            <h3 class="font-extrabold text-sm">Bulk Edit <span id="bulkEditCount">0</span> Stock Item(s)</h3>
+            <button onclick="closeBulkEditModal()" class="text-white/80 hover:text-white"><i class="fa-solid fa-xmark"></i></button>
+        </div>
+        <form id="bulkEditForm" class="p-5 space-y-3 text-xs">
+            <div><label class="block font-bold text-slate-700 uppercase mb-1">Category</label><input type="text" name="category" placeholder="e.g. Flex Roll" class="w-full px-3 py-2 bg-slate-50 border rounded-xl font-bold"></div>
+            <div><label class="block font-bold text-slate-700 uppercase mb-1">Min Stock Alert Threshold</label><input type="number" step="1" name="min_stock" placeholder="e.g. 250" class="w-full px-3 py-2 bg-slate-50 border rounded-xl font-bold"></div>
+            <div><label class="block font-bold text-slate-700 uppercase mb-1">Roll Gap (Inches)</label><input type="number" step="0.5" name="roll_gap_inches" placeholder="e.g. 2" class="w-full px-3 py-2 bg-slate-50 border rounded-xl font-bold"></div>
+            <button type="button" onclick="submitBulkEdit('stock')" class="w-full py-2.5 bg-gradient-to-r from-teal-600 to-indigo-600 text-white font-extrabold rounded-xl shadow">Save Bulk Changes</button>
+        </form>
+    </div>
+</div>
+{% endblock %}

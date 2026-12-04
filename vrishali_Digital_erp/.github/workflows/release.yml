@@ -1,0 +1,59 @@
+name: Build & Publish vrishali_Digital_erp Windows Update
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-windows-installer:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout Source
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.10
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.10'
+
+      - name: Install Dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt pyinstaller pytest
+
+      - name: Run Automated ERP Verification Suite
+        run: |
+          python -m pytest tests/test_erp_full.py -v
+
+      - name: Build Console-less Windows EXE
+        run: |
+          python create_icon.py
+          pyinstaller --noconfirm vrishali_Digital_erp.spec
+          Copy-Item app_icon.ico dist\vrishali_Digital_erp\app_icon.ico -Force
+
+      - name: Compile Inno Setup 6 Installer
+        shell: pwsh
+        run: |
+          python -c "import re; from version import APP_VERSION; p='installer_script.iss'; t=open(p,'r',encoding='utf-8').read(); t=re.sub(r'#define MyAppVersion \"[^\"]+\"', f'#define MyAppVersion \"{APP_VERSION} (15-Day Demo Edition)\"', t); open(p,'w',encoding='utf-8').write(t)"
+          $iscc = (Get-Command iscc -ErrorAction SilentlyContinue)?.Source
+          if (-not $iscc) { $iscc = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" }
+          & $iscc installer_script.iss
+
+      - name: Generate Clean User-Facing Release Notes
+        shell: pwsh
+        run: |
+          python -c "from version import APP_VERSION, CURRENT_VERSION_CHANGES; open('release_notes.txt','w',encoding='utf-8').write('\n'.join('- ' + c for c in CURRENT_VERSION_CHANGES))"
+
+      - name: Publish Release with Setup Installer
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          name: "vrishali_Digital_erp ${{ github.ref_name }}"
+          body_path: release_notes.txt
+          files: installer_output/vrishali_Digital_erp_15Day_Demo_Setup.exe
+          generate_release_notes: false

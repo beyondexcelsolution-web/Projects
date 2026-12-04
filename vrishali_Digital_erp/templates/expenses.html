@@ -1,0 +1,133 @@
+{% extends 'base.html' %}
+{% from '_table_tools.html' import export_buttons, bulk_bar %}
+{% block title %}Business Expenses - vrishali_Digital_erp{% endblock %}
+{% block content %}
+<div class="space-y-6">
+    <div class="aesthetic-card p-5 bg-gradient-to-r from-white via-rose-50/30 to-indigo-50/20 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div>
+            <h1 class="text-2xl font-black text-slate-900">Business Expenses Register</h1>
+            <p class="text-xs text-slate-500 mt-0.5">Admin-only operating expense ledger (Rent, Electricity, Ink, Machine Maintenance, Transport, etc.).</p>
+        </div>
+        <div class="flex flex-wrap items-center gap-3">
+            {{ export_buttons('expenses') }}
+            <div class="px-4 py-2 bg-rose-50 border border-rose-200 rounded-2xl text-right">
+                <span class="text-[10px] font-extrabold uppercase text-rose-600 block">Filtered Expenses Total</span>
+                <span class="text-lg font-black text-rose-700">₹{{ "{:,.2f}".format(total_exp) }}</span>
+            </div>
+        </div>
+    </div>
+    {{ bulk_bar('expenses', allow_edit=True, allow_delete=True) }}
+
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 text-xs">
+        <div class="lg:col-span-4 space-y-4">
+            <div class="aesthetic-card p-5 space-y-3">
+                <h2 class="font-extrabold text-sm text-slate-900 border-b pb-2"><i class="fa-solid fa-plus-circle text-rose-500 mr-1.5"></i> Log New Expense</h2>
+                <form method="POST" action="{{ url_for('extra.add_expense') }}" class="space-y-3">
+                    <div class="grid grid-cols-2 gap-2">
+                        <div>
+                            <label class="block font-bold text-slate-600 uppercase mb-1">Date</label>
+                            <input type="date" name="expense_date" value="{{ today }}" class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl font-bold outline-none">
+                        </div>
+                        <div>
+                            <label class="block font-bold text-slate-600 uppercase mb-1">Amount (₹) *</label>
+                            <input type="number" step="0.01" name="amount" required class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl font-black text-rose-600 outline-none">
+                        </div>
+                    </div>
+                    <div>
+                        <label class="block font-bold text-slate-600 uppercase mb-1">Category *</label>
+                        <select name="category" class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl font-bold outline-none">
+                            {% for c in categories %}<option value="{{ c.name }}">{{ c.name }}</option>{% endfor %}
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block font-bold text-slate-600 uppercase mb-1">Description</label>
+                        <input type="text" name="description" placeholder="e.g. Monthly Electricity Bill" class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl outline-none">
+                    </div>
+                    <div class="grid grid-cols-2 gap-2">
+                        <select name="payment_mode" class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl font-bold outline-none">
+                            <option value="Cash">Cash</option><option value="UPI">UPI</option><option value="Bank Transfer">Bank</option>
+                        </select>
+                        <input type="text" name="reference_no" placeholder="Ref / Bill No" class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl outline-none">
+                    </div>
+                    <button type="submit" class="w-full py-2.5 bg-gradient-to-r from-rose-600 to-pink-600 text-white font-extrabold rounded-xl shadow">Save Expense</button>
+                </form>
+            </div>
+
+            <div class="aesthetic-card p-5 space-y-2.5">
+                <h3 class="font-extrabold text-xs uppercase text-slate-700">Add Custom Category</h3>
+                <form method="POST" action="{{ url_for('extra.add_expense_category') }}" class="flex gap-2">
+                    <input type="text" name="name" required placeholder="e.g. Generator Diesel" class="flex-1 px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl outline-none">
+                    <button type="submit" class="px-4 py-2 bg-slate-900 text-white font-bold rounded-xl">Add</button>
+                </form>
+            </div>
+        </div>
+
+        <div class="lg:col-span-8 aesthetic-card overflow-hidden">
+            <div class="p-4 border-b border-slate-100">
+                <form method="GET" class="flex flex-wrap gap-2 items-center">
+                    <select name="category" class="px-3 py-1.5 bg-slate-50 border border-slate-200 rounded-xl font-bold">
+                        <option value="">All Categories</option>
+                        {% for c in categories %}<option value="{{ c.name }}" {% if cat_filter == c.name %}selected{% endif %}>{{ c.name }}</option>{% endfor %}
+                    </select>
+                    <input type="date" name="date_from" value="{{ date_from }}" class="px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-xl">
+                    <input type="date" name="date_to" value="{{ date_to }}" class="px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-xl">
+                    <button type="submit" class="px-3.5 py-1.5 bg-slate-900 text-white font-bold rounded-xl">Filter</button>
+                </form>
+            </div>
+            <div class="overflow-x-auto">
+                <table class="w-full text-left border-collapse">
+                    <thead class="bg-slate-100/70 text-slate-600 uppercase text-[10px] font-bold">
+                        <tr><th class="py-3 px-2 w-8 text-center"><input type="checkbox" id="selectAllCb" onchange="toggleSelectAllRows(this)" class="w-4 h-4 rounded text-pink-600"></th><th class="py-3 px-4">Date</th><th class="py-3 px-4">Category</th><th class="py-3 px-4">Description</th><th class="py-3 px-4">Mode</th><th class="py-3 px-4 text-right">Amount</th><th class="py-3 px-4 text-right">Del</th></tr>
+                    </thead>
+                    <tbody class="divide-y divide-slate-100">
+                        {% for ex in expenses %}
+                        <tr class="hover:bg-slate-50">
+                            <td class="py-3 px-2 text-center"><input type="checkbox" class="row-select-cb w-4 h-4 rounded text-pink-600" value="{{ ex.id }}" onchange="onRowSelectChange(this)"></td>
+                            <td class="py-3 px-4 text-slate-500">{{ ex.expense_date }}</td>
+                            <td class="py-3 px-4"><span class="px-2 py-0.5 rounded-lg bg-indigo-50 text-indigo-700 font-bold">{{ ex.category }}</span></td>
+                            <td class="py-3 px-4 font-medium text-slate-800">{{ ex.description or '-' }}</td>
+                            <td class="py-3 px-4 text-slate-500">{{ ex.payment_mode }}</td>
+                            <td class="py-3 px-4 text-right font-black text-rose-600">₹{{ "{:,.2f}".format(ex.amount) }}</td>
+                            <td class="py-3 px-4 text-right">
+                                <form method="POST" action="{{ url_for('extra.delete_expense', exp_id=ex.id) }}" onsubmit="return confirm('Delete expense?')">
+                                    <button class="text-slate-400 hover:text-rose-600"><i class="fa-solid fa-trash-can"></i></button>
+                                </form>
+                            </td>
+                        </tr>
+                        {% else %}
+                        <tr><td colspan="7" class="py-8 text-center text-slate-400">No expenses logged yet.</td></tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Bulk Edit Expenses Modal -->
+<div id="bulkEditModal" class="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-50 flex items-center justify-center hidden">
+    <div class="bg-white rounded-3xl border border-slate-200 shadow-2xl max-w-md w-full mx-4 overflow-hidden">
+        <div class="p-4 bg-gradient-to-r from-rose-600 to-pink-600 text-white flex justify-between items-center">
+            <h3 class="font-extrabold text-sm">Bulk Edit <span id="bulkEditCount">0</span> Expense(s)</h3>
+            <button onclick="closeBulkEditModal()" class="text-white/80 hover:text-white"><i class="fa-solid fa-xmark"></i></button>
+        </div>
+        <form id="bulkEditForm" class="p-5 space-y-3 text-xs">
+            <div>
+                <label class="block font-bold text-slate-700 uppercase mb-1">Change Category</label>
+                <select name="category" class="w-full px-3 py-2 bg-slate-50 border rounded-xl font-bold">
+                    <option value="">-- No Change --</option>
+                    {% for c in categories %}<option value="{{ c.name }}">{{ c.name }}</option>{% endfor %}
+                </select>
+            </div>
+            <div>
+                <label class="block font-bold text-slate-700 uppercase mb-1">Change Payment Mode</label>
+                <select name="payment_mode" class="w-full px-3 py-2 bg-slate-50 border rounded-xl font-bold">
+                    <option value="">-- No Change --</option>
+                    <option value="Cash">Cash</option><option value="UPI">UPI</option><option value="Bank Transfer">Bank</option>
+                </select>
+            </div>
+            <button type="button" onclick="submitBulkEdit('expenses')" class="w-full py-2.5 bg-gradient-to-r from-rose-600 to-pink-600 text-white font-extrabold rounded-xl shadow">Save Bulk Changes</button>
+        </form>
+    </div>
+</div>
+{% endblock %}

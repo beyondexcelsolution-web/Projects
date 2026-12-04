@@ -1,0 +1,42 @@
+{% extends "base.html" %}
+{% block title %}Demo Trial Expired - PRINTER FLEX ERP{% endblock %}
+{% block content %}
+<div class="max-w-lg mx-auto py-10">
+    <div class="aesthetic-card overflow-hidden border-rose-200">
+        <div class="bg-gradient-to-r from-rose-600 via-pink-600 to-indigo-600 text-white text-center p-7">
+            <div class="w-16 h-16 mx-auto rounded-2xl bg-white/20 flex items-center justify-center text-3xl mb-3 shadow-md">
+                <i class="fa-solid fa-shield-halved"></i>
+            </div>
+            <h1 class="text-2xl font-black tracking-tight">15-Day Demo Trial Expired</h1>
+            <p class="text-xs text-rose-100 mt-1">vrishali_Digital_erp • Demonstration Edition</p>
+        </div>
+
+        <div class="p-6 space-y-5 text-xs">
+            <div class="p-3.5 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 font-medium">
+                <i class="fa-solid fa-triangle-exclamation text-amber-600 mr-1.5"></i>
+                {{ status.error or 'Your 15-day demo evaluation period has concluded.' }}
+            </div>
+
+            <p class="text-slate-600 leading-relaxed">
+                All your saved customers, job cards, invoices, stock rolls, and ledgers are <strong>100% safely preserved in your local SQLite database</strong>. Enter your activation key below to unlock permanent unlimited access immediately.
+            </p>
+
+            <div class="p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-1.5">
+                <h3 class="font-extrabold text-slate-800"><i class="fa-solid fa-headset text-indigo-600 mr-1.5"></i> Contact for Full Commercial License:</h3>
+                <p class="font-mono font-bold text-slate-700"><i class="fa-solid fa-phone text-emerald-600 mr-1.5"></i> +91 99999 00000 (Demo Support)</p>
+                <p class="font-mono text-slate-600"><i class="fa-solid fa-envelope text-pink-600 mr-1.5"></i> contact@demoprinter.example</p>
+            </div>
+
+            <form action="/activate-license" method="POST" class="space-y-3">
+                <label class="block font-extrabold text-slate-700 uppercase tracking-wider">Enter Commercial Activation Key</label>
+                <div class="flex space-x-2">
+                    <input type="text" name="license_key" required placeholder="PFLX-XXXX-XXXX-XXXX" class="flex-1 px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl font-bold tracking-widest uppercase outline-none focus:bg-white">
+                    <button type="submit" class="px-5 py-2.5 bg-gradient-to-r from-pink-600 to-indigo-600 hover:from-pink-700 hover:to-indigo-700 text-white font-extrabold rounded-xl shadow-md transition">
+                        Activate
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+{% endblock %}

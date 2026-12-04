@@ -1,0 +1,246 @@
+{% extends 'base.html' %}
+{% block title %}Software Updates - vrishali_Digital_erp{% endblock %}
+{% block content %}
+<div class="max-w-4xl mx-auto space-y-6">
+    <!-- Clean Software Updates Header -->
+    <div class="aesthetic-card p-6 bg-gradient-to-r from-white via-indigo-50/30 to-pink-50/30 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div class="flex items-center space-x-4">
+            <img src="{{ url_for('static', filename='img/vd_logo.png') }}" alt="VD" class="w-14 h-14 rounded-2xl shadow-md">
+            <div>
+                <span class="inline-flex items-center px-2.5 py-0.5 rounded-full bg-indigo-100 text-indigo-800 text-[10px] font-extrabold uppercase tracking-wider">Software Update Center</span>
+                <h1 class="text-2xl font-black text-slate-900 mt-0.5">vrishali_Digital_erp Updates</h1>
+                <p class="text-xs text-slate-500 mt-0.5">Installed Version: <strong class="text-indigo-700 font-mono text-sm">v{{ app_version }}</strong></p>
+            </div>
+        </div>
+        <div class="flex items-center space-x-2">
+            <button type="button" onclick="checkUpdatesNow()" class="px-4 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-extrabold rounded-xl transition">
+                <i class="fa-solid fa-arrows-rotate mr-1.5"></i> Check Now
+            </button>
+            <button type="button" id="topDownloadBtn" onclick="downloadLatestDirect()" class="px-5 py-2.5 bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 text-white text-xs font-extrabold rounded-xl shadow-md transition">
+                <i class="fa-solid fa-download mr-1.5"></i> Download Update
+            </button>
+        </div>
+    </div>
+
+    <!-- Live Update Status, New Changes & Direct Download Card -->
+    <div id="updateStatusBox" class="aesthetic-card p-6 space-y-4 text-xs">
+        <div class="flex items-center space-x-3 text-slate-500">
+            <i class="fa-solid fa-circle-notch fa-spin text-indigo-600 text-lg"></i>
+            <span class="font-bold">Checking for latest version &amp; new changes...</span>
+        </div>
+    </div>
+
+    <!-- Live Download Progress & Auto-Open Installer Status Panel -->
+    <div id="downloadProgressCard" class="hidden aesthetic-card p-6 space-y-3 text-xs border-emerald-200 bg-gradient-to-r from-emerald-50/40 to-white">
+        <div class="flex justify-between items-center">
+            <h3 class="font-extrabold text-sm text-emerald-900"><i class="fa-solid fa-cloud-arrow-down mr-1.5"></i> Downloading &amp; Launching Installer</h3>
+            <span id="dlPctText" class="font-black text-emerald-700 text-base">0%</span>
+        </div>
+        <div class="w-full h-3.5 bg-slate-200 rounded-full overflow-hidden">
+            <div id="dlProgressBar" class="h-full bg-gradient-to-r from-emerald-500 to-indigo-600 transition-all duration-300" style="width: 0%"></div>
+        </div>
+        <div class="flex justify-between items-center text-[11px] text-slate-600">
+            <span id="dlMsgText" class="font-semibold">Starting download... Installer screen will open automatically once complete.</span>
+            <span id="dlSizeText" class="font-mono font-bold">0 MB / 0 MB</span>
+        </div>
+        <div id="installActionDiv" class="hidden pt-3 border-t border-emerald-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div class="flex items-center space-x-2 text-emerald-800">
+                <i class="fa-solid fa-circle-check text-emerald-600 text-base"></i>
+                <span class="font-bold">Installer screen launched automatically! Follow Next → Install to complete the update.</span>
+            </div>
+            <button type="button" onclick="reopenInstallerNow()" class="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white font-extrabold text-xs rounded-xl shadow transition shrink-0">
+                <i class="fa-solid fa-rocket mr-1.5"></i> Open Installer Screen Again
+            </button>
+        </div>
+    </div>
+
+    <!-- Installed Version Highlights & Release Changelog -->
+    <div id="changelogBox" class="aesthetic-card p-6 space-y-3 text-xs">
+        <div class="flex items-center justify-between border-b border-slate-100 pb-2.5">
+            <h2 class="text-sm font-extrabold text-slate-900"><i class="fa-solid fa-list-check text-pink-600 mr-1.5"></i> What's Included in Version v{{ app_version }}</h2>
+            <span class="px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 font-bold text-[10px]">Currently Installed</span>
+        </div>
+        <ul class="space-y-2 text-slate-700">
+            {% for ch in current_changes %}
+            <li class="flex items-start space-x-2">
+                <i class="fa-solid fa-circle-check text-emerald-500 mt-0.5"></i>
+                <span class="font-medium">{{ ch }}</span>
+            </li>
+            {% endfor %}
+        </ul>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+let progressTimer = null;
+let latestCheckData = null;
+
+function renderChangesList(items) {
+    if (!items || !items.length) return '';
+    return `<ul class="space-y-1.5 text-slate-700">${items.map(line =>
+        `<li class="flex items-start space-x-2"><i class="fa-solid fa-circle-check text-emerald-600 mt-0.5"></i><span class="font-medium">${line}</span></li>`
+    ).join('')}</ul>`;
+}
+
+function checkUpdatesNow() {
+    const box = document.getElementById('updateStatusBox');
+    box.innerHTML = `<div class="flex items-center space-x-3 text-slate-500"><i class="fa-solid fa-circle-notch fa-spin text-indigo-600 text-lg"></i><span class="font-bold">Checking for latest version &amp; updates...</span></div>`;
+
+    fetch('/api/updates/check')
+        .then(r => r.json())
+        .then(res => {
+            latestCheckData = res;
+            const topBtn = document.getElementById('topDownloadBtn');
+
+            if (res.update_available) {
+                if (topBtn && res.asset_size_mb) {
+                    topBtn.innerHTML = `<i class="fa-solid fa-download mr-1.5"></i> Download v${res.latest_version} (${res.asset_size_mb} MB)`;
+                }
+                const dlBtn = res.download_url
+                    ? `<button type="button" onclick="startUpdateDownload('${res.download_url}', '${res.asset_name}')" class="px-5 py-3 bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 text-white font-extrabold rounded-xl shadow-md transition"><i class="fa-solid fa-download mr-1.5"></i> Download &amp; Install v${res.latest_version} (${res.asset_size_mb} MB)</button>`
+                    : `<button type="button" onclick="checkUpdatesNow()" class="px-4 py-2.5 bg-indigo-600 text-white font-extrabold rounded-xl">Refresh Download Package</button>`;
+
+                box.innerHTML = `
+                    <div class="p-5 rounded-2xl bg-gradient-to-r from-emerald-50 to-teal-50 border border-emerald-200 space-y-4">
+                        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                            <div>
+                                <span class="px-2.5 py-0.5 rounded-full bg-emerald-600 text-white font-extrabold text-[10px] uppercase">New Update Alert</span>
+                                <h2 class="text-xl font-black text-slate-900 mt-1">Version v${res.latest_version} — ${res.release_name || 'Latest Update'}</h2>
+                                <p class="text-[11px] text-slate-500">Released: ${res.published_at || 'Latest'} &nbsp;•&nbsp; Installed: <strong>v${res.current_version}</strong> &nbsp;•&nbsp; Installer opens automatically after download</p>
+                            </div>
+                            ${dlBtn}
+                        </div>
+                        <div class="p-4 bg-white/95 rounded-xl border border-emerald-100 space-y-2">
+                            <h3 class="text-xs font-extrabold uppercase tracking-wider text-indigo-700">What's New in Version v${res.latest_version}:</h3>
+                            ${renderChangesList(res.changes)}
+                        </div>
+                    </div>`;
+            } else {
+                const hasPkg = Boolean(res.download_url);
+                const actionBtn = hasPkg
+                    ? `<button type="button" onclick="startUpdateDownload('${res.download_url}', '${res.asset_name}')" class="px-5 py-2.5 bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 text-white font-extrabold rounded-xl shadow-md transition shrink-0"><i class="fa-solid fa-download mr-1.5"></i> Download &amp; Install v${res.latest_version} (${res.asset_size_mb} MB)</button>`
+                    : `<button type="button" onclick="downloadLatestDirect()" class="px-5 py-2.5 bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 text-white font-extrabold rounded-xl shadow-md transition shrink-0"><i class="fa-solid fa-download mr-1.5"></i> Download Latest Update</button>`;
+
+                box.innerHTML = `
+                    <div class="p-5 rounded-2xl bg-indigo-50/70 border border-indigo-200 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                        <div class="flex items-center space-x-3.5">
+                            <div class="w-11 h-11 rounded-xl bg-emerald-100 text-emerald-600 flex items-center justify-center text-xl shrink-0"><i class="fa-solid fa-circle-check"></i></div>
+                            <div>
+                                <h3 class="text-base font-black text-slate-900">Installed Version: v${res.current_version}</h3>
+                                <p class="text-slate-600 mt-0.5">${res.message || 'Your software is up to date. Any newly pushed update will automatically alert you here.'}</p>
+                            </div>
+                        </div>
+                        ${actionBtn}
+                    </div>`;
+            }
+
+            // Render release history with Download & Install buttons
+            if (res.releases && res.releases.length > 0) {
+                const histHtml = res.releases.map(rel => `
+                    <div class="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-2">
+                        <div class="flex flex-wrap items-center justify-between gap-2">
+                            <div>
+                                <span class="font-black text-slate-900 text-sm">Version v${rel.version}</span>
+                                <span class="text-slate-400 text-[11px] ml-2">${rel.published_at || ''}</span>
+                                ${rel.is_newer ? '<span class="ml-2 px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[10px] font-bold">New Update</span>' : ''}
+                            </div>
+                            ${rel.download_url ? `<button type="button" onclick="startUpdateDownload('${rel.download_url}', '${rel.asset_name}')" class="px-3.5 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold rounded-lg text-[11px] shadow-sm"><i class="fa-solid fa-download mr-1"></i>Download &amp; Install (${rel.asset_size_mb} MB)</button>` : ''}
+                        </div>
+                        ${renderChangesList(rel.changes)}
+                    </div>`).join('');
+
+                document.getElementById('changelogBox').innerHTML = `
+                    <h2 class="text-sm font-extrabold text-slate-900 border-b border-slate-100 pb-2.5"><i class="fa-solid fa-clock-rotate-left text-indigo-600 mr-1.5"></i> Version History &amp; Changes</h2>
+                    <div class="space-y-3">${histHtml}</div>`;
+            }
+        })
+        .catch(() => {
+            box.innerHTML = `
+                <div class="p-5 rounded-2xl bg-indigo-50/70 border border-indigo-200 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                    <div class="flex items-center space-x-3.5">
+                        <div class="w-11 h-11 rounded-xl bg-indigo-100 text-indigo-600 flex items-center justify-center text-xl shrink-0"><i class="fa-solid fa-box-open"></i></div>
+                        <div>
+                            <h3 class="text-base font-black text-slate-900">Installed Version: v{{ app_version }}</h3>
+                            <p class="text-slate-600 mt-0.5">Click Check Now or Download Update to fetch the latest version.</p>
+                        </div>
+                    </div>
+                    <button type="button" onclick="downloadLatestDirect()" class="px-5 py-2.5 bg-gradient-to-r from-emerald-600 to-teal-600 text-white font-extrabold rounded-xl shadow-md"><i class="fa-solid fa-download mr-1.5"></i> Download Update</button>
+                </div>`;
+        });
+}
+
+function downloadLatestDirect() {
+    if (latestCheckData && latestCheckData.download_url) {
+        startUpdateDownload(latestCheckData.download_url, latestCheckData.asset_name);
+        return;
+    }
+    // Re-check live first and start downloading immediately if available
+    fetch('/api/updates/check')
+        .then(r => r.json())
+        .then(res => {
+            latestCheckData = res;
+            if (res && res.download_url) {
+                startUpdateDownload(res.download_url, res.asset_name);
+            } else {
+                alert('You are already on the latest installed version (v{{ app_version }}). As soon as a new version is published, downloading & installer launch will start automatically!');
+            }
+        });
+}
+
+function startUpdateDownload(url, assetName) {
+    if (!url) {
+        alert('Update package is being prepared. Please try again in a moment.');
+        return;
+    }
+    const card = document.getElementById('downloadProgressCard');
+    card.classList.remove('hidden');
+    card.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    document.getElementById('installActionDiv').classList.add('hidden');
+    document.getElementById('dlPctText').innerText = '0%';
+    document.getElementById('dlProgressBar').style.width = '0%';
+    document.getElementById('dlMsgText').innerText = 'Downloading latest update... Installer screen will open automatically once complete.';
+
+    fetch('/api/updates/download', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({ download_url: url, asset_name: assetName })
+    })
+    .then(r => r.json())
+    .then(res => {
+        if (!res.success) { alert(res.message); return; }
+        if (progressTimer) clearInterval(progressTimer);
+        progressTimer = setInterval(pollDownloadProgress, 500);
+    });
+}
+
+function pollDownloadProgress() {
+    fetch('/api/updates/progress')
+        .then(r => r.json())
+        .then(p => {
+            document.getElementById('dlPctText').innerText = p.percent + '%';
+            document.getElementById('dlProgressBar').style.width = p.percent + '%';
+            document.getElementById('dlMsgText').innerText = p.message || '';
+            document.getElementById('dlSizeText').innerText = `${p.downloaded_mb} MB / ${p.total_mb} MB`;
+            if (p.state === 'launched' || p.state === 'ready') {
+                clearInterval(progressTimer);
+                document.getElementById('installActionDiv').classList.remove('hidden');
+            } else if (p.state === 'error') {
+                clearInterval(progressTimer);
+                alert(p.message);
+            }
+        });
+}
+
+function reopenInstallerNow() {
+    fetch('/api/updates/install', { method: 'POST' })
+        .then(r => r.json())
+        .then(res => {
+            if (!res.success) alert(res.message);
+        });
+}
+
+document.addEventListener('DOMContentLoaded', checkUpdatesNow);
+</script>
+{% endblock %}

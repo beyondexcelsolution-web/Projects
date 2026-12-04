@@ -1,0 +1,61 @@
+name: Build & Publish vrishali_Digital_erp Update
+
+on:
+  push:
+    tags:
+      - 'vderp-v*'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-windows-installer:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout Projects Repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.10
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.10'
+
+      - name: Install Dependencies
+        working-directory: vrishali_Digital_erp
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt pyinstaller pytest
+
+      - name: Run Automated ERP Verification Suite
+        working-directory: vrishali_Digital_erp
+        run: |
+          python -m pytest tests/test_erp_full.py -v
+
+      - name: Build Console-less Windows EXE
+        working-directory: vrishali_Digital_erp
+        shell: pwsh
+        run: |
+          python create_icon.py
+          pyinstaller --noconfirm vrishali_Digital_erp.spec
+          Copy-Item app_icon.ico dist\vrishali_Digital_erp\app_icon.ico -Force
+
+      - name: Compile Inno Setup 6 Installer & Release Notes
+        working-directory: vrishali_Digital_erp
+        shell: pwsh
+        run: |
+          python -c "import re; from version import APP_VERSION, CURRENT_VERSION_CHANGES; p='installer_script.iss'; t=open(p,'r',encoding='utf-8').read(); t=re.sub(r'#define MyAppVersion \"[^\"]+\"', f'#define MyAppVersion \"{APP_VERSION} (15-Day Demo Edition)\"', t); open(p,'w',encoding='utf-8').write(t); open('release_notes.txt','w',encoding='utf-8').write('\n'.join('- ' + c for c in CURRENT_VERSION_CHANGES)); print('APP_VER=' + APP_VERSION)"
+          $ver = python -c "from version import APP_VERSION; print(APP_VERSION)"
+          echo "APP_VER=$ver" >> $env:GITHUB_ENV
+          $iscc = (Get-Command iscc -ErrorAction SilentlyContinue)?.Source
+          if (-not $iscc) { $iscc = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" }
+          & $iscc installer_script.iss
+
+      - name: Publish Release with Setup Installer
+        if: startsWith(github.ref, 'refs/tags/vderp-v')
+        uses: softprops/action-gh-release@v2
+        with:
+          name: "vrishali_Digital_erp v${{ env.APP_VER }}"
+          body_path: vrishali_Digital_erp/release_notes.txt
+          files: vrishali_Digital_erp/installer_output/vrishali_Digital_erp_15Day_Demo_Setup.exe
+          generate_release_notes: false

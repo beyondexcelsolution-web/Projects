@@ -1,0 +1,2167 @@
+import os
+import json
+import tempfile
+from functools import wraps
+from datetime import datetime, date, timedelta
+from flask import (
+    Blueprint, render_template, request, redirect, url_for,
+    flash, jsonify, session, send_file, Response, current_app
+)
+from werkzeug.security import generate_password_hash, check_password_hash
+from models import (
+    db, User, Customer, CustomerGroup, CustomerMediaRate, Designer,
+    MediaMaster, DigitalSlabRate, OffsetBulkRate,
+    Order, FlexOrderItem, DigitalOrderItem, OffsetOrderItem, OtherOrderItem,
+    PaymentReceipt, CustomerPayment, PaymentAllocation,
+    CreditWorkEntry, Quotation, QuotationItem,
+    Supplier, Purchase, SupplierPayment,
+    StockItem, StockTransaction, RollMediaMapping,
+    ExpenseCategory, Expense,
+    Employee, Attendance, SalaryPayout,
+    WhatsAppTemplate, AuditLog, ImportLog, CompanyProfile, MachineCounterLog
+)
+from calculations import to_dec, round2, calc_sqft, calc_flex_item, calc_order_totals, calc_prorata_salary
+import services
+import backup_manager
+import excel_io
+import export_utils
+import updater
+from version import APP_VERSION, APP_DISPLAY_NAME, DEFAULT_GITHUB_REPO, CURRENT_VERSION_CHANGES
+
+extra_bp = Blueprint('extra', __name__)
+
+
+def admin_required(f):
+    @wraps(f)
+    def decorated(*args, **kwargs):
+        if session.get('user_role', 'ADMIN') != 'ADMIN':
+            flash("Access Denied: Admin privileges required for this module.", "danger")
+            return redirect(url_for('dashboard'))
+        return f(*args, **kwargs)
+    return decorated
+
+
+def _get_db_path():
+    uri = current_app.config.get('SQLALCHEMY_DATABASE_URI', '')
+    if uri.startswith('sqlite:///'):
+        return uri.replace('sqlite:///', '', 1)
+    return ''
+
+
+def _generate_order_number():
+    profile = CompanyProfile.query.first()
+    prefix = (profile.invoice_prefix if profile and profile.invoice_prefix else "JOB").strip().upper()
+    year = datetime.now().year
+    last_order = Order.query.order_by(Order.id.desc()).first()
+    next_id = 1 if not last_order else last_order.id + 1
+    candidate = f"{prefix}-{year}-{next_id:04d}"
+    while Order.query.filter_by(job_number=candidate).first():
+        next_id += 1
+        candidate = f"{prefix}-{year}-{next_id:04d}"
+    return candidate
+
+
+# =========================================================
+# 1. AUTH, USERS & WORKSPACE MODE CHOOSER
+# =========================================================
+@extra_bp.route('/workspace')
+def workspace_chooser():
+    return render_template('workspace.html')
+
+
+@extra_bp.route('/set-mode/<mode>')
+def set_workspace_mode(mode):
+    if mode == 'billing':
+        session['workspace_mode'] = 'billing'
+        return redirect(url_for('extra.billing_home'))
+    else:
+        session['workspace_mode'] = 'admin'
+        return redirect(url_for('dashboard'))
+
+
+@extra_bp.route('/billing-home')
+def billing_home():
+    session['workspace_mode'] = 'billing'
+    today = date.today()
+    today_sales = db.session.query(db.func.sum(Order.grand_total)).filter(
+        Order.payment_status != 'CANCELLED',
+        db.func.date(Order.order_date) == today
+    ).scalar() or 0.0
+    today_count = Order.query.filter(
+        Order.payment_status != 'CANCELLED',
+        db.func.date(Order.order_date) == today
+    ).count()
+    unbilled_cw = CreditWorkEntry.query.filter_by(status='UNBILLED').count()
+    pending_orders = Order.query.filter(Order.payment_status.in_(['UNPAID', 'PARTIALLY_PAID'])).count()
+    return render_template(
+        'billing_home.html',
+        today_sales=today_sales,
+        today_count=today_count,
+        unbilled_cw=unbilled_cw,
+        pending_orders=pending_orders
+    )
+
+
+@extra_bp.route('/login', methods=['GET', 'POST'])
+def login():
+    if request.method == 'POST':
+        username = request.form.get('username', '').strip()
+        password = request.form.get('password', '')
+        user = User.query.filter_by(username=username, is_active=True).first()
+        if user and check_password_hash(user.password_hash, password):
+            session['user_id'] = user.id
+            session['username'] = user.username
+            session['full_name'] = user.full_name
+            session['user_role'] = user.role
+            services.log_audit("LOGIN", "User", user.username, f"Logged in ({user.role})", username=user.username)
+            db.session.commit()
+            flash(f"Welcome back, {user.full_name}!", "success")
+            return redirect(url_for('extra.workspace_chooser'))
+        flash("Invalid username or password.", "danger")
+    return render_template('login.html')
+
+
+@extra_bp.route('/logout')
+def logout():
+    uname = session.get('username', 'admin')
+    services.log_audit("LOGOUT", "User", uname, "Logged out", username=uname)
+    db.session.commit()
+    session.clear()
+    flash("Logged out successfully.", "info")
+    return redirect(url_for('extra.login'))
+
+
+@extra_bp.route('/users')
+@admin_required
+def users_list():
+    users = User.query.order_by(User.id.asc()).all()
+    return render_template('users.html', users=users)
+
+
+@extra_bp.route('/users/add', methods=['POST'])
+@admin_required
+def add_user():
+    username = request.form.get('username', '').strip().lower()
+    full_name = request.form.get('full_name', '').strip()
+    password = request.form.get('password', '').strip()
+    role = request.form.get('role', 'OPERATOR').upper()
+
+    if not username or not full_name or len(password) < 4:
+        flash("Username, Full Name, and Password (min 4 chars) are required.", "warning")
+        return redirect(url_for('extra.users_list'))
+
+    if User.query.filter_by(username=username).first():
+        flash("Username already exists.", "danger")
+        return redirect(url_for('extra.users_list'))
+
+    u = User(
+        username=username,
+        full_name=full_name,
+        password_hash=generate_password_hash(password, method="pbkdf2:sha256"),
+        role=role if role in ('ADMIN', 'OPERATOR') else 'OPERATOR',
+        is_active=True
+    )
+    db.session.add(u)
+    services.log_audit("CREATE_USER", "User", username, f"Role: {u.role}")
+    db.session.commit()
+    flash(f"User '{username}' created successfully!", "success")
+    return redirect(url_for('extra.users_list'))
+
+
+@extra_bp.route('/users/<int:user_id>/toggle', methods=['POST'])
+@admin_required
+def toggle_user(user_id):
+    u = User.query.get_or_404(user_id)
+    if u.username == 'admin':
+        flash("Primary Owner Admin account cannot be disabled.", "warning")
+        return redirect(url_for('extra.users_list'))
+    u.is_active = not u.is_active
+    services.log_audit("TOGGLE_USER", "User", u.username, f"Active={u.is_active}")
+    db.session.commit()
+    flash(f"User '{u.username}' status updated.", "info")
+    return redirect(url_for('extra.users_list'))
+
+
+# =========================================================
+# 2. WALK-IN QUICK BILLING (1-SCREEN COUNTER MODAL)
+# =========================================================
+@extra_bp.route('/api/orders/walkin', methods=['POST'])
+def api_walkin_quick_bill():
+    try:
+        data = request.get_json() or {}
+        item_name = (data.get('item_name') or 'Counter Print Job').strip()
+        qty = max(1, int(float(data.get('quantity') or 1)))
+        rate = float(round2(data.get('rate') or 0))
+        discount = float(round2(data.get('discount') or 0))
+        gst_percent = float(round2(data.get('gst_percent') or 0))
+        payment_mode = (data.get('payment_mode') or 'Cash').strip()
+        stock_item_id = data.get('stock_item_id')
+        stock_qty = float(round2(data.get('stock_qty') or 0))
+        notes = (data.get('notes') or 'Walk-in Quick Counter Sale').strip()
+
+        if rate <= 0:
+            return jsonify({'success': False, 'message': 'Rate must be greater than zero.'}), 400
+
+        # Optional stock availability check
+        st_item = None
+        if stock_item_id and stock_qty > 0:
+            st_item = StockItem.query.get(int(stock_item_id))
+            if st_item:
+                metrics = services.get_stock_item_metrics(st_item)
+                if metrics['balance'] < stock_qty:
+                    return jsonify({
+                        'success': False,
+                        'message': f"Insufficient stock for {st_item.name}. Available: {metrics['balance']} {st_item.unit}"
+                    }), 400
+
+        # Auto-find or auto-create 'Walk-in Customer'
+        walkin = Customer.query.filter(db.func.lower(Customer.name) == 'walk-in customer').first()
+        if not walkin:
+            walkin = Customer(
+                name='Walk-in Customer',
+                company_name='Counter Retail',
+                phone='0000000000',
+                opening_balance=0.0,
+                current_balance=0.0
+            )
+            db.session.add(walkin)
+            db.session.flush()
+
+        sub = float(round2(to_dec(qty) * to_dec(rate)))
+        totals = calc_order_totals(sub, discount, gst_percent)
+        grand = totals['grand_total']
+
+        job_no = _generate_order_number()
+        order = Order(
+            job_number=job_no,
+            customer_id=walkin.id,
+            subtotal=totals['subtotal'],
+            discount=totals['discount'],
+            gst_percent=totals['gst_percent'],
+            gst_amount=totals['gst_amount'],
+            grand_total=grand,
+            other_total=sub,
+            direct_paid=grand,
+            advance_paid=grand,
+            balance_amount=0.0,
+            payment_mode=payment_mode,
+            payment_status='PAID',
+            job_status='DELIVERED',
+            source_type='WALKIN',
+            notes=notes
+        )
+        db.session.add(order)
+        db.session.flush()
+
+        db.session.add(OtherOrderItem(
+            order_id=order.id,
+            item_name=item_name,
+            job_name='Walk-in Retail',
+            specification='Quick Counter Sale',
+            quantity=qty,
+            rate_per_unit=rate,
+            total_amount=sub
+        ))
+
+        db.session.add(PaymentReceipt(
+            order_id=order.id,
+            amount=grand,
+            payment_mode=payment_mode,
+            notes='Walk-in Quick Bill Full Payment'
+        ))
+
+        if st_item and stock_qty > 0:
+            metrics = services.get_stock_item_metrics(st_item)
+            u_cost = metrics['weighted_avg_cost']
+            c_amt = float(round2(to_dec(stock_qty) * to_dec(u_cost)))
+            db.session.add(StockTransaction(
+                stock_item_id=st_item.id,
+                txn_type='OUT',
+                quantity=stock_qty,
+                unit_cost=u_cost,
+                cost_amount=c_amt,
+                source='WALKIN_RETAIL',
+                ref_id=order.id,
+                notes=f"Walk-in sale {job_no}",
+                txn_date=date.today()
+            ))
+            order.media_cost = c_amt
+            order.total_cost = c_amt
+
+        services.log_audit("WALKIN_BILL", "Order", job_no, f"Item: {item_name}, Total: Rs.{grand}")
+        db.session.commit()
+
+        return jsonify({
+            'success': True,
+            'order_id': order.id,
+            'job_number': job_no,
+            'print_url': url_for('print_invoice', order_id=order.id),
+            'view_url': url_for('view_order', order_id=order.id)
+        })
+    except Exception as e:
+        db.session.rollback()
+        return jsonify({'success': False, 'message': str(e)}), 500
+
+
+# =========================================================
+# 3. ORDER EDIT, VOID/CANCEL & EXCEL EXPORT
+# =========================================================
+@extra_bp.route('/orders/<int:order_id>/cancel', methods=['POST'])
+@admin_required
+def cancel_order(order_id):
+    try:
+        order = services.void_cancel_order(order_id)
+        db.session.commit()
+        flash(f"Order {order.job_number} cancelled/voided safely. Payments converted to advance credit and stock/credit work restored.", "warning")
+    except Exception as e:
+        db.session.rollback()
+        flash(f"Cancel failed: {str(e)}", "danger")
+    return redirect(url_for('view_order', order_id=order_id))
+
+
+@extra_bp.route('/orders/<int:order_id>/edit', methods=['GET', 'POST'])
+@admin_required
+def edit_order(order_id):
+    order = Order.query.get_or_404(order_id)
+    if order.payment_status == 'CANCELLED':
+        flash("Cancelled orders cannot be edited.", "warning")
+        return redirect(url_for('view_order', order_id=order.id))
+
+    # Guard if external FIFO payment allocations exist
+    fifo_allocs = PaymentAllocation.query.filter_by(order_id=order.id, allocation_kind='FIFO').count()
+    if fifo_allocs > 0:
+        flash("This order has external FIFO payment allocations. Reverse those payments first before editing.", "warning")
+        return redirect(url_for('view_order', order_id=order.id))
+
+    if request.method == 'POST':
+        try:
+            old_cust_id = order.customer_id
+            order.customer_id = int(request.form.get('customer_id'))
+            d_id = request.form.get('designer_id')
+            order.designer_id = int(d_id) if d_id else None
+            due_str = request.form.get('due_date')
+            order.due_date = datetime.strptime(due_str, '%Y-%m-%d') if due_str else None
+            order.notes = request.form.get('notes', '')
+
+            # Replace line items cleanly
+            FlexOrderItem.query.filter_by(order_id=order.id).delete()
+            DigitalOrderItem.query.filter_by(order_id=order.id).delete()
+            OffsetOrderItem.query.filter_by(order_id=order.id).delete()
+            OtherOrderItem.query.filter_by(order_id=order.id).delete()
+
+            flex_items = json.loads(request.form.get('flex_items_json', '[]'))
+            flex_total = 0.0
+            for item in flex_items:
+                calc = calc_flex_item(
+                    item.get('width', 0), item.get('height', 0), item.get('unit', 'ft'),
+                    item.get('quantity', 1), item.get('rate_per_sqft', 0),
+                    item.get('design_charges', 0), item.get('rivet_charges', 0),
+                    item.get('framing_charges', 0), item.get('other_charges', 0)
+                )
+                fi = FlexOrderItem(
+                    order_id=order.id,
+                    media_name=item.get('media_name', 'Flex'),
+                    job_name=item.get('job_name', ''),
+                    width=float(to_dec(item.get('width', 0))),
+                    height=float(to_dec(item.get('height', 0))),
+                    unit=item.get('unit', 'ft'),
+                    quantity=int(float(to_dec(item.get('quantity', 1)))),
+                    total_sqft=calc['total_sqft'],
+                    rate_per_sqft=float(round2(item.get('rate_per_sqft', 0))),
+                    base_amount=calc['base_amount'],
+                    design_charges=float(round2(item.get('design_charges', 0))),
+                    rivet_charges=float(round2(item.get('rivet_charges', 0))),
+                    framing_charges=float(round2(item.get('framing_charges', 0))),
+                    other_charges=float(round2(item.get('other_charges', 0))),
+                    total_amount=calc['total_amount']
+                )
+                flex_total = float(round2(to_dec(flex_total) + to_dec(fi.total_amount)))
+                db.session.add(fi)
+            order.flex_total = flex_total
+
+            digital_items = json.loads(request.form.get('digital_items_json', '[]'))
+            digital_total = 0.0
+            for item in digital_items:
+                q = int(float(to_dec(item.get('quantity', 1))))
+                r = float(round2(item.get('rate_per_unit', 0)))
+                tot = float(round2(to_dec(q) * to_dec(r)))
+                di = DigitalOrderItem(
+                    order_id=order.id, media_name=item.get('media_name', '130 GSM'),
+                    job_name=item.get('job_name', ''), paper_size=item.get('paper_size', '18x23'),
+                    print_side=item.get('print_side', 'single'), color_type=item.get('color_type', 'color'),
+                    quantity=q, machine_impressions=int(item.get('machine_impressions', q)),
+                    rate_per_unit=r, total_amount=tot
+                )
+                digital_total = float(round2(to_dec(digital_total) + to_dec(tot)))
+                db.session.add(di)
+            order.digital_total = digital_total
+
+            offset_items = json.loads(request.form.get('offset_items_json', '[]'))
+            offset_total = 0.0
+            for item in offset_items:
+                tot = float(round2(item.get('total_amount', 0)))
+                oi = OffsetOrderItem(
+                    order_id=order.id, item_name=item.get('item_name', 'Pamphlet'),
+                    job_name=item.get('job_name', ''), paper_gsm=item.get('paper_gsm', '100 GSM'),
+                    size=item.get('size', 'A4'), quantity=int(float(to_dec(item.get('quantity', 1000)))),
+                    total_amount=tot
+                )
+                offset_total = float(round2(to_dec(offset_total) + to_dec(tot)))
+                db.session.add(oi)
+            order.offset_total = offset_total
+
+            other_items = json.loads(request.form.get('other_items_json', '[]'))
+            other_total = 0.0
+            for item in other_items:
+                q = int(float(to_dec(item.get('quantity', 1))))
+                r = float(round2(item.get('rate_per_unit', 0)))
+                tot = float(round2(to_dec(q) * to_dec(r)))
+                oth = OtherOrderItem(
+                    order_id=order.id, item_name=item.get('item_name', 'Custom'),
+                    job_name=item.get('job_name', ''), specification=item.get('specification', ''),
+                    quantity=q, rate_per_unit=r, total_amount=tot
+                )
+                other_total = float(round2(to_dec(other_total) + to_dec(tot)))
+                db.session.add(oth)
+            order.other_total = other_total
+
+            subtotal = float(round2(to_dec(flex_total) + to_dec(digital_total) + to_dec(offset_total) + to_dec(other_total)))
+            bill_design = float(round2(request.form.get('bill_design_charges', 0) or 0))
+            discount = float(round2(request.form.get('discount', 0) or 0))
+            gst_percent = float(round2(request.form.get('gst_percent', 0) or 0))
+            totals = calc_order_totals(subtotal, discount, gst_percent, bill_design)
+
+            order.subtotal = totals['subtotal']
+            order.bill_design_charges = totals['bill_design_charges']
+            order.discount = totals['discount']
+            order.gst_percent = totals['gst_percent']
+            order.gst_amount = totals['gst_amount']
+            order.grand_total = totals['grand_total']
+
+            paid_so_far = to_dec(order.advance_paid or 0)
+            new_bal = round2(max(to_dec(0), to_dec(order.grand_total) - paid_so_far))
+            order.balance_amount = float(new_bal)
+            if new_bal <= to_dec(0) and to_dec(order.grand_total) > to_dec(0):
+                order.payment_status = 'PAID'
+            elif paid_so_far > to_dec(0):
+                order.payment_status = 'PARTIALLY_PAID'
+            else:
+                order.payment_status = 'UNPAID'
+
+            db.session.flush()
+            services.auto_consume_roll_stock(order)
+            services.sync_customer_balance(order.customer_id)
+            if old_cust_id != order.customer_id:
+                services.sync_customer_balance(old_cust_id)
+
+            services.log_audit("EDIT_ORDER", "Order", order.job_number, f"Updated Grand Total: Rs.{order.grand_total}")
+            db.session.commit()
+            flash(f"Job Card {order.job_number} updated successfully!", "success")
+            return redirect(url_for('view_order', order_id=order.id))
+        except Exception as e:
+            db.session.rollback()
+            flash(f"Error updating order: {str(e)}", "danger")
+
+    customers = Customer.query.order_by(Customer.name.asc()).all()
+    designers = Designer.query.filter_by(is_active=True).all()
+    flex_medias = MediaMaster.query.filter_by(category='flex', is_active=True).all()
+    digital_medias = MediaMaster.query.filter_by(category='digital', is_active=True).all()
+    offset_medias = MediaMaster.query.filter_by(category='offset', is_active=True).all()
+    other_medias = MediaMaster.query.filter_by(category='other', is_active=True).all()
+    digital_slabs = DigitalSlabRate.query.all()
+    offset_bulk = OffsetBulkRate.query.all()
+    groups = CustomerGroup.query.all()
+
+    preload = {
+        "flex": [{
+            "id": i.id, "media_name": i.media_name, "job_name": i.job_name,
+            "width": i.width, "height": i.height, "unit": i.unit, "quantity": i.quantity,
+            "total_sqft": i.total_sqft, "rate_per_sqft": i.rate_per_sqft,
+            "base_amount": i.base_amount, "design_charges": i.design_charges,
+            "rivet_charges": i.rivet_charges, "framing_charges": i.framing_charges,
+            "other_charges": i.other_charges, "total_amount": i.total_amount
+        } for i in order.flex_items],
+        "digital": [{
+            "id": i.id, "media_name": i.media_name, "job_name": i.job_name,
+            "paper_size": i.paper_size, "print_side": i.print_side, "color_type": i.color_type,
+            "quantity": i.quantity, "machine_impressions": i.machine_impressions,
+            "rate_per_unit": i.rate_per_unit, "total_amount": i.total_amount
+        } for i in order.digital_items],
+        "offset": [{
+            "id": i.id, "item_name": i.item_name, "job_name": i.job_name,
+            "paper_gsm": i.paper_gsm, "size": i.size, "quantity": i.quantity,
+            "total_amount": i.total_amount
+        } for i in order.offset_items],
+        "other": [{
+            "id": i.id, "item_name": i.item_name, "job_name": i.job_name,
+            "specification": i.specification, "quantity": i.quantity,
+            "rate_per_unit": i.rate_per_unit, "total_amount": i.total_amount
+        } for i in order.other_items],
+    }
+
+    return render_template(
+        'orders/create.html',
+        edit_order=order,
+        preload_json=json.dumps(preload),
+        customers=customers,
+        designers=designers,
+        flex_medias=flex_medias,
+        digital_medias=digital_medias,
+        offset_medias=offset_medias,
+        other_medias=other_medias,
+        groups=groups,
+        slabs_json=json.dumps([{"media_name": s.media_name, "min_qty": s.min_qty, "max_qty": s.max_qty, "single": s.rate_single_side, "both": s.rate_both_side} for s in digital_slabs]),
+        offset_bulk_json=json.dumps([{"item_name": o.item_name, "paper_gsm": o.paper_gsm, "size": o.size, "qty": o.quantity, "price": o.total_price} for o in offset_bulk]),
+        today_date=order.due_date.strftime('%Y-%m-%d') if order.due_date else date.today().strftime('%Y-%m-%d')
+    )
+
+
+@extra_bp.route('/orders/export-excel')
+def export_orders_excel():
+    status_filter = request.args.get('status', 'ALL')
+    search_query = request.args.get('q', '').strip()
+    date_from = request.args.get('date_from', '').strip()
+    date_to = request.args.get('date_to', '').strip()
+
+    query = Order.query
+    if status_filter in ('PAID', 'PARTIALLY_PAID', 'UNPAID', 'CANCELLED'):
+        query = query.filter(Order.payment_status == status_filter)
+    if search_query:
+        query = query.join(Customer).filter(
+            db.or_(Order.job_number.ilike(f"%{search_query}%"), Customer.name.ilike(f"%{search_query}%"), Customer.phone.ilike(f"%{search_query}%"))
+        )
+    if date_from:
+        query = query.filter(db.func.date(Order.order_date) >= date_from)
+    if date_to:
+        query = query.filter(db.func.date(Order.order_date) <= date_to)
+
+    orders = query.order_by(Order.created_at.desc()).all()
+    data = excel_io.export_orders_excel_bytes(orders)
+    return Response(
+        data,
+        mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        headers={"Content-Disposition": f"attachment; filename=PrinterFlex_Orders_{date.today()}.xlsx"}
+    )
+
+
+# =========================================================
+# 4. CUSTOMER LEDGER & PER-MEDIA CUSTOM RATES
+# =========================================================
+@extra_bp.route('/customers/<int:cust_id>/ledger')
+def customer_ledger(cust_id):
+    summary = services.get_customer_ledger_summary(cust_id)
+    if not summary:
+        flash("Customer not found.", "danger")
+        return redirect(url_for('customers_list'))
+    wa_reminder_url = services.render_whatsapp_url("PAYMENT_REMINDER", summary['customer'].phone, {
+        "customer": summary['customer'].name,
+        "due": f"{summary['total_pending']:,.2f}"
+    })
+    return render_template('customers/ledger.html', summary=summary, wa_reminder_url=wa_reminder_url)
+
+
+@extra_bp.route('/customers/<int:cust_id>/ledger/print')
+def customer_ledger_print(cust_id):
+    summary = services.get_customer_ledger_summary(cust_id)
+    company = CompanyProfile.query.first()
+    return render_template('customers/ledger_print.html', summary=summary, company=company, today=date.today())
+
+
+@extra_bp.route('/customers/<int:cust_id>/media-rates', methods=['GET', 'POST'])
+def customer_media_rates(cust_id):
+    cust = Customer.query.get_or_404(cust_id)
+    flex_medias = MediaMaster.query.filter_by(category='flex', is_active=True).all()
+
+    if request.method == 'POST':
+        CustomerMediaRate.query.filter_by(customer_id=cust.id).delete()
+        for m in flex_medias:
+            val = request.form.get(f"rate_{m.id}", "").strip()
+            if val:
+                try:
+                    rate_f = float(round2(val))
+                    if rate_f > 0:
+                        db.session.add(CustomerMediaRate(
+                            customer_id=cust.id,
+                            media_name=m.name,
+                            custom_rate=rate_f
+                        ))
+                except Exception:
+                    pass
+        services.log_audit("UPDATE_MEDIA_RATES", "Customer", cust.id, f"Updated selective media rates for {cust.name}")
+        db.session.commit()
+        flash(f"Custom media rates saved for {cust.name}!", "success")
+        return redirect(url_for('customers_list'))
+
+    existing_map = {r.media_name: r.custom_rate for r in cust.media_rates}
+    return render_template('customers/media_rates.html', customer=cust, flex_medias=flex_medias, existing_map=existing_map)
+
+
+# =========================================================
+# 5. PENDING RECEIVABLES & FIFO PAYMENTS / ADVANCES
+# =========================================================
+@extra_bp.route('/pending')
+def pending_receivables():
+    customers = Customer.query.order_by(Customer.name.asc()).all()
+    rows = []
+    tot_opening = tot_order_due = tot_pending = tot_advance = 0.0
+    for c in customers:
+        s = services.get_customer_ledger_summary(c.id)
+        if s['total_pending'] > 0 or s['advance_balance'] > 0:
+            wa_url = services.render_whatsapp_url("PAYMENT_REMINDER", c.phone, {
+                "customer": c.name,
+                "due": f"{s['total_pending']:,.2f}"
+            })
+            s['wa_url'] = wa_url
+            rows.append(s)
+            tot_opening += s['opening_remaining']
+            tot_order_due += s['order_due']
+            tot_pending += s['total_pending']
+            tot_advance += s['advance_balance']
+    rows.sort(key=lambda r: r['total_pending'], reverse=True)
+    return render_template(
+        'pending.html',
+        rows=rows,
+        tot_opening=tot_opening,
+        tot_order_due=tot_order_due,
+        tot_pending=tot_pending,
+        tot_advance=tot_advance
+    )
+
+
+@extra_bp.route('/payments')
+def payments_page():
+    preselect_cust = request.args.get('customer_id', type=int)
+    preselect_type = request.args.get('type', 'PAYMENT')
+    customers = Customer.query.order_by(Customer.name.asc()).all()
+    payments = CustomerPayment.query.order_by(CustomerPayment.id.desc()).limit(100).all()
+    cust_summaries = {c.id: services.get_customer_ledger_summary(c.id) for c in customers}
+    return render_template(
+        'payments.html',
+        customers=customers,
+        payments=payments,
+        cust_summaries=cust_summaries,
+        preselect_cust=preselect_cust,
+        preselect_type=preselect_type,
+        today=date.today().strftime('%Y-%m-%d')
+    )
+
+
+@extra_bp.route('/payments/add', methods=['POST'])
+def add_customer_payment():
+    try:
+        cust_id = int(request.form.get('customer_id'))
+        amount = float(request.form.get('amount', 0) or 0)
+        p_type = request.form.get('payment_type', 'PAYMENT')
+        mode = request.form.get('payment_mode', 'Cash')
+        ref = request.form.get('reference_no', '').strip()
+        notes = request.form.get('notes', '').strip()
+        p_date_str = request.form.get('payment_date', '')
+        p_date = datetime.strptime(p_date_str, '%Y-%m-%d').date() if p_date_str else date.today()
+        apply_fifo = request.form.get('apply_fifo') == 'on'
+
+        cp = services.record_customer_payment(
+            customer_id=cust_id,
+            amount=amount,
+            payment_mode=mode,
+            payment_type=p_type,
+            apply_to_pending=apply_fifo,
+            reference_no=ref,
+            notes=notes,
+            payment_date=p_date
+        )
+        db.session.commit()
+        flash(f"Receipt {cp.receipt_no} (Rs.{cp.amount:,.2f}) saved! Applied: Rs.{cp.applied_amount:,.2f}, Advance: Rs.{cp.remaining_advance:,.2f}", "success")
+    except Exception as e:
+        db.session.rollback()
+        flash(f"Error recording payment: {str(e)}", "danger")
+    return redirect(url_for('extra.payments_page'))
+
+
+@extra_bp.route('/payments/<int:payment_id>/receipt')
+def print_payment_receipt(payment_id):
+    cp = CustomerPayment.query.get_or_404(payment_id)
+    company = CompanyProfile.query.first()
+    summary = services.get_customer_ledger_summary(cp.customer_id)
+    tpl_key = "ADVANCE_DEPOSIT" if cp.payment_type == "DEPOSIT" else "PAYMENT_RECEIPT"
+    wa_url = services.render_whatsapp_url(tpl_key, cp.customer.phone, {
+        "customer": cp.customer.name,
+        "receipt_no": cp.receipt_no,
+        "date": cp.payment_date.strftime('%d-%b-%Y') if cp.payment_date else '',
+        "amount": f"{cp.amount:,.2f}",
+        "mode": cp.payment_mode,
+        "due": f"{summary['total_pending']:,.2f}"
+    })
+    return render_template('payment_receipt_print.html', payment=cp, company=company, summary=summary, wa_url=wa_url)
+
+
+@extra_bp.route('/payments/<int:payment_id>/reverse', methods=['POST'])
+@admin_required
+def reverse_payment(payment_id):
+    try:
+        services.reverse_customer_payment(payment_id)
+        db.session.commit()
+        flash("Payment reversed cleanly and invoice balances restored!", "warning")
+    except Exception as e:
+        db.session.rollback()
+        flash(f"Reversal failed: {str(e)}", "danger")
+    return redirect(url_for('extra.payments_page'))
+
+
+# =========================================================
+# 6. CREDIT WORK REGISTER
+# =========================================================
+@extra_bp.route('/credit-work')
+def credit_work_list():
+    status_filter = request.args.get('status', 'UNBILLED')
+    cust_filter = request.args.get('customer_id', type=int)
+
+    q = CreditWorkEntry.query
+    if status_filter in ('UNBILLED', 'BILLED'):
+        q = q.filter_by(status=status_filter)
+    if cust_filter:
+        q = q.filter_by(customer_id=cust_filter)
+
+    entries = q.order_by(CreditWorkEntry.work_date.desc(), CreditWorkEntry.id.desc()).all()
+    customers = Customer.query.order_by(Customer.name.asc()).all()
+    medias = MediaMaster.query.filter_by(is_active=True).all()
+    total_unbilled = db.session.query(db.func.sum(CreditWorkEntry.amount)).filter_by(status='UNBILLED').scalar() or 0.0
+    return render_template(
+        'credit_work.html',
+        entries=entries,
+        customers=customers,
+        medias=medias,
+        status_filter=status_filter,
+        cust_filter=cust_filter,
+        total_unbilled=total_unbilled,
+        today=date.today().strftime('%Y-%m-%d')
+    )
+
+
+@extra_bp.route('/credit-work/add', methods=['POST'])
+def add_credit_work():
+    try:
+        cust_id = int(request.form.get('customer_id'))
+        w_date_str = request.form.get('work_date', '')
+        w_date = datetime.strptime(w_date_str, '%Y-%m-%d').date() if w_date_str else date.today()
+        cat = request.form.get('category', 'flex')
+        media_name = request.form.get('media_name', '').strip()
+        desc = request.form.get('description', '').strip()
+        width = float(to_dec(request.form.get('width') or 0))
+        height = float(to_dec(request.form.get('height') or 0))
+        unit = request.form.get('unit', 'ft')
+        qty = max(1, int(float(to_dec(request.form.get('quantity') or 1))))
+        rate = float(round2(request.form.get('rate') or 0))
+        notes = request.form.get('notes', '').strip()
+
+        if cat == 'flex' and width > 0 and height > 0:
+            _, t_sqft = calc_sqft(width, height, unit, qty)
+            sqft_f = float(round2(t_sqft))
+            amt = float(round2(t_sqft * to_dec(rate)))
+        else:
+            sqft_f = 0.0
+            amt = float(round2(to_dec(qty) * to_dec(rate)))
+
+        cw = CreditWorkEntry(
+            customer_id=cust_id, work_date=w_date, category=cat,
+            media_name=media_name or desc or 'Print Job', description=desc,
+            width=width, height=height, unit=unit, quantity=qty,
+            total_sqft=sqft_f, rate=rate, amount=amt, status='UNBILLED', notes=notes
+        )
+        db.session.add(cw)
+        services.log_audit("ADD_CREDIT_WORK", "CreditWork", cust_id, f"{cw.media_name} Rs.{amt}")
+        db.session.commit()
+        flash("Credit work entry logged successfully!", "success")
+    except Exception as e:
+        db.session.rollback()
+        flash(f"Error adding credit work: {str(e)}", "danger")
+    return redirect(url_for('extra.credit_work_list'))
+
+
+@extra_bp.route('/credit-work/<int:entry_id>/delete', methods=['POST'])
+def delete_credit_work(entry_id):
+    cw = CreditWorkEntry.query.get_or_404(entry_id)
+    if cw.status == 'BILLED':
+        flash("Billed credit work cannot be deleted. Cancel the linked order first.", "warning")
+    else:
+        db.session.delete(cw)
+        db.session.commit()
+        flash("Credit work entry deleted.", "info")
+    return redirect(url_for('extra.credit_work_list'))
+
+
+@extra_bp.route('/credit-work/bill-selected', methods=['POST'])
+def bill_selected_credit_work():
+    ids = request.form.getlist('entry_ids')
+    if not ids:
+        flash("Please select at least one unbilled entry.", "warning")
+        return redirect(url_for('extra.credit_work_list'))
+
+    int_ids = [int(i) for i in ids]
+    entries = CreditWorkEntry.query.filter(CreditWorkEntry.id.in_(int_ids), CreditWorkEntry.status == 'UNBILLED').all()
+    if not entries:
+        flash("No valid unbilled entries selected.", "warning")
+        return redirect(url_for('extra.credit_work_list'))
+
+    # Single-customer guard
+    cust_ids = {e.customer_id for e in entries}
+    if len(cust_ids) > 1:
+        flash("All selected credit work entries must belong to the SAME customer!", "danger")
+        return redirect(url_for('extra.credit_work_list'))
+
+    id_csv = ",".join(str(e.id) for e in entries)
+    return redirect(url_for('new_order', credit_work_ids=id_csv))
+
+
+# =========================================================
+# 7. QUOTATIONS / ESTIMATES
+# =========================================================
+@extra_bp.route('/quotations')
+def quotations_list():
+    quotes = Quotation.query.order_by(Quotation.id.desc()).all()
+    return render_template('quotations/list.html', quotes=quotes)
+
+
+@extra_bp.route('/quotations/new', methods=['GET', 'POST'])
+def new_quotation():
+    if request.method == 'POST':
+        try:
+            cust_id = int(request.form.get('customer_id'))
+            valid_str = request.form.get('valid_until', '')
+            valid_until = datetime.strptime(valid_str, '%Y-%m-%d').date() if valid_str else (date.today() + timedelta(days=15))
+            items = json.loads(request.form.get('items_json', '[]'))
+            if not items:
+                flash("Add at least one item to create a quotation.", "warning")
+                return redirect(url_for('extra.new_quotation'))
+
+            subtotal = to_dec(0)
+            parsed_items = []
+            for it in items:
+                cat = it.get('category', 'flex')
+                w = float(to_dec(it.get('width', 0)))
+                h = float(to_dec(it.get('height', 0)))
+                u = it.get('unit', 'ft')
+                q = max(1, int(float(to_dec(it.get('quantity', 1)))))
+                rate = float(round2(it.get('rate', 0)))
+                disc = float(round2(it.get('discount', 0)))
+                if cat == 'flex' and w > 0 and h > 0:
+                    _, t_sqft = calc_sqft(w, h, u, q)
+                    sqft_f = float(round2(t_sqft))
+                    line_amt = float(round2(max(to_dec(0), t_sqft * to_dec(rate) - to_dec(disc))))
+                else:
+                    sqft_f = 0.0
+                    line_amt = float(round2(max(to_dec(0), to_dec(q) * to_dec(rate) - to_dec(disc))))
+                subtotal += to_dec(line_amt)
+                parsed_items.append({
+                    "category": cat, "media_name": it.get('media_name', 'Print Item'),
+                    "description": it.get('description', ''), "width": w, "height": h,
+                    "unit": u, "quantity": q, "total_sqft": sqft_f,
+                    "rate": rate, "discount": disc, "total_amount": line_amt
+                })
+
+            bill_disc = float(round2(request.form.get('discount', 0) or 0))
+            gst_pct = float(round2(request.form.get('gst_percent', 0) or 0))
+            totals = calc_order_totals(subtotal, bill_disc, gst_pct)
+
+            q_no = services.get_next_sequence("QT", Quotation, Quotation.quote_number)
+            qt = Quotation(
+                quote_number=q_no, customer_id=cust_id, quote_date=date.today(),
+                valid_until=valid_until, subtotal=totals['subtotal'],
+                discount=totals['discount'], gst_percent=totals['gst_percent'],
+                gst_amount=totals['gst_amount'], grand_total=totals['grand_total'],
+                status='OPEN', notes=request.form.get('notes', '')
+            )
+            db.session.add(qt)
+            db.session.flush()
+
+            for pi in parsed_items:
+                db.session.add(QuotationItem(quotation_id=qt.id, **pi))
+
+            services.log_audit("CREATE_QUOTATION", "Quotation", q_no, f"Total: Rs.{qt.grand_total}")
+            db.session.commit()
+            flash(f"Quotation {q_no} created!", "success")
+            return redirect(url_for('extra.quotations_list'))
+        except Exception as e:
+            db.session.rollback()
+            flash(f"Error creating quotation: {str(e)}", "danger")
+
+    customers = Customer.query.order_by(Customer.name.asc()).all()
+    medias = MediaMaster.query.filter_by(is_active=True).all()
+    return render_template(
+        'quotations/create.html',
+        customers=customers,
+        medias=medias,
+        default_valid=(date.today() + timedelta(days=15)).strftime('%Y-%m-%d')
+    )
+
+
+@extra_bp.route('/quotations/<int:quote_id>/print')
+def print_quotation(quote_id):
+    qt = Quotation.query.get_or_404(quote_id)
+    company = CompanyProfile.query.first()
+    return render_template('quotations/print.html', qt=qt, company=company)
+
+
+@extra_bp.route('/quotations/<int:quote_id>/convert', methods=['POST'])
+def convert_quotation(quote_id):
+    qt = Quotation.query.get_or_404(quote_id)
+    if qt.status == 'CONVERTED' and qt.converted_order_id:
+        flash("Quotation is already converted.", "info")
+        return redirect(url_for('view_order', order_id=qt.converted_order_id))
+
+    try:
+        job_no = _generate_order_number()
+        order = Order(
+            job_number=job_no,
+            customer_id=qt.customer_id,
+            subtotal=qt.subtotal,
+            discount=qt.discount,
+            gst_percent=qt.gst_percent,
+            gst_amount=qt.gst_amount,
+            grand_total=qt.grand_total,
+            balance_amount=qt.grand_total,
+            payment_status='UNPAID',
+            job_status='PENDING',
+            source_type='QUOTATION',
+            notes=f"Converted from Quotation {qt.quote_number}. {qt.notes or ''}"
+        )
+        db.session.add(order)
+        db.session.flush()
+
+        flex_t = digital_t = offset_t = other_t = 0.0
+        for it in qt.items:
+            if it.category == 'flex':
+                db.session.add(FlexOrderItem(
+                    order_id=order.id, media_name=it.media_name, job_name=it.description,
+                    width=it.width, height=it.height, unit=it.unit, quantity=it.quantity,
+                    total_sqft=it.total_sqft, rate_per_sqft=it.rate,
+                    base_amount=it.total_amount, total_amount=it.total_amount
+                ))
+                flex_t += it.total_amount
+            elif it.category == 'digital':
+                db.session.add(DigitalOrderItem(
+                    order_id=order.id, media_name=it.media_name, job_name=it.description,
+                    quantity=it.quantity, machine_impressions=it.quantity,
+                    rate_per_unit=it.rate, total_amount=it.total_amount
+                ))
+                digital_t += it.total_amount
+            elif it.category == 'offset':
+                db.session.add(OffsetOrderItem(
+                    order_id=order.id, item_name=it.media_name, job_name=it.description,
+                    quantity=it.quantity, total_amount=it.total_amount
+                ))
+                offset_t += it.total_amount
+            else:
+                db.session.add(OtherOrderItem(
+                    order_id=order.id, item_name=it.media_name, job_name=it.description,
+                    quantity=it.quantity, rate_per_unit=it.rate, total_amount=it.total_amount
+                ))
+                other_t += it.total_amount
+
+        order.flex_total = flex_t
+        order.digital_total = digital_t
+        order.offset_total = offset_t
+        order.other_total = other_t
+        db.session.flush()
+
+        services.auto_consume_roll_stock(order)
+        qt.status = 'CONVERTED'
+        qt.converted_order_id = order.id
+        services.sync_customer_balance(qt.customer_id)
+        services.log_audit("CONVERT_QUOTATION", "Quotation", qt.quote_number, f"Converted to {order.job_number}")
+        db.session.commit()
+        flash(f"Quotation {qt.quote_number} converted into Job Card {order.job_number}!", "success")
+        return redirect(url_for('view_order', order_id=order.id))
+    except Exception as e:
+        db.session.rollback()
+        flash(f"Conversion failed: {str(e)}", "danger")
+        return redirect(url_for('extra.quotations_list'))
+
+
+@extra_bp.route('/quotations/<int:quote_id>/delete', methods=['POST'])
+def delete_quotation(quote_id):
+    qt = Quotation.query.get_or_404(quote_id)
+    if qt.status == 'CONVERTED':
+        flash("Converted quotation cannot be deleted.", "warning")
+    else:
+        db.session.delete(qt)
+        db.session.commit()
+        flash("Quotation deleted.", "info")
+    return redirect(url_for('extra.quotations_list'))
+
+
+# =========================================================
+# 8. SUPPLIERS, PURCHASES & SUPPLIER LEDGER
+# =========================================================
+@extra_bp.route('/suppliers')
+def suppliers_list():
+    suppliers = Supplier.query.order_by(Supplier.name.asc()).all()
+    sup_data = [services.get_supplier_ledger(s.id) for s in suppliers]
+    purchases = Purchase.query.order_by(Purchase.id.desc()).limit(30).all()
+    stock_items = StockItem.query.filter_by(is_active=True).order_by(StockItem.name.asc()).all()
+    total_payable = sum(d['payable_balance'] for d in sup_data)
+    return render_template(
+        'suppliers/list.html',
+        sup_data=sup_data,
+        suppliers=suppliers,
+        purchases=purchases,
+        stock_items=stock_items,
+        total_payable=total_payable,
+        today=date.today().strftime('%Y-%m-%d')
+    )
+
+
+@extra_bp.route('/suppliers/add', methods=['POST'])
+def add_supplier():
+    try:
+        s = Supplier(
+            name=request.form.get('name', '').strip(),
+            company_name=request.form.get('company_name', '').strip(),
+            phone=request.form.get('phone', '').strip(),
+            email=request.form.get('email', '').strip(),
+            gstin=request.form.get('gstin', '').strip(),
+            address=request.form.get('address', '').strip(),
+            opening_payable=float(round2(request.form.get('opening_payable', 0) or 0))
+        )
+        db.session.add(s)
+        services.log_audit("ADD_SUPPLIER", "Supplier", s.name, f"Opening payable Rs.{s.opening_payable}")
+        db.session.commit()
+        flash(f"Supplier '{s.name}' added!", "success")
+    except Exception as e:
+        db.session.rollback()
+        flash(f"Error adding supplier: {str(e)}", "danger")
+    return redirect(url_for('extra.suppliers_list'))
+
+
+@extra_bp.route('/purchases/add', methods=['POST'])
+def add_purchase():
+    try:
+        sup_id = int(request.form.get('supplier_id'))
+        p_date_str = request.form.get('purchase_date', '')
+        p_date = datetime.strptime(p_date_str, '%Y-%m-%d').date() if p_date_str else date.today()
+        sub = float(round2(request.form.get('subtotal', 0) or 0))
+        other_c = float(round2(request.form.get('other_charges', 0) or 0))
+        grand = float(round2(to_dec(sub) + to_dec(other_c)))
+        paid_now = float(round2(request.form.get('paid_amount', 0) or 0))
+        due = float(round2(max(to_dec(0), to_dec(grand) - to_dec(paid_now))))
+
+        stock_item_id = request.form.get('stock_item_id')
+        stock_item_id = int(stock_item_id) if stock_item_id else None
+        stock_qty = float(round2(request.form.get('stock_qty', 0) or 0))
+
+        p_no = services.get_next_sequence("PUR", Purchase, Purchase.purchase_no)
+        pur = Purchase(
+            purchase_no=p_no, supplier_id=sup_id, purchase_date=p_date,
+            bill_ref=request.form.get('bill_ref', '').strip(),
+            description=request.form.get('description', '').strip(),
+            subtotal=sub, other_charges=other_c, grand_total=grand,
+            paid_amount=paid_now, due_amount=due,
+            stock_item_id=stock_item_id, stock_qty=stock_qty,
+            notes=request.form.get('notes', '').strip()
+        )
+        db.session.add(pur)
+        db.session.flush()
+
+        # Auto Stock-IN if linked to a Stock Item
+        if stock_item_id and stock_qty > 0:
+            unit_cost = float(round2(to_dec(grand) / to_dec(stock_qty)))
+            db.session.add(StockTransaction(
+                stock_item_id=stock_item_id,
+                txn_type='IN',
+                quantity=stock_qty,
+                unit_cost=unit_cost,
+                cost_amount=grand,
+                source='PURCHASE',
+                ref_id=pur.id,
+                notes=f"Auto Stock-IN from {p_no}",
+                txn_date=p_date
+            ))
+
+        services.log_audit("ADD_PURCHASE", "Purchase", p_no, f"Total Rs.{grand}, StockQty: {stock_qty}")
+        db.session.commit()
+        flash(f"Purchase {p_no} recorded" + (" & Stock-IN updated!" if stock_item_id and stock_qty > 0 else "!"), "success")
+    except Exception as e:
+        db.session.rollback()
+        flash(f"Error saving purchase: {str(e)}", "danger")
+    return redirect(url_for('extra.suppliers_list'))
+
+
+@extra_bp.route('/supplier-payments/add', methods=['POST'])
+def add_supplier_payment():
+    try:
+        sup_id = int(request.form.get('supplier_id'))
+        amount = float(round2(request.form.get('amount', 0) or 0))
+        if amount <= 0:
+            raise ValueError("Payment amount must be greater than zero.")
+        p_date_str = request.form.get('payment_date', '')
+        p_date = datetime.strptime(p_date_str, '%Y-%m-%d').date() if p_date_str else date.today()
+        sp = SupplierPayment(
+            supplier_id=sup_id,
+            payment_date=p_date,
+            amount=amount,
+            payment_mode=request.form.get('payment_mode', 'Cash'),
+            reference_no=request.form.get('reference_no', '').strip(),
+            notes=request.form.get('notes', '').strip()
+        )
+        db.session.add(sp)
+        services.log_audit("SUPPLIER_PAYMENT", "Supplier", sup_id, f"Paid Rs.{amount}")
+        db.session.commit()
+        flash(f"Supplier payment of Rs.{amount:,.2f} recorded!", "success")
+    except Exception as e:
+        db.session.rollback()
+        flash(f"Error: {str(e)}", "danger")
+    return redirect(url_for('extra.suppliers_list'))
+
+
+@extra_bp.route('/suppliers/<int:sup_id>/ledger')
+def supplier_ledger(sup_id):
+    data = services.get_supplier_ledger(sup_id)
+    if not data:
+        flash("Supplier not found.", "danger")
+        return redirect(url_for('extra.suppliers_list'))
+    return render_template('suppliers/ledger.html', data=data)
+
+
+# =========================================================
+# 9. STOCK & ROLL MANAGEMENT
+# =========================================================
+@extra_bp.route('/stock')
+def stock_page():
+    items = StockItem.query.order_by(StockItem.name.asc()).all()
+    stock_rows = []
+    total_valuation = 0.0
+    low_count = 0
+    for it in items:
+        m = services.get_stock_item_metrics(it)
+        total_valuation += m['valuation']
+        if m['is_low']:
+            low_count += 1
+        stock_rows.append({"item": it, **m})
+
+    mappings = RollMediaMapping.query.all()
+    flex_medias = MediaMaster.query.filter_by(category='flex', is_active=True).all()
+    recent_txns = StockTransaction.query.order_by(StockTransaction.id.desc()).limit(30).all()
+    return render_template(
+        'stock/list.html',
+        stock_rows=stock_rows,
+        items=items,
+        mappings=mappings,
+        flex_medias=flex_medias,
+        recent_txns=recent_txns,
+        total_valuation=total_valuation,
+        low_count=low_count,
+        today=date.today().strftime('%Y-%m-%d')
+    )
+
+
+@extra_bp.route('/stock/item/add', methods=['POST'])
+def add_stock_item():
+    try:
+        it = StockItem(
+            name=request.form.get('name', '').strip(),
+            category=request.form.get('category', 'Flex Roll').strip(),
+            unit=request.form.get('unit', 'sqft').strip(),
+            opening_qty=float(round2(request.form.get('opening_qty', 0) or 0)),
+            purchase_rate=float(round2(request.form.get('purchase_rate', 0) or 0)),
+            min_stock=float(round2(request.form.get('min_stock', 100) or 0)),
+            roll_gap_inches=float(round2(request.form.get('roll_gap_inches', 0) or 0))
+        )
+        db.session.add(it)
+        services.log_audit("ADD_STOCK_ITEM", "StockItem", it.name, f"Opening {it.opening_qty} {it.unit}")
+        db.session.commit()
+        flash(f"Stock item '{it.name}' added!", "success")
+    except Exception as e:
+        db.session.rollback()
+        flash(f"Error adding stock item: {str(e)}", "danger")
+    return redirect(url_for('extra.stock_page'))
+
+
+@extra_bp.route('/stock/txn/add', methods=['POST'])
+def add_stock_txn():
+    try:
+        item_id = int(request.form.get('stock_item_id'))
+        txn_type = request.form.get('txn_type', 'IN').upper()
+        qty = float(round2(request.form.get('quantity', 0) or 0))
+        unit_cost = float(round2(request.form.get('unit_cost', 0) or 0))
+        notes = request.form.get('notes', '').strip()
+
+        it = StockItem.query.get_or_404(item_id)
+        metrics = services.get_stock_item_metrics(it)
+
+        if txn_type == 'OUT':
+            if qty <= 0:
+                raise ValueError("Quantity must be greater than zero.")
+            if metrics['balance'] < qty:
+                raise ValueError(f"Insufficient stock! Available balance: {metrics['balance']} {it.unit}")
+            if unit_cost <= 0:
+                unit_cost = metrics['weighted_avg_cost']
+        elif txn_type == 'IN':
+            if qty <= 0:
+                raise ValueError("Quantity must be greater than zero.")
+            if unit_cost <= 0:
+                unit_cost = it.purchase_rate
+
+        cost_amt = float(round2(abs(to_dec(qty)) * to_dec(unit_cost)))
+        db.session.add(StockTransaction(
+            stock_item_id=it.id, txn_type=txn_type, quantity=qty,
+            unit_cost=unit_cost, cost_amount=cost_amt,
+            source='MANUAL', notes=notes, txn_date=date.today()
+        ))
+        services.log_audit("STOCK_TXN", "StockItem", it.name, f"{txn_type} {qty} {it.unit}")
+        db.session.commit()
+        flash(f"Stock {txn_type} entry recorded for {it.name}!", "success")
+    except Exception as e:
+        db.session.rollback()
+        flash(f"Stock error: {str(e)}", "danger")
+    return redirect(url_for('extra.stock_page'))
+
+
+@extra_bp.route('/stock/mapping/add', methods=['POST'])
+def add_roll_mapping():
+    media_name = request.form.get('media_name', '').strip()
+    stock_item_id = int(request.form.get('stock_item_id'))
+    existing = RollMediaMapping.query.filter_by(media_name=media_name).first()
+    if existing:
+        existing.stock_item_id = stock_item_id
+    else:
+        db.session.add(RollMediaMapping(media_name=media_name, stock_item_id=stock_item_id))
+    db.session.commit()
+    flash(f"Mapped '{media_name}' to roll stock!", "success")
+    return redirect(url_for('extra.stock_page'))
+
+
+@extra_bp.route('/stock/mapping/<int:map_id>/delete', methods=['POST'])
+def delete_roll_mapping(map_id):
+    m = RollMediaMapping.query.get_or_404(map_id)
+    db.session.delete(m)
+    db.session.commit()
+    flash("Roll mapping removed.", "info")
+    return redirect(url_for('extra.stock_page'))
+
+
+# =========================================================
+# 10. BUSINESS EXPENSES (ADMIN-ONLY)
+# =========================================================
+@extra_bp.route('/expenses')
+@admin_required
+def expenses_page():
+    date_from = request.args.get('date_from', '').strip()
+    date_to = request.args.get('date_to', '').strip()
+    cat_filter = request.args.get('category', '').strip()
+
+    q = Expense.query
+    if date_from:
+        q = q.filter(Expense.expense_date >= date_from)
+    if date_to:
+        q = q.filter(Expense.expense_date <= date_to)
+    if cat_filter:
+        q = q.filter(Expense.category == cat_filter)
+
+    expenses = q.order_by(Expense.expense_date.desc(), Expense.id.desc()).all()
+    categories = ExpenseCategory.query.order_by(ExpenseCategory.name.asc()).all()
+    total_exp = sum(e.amount for e in expenses)
+    return render_template(
+        'expenses.html',
+        expenses=expenses,
+        categories=categories,
+        total_exp=total_exp,
+        date_from=date_from,
+        date_to=date_to,
+        cat_filter=cat_filter,
+        today=date.today().strftime('%Y-%m-%d')
+    )
+
+
+@extra_bp.route('/expenses/add', methods=['POST'])
+@admin_required
+def add_expense():
+    try:
+        e_date_str = request.form.get('expense_date', '')
+        e_date = datetime.strptime(e_date_str, '%Y-%m-%d').date() if e_date_str else date.today()
+        amt = float(round2(request.form.get('amount', 0) or 0))
+        if amt <= 0:
+            raise ValueError("Amount must be greater than zero.")
+        ex = Expense(
+            expense_date=e_date,
+            category=request.form.get('category', 'Miscellaneous').strip(),
+            description=request.form.get('description', '').strip(),
+            amount=amt,
+            payment_mode=request.form.get('payment_mode', 'Cash'),
+            reference_no=request.form.get('reference_no', '').strip()
+        )
+        db.session.add(ex)
+        services.log_audit("ADD_EXPENSE", "Expense", ex.category, f"Rs.{amt} - {ex.description}")
+        db.session.commit()
+        flash("Expense recorded!", "success")
+    except Exception as e:
+        db.session.rollback()
+        flash(f"Error: {str(e)}", "danger")
+    return redirect(url_for('extra.expenses_page'))
+
+
+@extra_bp.route('/expenses/<int:exp_id>/delete', methods=['POST'])
+@admin_required
+def delete_expense(exp_id):
+    ex = Expense.query.get_or_404(exp_id)
+    db.session.delete(ex)
+    services.log_audit("DELETE_EXPENSE", "Expense", exp_id, f"Deleted Rs.{ex.amount}")
+    db.session.commit()
+    flash("Expense deleted.", "info")
+    return redirect(url_for('extra.expenses_page'))
+
+
+@extra_bp.route('/expenses/category/add', methods=['POST'])
+@admin_required
+def add_expense_category():
+    name = request.form.get('name', '').strip()
+    if name and not ExpenseCategory.query.filter_by(name=name).first():
+        db.session.add(ExpenseCategory(name=name))
+        db.session.commit()
+        flash(f"Category '{name}' added!", "success")
+    return redirect(url_for('extra.expenses_page'))
+
+
+# =========================================================
+# 11. REPORTS: OPERATIONAL P&L & AUDIT LOG (NO GST REGISTERS)
+# =========================================================
+@extra_bp.route('/reports')
+@admin_required
+def reports_page():
+    date_from = request.args.get('date_from', '').strip()
+    date_to = request.args.get('date_to', '').strip()
+
+    pnl = services.compute_operational_pnl(date_from or None, date_to or None)
+    audit_logs = AuditLog.query.order_by(AuditLog.id.desc()).limit(100).all()
+    return render_template(
+        'reports.html',
+        pnl=pnl,
+        audit_logs=audit_logs,
+        date_from=date_from,
+        date_to=date_to
+    )
+
+
+# =========================================================
+# 12. EXCEL IMPORT / EXPORT & TEMPLATE GENERATOR
+# =========================================================
+@extra_bp.route('/excel')
+def excel_page():
+    logs = ImportLog.query.order_by(ImportLog.id.desc()).limit(20).all()
+    return render_template('excel_io.html', logs=logs)
+
+
+@extra_bp.route('/excel/template')
+def download_excel_template():
+    data = excel_io.generate_blank_template_bytes()
+    return Response(
+        data,
+        mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        headers={"Content-Disposition": "attachment; filename=PrinterFlex_Import_Template.xlsx"}
+    )
+
+
+@extra_bp.route('/excel/export-all')
+def export_all_excel():
+    data = excel_io.export_all_erp_excel_bytes()
+    return Response(
+        data,
+        mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        headers={"Content-Disposition": f"attachment; filename=PrinterFlex_Full_Export_{date.today()}.xlsx"}
+    )
+
+
+@extra_bp.route('/api/excel/preview', methods=['POST'])
+def api_excel_preview():
+    f = request.files.get('file')
+    if not f or not f.filename.lower().endswith('.xlsx'):
+        return jsonify({'success': False, 'message': 'Please upload a valid .xlsx Excel file.'}), 400
+    try:
+        res = excel_io.preview_excel_workbook(f.read())
+        return jsonify({'success': True, **res})
+    except Exception as e:
+        return jsonify({'success': False, 'message': str(e)}), 400
+
+
+@extra_bp.route('/api/excel/commit', methods=['POST'])
+def api_excel_commit():
+    f = request.files.get('file')
+    if not f or not f.filename.lower().endswith('.xlsx'):
+        return jsonify({'success': False, 'message': 'Please upload a valid .xlsx Excel file.'}), 400
+    options = {
+        'duplicate_policy': request.form.get('duplicate_policy', 'SKIP'),
+        'default_unpaid_status': request.form.get('default_unpaid_status', 'UNPAID'),
+    }
+    res = excel_io.commit_excel_import(f.read(), f.filename, _get_db_path(), options)
+    return jsonify(res)
+
+
+# =========================================================
+# 13. HR: EMPLOYEES, ATTENDANCE & SALARY (ADMIN-ONLY)
+# =========================================================
+@extra_bp.route('/hr')
+@admin_required
+def hr_page():
+    att_date_str = request.args.get('att_date', date.today().strftime('%Y-%m-%d'))
+    month_str = request.args.get('month', date.today().strftime('%Y-%m'))
+    att_date = datetime.strptime(att_date_str, '%Y-%m-%d').date()
+
+    employees = Employee.query.order_by(Employee.name.asc()).all()
+    day_atts = {a.employee_id: a.status for a in Attendance.query.filter_by(att_date=att_date).all()}
+    payouts = SalaryPayout.query.order_by(SalaryPayout.id.desc()).limit(30).all()
+
+    # Compute monthly attendance summary per employee for quick preview
+    month_summary = {}
+    for emp in employees:
+        m_atts = Attendance.query.filter(
+            Attendance.employee_id == emp.id,
+            db.func.strftime('%Y-%m', Attendance.att_date) == month_str
+        ).all()
+        p_days = sum(1 for a in m_atts if a.status == 'PRESENT')
+        h_days = sum(1 for a in m_atts if a.status == 'HALF_DAY')
+        ab_days = sum(1 for a in m_atts if a.status in ('ABSENT', 'LEAVE'))
+        sal_calc = calc_prorata_salary(emp.monthly_salary, p_days, h_days)
+        month_summary[emp.id] = {
+            "present": p_days, "half": h_days, "absent": ab_days,
+            "earned": sal_calc['earned_salary']
+        }
+
+    return render_template(
+        'hr.html',
+        employees=employees,
+        day_atts=day_atts,
+        payouts=payouts,
+        month_summary=month_summary,
+        att_date=att_date_str,
+        month_str=month_str
+    )
+
+
+@extra_bp.route('/hr/employee/add', methods=['POST'])
+@admin_required
+def add_employee():
+    emp = Employee(
+        name=request.form.get('name', '').strip(),
+        role=request.form.get('role', 'Operator').strip(),
+        phone=request.form.get('phone', '').strip(),
+        monthly_salary=float(round2(request.form.get('monthly_salary', 0) or 0)),
+        is_active=True
+    )
+    db.session.add(emp)
+    services.log_audit("ADD_EMPLOYEE", "Employee", emp.name, f"Salary Rs.{emp.monthly_salary}")
+    db.session.commit()
+    flash(f"Employee '{emp.name}' added!", "success")
+    return redirect(url_for('extra.hr_page'))
+
+
+@extra_bp.route('/hr/attendance/save', methods=['POST'])
+@admin_required
+def save_attendance():
+    att_date_str = request.form.get('att_date', date.today().strftime('%Y-%m-%d'))
+    att_date = datetime.strptime(att_date_str, '%Y-%m-%d').date()
+    employees = Employee.query.filter_by(is_active=True).all()
+    for emp in employees:
+        st = request.form.get(f"att_{emp.id}")
+        if st in ('PRESENT', 'HALF_DAY', 'ABSENT', 'LEAVE'):
+            rec = Attendance.query.filter_by(employee_id=emp.id, att_date=att_date).first()
+            if rec:
+                rec.status = st
+            else:
+                db.session.add(Attendance(employee_id=emp.id, att_date=att_date, status=st))
+    db.session.commit()
+    flash(f"Attendance saved for {att_date_str}!", "success")
+    return redirect(url_for('extra.hr_page', att_date=att_date_str))
+
+
+@extra_bp.route('/hr/salary/generate', methods=['POST'])
+@admin_required
+def generate_salary():
+    try:
+        emp_id = int(request.form.get('employee_id'))
+        month_year = request.form.get('month_year', date.today().strftime('%Y-%m'))
+        present = int(request.form.get('present_days', 0) or 0)
+        half = int(request.form.get('half_days', 0) or 0)
+        bonus = float(round2(request.form.get('bonus', 0) or 0))
+        deduction = float(round2(request.form.get('deduction', 0) or 0))
+        mode = request.form.get('payment_mode', 'Cash')
+        notes = request.form.get('notes', '').strip()
+
+        emp = Employee.query.get_or_404(emp_id)
+        calc = calc_prorata_salary(emp.monthly_salary, present, half, bonus, deduction)
+        payout = SalaryPayout(
+            employee_id=emp.id, month_year=month_year,
+            present_days=present, half_days=half, absent_days=max(0, 30 - present - half),
+            base_salary=emp.monthly_salary, earned_salary=calc['earned_salary'],
+            bonus=calc['bonus'], deduction=calc['deduction'], net_payable=calc['net_payable'],
+            payment_mode=mode, paid_date=date.today(), notes=notes
+        )
+        db.session.add(payout)
+        services.log_audit("SALARY_PAYOUT", "Employee", emp.name, f"{month_year}: Net Rs.{calc['net_payable']}")
+        db.session.commit()
+        flash(f"Salary payout generated for {emp.name}: Rs.{calc['net_payable']:,.2f}", "success")
+    except Exception as e:
+        db.session.rollback()
+        flash(f"Salary error: {str(e)}", "danger")
+    return redirect(url_for('extra.hr_page'))
+
+
+# =========================================================
+# 14. WHATSAPP TEMPLATES
+# =========================================================
+@extra_bp.route('/whatsapp-templates')
+def whatsapp_templates_page():
+    templates = WhatsAppTemplate.query.order_by(WhatsAppTemplate.id.asc()).all()
+    return render_template('whatsapp_templates.html', templates=templates)
+
+
+@extra_bp.route('/whatsapp-templates/save', methods=['POST'])
+def save_whatsapp_template():
+    t_id = int(request.form.get('template_id'))
+    tpl = WhatsAppTemplate.query.get_or_404(t_id)
+    tpl.title = request.form.get('title', tpl.title).strip()
+    tpl.body = request.form.get('body', tpl.body).strip()
+    services.log_audit("UPDATE_WA_TEMPLATE", "WhatsAppTemplate", tpl.template_key, "Updated template text")
+    db.session.commit()
+    flash(f"Template '{tpl.title}' updated!", "success")
+    return redirect(url_for('extra.whatsapp_templates_page'))
+
+
+# =========================================================
+# 15. SQLITE BACKUP & RESTORE (ADMIN-ONLY)
+# =========================================================
+@extra_bp.route('/backup')
+@admin_required
+def backup_page():
+    db_path = _get_db_path()
+    profile = CompanyProfile.query.first()
+    ext_path = profile.external_backup_path if profile else ""
+    ok, integrity_msg = backup_manager.verify_sqlite_integrity(db_path)
+    backups = backup_manager.list_backups(ext_path)
+    db_size_kb = round(os.path.getsize(db_path) / 1024.0, 1) if os.path.exists(db_path) else 0
+    return render_template(
+        'backup.html',
+        integrity_ok=ok,
+        integrity_msg=integrity_msg,
+        backups=backups,
+        db_path=db_path,
+        db_size_kb=db_size_kb,
+        backup_dir=backup_manager.get_backup_dir(ext_path)
+    )
+
+
+@extra_bp.route('/backup/create', methods=['POST'])
+@admin_required
+def create_backup():
+    profile = CompanyProfile.query.first()
+    ext_path = profile.external_backup_path if profile else ""
+    meta, err = backup_manager.create_sqlite_backup(_get_db_path(), label="manual", external_path=ext_path)
+    if err:
+        flash(f"Backup failed: {err}", "danger")
+    else:
+        services.log_audit("CREATE_BACKUP", "Backup", meta['filename'], f"SHA256: {meta['sha256'][:12]}")
+        db.session.commit()
+        flash(f"Verified SQLite backup created: {meta['filename']} (SHA-256 verified)", "success")
+    return redirect(url_for('extra.backup_page'))
+
+
+@extra_bp.route('/backup/download/<filename>')
+@admin_required
+def download_backup(filename):
+    safe_name = os.path.basename(filename)
+    profile = CompanyProfile.query.first()
+    ext_path = profile.external_backup_path if profile else ""
+    fpath = os.path.join(backup_manager.get_backup_dir(ext_path), safe_name)
+    if not os.path.exists(fpath):
+        flash("Backup file not found.", "danger")
+        return redirect(url_for('extra.backup_page'))
+    return send_file(fpath, as_attachment=True, download_name=safe_name)
+
+
+@extra_bp.route('/backup/restore', methods=['POST'])
+@admin_required
+def restore_backup():
+    f = request.files.get('backup_file')
+    if not f or not (f.filename.endswith('.sqlite') or f.filename.endswith('.db')):
+        flash("Please upload a valid .sqlite or .db backup file.", "warning")
+        return redirect(url_for('extra.backup_page'))
+
+    profile = CompanyProfile.query.first()
+    ext_path = profile.external_backup_path if profile else ""
+    tmp_fd, tmp_path = tempfile.mkstemp(suffix=".sqlite")
+    os.close(tmp_fd)
+    try:
+        f.save(tmp_path)
+        db.session.remove()
+        ok, msg = backup_manager.restore_sqlite_backup(_get_db_path(), tmp_path, external_path=ext_path)
+        if ok:
+            flash(msg, "success")
+        else:
+            flash(msg, "danger")
+    finally:
+        if os.path.exists(tmp_path):
+            os.remove(tmp_path)
+    return redirect(url_for('extra.backup_page'))
+
+
+# =========================================================
+# 16. EDITABLE MASTERS IN SETTINGS (MEDIA, SLABS, OFFSET, GROUPS, DESIGNERS)
+# =========================================================
+@extra_bp.route('/settings/media/add', methods=['POST'])
+@admin_required
+def settings_add_media():
+    m = MediaMaster(
+        category=request.form.get('category', 'flex'),
+        name=request.form.get('name', '').strip(),
+        unit=request.form.get('unit', 'sqft').strip(),
+        default_rate=float(round2(request.form.get('default_rate', 0) or 0)),
+        is_active=True
+    )
+    if m.name:
+        db.session.add(m)
+        db.session.commit()
+        flash(f"Media '{m.name}' added!", "success")
+    return redirect(url_for('settings'))
+
+
+@extra_bp.route('/settings/media/<int:media_id>/toggle', methods=['POST'])
+@admin_required
+def settings_toggle_media(media_id):
+    m = MediaMaster.query.get_or_404(media_id)
+    m.is_active = not m.is_active
+    db.session.commit()
+    flash(f"Media '{m.name}' {'activated' if m.is_active else 'deactivated'}.", "info")
+    return redirect(url_for('settings'))
+
+
+@extra_bp.route('/settings/media/<int:media_id>/delete', methods=['POST'])
+@admin_required
+def settings_delete_media(media_id):
+    m = MediaMaster.query.get_or_404(media_id)
+    db.session.delete(m)
+    db.session.commit()
+    flash(f"Media '{m.name}' deleted.", "info")
+    return redirect(url_for('settings'))
+
+
+@extra_bp.route('/settings/digital-slab/add', methods=['POST'])
+@admin_required
+def settings_add_digital_slab():
+    s = DigitalSlabRate(
+        media_name=request.form.get('media_name', '').strip(),
+        min_qty=int(request.form.get('min_qty', 1) or 1),
+        max_qty=int(request.form.get('max_qty', 100) or 100),
+        rate_single_side=float(round2(request.form.get('rate_single_side', 10) or 0)),
+        rate_both_side=float(round2(request.form.get('rate_both_side', 18) or 0))
+    )
+    if s.media_name:
+        db.session.add(s)
+        db.session.commit()
+        flash("Digital slab rate added!", "success")
+    return redirect(url_for('settings'))
+
+
+@extra_bp.route('/settings/digital-slab/<int:slab_id>/delete', methods=['POST'])
+@admin_required
+def settings_delete_digital_slab(slab_id):
+    s = DigitalSlabRate.query.get_or_404(slab_id)
+    db.session.delete(s)
+    db.session.commit()
+    flash("Digital slab removed.", "info")
+    return redirect(url_for('settings'))
+
+
+@extra_bp.route('/settings/offset-bulk/add', methods=['POST'])
+@admin_required
+def settings_add_offset_bulk():
+    o = OffsetBulkRate(
+        item_name=request.form.get('item_name', '').strip(),
+        paper_gsm=request.form.get('paper_gsm', '100 GSM').strip(),
+        size=request.form.get('size', 'A4').strip(),
+        quantity=int(request.form.get('quantity', 1000) or 1000),
+        total_price=float(round2(request.form.get('total_price', 1000) or 0))
+    )
+    if o.item_name:
+        db.session.add(o)
+        db.session.commit()
+        flash("Offset bulk rate added!", "success")
+    return redirect(url_for('settings'))
+
+
+@extra_bp.route('/settings/offset-bulk/<int:rate_id>/delete', methods=['POST'])
+@admin_required
+def settings_delete_offset_bulk(rate_id):
+    o = OffsetBulkRate.query.get_or_404(rate_id)
+    db.session.delete(o)
+    db.session.commit()
+    flash("Offset bulk rate removed.", "info")
+    return redirect(url_for('settings'))
+
+
+@extra_bp.route('/settings/group/add', methods=['POST'])
+@admin_required
+def settings_add_group():
+    name = request.form.get('name', '').strip()
+    if name and not CustomerGroup.query.filter_by(name=name).first():
+        g = CustomerGroup(
+            name=name,
+            discount_percentage=float(round2(request.form.get('discount_percentage', 0) or 0)),
+            flex_rate_modifier=float(round2(request.form.get('flex_rate_modifier', 0) or 0)),
+            description=request.form.get('description', '').strip()
+        )
+        db.session.add(g)
+        db.session.commit()
+        flash(f"Customer Group '{name}' added!", "success")
+    return redirect(url_for('settings'))
+
+
+@extra_bp.route('/settings/designer/add', methods=['POST'])
+@admin_required
+def settings_add_designer():
+    name = request.form.get('name', '').strip()
+    if name:
+        db.session.add(Designer(name=name, phone=request.form.get('phone', '').strip(), is_active=True))
+        db.session.commit()
+        flash(f"Designer '{name}' added!", "success")
+    return redirect(url_for('settings'))
+
+
+# =========================================================
+# 17. UNIVERSAL EXCEL & PDF EXPORT FOR EVERY PAGE
+# =========================================================
+@extra_bp.route('/export/<entity>/<fmt>')
+def universal_export(entity, fmt):
+    fmt = fmt.lower()
+    if fmt not in ('excel', 'pdf'):
+        flash("Unsupported export format.", "warning")
+        return redirect(url_for('dashboard'))
+
+    title, headers, rows, subtitle = export_utils.get_entity_export_dataset(entity, request.args)
+    safe_entity = "".join(c for c in entity if c.isalnum() or c == '_')
+    stamp = date.today().strftime('%Y-%m-%d')
+
+    if fmt == 'excel':
+        data = export_utils.build_excel_bytes(title, headers, rows, subtitle)
+        return Response(
+            data,
+            mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            headers={"Content-Disposition": f"attachment; filename={APP_DISPLAY_NAME}_{safe_entity}_{stamp}.xlsx"}
+        )
+    else:
+        data = export_utils.build_pdf_bytes(title, headers, rows, subtitle)
+        return Response(
+            data,
+            mimetype="application/pdf",
+            headers={"Content-Disposition": f"attachment; filename={APP_DISPLAY_NAME}_{safe_entity}_{stamp}.pdf"}
+        )
+
+
+# =========================================================
+# 18. UNIVERSAL BULK EDIT / SAVE & BULK DELETE API
+# =========================================================
+@extra_bp.route('/api/bulk/<entity>/delete', methods=['POST'])
+def api_bulk_delete(entity):
+    try:
+        payload = request.get_json() or {}
+        raw_ids = payload.get('ids', [])
+        ids = [int(i) for i in raw_ids if str(i).isdigit()]
+        if not ids:
+            return jsonify({'success': False, 'message': 'No records selected.'}), 400
+
+        is_admin = session.get('user_role', 'ADMIN') == 'ADMIN'
+        affected = 0
+
+        if entity == 'orders':
+            if not is_admin:
+                return jsonify({'success': False, 'message': 'Admin role required to void/delete orders.'}), 403
+            for oid in ids:
+                o = Order.query.get(oid)
+                if o and o.payment_status != 'CANCELLED':
+                    services.void_cancel_order(oid)
+                    affected += 1
+            msg = f"Safely voided/cancelled {affected} order(s). Payments converted to customer advance and stock restored."
+
+        elif entity == 'customers':
+            if not is_admin:
+                return jsonify({'success': False, 'message': 'Admin role required to delete customers.'}), 403
+            skipped = 0
+            for cid in ids:
+                c = Customer.query.get(cid)
+                if c:
+                    if len(c.orders) > 0 or len(c.customer_payments) > 0:
+                        skipped += 1
+                    else:
+                        db.session.delete(c)
+                        affected += 1
+            msg = f"Deleted {affected} customer(s)." + (f" Skipped {skipped} with existing orders/payments." if skipped else "")
+
+        elif entity == 'payments':
+            if not is_admin:
+                return jsonify({'success': False, 'message': 'Admin role required to reverse payments.'}), 403
+            for pid in ids:
+                services.reverse_customer_payment(pid)
+                affected += 1
+            msg = f"Reversed {affected} payment receipt(s) and restored invoice dues."
+
+        elif entity == 'credit_work':
+            for wid in ids:
+                cw = CreditWorkEntry.query.get(wid)
+                if cw and cw.status == 'UNBILLED':
+                    db.session.delete(cw)
+                    affected += 1
+            msg = f"Deleted {affected} unbilled credit work entry(s)."
+
+        elif entity == 'quotations':
+            for qid in ids:
+                qt = Quotation.query.get(qid)
+                if qt and qt.status != 'CONVERTED':
+                    db.session.delete(qt)
+                    affected += 1
+            msg = f"Deleted {affected} quotation(s)."
+
+        elif entity == 'suppliers':
+            if not is_admin:
+                return jsonify({'success': False, 'message': 'Admin role required.'}), 403
+            for sid in ids:
+                s = Supplier.query.get(sid)
+                if s and len(s.purchases) == 0 and len(s.payments) == 0:
+                    db.session.delete(s)
+                    affected += 1
+            msg = f"Deleted {affected} supplier(s) without linked transactions."
+
+        elif entity == 'stock':
+            if not is_admin:
+                return jsonify({'success': False, 'message': 'Admin role required.'}), 403
+            for st_id in ids:
+                st = StockItem.query.get(st_id)
+                if st:
+                    db.session.delete(st)
+                    affected += 1
+            msg = f"Deleted {affected} stock item(s)."
+
+        elif entity == 'expenses':
+            if not is_admin:
+                return jsonify({'success': False, 'message': 'Admin role required.'}), 403
+            for eid in ids:
+                ex = Expense.query.get(eid)
+                if ex:
+                    db.session.delete(ex)
+                    affected += 1
+            msg = f"Deleted {affected} expense entry(s)."
+
+        elif entity == 'hr':
+            if not is_admin:
+                return jsonify({'success': False, 'message': 'Admin role required.'}), 403
+            for emp_id in ids:
+                emp = Employee.query.get(emp_id)
+                if emp:
+                    db.session.delete(emp)
+                    affected += 1
+            msg = f"Deleted {affected} employee record(s)."
+
+        elif entity == 'machine_counter':
+            for mid in ids:
+                ml = MachineCounterLog.query.get(mid)
+                if ml:
+                    db.session.delete(ml)
+                    affected += 1
+            msg = f"Deleted {affected} machine counter log(s)."
+
+        else:
+            return jsonify({'success': False, 'message': f'Unknown entity: {entity}'}), 400
+
+        services.log_audit("BULK_DELETE", entity, f"{affected} items", msg)
+        db.session.commit()
+        return jsonify({'success': True, 'affected': affected, 'message': msg})
+    except Exception as e:
+        db.session.rollback()
+        return jsonify({'success': False, 'message': str(e)}), 500
+
+
+@extra_bp.route('/api/bulk/<entity>/edit', methods=['POST'])
+def api_bulk_edit(entity):
+    try:
+        payload = request.get_json() or {}
+        raw_ids = payload.get('ids', [])
+        updates = payload.get('updates', {})
+        ids = [int(i) for i in raw_ids if str(i).isdigit()]
+        if not ids or not updates:
+            return jsonify({'success': False, 'message': 'Select rows and specify at least one field to update.'}), 400
+
+        affected = 0
+
+        if entity == 'orders':
+            for oid in ids:
+                o = Order.query.get(oid)
+                if not o or o.payment_status == 'CANCELLED':
+                    continue
+                if updates.get('job_status') in ('PENDING', 'IN_DESIGN', 'IN_PRINTING', 'READY', 'DELIVERED'):
+                    o.job_status = updates['job_status']
+                if updates.get('designer_id') and str(updates['designer_id']).isdigit():
+                    o.designer_id = int(updates['designer_id'])
+                if updates.get('due_date'):
+                    o.due_date = datetime.strptime(updates['due_date'], '%Y-%m-%d')
+                affected += 1
+
+        elif entity == 'customers':
+            for cid in ids:
+                c = Customer.query.get(cid)
+                if not c:
+                    continue
+                if updates.get('group_id') and str(updates['group_id']).isdigit():
+                    c.group_id = int(updates['group_id'])
+                if updates.get('custom_flex_rate'):
+                    c.custom_flex_rate = float(round2(updates['custom_flex_rate']))
+                if updates.get('state'):
+                    c.state = updates['state'].strip()
+                if updates.get('credit_limit'):
+                    c.credit_limit = float(round2(updates['credit_limit']))
+                affected += 1
+
+        elif entity == 'credit_work':
+            for wid in ids:
+                cw = CreditWorkEntry.query.get(wid)
+                if not cw or cw.status == 'BILLED':
+                    continue
+                if updates.get('category') in ('flex', 'digital', 'offset', 'other'):
+                    cw.category = updates['category']
+                if updates.get('rate'):
+                    r = float(round2(updates['rate']))
+                    cw.rate = r
+                    if cw.total_sqft > 0:
+                        cw.amount = float(round2(to_dec(cw.total_sqft) * to_dec(r)))
+                    else:
+                        cw.amount = float(round2(to_dec(cw.quantity) * to_dec(r)))
+                affected += 1
+
+        elif entity == 'quotations':
+            for qid in ids:
+                qt = Quotation.query.get(qid)
+                if not qt or qt.status == 'CONVERTED':
+                    continue
+                if updates.get('valid_until'):
+                    qt.valid_until = datetime.strptime(updates['valid_until'], '%Y-%m-%d').date()
+                if updates.get('status') in ('OPEN', 'CANCELLED'):
+                    qt.status = updates['status']
+                affected += 1
+
+        elif entity == 'stock':
+            for sid in ids:
+                st = StockItem.query.get(sid)
+                if not st:
+                    continue
+                if updates.get('category'):
+                    st.category = updates['category'].strip()
+                if updates.get('min_stock'):
+                    st.min_stock = float(round2(updates['min_stock']))
+                if updates.get('roll_gap_inches'):
+                    st.roll_gap_inches = float(round2(updates['roll_gap_inches']))
+                affected += 1
+
+        elif entity == 'expenses':
+            if session.get('user_role', 'ADMIN') != 'ADMIN':
+                return jsonify({'success': False, 'message': 'Admin role required.'}), 403
+            for eid in ids:
+                ex = Expense.query.get(eid)
+                if not ex:
+                    continue
+                if updates.get('category'):
+                    ex.category = updates['category'].strip()
+                if updates.get('payment_mode'):
+                    ex.payment_mode = updates['payment_mode'].strip()
+                affected += 1
+
+        elif entity == 'hr':
+            if session.get('user_role', 'ADMIN') != 'ADMIN':
+                return jsonify({'success': False, 'message': 'Admin role required.'}), 403
+            for emp_id in ids:
+                emp = Employee.query.get(emp_id)
+                if not emp:
+                    continue
+                if updates.get('role'):
+                    emp.role = updates['role'].strip()
+                if updates.get('monthly_salary'):
+                    emp.monthly_salary = float(round2(updates['monthly_salary']))
+                if updates.get('is_active') in ('true', 'false'):
+                    emp.is_active = (updates['is_active'] == 'true')
+                affected += 1
+
+        elif entity == 'suppliers':
+            for sid in ids:
+                s = Supplier.query.get(sid)
+                if not s:
+                    continue
+                if updates.get('address'):
+                    s.address = updates['address'].strip()
+                affected += 1
+
+        elif entity == 'machine_counter':
+            for mid in ids:
+                ml = MachineCounterLog.query.get(mid)
+                if not ml:
+                    continue
+                if updates.get('machine_name'):
+                    ml.machine_name = updates['machine_name'].strip()
+                if updates.get('notes'):
+                    ml.notes = updates['notes'].strip()
+                affected += 1
+
+        else:
+            return jsonify({'success': False, 'message': f'Bulk edit not supported for {entity}.'}), 400
+
+        services.log_audit("BULK_EDIT", entity, f"{affected} items", json.dumps(updates))
+        db.session.commit()
+        return jsonify({'success': True, 'affected': affected, 'message': f"Saved bulk changes to {affected} record(s)!"})
+    except Exception as e:
+        db.session.rollback()
+        return jsonify({'success': False, 'message': str(e)}), 500
+
+
+# =========================================================
+# 19. SOFTWARE AUTO-UPDATER ROUTES (CLEAN CLIENT UI)
+# =========================================================
+@extra_bp.route('/updates')
+def updates_page():
+    return render_template('updates.html', app_version=APP_VERSION, current_changes=CURRENT_VERSION_CHANGES)
+
+
+@extra_bp.route('/api/updates/check')
+def api_updates_check():
+    return jsonify(updater.check_for_updates(DEFAULT_GITHUB_REPO))
+
+
+@extra_bp.route('/api/updates/download', methods=['POST'])
+def api_updates_download():
+    data = request.get_json() or {}
+    ok, msg = updater.start_download_update(
+        data.get('download_url', ''),
+        data.get('asset_name', ''),
+        db_path=_get_db_path(),
+        auto_launch=True
+    )
+    return jsonify({'success': ok, 'message': msg})
+
+
+@extra_bp.route('/api/updates/progress')
+def api_updates_progress():
+    return jsonify(updater.get_download_progress())
+
+
+@extra_bp.route('/api/updates/install', methods=['POST'])
+def api_updates_install():
+    ok, msg = updater.install_downloaded_update(_get_db_path())
+    return jsonify({'success': ok, 'message': msg})
+
+
+# =========================================================
+# 20. CLEAR DUMMY DATA & FRESH CLEAN START
+# =========================================================
+@extra_bp.route('/settings/clear-demo-data', methods=['POST'])
+@admin_required
+def clear_demo_data():
+    try:
+        db_path = _get_db_path()
+        if db_path and os.path.exists(db_path):
+            backup_manager.create_sqlite_backup(db_path, label="pre_clear_demo")
+
+        # Find sample demo customers
+        demo_custs = Customer.query.filter(
+            db.or_(
+                Customer.name.ilike('%(Demo)%'),
+                Customer.company_name.ilike('%(Demo)%'),
+                Customer.email.ilike('%@example.com')
+            )
+        ).all()
+        demo_ids = [c.id for c in demo_custs]
+        removed_orders = 0
+
+        if demo_ids:
+            # Remove linked records for demo customers cleanly
+            demo_orders = Order.query.filter(Order.customer_id.in_(demo_ids)).all()
+            demo_order_ids = [o.id for o in demo_orders]
+            removed_orders = len(demo_order_ids)
+
+            if demo_order_ids:
+                PaymentAllocation.query.filter(PaymentAllocation.order_id.in_(demo_order_ids)).delete(synchronize_session=False)
+                StockTransaction.query.filter(StockTransaction.ref_id.in_(demo_order_ids)).delete(synchronize_session=False)
+                CreditWorkEntry.query.filter(CreditWorkEntry.billed_order_id.in_(demo_order_ids)).delete(synchronize_session=False)
+                Quotation.query.filter(Quotation.converted_order_id.in_(demo_order_ids)).update({Quotation.converted_order_id: None}, synchronize_session=False)
+
+            PaymentAllocation.query.filter(PaymentAllocation.customer_id.in_(demo_ids)).delete(synchronize_session=False)
+            CustomerPayment.query.filter(CustomerPayment.customer_id.in_(demo_ids)).delete(synchronize_session=False)
+            CreditWorkEntry.query.filter(CreditWorkEntry.customer_id.in_(demo_ids)).delete(synchronize_session=False)
+            for qt in Quotation.query.filter(Quotation.customer_id.in_(demo_ids)).all():
+                db.session.delete(qt)
+            for o in demo_orders:
+                db.session.delete(o)
+            for c in demo_custs:
+                db.session.delete(c)
+
+        # Mark demo data cleared so it never re-seeds on restart, and clear dummy contact placeholders
+        profile = CompanyProfile.query.first()
+        if profile:
+            profile.demo_data_cleared = True
+            if profile.phone == "+91 00000 00000":
+                profile.phone = ""
+            if profile.email == "contact@demoprinter.example":
+                profile.email = ""
+            if "Demo City" in (profile.address or ""):
+                profile.address = ""
+            if profile.gstin == "27XXXXX0000X1Z0":
+                profile.gstin = ""
+            if profile.upi_id == "demoprinter@upi":
+                profile.upi_id = ""
+
+        services.log_audit("CLEAR_DEMO_DATA", "System", "DemoCleanup", f"Removed {len(demo_ids)} demo customers and {removed_orders} demo orders")
+        db.session.commit()
+        flash(f"Dummy data cleared! Removed {len(demo_ids)} demo customer(s) & {removed_orders} demo order(s). A safety backup was saved automatically.", "success")
+    except Exception as e:
+        db.session.rollback()
+        flash(f"Error clearing dummy data: {str(e)}", "danger")
+    return redirect(request.referrer or url_for('settings'))
+
+
+@extra_bp.route('/settings/reset-all-data', methods=['POST'])
+@admin_required
+def reset_all_data():
+    try:
+        db_path = _get_db_path()
+        if db_path and os.path.exists(db_path):
+            backup_manager.create_sqlite_backup(db_path, label="pre_factory_reset")
+
+        # Delete all transactional & client/vendor/HR data while preserving Masters, Slabs, Templates & Users
+        PaymentAllocation.query.delete()
+        PaymentReceipt.query.delete()
+        CustomerPayment.query.delete()
+        CreditWorkEntry.query.delete()
+        QuotationItem.query.delete()
+        Quotation.query.delete()
+        FlexOrderItem.query.delete()
+        DigitalOrderItem.query.delete()
+        OffsetOrderItem.query.delete()
+        OtherOrderItem.query.delete()
+        Order.query.delete()
+        CustomerMediaRate.query.delete()
+        Customer.query.delete()
+
+        SupplierPayment.query.delete()
+        Purchase.query.delete()
+        Supplier.query.delete()
+        StockTransaction.query.delete()
+        RollMediaMapping.query.delete()
+        StockItem.query.delete()
+        Expense.query.delete()
+        MachineCounterLog.query.delete()
+        Attendance.query.delete()
+        SalaryPayout.query.delete()
+        Employee.query.delete()
+
+        profile = CompanyProfile.query.first()
+        if profile:
+            profile.demo_data_cleared = True
+
+        services.log_audit("FACTORY_RESET", "System", "AllData", "Reset all transactional & client data for fresh start")
+        db.session.commit()
+        flash("Fresh Clean Start complete! All dummy & transactional records cleared (Masters, Rates, Templates & Users preserved). Safety backup saved.", "success")
+    except Exception as e:
+        db.session.rollback()
+        flash(f"Reset failed: {str(e)}", "danger")
+    return redirect(url_for('dashboard'))
+

@@ -1,0 +1,81 @@
+{% extends 'base.html' %}
+{% block title %}Billing Counter Home - PRINTER FLEX ERP{% endblock %}
+{% block content %}
+<div class="max-w-5xl mx-auto space-y-6">
+    <!-- Top Counter Strip -->
+    <div class="aesthetic-card p-5 bg-gradient-to-r from-white via-pink-50/30 to-indigo-50/30 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div>
+            <span class="text-[10px] font-extrabold uppercase tracking-widest text-pink-600">Front Desk Launcher</span>
+            <h1 class="text-2xl font-black text-slate-900 tracking-tight">Billing Counter Home</h1>
+            <p class="text-xs text-slate-500 mt-0.5">Today's Sales: <strong class="text-emerald-700">₹{{ "{:,.2f}".format(today_sales) }}</strong> ({{ today_count }} orders) • Pending Bills: <strong class="text-rose-600">{{ pending_orders }}</strong> • Unbilled Credit Jobs: <strong class="text-amber-600">{{ unbilled_cw }}</strong></p>
+        </div>
+        <a href="{{ url_for('extra.set_workspace_mode', mode='admin') }}" class="px-4 py-2 bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold rounded-xl shadow transition">
+            <i class="fa-solid fa-sliders mr-1.5"></i> Switch to Full Admin ERP
+        </a>
+    </div>
+
+    <!-- 6 Fast Counter Tiles -->
+    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
+        <!-- Tile 1: New Job Card / Order -->
+        <a href="{{ url_for('new_order') }}" class="aesthetic-card p-6 hover:-translate-y-1 transition-all border-t-4 border-pink-500 group">
+            <div class="w-12 h-12 rounded-2xl bg-pink-100 text-pink-600 flex items-center justify-center text-xl mb-4 group-hover:scale-110 transition">
+                <i class="fa-solid fa-file-circle-plus"></i>
+            </div>
+            <h3 class="text-base font-black text-slate-900">1. New Invoice / Job Card</h3>
+            <p class="text-xs text-slate-500 mt-1">Flex Sq.Ft., Digital Slabs, Offset Bulk & Custom Items with instant Print.</p>
+        </a>
+
+        <!-- Tile 2: Walk-in Quick Bill -->
+        <button type="button" onclick="openWalkinModal()" class="text-left aesthetic-card p-6 hover:-translate-y-1 transition-all border-t-4 border-emerald-500 group">
+            <div class="w-12 h-12 rounded-2xl bg-emerald-100 text-emerald-600 flex items-center justify-center text-xl mb-4 group-hover:scale-110 transition">
+                <i class="fa-solid fa-bolt"></i>
+            </div>
+            <h3 class="text-base font-black text-slate-900">2. Walk-in Quick Bill</h3>
+            <p class="text-xs text-slate-500 mt-1">1-screen instant Cash/UPI counter sale. Auto Paid & immediate receipt.</p>
+        </button>
+
+        <!-- Tile 3: Pending Bill Payment -->
+        <a href="{{ url_for('extra.pending_receivables') }}" class="aesthetic-card p-6 hover:-translate-y-1 transition-all border-t-4 border-rose-500 group">
+            <div class="w-12 h-12 rounded-2xl bg-rose-100 text-rose-600 flex items-center justify-center text-xl mb-4 group-hover:scale-110 transition">
+                <i class="fa-solid fa-hand-holding-dollar"></i>
+            </div>
+            <h3 class="text-base font-black text-slate-900">3. Pending Bill Payment</h3>
+            <p class="text-xs text-slate-500 mt-1">View customer udhaar dues, collect FIFO payments & send WhatsApp reminders.</p>
+        </a>
+
+        <!-- Tile 4: Advance Deposit -->
+        <a href="{{ url_for('extra.payments_page', type='DEPOSIT') }}" class="aesthetic-card p-6 hover:-translate-y-1 transition-all border-t-4 border-indigo-500 group">
+            <div class="w-12 h-12 rounded-2xl bg-indigo-100 text-indigo-600 flex items-center justify-center text-xl mb-4 group-hover:scale-110 transition">
+                <i class="fa-solid fa-piggy-bank"></i>
+            </div>
+            <h3 class="text-base font-black text-slate-900">4. Advance Deposit</h3>
+            <p class="text-xs text-slate-500 mt-1">Record customer advance deposits & auto-adjust against future orders.</p>
+        </a>
+
+        <!-- Tile 5: Credit Work Register -->
+        <a href="{{ url_for('extra.credit_work_list') }}" class="aesthetic-card p-6 hover:-translate-y-1 transition-all border-t-4 border-amber-500 group">
+            <div class="w-12 h-12 rounded-2xl bg-amber-100 text-amber-600 flex items-center justify-center text-xl mb-4 group-hover:scale-110 transition">
+                <i class="fa-solid fa-clipboard-list"></i>
+            </div>
+            <h3 class="text-base font-black text-slate-900">5. Credit Work Register</h3>
+            <p class="text-xs text-slate-500 mt-1">Log daily regular client jobs & convert selected entries into 1 consolidated bill.</p>
+        </a>
+
+        <!-- Tile 6: Customer Master & Ledger -->
+        <a href="{{ url_for('customers_list') }}" class="aesthetic-card p-6 hover:-translate-y-1 transition-all border-t-4 border-teal-500 group">
+            <div class="w-12 h-12 rounded-2xl bg-teal-100 text-teal-600 flex items-center justify-center text-xl mb-4 group-hover:scale-110 transition">
+                <i class="fa-solid fa-users"></i>
+            </div>
+            <h3 class="text-base font-black text-slate-900">6. Customer Master &amp; Ledger</h3>
+            <p class="text-xs text-slate-500 mt-1">Manage customers, selective custom media rates & print full Ledger PDF.</p>
+        </a>
+    </div>
+
+    <!-- Secondary Counter Shortcuts -->
+    <div class="flex flex-wrap gap-3 justify-center pt-2 text-xs font-bold">
+        <a href="{{ url_for('orders_list') }}" class="px-4 py-2 bg-white border border-slate-200 rounded-xl text-slate-700 hover:bg-slate-50 shadow-sm"><i class="fa-solid fa-receipt mr-1.5 text-pink-500"></i> Order History</a>
+        <a href="{{ url_for('extra.quotations_list') }}" class="px-4 py-2 bg-white border border-slate-200 rounded-xl text-slate-700 hover:bg-slate-50 shadow-sm"><i class="fa-solid fa-file-signature mr-1.5 text-indigo-500"></i> Quotations / Estimates</a>
+        <a href="{{ url_for('machine_counter') }}" class="px-4 py-2 bg-white border border-slate-200 rounded-xl text-slate-700 hover:bg-slate-50 shadow-sm"><i class="fa-solid fa-gauge-high mr-1.5 text-purple-500"></i> Machine Meter Tracker</a>
+    </div>
+</div>
+{% endblock %}

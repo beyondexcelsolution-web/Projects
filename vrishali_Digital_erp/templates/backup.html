@@ -1,0 +1,70 @@
+{% extends 'base.html' %}
+{% block title %}SQLite Backup & Restore - PRINTER FLEX ERP{% endblock %}
+{% block content %}
+<div class="max-w-5xl mx-auto space-y-6">
+    <div class="aesthetic-card p-5 bg-gradient-to-r from-white via-indigo-50/30 to-emerald-50/20 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div>
+            <h1 class="text-2xl font-black text-slate-900"><i class="fa-solid fa-database text-indigo-600 mr-2"></i>SQLite Backup &amp; Verified Restore</h1>
+            <p class="text-xs text-slate-500 mt-0.5">SHA-256 verified SQLite snapshots (never auto-deleted), integrity diagnostics &amp; automatic pre-restore safety backups.</p>
+        </div>
+        <form method="POST" action="{{ url_for('extra.create_backup') }}">
+            <button type="submit" class="px-5 py-2.5 bg-gradient-to-r from-indigo-600 to-pink-600 text-white text-xs font-extrabold rounded-xl shadow-md">
+                <i class="fa-solid fa-shield-halved mr-1.5"></i> Create Verified Backup Now
+            </button>
+        </form>
+    </div>
+
+    <!-- Health & Restore Cards -->
+    <div class="grid grid-cols-1 md:grid-cols-2 gap-5 text-xs">
+        <div class="aesthetic-card p-5 space-y-2.5">
+            <h2 class="text-sm font-extrabold text-slate-900 border-b pb-2">Live Database Health</h2>
+            <p><strong>Integrity Check (PRAGMA):</strong>
+                {% if integrity_ok %}
+                <span class="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 font-extrabold">OK ({{ integrity_msg }})</span>
+                {% else %}
+                <span class="px-2 py-0.5 rounded-full bg-rose-100 text-rose-800 font-extrabold">ERROR: {{ integrity_msg }}</span>
+                {% endif %}
+            </p>
+            <p><strong>DB File Size:</strong> {{ db_size_kb }} KB</p>
+            <p class="text-[11px] text-slate-500 break-all"><strong>Active DB:</strong> <code>{{ db_path }}</code></p>
+            <p class="text-[11px] text-slate-500 break-all"><strong>Backup Folder:</strong> <code>{{ backup_dir }}</code></p>
+        </div>
+
+        <div class="aesthetic-card p-5 space-y-3">
+            <h2 class="text-sm font-extrabold text-slate-900 border-b pb-2"><i class="fa-solid fa-rotate-left text-amber-600 mr-1.5"></i> Restore from SQLite Snapshot</h2>
+            <p class="text-[11px] text-slate-500">Upload a previously saved <code>.sqlite</code> or <code>.db</code> snapshot. System automatically validates integrity &amp; takes a pre-restore safety backup before restoring.</p>
+            <form method="POST" action="{{ url_for('extra.restore_backup') }}" enctype="multipart/form-data" onsubmit="return confirm('Restore database from uploaded snapshot? A pre-restore safety backup will be created first.');" class="space-y-3">
+                <input type="file" name="backup_file" accept=".sqlite,.db" required class="w-full p-2 bg-slate-50 border border-slate-200 rounded-xl font-semibold">
+                <button type="submit" class="w-full py-2.5 bg-amber-600 hover:bg-amber-700 text-white font-extrabold rounded-xl shadow">Verify &amp; Restore Database</button>
+            </form>
+        </div>
+    </div>
+
+    <!-- Snapshots Table -->
+    <div class="aesthetic-card overflow-hidden">
+        <div class="p-4 border-b border-slate-100 font-extrabold text-sm text-slate-900">Saved SQLite Snapshots ({{ backups|length }})</div>
+        <div class="overflow-x-auto">
+            <table class="w-full text-left text-xs border-collapse">
+                <thead class="bg-slate-100/70 text-slate-600 uppercase text-[10px] font-bold">
+                    <tr><th class="py-2.5 px-4">Filename</th><th class="py-2.5 px-4">Created</th><th class="py-2.5 px-4 text-right">Size</th><th class="py-2.5 px-4">SHA-256 Checksum</th><th class="py-2.5 px-4 text-right">Download</th></tr>
+                </thead>
+                <tbody class="divide-y divide-slate-100">
+                    {% for b in backups %}
+                    <tr class="hover:bg-slate-50">
+                        <td class="py-2.5 px-4 font-bold text-slate-800">{{ b.filename }}</td>
+                        <td class="py-2.5 px-4 text-slate-500">{{ b.created_at }}</td>
+                        <td class="py-2.5 px-4 text-right font-semibold">{{ b.size_kb }} KB</td>
+                        <td class="py-2.5 px-4 font-mono text-[10px] text-slate-500">{{ b.sha256[:24] }}...</td>
+                        <td class="py-2.5 px-4 text-right">
+                            <a href="{{ url_for('extra.download_backup', filename=b.filename) }}" class="px-3 py-1 bg-indigo-50 text-indigo-700 hover:bg-indigo-100 rounded-lg font-bold"><i class="fa-solid fa-download mr-1"></i>Download</a>
+                        </td>
+                    </tr>
+                    {% else %}
+                    <tr><td colspan="5" class="py-8 text-center text-slate-400">No backups created yet. Click "Create Verified Backup Now".</td></tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+{% endblock %}

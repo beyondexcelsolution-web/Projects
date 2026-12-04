@@ -1,0 +1,172 @@
+{% extends 'base.html' %}
+{% from '_table_tools.html' import export_buttons, bulk_bar %}
+
+{% block title %}Machine Meter & Wastage Tracker - vrishali_Digital_erp{% endblock %}
+
+{% block content %}
+<div class="max-w-5xl mx-auto space-y-6">
+
+    <!-- Header -->
+    <div class="p-5 aesthetic-card bg-gradient-to-r from-white via-indigo-50/20 to-purple-50/20 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div>
+            <h1 class="text-2xl font-black text-slate-900 tracking-tight">Digital Machine Meter &amp; Wastage Tracker</h1>
+            <p class="text-xs text-slate-500 mt-1 font-medium">Track daily machine counter readings, match with software billed impressions, and monitor paper wastage.</p>
+        </div>
+        {{ export_buttons('machine_counter') }}
+    </div>
+    {{ bulk_bar('machine_counter', allow_edit=True, allow_delete=True) }}
+
+    <!-- Live Daily Analytics Banner -->
+    <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+        <div class="aesthetic-card metric-card-1 p-5">
+            <span class="text-[11px] uppercase font-bold text-indigo-600 block">Today's Software Billed Clicks</span>
+            <h3 class="text-3xl font-black text-slate-900 mt-1">{{ today_billed }}</h3>
+            <span class="text-xs text-indigo-700 font-semibold block mt-1">Calculated from today's digital orders</span>
+        </div>
+        <div class="aesthetic-card metric-card-2 p-5">
+            <span class="text-[11px] uppercase font-bold text-emerald-600 block">Tracking Date</span>
+            <h3 class="text-2xl font-black text-slate-900 mt-1">{{ today.strftime('%d-%b-%Y') }}</h3>
+            <span class="text-xs text-emerald-700 font-bold block mt-1"><i class="fa-solid fa-circle-check mr-1"></i>Active Tracking Session</span>
+        </div>
+        <div class="aesthetic-card metric-card-3 p-5 flex items-center justify-between">
+            <div>
+                <span class="text-[11px] uppercase font-bold text-teal-600 block">Wastage Target</span>
+                <h3 class="text-2xl font-black text-slate-900 mt-1">&lt; 3% Tolerance</h3>
+                <span class="text-xs text-teal-700 font-semibold block mt-1">Commercial printing norm</span>
+            </div>
+            <div class="w-12 h-12 rounded-2xl bg-teal-100 text-teal-600 flex items-center justify-center text-xl shadow-sm">
+                <i class="fa-solid fa-recycle"></i>
+            </div>
+        </div>
+    </div>
+
+    <!-- Counter Log Entry Form -->
+    <div class="aesthetic-card p-6 space-y-4">
+        <div class="flex items-center space-x-2.5 border-b border-slate-100 pb-3">
+            <div class="w-7 h-7 rounded-lg bg-pink-100 text-pink-600 flex items-center justify-center text-xs font-bold">
+                <i class="fa-solid fa-gauge-high"></i>
+            </div>
+            <h2 class="font-extrabold text-slate-900 text-sm">Record Evening Meter Reading</h2>
+        </div>
+
+        <form method="POST" class="grid grid-cols-1 sm:grid-cols-4 gap-4 items-end">
+            <div>
+                <label class="block text-[11px] font-bold text-slate-700 uppercase tracking-wider mb-1.5">Machine Model <span class="text-rose-500">*</span></label>
+                <select name="machine_name" required class="w-full px-3.5 py-2.5 bg-slate-50/80 border border-slate-200 rounded-xl text-xs font-bold outline-none">
+                    <option value="Konica Minolta C6100 (Color)">Konica Minolta C6100 (Color)</option>
+                    <option value="Xerox Versant 180">Xerox Versant 180</option>
+                    <option value="Canon ImagePress C710">Canon ImagePress C710</option>
+                    <option value="Ricoh Pro C7200X">Ricoh Pro C7200X</option>
+                </select>
+            </div>
+            <div>
+                <label class="block text-[11px] font-bold text-slate-700 uppercase tracking-wider mb-1.5">Start Meter (Morning) <span class="text-rose-500">*</span></label>
+                <input type="number" id="start_reading" name="start_reading" required placeholder="e.g. 10000" oninput="calcWastage()" class="w-full px-3.5 py-2.5 bg-slate-50/80 border border-slate-200 rounded-xl text-xs font-black outline-none focus:bg-white">
+            </div>
+            <div>
+                <label class="block text-[11px] font-bold text-slate-700 uppercase tracking-wider mb-1.5">End Meter (Evening) <span class="text-rose-500">*</span></label>
+                <input type="number" id="end_reading" name="end_reading" required placeholder="e.g. 10550" oninput="calcWastage()" class="w-full px-3.5 py-2.5 bg-slate-50/80 border border-slate-200 rounded-xl text-xs font-black outline-none focus:bg-white">
+            </div>
+            <div>
+                <button type="submit" class="w-full py-2.5 bg-gradient-to-r from-pink-600 to-indigo-600 hover:from-pink-700 hover:to-indigo-700 text-white font-bold text-xs rounded-xl shadow-md shadow-pink-500/20 transition active:scale-95">
+                    Log Reading & Calculate
+                </button>
+            </div>
+        </form>
+
+        <!-- Live Wastage Preview Strip -->
+        <div id="wastage_preview" class="p-3.5 bg-gradient-to-r from-slate-100/80 to-indigo-50/60 border border-slate-200 rounded-2xl flex items-center justify-between text-xs">
+            <div>
+                <span class="text-slate-500 font-semibold">Total Machine Run Today:</span>
+                <strong id="preview_actual_run" class="text-slate-900 ml-1 font-black">0 clicks</strong>
+            </div>
+            <div>
+                <span class="text-slate-500 font-semibold">Software Billed Clicks:</span>
+                <strong class="text-indigo-700 ml-1 font-black">{{ today_billed }} clicks</strong>
+            </div>
+            <div>
+                <span class="text-slate-500 font-semibold">Estimated Wastage:</span>
+                <strong id="preview_wastage" class="text-rose-600 ml-1 font-black">0 clicks</strong>
+            </div>
+        </div>
+    </div>
+
+    <!-- Recent Logs Table -->
+    <div class="aesthetic-card overflow-hidden">
+        <div class="p-4 border-b border-slate-100 font-extrabold text-slate-900 text-sm">
+            Recent Meter Logs History
+        </div>
+        <div class="overflow-x-auto">
+            <table class="w-full text-left border-collapse text-xs">
+                <thead>
+                    <tr class="bg-slate-100/60 border-b border-slate-200/80 text-slate-600 uppercase font-bold tracking-wider text-[11px]">
+                        <th class="py-3 px-2 w-8 text-center"><input type="checkbox" id="selectAllCb" onchange="toggleSelectAllRows(this)" class="w-4 h-4 rounded text-pink-600"></th>
+                        <th class="py-3 px-4">Date</th>
+                        <th class="py-3 px-4">Machine</th>
+                        <th class="py-3 px-4 text-center">Start Meter</th>
+                        <th class="py-3 px-4 text-center">End Meter</th>
+                        <th class="py-3 px-4 text-center font-bold text-slate-800">Actual Run</th>
+                        <th class="py-3 px-4 text-center font-bold text-indigo-700">Software Billed</th>
+                        <th class="py-3 px-4 text-center font-bold text-rose-600">Wastage Sheets</th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-100">
+                    {% for l in logs %}
+                    <tr class="hover:bg-indigo-50/30 transition-colors">
+                        <td class="py-3 px-2 text-center"><input type="checkbox" class="row-select-cb w-4 h-4 rounded text-pink-600" value="{{ l.id }}" onchange="onRowSelectChange(this)"></td>
+                        <td class="py-3 px-4 font-semibold text-slate-800">{{ l.log_date.strftime('%d-%b-%Y') }}</td>
+                        <td class="py-3 px-4 font-bold text-slate-900">{{ l.machine_name }}</td>
+                        <td class="py-3 px-4 text-center text-slate-600 font-mono">{{ l.start_reading }}</td>
+                        <td class="py-3 px-4 text-center text-slate-600 font-mono">{{ l.end_reading }}</td>
+                        <td class="py-3 px-4 text-center font-black text-slate-900">{{ l.actual_run }}</td>
+                        <td class="py-3 px-4 text-center font-black text-indigo-700">{{ l.billed_impressions }}</td>
+                        <td class="py-3 px-4 text-center font-black text-rose-600">
+                            {{ l.wastage_impressions }}
+                            {% if l.actual_run > 0 %}
+                            <span class="text-[10px] text-slate-400 font-normal block">({{ "%.1f"|format((l.wastage_impressions / l.actual_run) * 100) }}%)</span>
+                            {% endif %}
+                        </td>
+                    </tr>
+                    {% else %}
+                    <tr>
+                        <td colspan="8" class="py-8 text-center text-slate-400">
+                            No machine meter records found. Log your first reading above.
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+</div>
+
+<!-- Bulk Edit Machine Logs Modal -->
+<div id="bulkEditModal" class="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-50 flex items-center justify-center hidden">
+    <div class="bg-white rounded-3xl border border-slate-200 shadow-2xl max-w-md w-full mx-4 overflow-hidden">
+        <div class="p-4 bg-gradient-to-r from-indigo-600 to-purple-600 text-white flex justify-between items-center">
+            <h3 class="font-extrabold text-sm">Bulk Edit <span id="bulkEditCount">0</span> Machine Log(s)</h3>
+            <button onclick="closeBulkEditModal()" class="text-white/80 hover:text-white"><i class="fa-solid fa-xmark"></i></button>
+        </div>
+        <form id="bulkEditForm" class="p-5 space-y-3 text-xs">
+            <div><label class="block font-bold text-slate-700 uppercase mb-1">Update Machine Name</label><input type="text" name="machine_name" placeholder="e.g. Konica Minolta C6100" class="w-full px-3 py-2 bg-slate-50 border rounded-xl font-bold"></div>
+            <div><label class="block font-bold text-slate-700 uppercase mb-1">Update Notes</label><input type="text" name="notes" placeholder="e.g. Checked by supervisor" class="w-full px-3 py-2 bg-slate-50 border rounded-xl"></div>
+            <button type="button" onclick="submitBulkEdit('machine_counter')" class="w-full py-2.5 bg-gradient-to-r from-indigo-600 to-purple-600 text-white font-extrabold rounded-xl shadow">Save Bulk Changes</button>
+        </form>
+    </div>
+</div>
+
+<script>
+    function calcWastage() {
+        const start = parseInt(document.getElementById('start_reading').value) || 0;
+        const end = parseInt(document.getElementById('end_reading').value) || 0;
+        const billed = {{ today_billed }};
+
+        const actualRun = Math.max(0, end - start);
+        const wastage = Math.max(0, actualRun - billed);
+
+        document.getElementById('preview_actual_run').innerText = `${actualRun} clicks`;
+        document.getElementById('preview_wastage').innerText = `${wastage} clicks (${actualRun > 0 ? ((wastage / actualRun) * 100).toFixed(1) : 0}%)`;
+    }
+</script>
+{% endblock %}

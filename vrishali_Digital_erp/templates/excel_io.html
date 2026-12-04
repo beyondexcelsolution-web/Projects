@@ -1,0 +1,135 @@
+{% extends 'base.html' %}
+{% block title %}Excel Import & Export - PRINTER FLEX ERP{% endblock %}
+{% block content %}
+<div class="space-y-6">
+    <div class="aesthetic-card p-5 bg-gradient-to-r from-white via-emerald-50/30 to-indigo-50/20 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div>
+            <h1 class="text-2xl font-black text-slate-900">Excel (.xlsx) Data Migration &amp; Export</h1>
+            <p class="text-xs text-slate-500 mt-0.5">Safe 2-step Preview &amp; Atomic Commit Excel importer with automatic pre-import SQLite backup, template download, and full ERP export.</p>
+        </div>
+        <div class="flex flex-wrap gap-2">
+            <a href="{{ url_for('extra.download_excel_template') }}" class="px-4 py-2.5 bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 text-indigo-800 text-xs font-bold rounded-xl"><i class="fa-solid fa-download mr-1.5"></i> Download Blank Template</a>
+            <a href="{{ url_for('extra.export_all_excel') }}" class="px-4 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-xl shadow"><i class="fa-solid fa-file-excel mr-1.5"></i> Export All ERP Data</a>
+        </div>
+    </div>
+
+    <!-- 2-Step Importer Card -->
+    <div class="aesthetic-card p-6 space-y-5 text-xs">
+        <h2 class="text-sm font-extrabold text-slate-900 border-b pb-2"><i class="fa-solid fa-cloud-arrow-up text-emerald-600 mr-1.5"></i> Step 1: Upload &amp; Preview Workbook (.xlsx)</h2>
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-4 items-end">
+            <div>
+                <label class="block font-bold text-slate-600 uppercase mb-1">Select Excel File (.xlsx)</label>
+                <input type="file" id="excelFileInput" accept=".xlsx" class="w-full p-2 bg-slate-50 border border-slate-200 rounded-xl font-semibold">
+            </div>
+            <div>
+                <label class="block font-bold text-slate-600 uppercase mb-1">Duplicate Policy</label>
+                <select id="optDuplicate" class="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl font-bold">
+                    <option value="SKIP" selected>SKIP existing Document_No</option>
+                    <option value="OVERWRITE">OVERWRITE existing Document_No</option>
+                </select>
+            </div>
+            <div>
+                <label class="block font-bold text-slate-600 uppercase mb-1">Default Unspecified Status</label>
+                <select id="optUnpaid" class="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl font-bold">
+                    <option value="UNPAID" selected>UNPAID (Credit minus Deposit)</option>
+                    <option value="PAID">PAID (Full Settled)</option>
+                </select>
+            </div>
+        </div>
+        <div class="flex gap-3">
+            <button type="button" onclick="runExcelPreview()" class="px-5 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white font-extrabold rounded-xl shadow">
+                <i class="fa-solid fa-magnifying-glass mr-1.5"></i> Step 1: Preview &amp; Validate
+            </button>
+            <button type="button" id="btnCommitExcel" onclick="runExcelCommit()" class="hidden px-5 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold rounded-xl shadow">
+                <i class="fa-solid fa-check-double mr-1.5"></i> Step 2: Commit Import (Auto-Backup First)
+            </button>
+        </div>
+
+        <div id="excelPreviewResult" class="hidden space-y-3 pt-4 border-t border-slate-200"></div>
+    </div>
+
+    <!-- Import History Log -->
+    <div class="aesthetic-card overflow-hidden">
+        <div class="p-4 border-b border-slate-100 font-extrabold text-sm text-slate-900">Import History Log</div>
+        <table class="w-full text-left text-xs border-collapse">
+            <thead class="bg-slate-100/70 text-slate-600 uppercase text-[10px] font-bold">
+                <tr><th class="py-2.5 px-4">Date</th><th class="py-2.5 px-4">Filename</th><th class="py-2.5 px-4 text-center">Imported</th><th class="py-2.5 px-4 text-center">Skipped</th></tr>
+            </thead>
+            <tbody class="divide-y divide-slate-100">
+                {% for l in logs %}
+                <tr>
+                    <td class="py-2.5 px-4 text-slate-500">{{ l.created_at.strftime('%d-%b-%Y %H:%M') if l.created_at else '' }}</td>
+                    <td class="py-2.5 px-4 font-bold text-slate-800">{{ l.filename }}</td>
+                    <td class="py-2.5 px-4 text-center font-black text-emerald-600">{{ l.rows_imported }}</td>
+                    <td class="py-2.5 px-4 text-center font-bold text-amber-600">{{ l.rows_skipped }}</td>
+                </tr>
+                {% else %}
+                <tr><td colspan="4" class="py-6 text-center text-slate-400">No Excel imports performed yet.</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+function runExcelPreview() {
+    const inp = document.getElementById('excelFileInput');
+    if (!inp.files.length) { alert('Please select an .xlsx file first.'); return; }
+    const fd = new FormData();
+    fd.append('file', inp.files[0]);
+    fetch('/api/excel/preview', { method: 'POST', body: fd })
+        .then(r => r.json())
+        .then(res => {
+            const box = document.getElementById('excelPreviewResult');
+            box.classList.remove('hidden');
+            if (!res.success) {
+                box.innerHTML = `<div class="p-3 bg-rose-50 border border-rose-200 rounded-xl text-rose-800 font-bold">${res.message}</div>`;
+                document.getElementById('btnCommitExcel').classList.add('hidden');
+                return;
+            }
+            document.getElementById('btnCommitExcel').classList.remove('hidden');
+            let warnHtml = (res.warnings || []).length ? `<div class="p-3 bg-amber-50 border border-amber-200 rounded-xl text-amber-900"><strong>Warnings:</strong><ul class="list-disc pl-5 mt-1">${res.warnings.map(w => `<li>${w}</li>`).join('')}</ul></div>` : '';
+            let rowsHtml = (res.preview_rows || []).map(r => `
+                <tr>
+                    <td class="p-2 font-bold">${r.document_no} ${r.is_duplicate ? '<span class="text-amber-600">(DUP)</span>' : ''}</td>
+                    <td class="p-2">${r.customer_name}</td>
+                    <td class="p-2 text-center">${r.items_count}</td>
+                    <td class="p-2 text-right font-bold">₹${r.grand_total.toFixed(2)}</td>
+                </tr>`).join('');
+            box.innerHTML = `
+                <div class="grid grid-cols-4 gap-3 text-center">
+                    <div class="p-3 bg-indigo-50 rounded-xl"><strong class="text-lg block">${res.invoices_count}</strong>Orders Found</div>
+                    <div class="p-3 bg-teal-50 rounded-xl"><strong class="text-lg block">${res.items_count}</strong>Line Items</div>
+                    <div class="p-3 bg-pink-50 rounded-xl"><strong class="text-lg block">${res.customers_count}</strong>Customers Sheet</div>
+                    <div class="p-3 bg-amber-50 rounded-xl"><strong class="text-lg block">${res.duplicates_count}</strong>Duplicates</div>
+                </div>
+                ${warnHtml}
+                <table class="w-full text-left border-collapse border rounded-xl overflow-hidden">
+                    <thead class="bg-slate-100"><tr><th class="p-2">Doc No</th><th class="p-2">Customer</th><th class="p-2 text-center">Items</th><th class="p-2 text-right">Total</th></tr></thead>
+                    <tbody class="divide-y">${rowsHtml}</tbody>
+                </table>`;
+        });
+}
+function runExcelCommit() {
+    const inp = document.getElementById('excelFileInput');
+    if (!inp.files.length) return;
+    if (!confirm('Proceed with atomic import? An automatic SQLite safety backup will be created first.')) return;
+    const fd = new FormData();
+    fd.append('file', inp.files[0]);
+    fd.append('duplicate_policy', document.getElementById('optDuplicate').value);
+    fd.append('default_unpaid_status', document.getElementById('optUnpaid').value);
+    fetch('/api/excel/commit', { method: 'POST', body: fd })
+        .then(r => r.json())
+        .then(res => {
+            if (res.success) {
+                alert(`Import Complete! Imported: ${res.imported}, Skipped: ${res.skipped}`);
+                window.location.reload();
+            } else {
+                alert('Import Failed: ' + (res.error || res.message));
+            }
+        });
+}
+</script>
+{% endblock %}

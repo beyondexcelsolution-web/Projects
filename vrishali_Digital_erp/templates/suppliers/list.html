@@ -1,0 +1,143 @@
+{% extends 'base.html' %}
+{% from '_table_tools.html' import export_buttons, bulk_bar %}
+{% block title %}Suppliers & Purchases - vrishali_Digital_erp{% endblock %}
+{% block content %}
+<div class="space-y-6">
+    <div class="aesthetic-card p-5 bg-gradient-to-r from-white via-sky-50/30 to-indigo-50/20 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div>
+            <h1 class="text-2xl font-black text-slate-900">Suppliers, Purchases &amp; Payables</h1>
+            <p class="text-xs text-slate-500 mt-0.5">Manage material vendors, log roll/ink purchases (auto Stock-IN), record supplier payments, and inspect chronological ledgers.</p>
+        </div>
+        <div class="flex flex-wrap items-center gap-3">
+            {{ export_buttons('suppliers') }}
+            <div class="px-4 py-2 bg-rose-50 border border-rose-200 rounded-2xl text-right">
+                <span class="text-[10px] font-extrabold uppercase text-rose-600 block">Total Supplier Payable</span>
+                <span class="text-lg font-black text-rose-700">₹{{ "{:,.2f}".format(total_payable) }}</span>
+            </div>
+        </div>
+    </div>
+    {{ bulk_bar('suppliers', allow_edit=True, allow_delete=(current_user.role == 'ADMIN')) }}
+
+    <!-- 3 Action Forms Grid -->
+    <div class="grid grid-cols-1 lg:grid-cols-3 gap-5 text-xs">
+        <!-- 1. Add Supplier -->
+        <div class="aesthetic-card p-5 space-y-3">
+            <h2 class="font-extrabold text-sm text-slate-900 border-b pb-2"><i class="fa-solid fa-truck text-sky-600 mr-1.5"></i> Add Supplier</h2>
+            <form method="POST" action="{{ url_for('extra.add_supplier') }}" class="space-y-2.5">
+                <input type="text" name="name" required placeholder="Supplier / Contact Name *" class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl font-bold outline-none">
+                <input type="text" name="company_name" placeholder="Firm / Company Name" class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl outline-none">
+                <div class="grid grid-cols-2 gap-2">
+                    <input type="text" name="phone" placeholder="Phone (Dummy)" class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl outline-none">
+                    <input type="number" step="0.01" name="opening_payable" placeholder="Opening Payable ₹" class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl font-bold outline-none">
+                </div>
+                <input type="text" name="gstin" placeholder="GSTIN (Optional)" class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl font-mono outline-none">
+                <button type="submit" class="w-full py-2.5 bg-sky-600 hover:bg-sky-700 text-white font-extrabold rounded-xl shadow-sm">Save Supplier</button>
+            </form>
+        </div>
+
+        <!-- 2. Record Purchase (with Auto Stock-IN) -->
+        <div class="aesthetic-card p-5 space-y-3">
+            <h2 class="font-extrabold text-sm text-slate-900 border-b pb-2"><i class="fa-solid fa-cart-shopping text-indigo-600 mr-1.5"></i> New Purchase Entry</h2>
+            <form method="POST" action="{{ url_for('extra.add_purchase') }}" class="space-y-2.5">
+                <select name="supplier_id" required class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl font-bold outline-none">
+                    <option value="">-- Select Supplier --</option>
+                    {% for s in suppliers %}<option value="{{ s.id }}">{{ s.name }}</option>{% endfor %}
+                </select>
+                <div class="grid grid-cols-2 gap-2">
+                    <input type="date" name="purchase_date" value="{{ today }}" class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl font-bold outline-none">
+                    <input type="text" name="bill_ref" placeholder="Vendor Bill No." class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl outline-none">
+                </div>
+                <input type="text" name="description" required placeholder="Material / Roll Description *" class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl outline-none">
+                <div class="grid grid-cols-3 gap-2">
+                    <input type="number" step="0.01" name="subtotal" required placeholder="Bill Amt ₹" class="w-full px-2.5 py-2 bg-slate-50 border border-slate-200 rounded-xl font-bold outline-none">
+                    <input type="number" step="0.01" name="other_charges" value="0" placeholder="Transport ₹" class="w-full px-2.5 py-2 bg-slate-50 border border-slate-200 rounded-xl outline-none">
+                    <input type="number" step="0.01" name="paid_amount" value="0" placeholder="Paid Now ₹" class="w-full px-2.5 py-2 bg-slate-50 border border-slate-200 rounded-xl font-bold text-emerald-700 outline-none">
+                </div>
+                <div class="grid grid-cols-3 gap-2 pt-1 border-t border-slate-100">
+                    <select name="stock_item_id" class="col-span-2 px-2 py-1.5 bg-teal-50 border border-teal-200 rounded-xl text-[11px] font-semibold outline-none">
+                        <option value="">-- Optional Auto Stock-IN --</option>
+                        {% for st in stock_items %}<option value="{{ st.id }}">{{ st.name }} ({{ st.unit }})</option>{% endfor %}
+                    </select>
+                    <input type="number" step="0.5" name="stock_qty" value="0" placeholder="Qty" class="px-2 py-1.5 bg-teal-50 border border-teal-200 rounded-xl text-[11px] font-bold text-center outline-none">
+                </div>
+                <button type="submit" class="w-full py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white font-extrabold rounded-xl shadow-sm">Record Purchase</button>
+            </form>
+        </div>
+
+        <!-- 3. Record Supplier Payment -->
+        <div class="aesthetic-card p-5 space-y-3">
+            <h2 class="font-extrabold text-sm text-slate-900 border-b pb-2"><i class="fa-solid fa-money-check-dollar text-emerald-600 mr-1.5"></i> Pay Supplier</h2>
+            <form method="POST" action="{{ url_for('extra.add_supplier_payment') }}" class="space-y-2.5">
+                <select name="supplier_id" required class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl font-bold outline-none">
+                    <option value="">-- Select Supplier --</option>
+                    {% for d in sup_data %}<option value="{{ d.supplier.id }}">{{ d.supplier.name }} (Payable: ₹{{ "{:,.0f}".format(d.payable_balance) }})</option>{% endfor %}
+                </select>
+                <div class="grid grid-cols-2 gap-2">
+                    <input type="date" name="payment_date" value="{{ today }}" class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl font-bold outline-none">
+                    <input type="number" step="0.01" name="amount" required placeholder="Amount ₹ *" class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl font-black text-emerald-700 outline-none">
+                </div>
+                <div class="grid grid-cols-2 gap-2">
+                    <select name="payment_mode" class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl font-bold outline-none">
+                        <option value="Cash">Cash</option><option value="UPI">UPI</option><option value="Bank Transfer">Bank Transfer</option><option value="Cheque">Cheque</option>
+                    </select>
+                    <input type="text" name="reference_no" placeholder="Ref / UTR" class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl outline-none">
+                </div>
+                <input type="text" name="notes" placeholder="Notes" class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl outline-none">
+                <button type="submit" class="w-full py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold rounded-xl shadow-sm">Save Supplier Payment</button>
+            </form>
+        </div>
+    </div>
+
+    <!-- Suppliers Table -->
+    <div class="aesthetic-card overflow-hidden">
+        <div class="p-4 border-b border-slate-100 font-extrabold text-sm text-slate-900">Supplier Directory &amp; Running Payables</div>
+        <div class="overflow-x-auto">
+            <table class="w-full text-left text-xs border-collapse">
+                <thead class="bg-slate-100/70 text-slate-600 uppercase text-[10px] font-bold">
+                    <tr>
+                        <th class="py-3 px-3 w-10 text-center"><input type="checkbox" id="selectAllCb" onchange="toggleSelectAllRows(this)" class="w-4 h-4 rounded text-pink-600"></th>
+                        <th class="py-3 px-4">Supplier</th>
+                        <th class="py-3 px-4 text-right">Opening Payable</th>
+                        <th class="py-3 px-4 text-right">Total Purchases</th>
+                        <th class="py-3 px-4 text-right">Total Paid</th>
+                        <th class="py-3 px-4 text-right">Balance Payable</th>
+                        <th class="py-3 px-4 text-right">Ledger</th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-100">
+                    {% for d in sup_data %}
+                    <tr class="hover:bg-slate-50">
+                        <td class="py-3 px-3 text-center"><input type="checkbox" class="row-select-cb w-4 h-4 rounded text-pink-600" value="{{ d.supplier.id }}" onchange="onRowSelectChange(this)"></td>
+                        <td class="py-3 px-4 font-bold text-slate-900">{{ d.supplier.name }} <span class="block text-[10px] text-slate-400 font-normal">{{ d.supplier.company_name }} • {{ d.supplier.phone }}</span></td>
+                        <td class="py-3 px-4 text-right">₹{{ "{:,.2f}".format(d.opening_payable) }}</td>
+                        <td class="py-3 px-4 text-right font-bold">₹{{ "{:,.2f}".format(d.total_purchases) }}</td>
+                        <td class="py-3 px-4 text-right font-bold text-emerald-600">₹{{ "{:,.2f}".format(d.total_paid) }}</td>
+                        <td class="py-3 px-4 text-right font-black {% if d.payable_balance > 0 %}text-rose-600{% else %}text-slate-400{% endif %}">₹{{ "{:,.2f}".format(d.payable_balance) }}</td>
+                        <td class="py-3 px-4 text-right"><a href="{{ url_for('extra.supplier_ledger', sup_id=d.supplier.id) }}" class="px-3 py-1.5 bg-indigo-50 text-indigo-700 rounded-xl font-bold hover:bg-indigo-100">View Ledger</a></td>
+                    </tr>
+                    {% else %}
+                    <tr><td colspan="7" class="py-8 text-center text-slate-400">No suppliers added yet.</td></tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<!-- Bulk Edit Suppliers Modal -->
+<div id="bulkEditModal" class="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-50 flex items-center justify-center hidden">
+    <div class="bg-white rounded-3xl border border-slate-200 shadow-2xl max-w-md w-full mx-4 overflow-hidden">
+        <div class="p-4 bg-gradient-to-r from-sky-600 to-indigo-600 text-white flex justify-between items-center">
+            <h3 class="font-extrabold text-sm">Bulk Edit <span id="bulkEditCount">0</span> Supplier(s)</h3>
+            <button onclick="closeBulkEditModal()" class="text-white/80 hover:text-white"><i class="fa-solid fa-xmark"></i></button>
+        </div>
+        <form id="bulkEditForm" class="p-5 space-y-3 text-xs">
+            <div>
+                <label class="block font-bold text-slate-700 uppercase mb-1">Update Address / City</label>
+                <input type="text" name="address" placeholder="e.g. Industrial Area Phase 2" class="w-full px-3 py-2 bg-slate-50 border rounded-xl font-semibold">
+            </div>
+            <button type="button" onclick="submitBulkEdit('suppliers')" class="w-full py-2.5 bg-gradient-to-r from-sky-600 to-indigo-600 text-white font-extrabold rounded-xl shadow">Save Bulk Changes</button>
+        </form>
+    </div>
+</div>
+{% endblock %}

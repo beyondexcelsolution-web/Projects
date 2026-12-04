@@ -1,0 +1,79 @@
+{% extends 'base.html' %}
+{% from '_table_tools.html' import export_buttons, bulk_bar %}
+{% block title %}Pending Receivables - vrishali_Digital_erp{% endblock %}
+{% block content %}
+<div class="space-y-6">
+    <div class="aesthetic-card p-5 bg-gradient-to-r from-white via-rose-50/30 to-indigo-50/20 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div>
+            <h1 class="text-2xl font-black text-slate-900">Pending Cash / Receivables</h1>
+            <p class="text-xs text-slate-500 mt-0.5">All customers with pending opening dues, unpaid orders, or advance credits.</p>
+        </div>
+        <div class="flex flex-wrap items-center gap-2">
+            {{ export_buttons('pending') }}
+            <a href="{{ url_for('extra.payments_page') }}" class="px-4 py-2.5 bg-gradient-to-r from-emerald-600 to-teal-600 text-white text-xs font-bold rounded-xl shadow">
+                <i class="fa-solid fa-money-bill-transfer mr-1.5"></i> Record Payment (FIFO)
+            </a>
+        </div>
+    </div>
+    {{ bulk_bar('pending', allow_edit=False, allow_delete=False) }}
+
+    <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
+        <div class="aesthetic-card p-4 border-l-4 border-slate-500">
+            <span class="text-[10px] font-bold uppercase text-slate-500">Opening Dues</span>
+            <h3 class="text-xl font-black text-slate-900 mt-0.5">₹{{ "{:,.2f}".format(tot_opening) }}</h3>
+        </div>
+        <div class="aesthetic-card p-4 border-l-4 border-amber-500">
+            <span class="text-[10px] font-bold uppercase text-amber-700">Order Dues</span>
+            <h3 class="text-xl font-black text-amber-700 mt-0.5">₹{{ "{:,.2f}".format(tot_order_due) }}</h3>
+        </div>
+        <div class="aesthetic-card p-4 border-l-4 border-rose-500">
+            <span class="text-[10px] font-bold uppercase text-rose-600">Total Pending</span>
+            <h3 class="text-xl font-black text-rose-600 mt-0.5">₹{{ "{:,.2f}".format(tot_pending) }}</h3>
+        </div>
+        <div class="aesthetic-card p-4 border-l-4 border-emerald-500">
+            <span class="text-[10px] font-bold uppercase text-emerald-600">Advance Credit Held</span>
+            <h3 class="text-xl font-black text-emerald-600 mt-0.5">₹{{ "{:,.2f}".format(tot_advance) }}</h3>
+        </div>
+    </div>
+
+    <div class="aesthetic-card overflow-hidden">
+        <div class="overflow-x-auto">
+            <table class="w-full text-left border-collapse text-xs">
+                <thead>
+                    <tr class="bg-slate-100/70 text-slate-600 uppercase font-bold text-[10px]">
+                        <th class="py-3 px-3 w-10 text-center"><input type="checkbox" id="selectAllCb" onchange="toggleSelectAllRows(this)" class="w-4 h-4 rounded text-pink-600"></th>
+                        <th class="py-3 px-4">Customer</th>
+                        <th class="py-3 px-4 text-right">Opening Due</th>
+                        <th class="py-3 px-4 text-right">Order Due</th>
+                        <th class="py-3 px-4 text-right">Total Pending</th>
+                        <th class="py-3 px-4 text-right">Advance Credit</th>
+                        <th class="py-3 px-4 text-right">Quick Actions</th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-100">
+                    {% for r in rows %}
+                    <tr class="hover:bg-rose-50/20">
+                        <td class="py-3 px-3 text-center"><input type="checkbox" class="row-select-cb w-4 h-4 rounded text-pink-600" value="{{ r.customer.id }}" onchange="onRowSelectChange(this)"></td>
+                        <td class="py-3 px-4 font-bold text-slate-900">
+                            {{ r.customer.name }}
+                            <span class="block text-[10px] font-mono text-slate-400">{{ r.customer.phone }}</span>
+                        </td>
+                        <td class="py-3 px-4 text-right font-semibold text-slate-700">₹{{ "{:,.2f}".format(r.opening_remaining) }}</td>
+                        <td class="py-3 px-4 text-right font-semibold text-amber-700">₹{{ "{:,.2f}".format(r.order_due) }}</td>
+                        <td class="py-3 px-4 text-right font-black text-rose-600 text-sm">₹{{ "{:,.2f}".format(r.total_pending) }}</td>
+                        <td class="py-3 px-4 text-right font-bold text-emerald-600">₹{{ "{:,.2f}".format(r.advance_balance) }}</td>
+                        <td class="py-3 px-4 text-right space-x-1 whitespace-nowrap">
+                            <a href="{{ url_for('extra.payments_page', customer_id=r.customer.id) }}" class="px-2.5 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl font-bold text-[11px]">Receive Pay</a>
+                            <a href="{{ url_for('extra.customer_ledger', cust_id=r.customer.id) }}" class="px-2.5 py-1.5 bg-indigo-50 text-indigo-700 hover:bg-indigo-100 rounded-xl font-bold text-[11px]">Ledger</a>
+                            <a href="{{ r.wa_url }}" target="_blank" class="px-2.5 py-1.5 bg-green-50 text-green-700 hover:bg-green-100 border border-green-200 rounded-xl font-bold text-[11px]" title="WhatsApp Reminder"><i class="fa-brands fa-whatsapp"></i></a>
+                        </td>
+                    </tr>
+                    {% else %}
+                    <tr><td colspan="6" class="py-10 text-center text-emerald-600 font-bold">All customer accounts are settled! Zero pending dues.</td></tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+{% endblock %}

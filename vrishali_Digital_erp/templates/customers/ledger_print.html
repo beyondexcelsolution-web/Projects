@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Ledger Statement - {{ summary.customer.name }}</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>@media print { .no-print { display: none !important; } body { padding: 0; } }</style>
+</head>
+<body class="bg-slate-100 p-6 font-sans text-slate-900">
+    <div class="max-w-4xl mx-auto bg-white p-8 rounded-2xl shadow-lg border border-slate-200">
+        <div class="no-print flex justify-end mb-4 space-x-2">
+            <button onclick="window.print()" class="px-4 py-2 bg-indigo-600 text-white text-xs font-bold rounded-lg">Print / Save PDF</button>
+            <button onclick="window.close()" class="px-4 py-2 bg-slate-200 text-slate-700 text-xs font-bold rounded-lg">Close</button>
+        </div>
+
+        <div class="flex justify-between items-start border-b-2 border-slate-800 pb-4 mb-5">
+            <div>
+                <h1 class="text-2xl font-black text-slate-900">{{ company.company_name if company else 'PRINTER FLEX ERP' }}</h1>
+                <p class="text-xs text-slate-500">{{ company.address if company else '' }}</p>
+                <p class="text-xs text-slate-600 font-mono">Phone: {{ company.phone if company else '' }} | GSTIN: {{ company.gstin if company else '' }}</p>
+            </div>
+            <div class="text-right">
+                <span class="px-3 py-1 bg-slate-900 text-white text-xs font-extrabold uppercase rounded">Customer Account Statement</span>
+                <p class="text-xs text-slate-500 mt-2">Statement Date: <strong>{{ today.strftime('%d-%b-%Y') }}</strong></p>
+            </div>
+        </div>
+
+        <div class="grid grid-cols-2 gap-4 bg-slate-50 p-4 rounded-xl border border-slate-200 mb-6 text-xs">
+            <div>
+                <span class="text-[10px] font-bold uppercase text-slate-400">Account Holder</span>
+                <h2 class="text-base font-black text-slate-900">{{ summary.customer.name }}</h2>
+                <p class="text-slate-600">{{ summary.customer.company_name }}</p>
+                <p class="font-mono text-slate-600">Mob: {{ summary.customer.phone }}</p>
+                {% if summary.customer.address %}<p class="text-slate-500">{{ summary.customer.address }}</p>{% endif %}
+            </div>
+            <div class="text-right space-y-1">
+                <p>Total Pending Due: <strong class="text-rose-600">₹{{ "{:,.2f}".format(summary.total_pending) }}</strong></p>
+                <p>Advance Credit Held: <strong class="text-emerald-700">₹{{ "{:,.2f}".format(summary.advance_balance) }}</strong></p>
+                <p class="text-sm font-black border-t border-slate-300 pt-1 mt-1">Net Closing Balance: ₹{{ "{:,.2f}".format(summary.net_balance) }} {{ 'Dr' if summary.net_balance >= 0 else 'Cr' }}</p>
+            </div>
+        </div>
+
+        <table class="w-full text-left border-collapse text-xs mb-6">
+            <thead>
+                <tr class="bg-slate-900 text-white uppercase text-[10px]">
+                    <th class="py-2.5 px-3">Date</th>
+                    <th class="py-2.5 px-3">Doc / Ref</th>
+                    <th class="py-2.5 px-3">Particulars</th>
+                    <th class="py-2.5 px-3 text-right">Debit (₹)</th>
+                    <th class="py-2.5 px-3 text-right">Credit (₹)</th>
+                    <th class="py-2.5 px-3 text-right">Balance (₹)</th>
+                </tr>
+            </thead>
+            <tbody class="divide-y divide-slate-200">
+                {% for r in summary.ledger_rows %}
+                <tr>
+                    <td class="py-2 px-3">{{ r.date.strftime('%d-%b-%Y') if r.date else '' }}</td>
+                    <td class="py-2 px-3 font-bold">{{ r.ref }}</td>
+                    <td class="py-2 px-3">{{ r.particulars }}</td>
+                    <td class="py-2 px-3 text-right">{{ "{:,.2f}".format(r.debit) if r.debit > 0 else '-' }}</td>
+                    <td class="py-2 px-3 text-right">{{ "{:,.2f}".format(r.credit) if r.credit > 0 else '-' }}</td>
+                    <td class="py-2 px-3 text-right font-bold">{{ "{:,.2f}".format(r.running_balance) }} {{ 'Dr' if r.running_balance >= 0 else 'Cr' }}</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+
+        <p class="text-[10px] text-slate-400 text-center border-t pt-3">Computer-generated statement from {{ company.company_name if company else 'PRINTER FLEX ERP' }}.</p>
+    </div>
+</body>
+</html>

@@ -1,0 +1,50 @@
+{% extends 'base.html' %}
+{% from '_table_tools.html' import export_buttons %}
+{% block title %}Supplier Ledger: {{ data.supplier.name }} - vrishali_Digital_erp{% endblock %}
+{% block content %}
+<div class="space-y-6">
+    <div class="aesthetic-card p-5 flex flex-wrap items-center justify-between gap-4">
+        <div>
+            <div class="text-xs text-slate-500 mb-1"><a href="{{ url_for('extra.suppliers_list') }}" class="hover:underline">Suppliers</a> / Ledger</div>
+            <h1 class="text-2xl font-black text-slate-900">{{ data.supplier.name }}</h1>
+            <p class="text-xs text-slate-500">{{ data.supplier.company_name }} • {{ data.supplier.phone }}</p>
+        </div>
+        <div class="flex items-center gap-4">
+            {{ export_buttons('supplier_ledger', "{ref_id: '" + (data.supplier.id|string) + "'}") }}
+            <div class="text-right">
+                <span class="text-[10px] font-bold uppercase text-rose-600 block">Net Payable Balance</span>
+                <span class="text-2xl font-black text-rose-600">₹{{ "{:,.2f}".format(data.payable_balance) }}</span>
+            </div>
+        </div>
+    </div>
+
+    <div class="aesthetic-card overflow-hidden">
+        <table class="w-full text-left text-xs border-collapse">
+            <thead class="bg-slate-100 text-slate-600 uppercase text-[10px] font-bold">
+                <tr>
+                    <th class="py-3 px-4">Date</th>
+                    <th class="py-3 px-4">Ref</th>
+                    <th class="py-3 px-4">Particulars</th>
+                    <th class="py-3 px-4 text-right">Purchase (Cr)</th>
+                    <th class="py-3 px-4 text-right">Paid (Dr)</th>
+                    <th class="py-3 px-4 text-right">Running Payable</th>
+                </tr>
+            </thead>
+            <tbody class="divide-y divide-slate-100">
+                {% for r in data.rows %}
+                <tr>
+                    <td class="py-3 px-4 text-slate-500">{{ r.date }}</td>
+                    <td class="py-3 px-4 font-bold text-indigo-700">{{ r.ref }}</td>
+                    <td class="py-3 px-4 font-medium text-slate-800">{{ r.particulars }}</td>
+                    <td class="py-3 px-4 text-right font-bold">{% if r.credit > 0 %}₹{{ "{:,.2f}".format(r.credit) }}{% else %}-{% endif %}</td>
+                    <td class="py-3 px-4 text-right font-bold text-emerald-600">{% if r.debit > 0 %}₹{{ "{:,.2f}".format(r.debit) }}{% else %}-{% endif %}</td>
+                    <td class="py-3 px-4 text-right font-black text-rose-600">₹{{ "{:,.2f}".format(r.running_balance) }}</td>
+                </tr>
+                {% else %}
+                <tr><td colspan="6" class="py-8 text-center text-slate-400">No transactions yet.</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endblock %}

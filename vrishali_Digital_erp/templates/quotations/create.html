@@ -1,0 +1,138 @@
+{% extends 'base.html' %}
+{% block title %}New Quotation - PRINTER FLEX ERP{% endblock %}
+{% block content %}
+<div class="max-w-5xl mx-auto space-y-6">
+    <div class="flex items-center justify-between">
+        <div>
+            <h1 class="text-2xl font-black text-slate-900">Create Budget Quotation / Estimate</h1>
+            <p class="text-xs text-slate-500">Add multi-row Flex, Digital, Offset, or Custom items with estimated pricing.</p>
+        </div>
+        <a href="{{ url_for('extra.quotations_list') }}" class="px-3.5 py-2 bg-white border border-slate-200 rounded-xl text-xs font-bold text-slate-700">&larr; Back</a>
+    </div>
+
+    <form id="qtForm" method="POST" class="space-y-5">
+        <input type="hidden" name="items_json" id="qt_items_json" value="[]">
+
+        <div class="aesthetic-card p-5 grid grid-cols-1 md:grid-cols-3 gap-4 text-xs">
+            <div class="md:col-span-2">
+                <label class="block font-bold text-slate-600 uppercase mb-1">Select Customer *</label>
+                <select name="customer_id" required class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl font-bold outline-none">
+                    <option value="">-- Choose Customer --</option>
+                    {% for c in customers %}<option value="{{ c.id }}">{{ c.name }} ({{ c.phone }})</option>{% endfor %}
+                </select>
+            </div>
+            <div>
+                <label class="block font-bold text-slate-600 uppercase mb-1">Valid Until</label>
+                <input type="date" name="valid_until" value="{{ default_valid }}" class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl font-bold outline-none">
+            </div>
+        </div>
+
+        <div class="aesthetic-card p-5 space-y-3">
+            <div class="flex justify-between items-center">
+                <h2 class="text-sm font-extrabold text-slate-800">Estimate Line Items</h2>
+                <button type="button" onclick="addQtRow()" class="px-3 py-1.5 bg-indigo-50 text-indigo-700 border border-indigo-200 rounded-xl text-xs font-bold">+ Add Row</button>
+            </div>
+            <div class="overflow-x-auto">
+                <table class="w-full text-left text-xs border-collapse">
+                    <thead class="bg-slate-100 text-slate-600 uppercase text-[10px] font-bold">
+                        <tr>
+                            <th class="p-2">Category</th>
+                            <th class="p-2">Media / Item</th>
+                            <th class="p-2 w-16">W</th>
+                            <th class="p-2 w-16">H</th>
+                            <th class="p-2 w-16">Unit</th>
+                            <th class="p-2 w-16">Qty</th>
+                            <th class="p-2 w-20 text-right">Rate</th>
+                            <th class="p-2 w-24 text-right">Amount</th>
+                            <th class="p-2 w-8"></th>
+                        </tr>
+                    </thead>
+                    <tbody id="qt_tbody" class="divide-y divide-slate-100"></tbody>
+                </table>
+            </div>
+        </div>
+
+        <div class="aesthetic-card p-5 grid grid-cols-1 md:grid-cols-2 gap-6 text-xs">
+            <div>
+                <label class="block font-bold text-slate-600 uppercase mb-1">Notes &amp; Estimate Terms</label>
+                <textarea name="notes" rows="4" placeholder="e.g. Prices valid for 15 days. 50% advance on confirmation." class="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl outline-none"></textarea>
+            </div>
+            <div class="space-y-3">
+                <div class="flex justify-between items-center">
+                    <span class="font-bold text-slate-600">Subtotal:</span>
+                    <span id="qt_sub" class="font-black text-slate-900 text-sm">₹0.00</span>
+                </div>
+                <div class="flex justify-between items-center">
+                    <span class="font-bold text-slate-600">Discount (₹):</span>
+                    <input type="number" step="0.01" name="discount" id="qt_disc" value="0" oninput="calcQt()" class="w-28 text-right px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-xl font-bold">
+                </div>
+                <div class="flex justify-between items-center">
+                    <span class="font-bold text-slate-600">Estimated GST %:</span>
+                    <select name="gst_percent" id="qt_gst" onchange="calcQt()" class="px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-xl font-bold">
+                        <option value="0" selected>0% (None)</option>
+                        <option value="5">5%</option><option value="12">12%</option><option value="18">18%</option>
+                    </select>
+                </div>
+                <div class="p-3.5 bg-slate-900 text-white rounded-2xl flex justify-between items-center">
+                    <span class="font-extrabold uppercase text-pink-300">Estimated Total</span>
+                    <span id="qt_grand" class="text-xl font-black">₹0.00</span>
+                </div>
+                <button type="submit" class="w-full py-3 bg-gradient-to-r from-violet-600 to-pink-600 text-white font-extrabold rounded-xl shadow-md">Save Quotation</button>
+            </div>
+        </div>
+    </form>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+let qtRows = [];
+function addQtRow() {
+    qtRows.push({ id: Date.now()+Math.random(), category: 'flex', media_name: 'Star Flex (340 GSM)', width: 10, height: 5, unit: 'ft', quantity: 1, rate: 12, total: 600 });
+    renderQt();
+}
+function delQtRow(id) { qtRows = qtRows.filter(r => r.id !== id); renderQt(); }
+function updQt(id, f, v) {
+    const r = qtRows.find(x => x.id === id);
+    if (!r) return;
+    r[f] = ['width','height','quantity','rate'].includes(f) ? (parseFloat(v)||0) : v;
+    if (r.category === 'flex' && r.width > 0 && r.height > 0) {
+        let w = r.width, h = r.height;
+        if (r.unit === 'in') { w/=12; h/=12; } else if (r.unit === 'cm') { w/=30.48; h/=30.48; }
+        r.total = Math.round(w * h * (r.quantity||1) * r.rate * 100) / 100;
+    } else {
+        r.total = Math.round((r.quantity||1) * r.rate * 100) / 100;
+    }
+    renderQt();
+}
+function renderQt() {
+    document.getElementById('qt_tbody').innerHTML = qtRows.map(r => `
+        <tr>
+            <td class="p-1.5"><select onchange="updQt(${r.id},'category',this.value)" class="w-full p-1.5 bg-white border rounded"><option value="flex" ${r.category==='flex'?'selected':''}>Flex</option><option value="digital" ${r.category==='digital'?'selected':''}>Digital</option><option value="offset" ${r.category==='offset'?'selected':''}>Offset</option><option value="other" ${r.category==='other'?'selected':''}>Other</option></select></td>
+            <td class="p-1.5"><input type="text" value="${r.media_name}" oninput="updQt(${r.id},'media_name',this.value)" class="w-full p-1.5 bg-white border rounded font-semibold"></td>
+            <td class="p-1.5"><input type="number" step="0.1" value="${r.width}" oninput="updQt(${r.id},'width',this.value)" class="w-full p-1.5 bg-white border rounded text-center"></td>
+            <td class="p-1.5"><input type="number" step="0.1" value="${r.height}" oninput="updQt(${r.id},'height',this.value)" class="w-full p-1.5 bg-white border rounded text-center"></td>
+            <td class="p-1.5"><select onchange="updQt(${r.id},'unit',this.value)" class="w-full p-1.5 bg-white border rounded"><option value="ft" ${r.unit==='ft'?'selected':''}>ft</option><option value="in" ${r.unit==='in'?'selected':''}>in</option><option value="cm" ${r.unit==='cm'?'selected':''}>cm</option></select></td>
+            <td class="p-1.5"><input type="number" min="1" value="${r.quantity}" oninput="updQt(${r.id},'quantity',this.value)" class="w-full p-1.5 bg-white border rounded text-center font-bold"></td>
+            <td class="p-1.5"><input type="number" step="0.5" value="${r.rate}" oninput="updQt(${r.id},'rate',this.value)" class="w-full p-1.5 bg-white border rounded text-right font-bold"></td>
+            <td class="p-1.5 text-right font-black">₹${r.total.toLocaleString('en-IN',{minimumFractionDigits:2})}</td>
+            <td class="p-1.5 text-center"><button type="button" onclick="delQtRow(${r.id})" class="text-rose-500"><i class="fa-solid fa-trash-can"></i></button></td>
+        </tr>`).join('');
+    calcQt();
+}
+function calcQt() {
+    const sub = qtRows.reduce((a,b) => a + b.total, 0);
+    const disc = parseFloat(document.getElementById('qt_disc').value)||0;
+    const gst = parseFloat(document.getElementById('qt_gst').value)||0;
+    const taxable = Math.max(0, sub - disc);
+    const grand = taxable + (taxable * gst / 100);
+    document.getElementById('qt_sub').innerText = '₹' + sub.toLocaleString('en-IN',{minimumFractionDigits:2});
+    document.getElementById('qt_grand').innerText = '₹' + grand.toLocaleString('en-IN',{minimumFractionDigits:2});
+}
+document.getElementById('qtForm').addEventListener('submit', function(e) {
+    if (qtRows.length === 0) { e.preventDefault(); alert('Add at least one item'); return; }
+    document.getElementById('qt_items_json').value = JSON.stringify(qtRows);
+});
+addQtRow();
+</script>
+{% endblock %}
