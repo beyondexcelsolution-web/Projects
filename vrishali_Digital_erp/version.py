@@ -1,13 +1,13 @@
 APP_NAME = "vrishali_Digital_erp"
 APP_DISPLAY_NAME = "vrishali_Digital_erp"
-APP_VERSION = "2.1.1"
+APP_VERSION = "2.1.2"
 DEFAULT_GITHUB_REPO = "beyondexcelsolution-web/Projects"
 RELEASE_TAG_PREFIX = "vderp-v"
 INSTALLER_ASSET_KEYWORD = "vrishali_Digital_erp"
 
 CURRENT_VERSION_CHANGES = [
-    "New Update v2.1.1: Live auto-update system verified with automatic alert banner and 1-click installer launch.",
-    "Improved fast invoice loading, clearer dashboard KPI badges, and smoother print layout spacing.",
+    "In-place silent app overwrite: updates replace only existing app files with zero new-install wizard and zero database changes.",
+    "Update alert kept cleanly on Software Updates page only (no banners on other pages).",
     "Rebranded desktop app, icons, and reports to vrishali_Digital_erp with Vrishali Digital (VD) logo.",
     "Added 1-Click Excel (.xlsx) and PDF (.pdf) export across every page and ledger.",
     "Added Select All / Multiple Select with Bulk Edit & Save and Bulk Delete across all tables.",

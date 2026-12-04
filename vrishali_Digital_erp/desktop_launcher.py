@@ -9,6 +9,7 @@ import waitress
 from PIL import Image
 import trial_manager
 import backup_manager
+import updater
 
 
 def _setup_logging():
@@ -24,6 +25,7 @@ def _setup_logging():
 
 
 _setup_logging()
+updater.cleanup_temp_updates()
 
 from app import app, db_file  # noqa: E402
 

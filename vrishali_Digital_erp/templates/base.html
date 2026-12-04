@@ -198,9 +198,8 @@
                     <a href="{{ url_for('settings') }}" class="flex items-center px-3 py-2 rounded-xl transition {% if ep == 'settings' %}bg-gradient-to-r from-pink-50 to-indigo-50 text-indigo-700 font-extrabold shadow-sm border border-indigo-100{% else %}text-slate-600 hover:bg-slate-100/80{% endif %}">
                         <i class="fa-solid fa-sliders w-5 text-slate-500"></i> Settings &amp; Masters
                     </a>
-                    <a href="{{ url_for('extra.updates_page') }}" class="flex items-center justify-between px-3 py-2 rounded-xl transition {% if 'update' in ep %}bg-gradient-to-r from-pink-50 to-indigo-50 text-indigo-700 font-extrabold shadow-sm border border-indigo-100{% else %}text-slate-600 hover:bg-slate-100/80{% endif %}">
-                        <span class="flex items-center"><i class="fa-solid fa-arrows-rotate w-5 text-indigo-600"></i> Software Updates (v{{ app_version }})</span>
-                        <span id="sidebarUpdateBadge" class="hidden px-1.5 py-0.5 rounded-full bg-emerald-500 text-white text-[9px] font-black animate-pulse">NEW</span>
+                    <a href="{{ url_for('extra.updates_page') }}" class="flex items-center px-3 py-2 rounded-xl transition {% if 'update' in ep %}bg-gradient-to-r from-pink-50 to-indigo-50 text-indigo-700 font-extrabold shadow-sm border border-indigo-100{% else %}text-slate-600 hover:bg-slate-100/80{% endif %}">
+                        <i class="fa-solid fa-arrows-rotate w-5 text-indigo-600"></i> Software Updates (v{{ app_version }})
                     </a>
                 </div>
             </div>
@@ -210,38 +209,6 @@
 
         <!-- Main Workspace Column -->
         <div class="flex-1 flex flex-col min-w-0">
-            <!-- AUTOMATIC UPDATE ALERT BANNER (Appears automatically whenever a new update is pushed) -->
-            <div id="globalUpdateAlert" class="hidden max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 mt-3 no-print w-full">
-                <div class="p-3.5 rounded-2xl bg-gradient-to-r from-emerald-600 via-teal-600 to-indigo-600 text-white shadow-lg flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                    <div class="flex items-start sm:items-center space-x-3">
-                        <div class="w-9 h-9 rounded-xl bg-white/20 flex items-center justify-center text-lg shrink-0">
-                            <i class="fa-solid fa-bell fa-shake"></i>
-                        </div>
-                        <div class="text-xs">
-                            <div class="flex items-center space-x-2">
-                                <span class="px-2 py-0.5 rounded-full bg-white text-emerald-700 font-black text-[10px] uppercase">New Update Alert</span>
-                                <strong id="guaTitle" class="text-sm font-black">New Version Available!</strong>
-                            </div>
-                            <p id="guaSummary" class="text-emerald-50 text-[11px] mt-0.5"></p>
-                            <div id="guaProgressWrap" class="hidden mt-2">
-                                <div class="w-full max-w-md h-2 bg-white/25 rounded-full overflow-hidden">
-                                    <div id="guaProgressBar" class="h-full bg-white transition-all duration-300" style="width: 0%"></div>
-                                </div>
-                                <p id="guaProgressText" class="text-[10px] text-white/95 font-bold mt-1">Downloading...</p>
-                            </div>
-                        </div>
-                    </div>
-                    <div class="flex items-center space-x-2 shrink-0">
-                        <a href="{{ url_for('extra.updates_page') }}" class="px-3 py-1.5 rounded-xl bg-white/15 hover:bg-white/25 text-white text-xs font-bold transition">
-                            View Changes
-                        </a>
-                        <button type="button" id="guaDownloadBtn" onclick="triggerGlobalUpdateDownload()" class="px-4 py-1.5 rounded-xl bg-white text-emerald-700 hover:bg-emerald-50 text-xs font-black shadow-md transition">
-                            <i class="fa-solid fa-download mr-1"></i> Download &amp; Install
-                        </button>
-                    </div>
-                </div>
-            </div>
-
             <!-- Flash Messages Container -->
             <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 mt-4 no-print w-full">
                 {% with messages = get_flashed_messages(with_categories=true) %}
@@ -392,98 +359,6 @@
             })
             .catch(err => alert('Error: ' + err));
         }
-    </script>
-    <script>
-        let _globalUpdateInfo = null;
-        let _globalDlTimer = null;
-
-        function checkAutoUpdateAlert() {
-            fetch('/api/updates/check')
-                .then(r => r.json())
-                .then(res => {
-                    if (res && res.success && res.update_available) {
-                        _globalUpdateInfo = res;
-                        const badge = document.getElementById('sidebarUpdateBadge');
-                        if (badge) badge.classList.remove('hidden');
-
-                        // Show automatic top alert banner on every page (except if already viewing /updates)
-                        if (window.location.pathname !== '/updates') {
-                            const banner = document.getElementById('globalUpdateAlert');
-                            if (banner) {
-                                document.getElementById('guaTitle').innerText = `Version v${res.latest_version} Available!`;
-                                const firstChange = (res.changes && res.changes.length) ? res.changes[0] : 'New features and improvements are ready to install.';
-                                document.getElementById('guaSummary').innerText = `What's New: ${firstChange}`;
-                                const btn = document.getElementById('guaDownloadBtn');
-                                if (btn && res.asset_size_mb) {
-                                    btn.innerHTML = `<i class="fa-solid fa-download mr-1"></i> Download &amp; Install (${res.asset_size_mb} MB)`;
-                                }
-                                banner.classList.remove('hidden');
-                            }
-                        }
-                    }
-                })
-                .catch(() => {});
-        }
-
-        function triggerGlobalUpdateDownload() {
-            if (!_globalUpdateInfo || !_globalUpdateInfo.download_url) {
-                window.location.href = '/updates';
-                return;
-            }
-            const wrap = document.getElementById('guaProgressWrap');
-            const btn = document.getElementById('guaDownloadBtn');
-            if (wrap) wrap.classList.remove('hidden');
-            if (btn) {
-                btn.disabled = true;
-                btn.innerHTML = '<i class="fa-solid fa-circle-notch fa-spin mr-1"></i> Downloading...';
-            }
-            fetch('/api/updates/download', {
-                method: 'POST',
-                headers: {'Content-Type': 'application/json'},
-                body: JSON.stringify({
-                    download_url: _globalUpdateInfo.download_url,
-                    asset_name: _globalUpdateInfo.asset_name
-                })
-            })
-            .then(r => r.json())
-            .then(res => {
-                if (!res.success) {
-                    alert(res.message);
-                    if (btn) { btn.disabled = false; btn.innerHTML = '<i class="fa-solid fa-download mr-1"></i> Download &amp; Install'; }
-                    return;
-                }
-                if (_globalDlTimer) clearInterval(_globalDlTimer);
-                _globalDlTimer = setInterval(() => {
-                    fetch('/api/updates/progress')
-                        .then(r => r.json())
-                        .then(p => {
-                            const bar = document.getElementById('guaProgressBar');
-                            const txt = document.getElementById('guaProgressText');
-                            if (bar) bar.style.width = p.percent + '%';
-                            if (txt) txt.innerText = `${p.percent}% (${p.downloaded_mb} MB / ${p.total_mb} MB) — ${p.message || ''}`;
-                            if (p.state === 'launched' || p.state === 'ready') {
-                                clearInterval(_globalDlTimer);
-                                if (btn) {
-                                    btn.disabled = false;
-                                    btn.innerHTML = '<i class="fa-solid fa-rocket mr-1"></i> Open Installer Screen';
-                                    btn.onclick = () => fetch('/api/updates/install', {method:'POST'});
-                                }
-                            } else if (p.state === 'error') {
-                                clearInterval(_globalDlTimer);
-                                if (btn) {
-                                    btn.disabled = false;
-                                    btn.innerHTML = '<i class="fa-solid fa-download mr-1"></i> Retry Download';
-                                }
-                            }
-                        });
-                }, 600);
-            });
-        }
-
-        document.addEventListener('DOMContentLoaded', () => {
-            setTimeout(checkAutoUpdateAlert, 800);
-            setInterval(checkAutoUpdateAlert, 300000);
-        });
     </script>
     <script src="{{ url_for('static', filename='js/table_tools.js') }}"></script>
     {% block extra_js %}{% endblock %}

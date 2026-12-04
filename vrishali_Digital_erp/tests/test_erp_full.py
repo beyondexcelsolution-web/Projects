@@ -283,15 +283,19 @@ def test_06_universal_excel_pdf_exports_bulk_actions_and_updater(client):
     with erp_app.app.app_context():
         assert CreditWorkEntry.query.get(cw_id) is None
 
-    # 3. Test Updates page has NO repository/GitHub info, NO Offline/Connection Notice, HAS Download button & Auto-Alert
+    # 3. Test Updates page has NO repository/GitHub info, NO Offline/Connection Notice, NO global alert banner on other pages, HAS Download & Update button
+    dash_resp = client.get("/dashboard")
+    assert dash_resp.status_code == 200
+    assert b"globalUpdateAlert" not in dash_resp.data
+
     upd_resp = client.get("/updates")
     assert upd_resp.status_code == 200
     assert b"github" not in upd_resp.data.lower()
     assert b"beyondexcelsolution" not in upd_resp.data.lower()
     assert b"offline / connection notice" not in upd_resp.data.lower()
-    assert b"Download Update" in upd_resp.data
-    assert b"globalUpdateAlert" in upd_resp.data
-    from version import APP_VERSION; assert APP_VERSION.encode() in upd_resp.data
+    assert b"Download &amp; Update" in upd_resp.data
+    from version import APP_VERSION
+    assert APP_VERSION.encode() in upd_resp.data
 
     upd_api = client.get("/api/updates/check").get_json()
     assert upd_api["success"] is True
