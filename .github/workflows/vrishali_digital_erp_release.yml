@@ -44,11 +44,15 @@ jobs:
         working-directory: vrishali_Digital_erp
         shell: pwsh
         run: |
-          python -c "import re; from version import APP_VERSION, CURRENT_VERSION_CHANGES; p='installer_script.iss'; t=open(p,'r',encoding='utf-8').read(); t=re.sub(r'#define MyAppVersion \"[^\"]+\"', f'#define MyAppVersion \"{APP_VERSION} (15-Day Demo Edition)\"', t); open(p,'w',encoding='utf-8').write(t); open('release_notes.txt','w',encoding='utf-8').write('\n'.join('- ' + c for c in CURRENT_VERSION_CHANGES)); print('APP_VER=' + APP_VERSION)"
-          $ver = python -c "from version import APP_VERSION; print(APP_VERSION)"
-          echo "APP_VER=$ver" >> $env:GITHUB_ENV
-          $iscc = (Get-Command iscc -ErrorAction SilentlyContinue)?.Source
-          if (-not $iscc) { $iscc = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" }
+          python ci_prepare_release.py
+          $iscc = (Get-Command iscc -ErrorAction SilentlyContinue).Source
+          if (-not $iscc -and (Test-Path "C:\Program Files (x86)\Inno Setup 6\ISCC.exe")) {
+            $iscc = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
+          }
+          if (-not $iscc) {
+            choco install innosetup -y --no-progress
+            $iscc = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
+          }
           & $iscc installer_script.iss
 
       - name: Publish Release with Setup Installer
