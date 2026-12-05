@@ -1,0 +1,293 @@
+import 'dart:io';
+import 'package:path_provider/path_provider.dart';
+import 'package:pdf/pdf.dart';
+import 'package:pdf/widgets.dart' as pw;
+import 'package:printing/printing.dart';
+import '../models/product.dart';
+import '../models/invoice.dart';
+import '../models/invoice_item.dart';
+import 'bluetooth_printer_service.dart';
+
+class PrinterService {
+  /// Prints 50mm x 30mm barcode stickers via saved Bluetooth Barcode Printer (TSPL/ESC-POS),
+  /// or falls back to Android PDF / Wi-Fi print if no Bluetooth barcode printer is saved.
+  static Future<BtPrintResult> printProductLabel({
+    required Product product,
+    required String storeName,
+    int labelCopies = 1,
+    String? overrideMode,
+  }) async {
+    final btPrinter = await BluetoothPrinterService.getSavedBarcodePrinter();
+    if (btPrinter != null) {
+      return await BluetoothPrinterService.printBarcodeLabelViaBluetooth(
+        product: product,
+        storeName: storeName,
+        copies: labelCopies,
+        overrideMode: overrideMode,
+      );
+    }
+
+    await printProductLabelPdf(
+      product: product,
+      storeName: storeName,
+      labelCopies: labelCopies,
+    );
+    return const BtPrintResult(
+      success: true,
+      printerNotConfigured: true,
+      message: 'PDF / Wi-Fi Print dialog open kiya gaya.',
+    );
+  }
+
+  /// Explicit PDF / Wi-Fi printing for 50mm x 30mm thermal retail packet sticker
+  static Future<void> printProductLabelPdf({
+    required Product product,
+    required String storeName,
+    int labelCopies = 1,
+  }) async {
+    final pdf = pw.Document();
+
+    for (int i = 0; i < labelCopies; i++) {
+      pdf.addPage(
+        pw.Page(
+          pageFormat: const PdfPageFormat(50 * PdfPageFormat.mm, 30 * PdfPageFormat.mm, marginAll: 2 * PdfPageFormat.mm),
+          build: (pw.Context context) {
+            return pw.Container(
+              decoration: pw.BoxDecoration(
+                border: pw.Border.all(color: PdfColors.black, width: 0.5),
+                borderRadius: const pw.BorderRadius.all(pw.Radius.circular(2)),
+              ),
+              padding: const pw.EdgeInsets.all(2),
+              child: pw.Column(
+                mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+                crossAxisAlignment: pw.CrossAxisAlignment.center,
+                children: [
+                  pw.Text(
+                    storeName.toUpperCase(),
+                    style: pw.TextStyle(fontSize: 7, fontWeight: pw.FontWeight.bold),
+                    maxLines: 1,
+                  ),
+                  pw.Text(
+                    '${product.name} (${product.unit})',
+                    style: pw.TextStyle(fontSize: 8, fontWeight: pw.FontWeight.bold),
+                    maxLines: 1,
+                  ),
+                  pw.Expanded(
+                    child: pw.Padding(
+                      padding: const pw.EdgeInsets.symmetric(vertical: 1),
+                      child: pw.BarcodeWidget(
+                        barcode: pw.Barcode.code128(),
+                        data: product.barcode,
+                        drawText: true,
+                        textStyle: const pw.TextStyle(fontSize: 6),
+                      ),
+                    ),
+                  ),
+                  pw.Row(
+                    mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+                    crossAxisAlignment: pw.CrossAxisAlignment.center,
+                    children: [
+                      pw.Text(
+                        'MRP: Rs. ${product.sellingPrice.toStringAsFixed(2)}',
+                        style: pw.TextStyle(
+                          fontSize: 7.5,
+                          color: PdfColors.grey800,
+                          decoration: pw.TextDecoration.lineThrough,
+                        ),
+                      ),
+                      pw.Container(
+                        padding: const pw.EdgeInsets.symmetric(horizontal: 4, vertical: 1),
+                        decoration: pw.BoxDecoration(
+                          border: pw.Border.all(color: PdfColors.black, width: 0.8),
+                          borderRadius: const pw.BorderRadius.all(pw.Radius.circular(2)),
+                        ),
+                        child: pw.Text(
+                          'SKS: Rs. ${product.sksPrice.toStringAsFixed(2)}',
+                          style: pw.TextStyle(fontSize: 8.5, fontWeight: pw.FontWeight.bold),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            );
+          },
+        ),
+      );
+    }
+
+    await Printing.layoutPdf(
+      onLayout: (PdfPageFormat format) async => pdf.save(),
+      name: 'Label_${product.barcode}',
+    );
+  }
+
+  /// Generates the PDF Document for Customer Receipt
+  static pw.Document generateReceiptDocument({
+    required Invoice invoice,
+    required List<InvoiceItem> items,
+    required String storeName,
+    required String storePhone,
+    required String storeAddress,
+  }) {
+    final pdf = pw.Document();
+
+    pdf.addPage(
+      pw.Page(
+        pageFormat: const PdfPageFormat(58 * PdfPageFormat.mm, double.infinity, marginAll: 3 * PdfPageFormat.mm),
+        build: (pw.Context context) {
+          return pw.Column(
+            crossAxisAlignment: pw.CrossAxisAlignment.center,
+            children: [
+              pw.Text(storeName.toUpperCase(), style: pw.TextStyle(fontSize: 12, fontWeight: pw.FontWeight.bold), textAlign: pw.TextAlign.center),
+              if (storeAddress.isNotEmpty)
+                pw.Text(storeAddress, style: const pw.TextStyle(fontSize: 7), textAlign: pw.TextAlign.center),
+              if (storePhone.isNotEmpty)
+                pw.Text('Phone: $storePhone', style: const pw.TextStyle(fontSize: 7), textAlign: pw.TextAlign.center),
+              pw.Divider(thickness: 0.5),
+
+              pw.Row(
+                mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+                children: [
+                  pw.Text('Invoice: ${invoice.invoiceNumber}', style: const pw.TextStyle(fontSize: 7)),
+                  pw.Text(invoice.createdAt.substring(0, 10), style: const pw.TextStyle(fontSize: 7)),
+                ],
+              ),
+              if (invoice.customerName.isNotEmpty)
+                pw.Align(
+                  alignment: pw.Alignment.centerLeft,
+                  child: pw.Text('Customer: ${invoice.customerName}', style: const pw.TextStyle(fontSize: 7)),
+                ),
+              pw.Divider(thickness: 0.5),
+
+              pw.Row(
+                mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+                children: [
+                  pw.Expanded(flex: 3, child: pw.Text('Item', style: pw.TextStyle(fontSize: 7, fontWeight: pw.FontWeight.bold))),
+                  pw.Expanded(flex: 1, child: pw.Text('Qty', style: pw.TextStyle(fontSize: 7, fontWeight: pw.FontWeight.bold), textAlign: pw.TextAlign.center)),
+                  pw.Expanded(flex: 2, child: pw.Text('Amount', style: pw.TextStyle(fontSize: 7, fontWeight: pw.FontWeight.bold), textAlign: pw.TextAlign.right)),
+                ],
+              ),
+              pw.Divider(thickness: 0.3),
+
+              ...items.map((item) {
+                return pw.Padding(
+                  padding: const pw.EdgeInsets.symmetric(vertical: 1.5),
+                  child: pw.Row(
+                    mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+                    children: [
+                      pw.Expanded(flex: 3, child: pw.Text(item.productName, style: const pw.TextStyle(fontSize: 7), maxLines: 1)),
+                      pw.Expanded(flex: 1, child: pw.Text('${item.quantity % 1 == 0 ? item.quantity.toInt() : item.quantity}', style: const pw.TextStyle(fontSize: 7), textAlign: pw.TextAlign.center)),
+                      pw.Expanded(flex: 2, child: pw.Text('Rs. ${item.subtotal.toStringAsFixed(2)}', style: const pw.TextStyle(fontSize: 7), textAlign: pw.TextAlign.right)),
+                    ],
+                  ),
+                );
+              }),
+              pw.Divider(thickness: 0.5),
+
+              pw.Row(
+                mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+                children: [
+                  pw.Text('GRAND TOTAL:', style: pw.TextStyle(fontSize: 10, fontWeight: pw.FontWeight.bold)),
+                  pw.Text('Rs. ${invoice.totalAmount.toStringAsFixed(2)}', style: pw.TextStyle(fontSize: 10, fontWeight: pw.FontWeight.bold)),
+                ],
+              ),
+              pw.Row(
+                mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+                children: [
+                  pw.Text('Payment Mode:', style: const pw.TextStyle(fontSize: 7)),
+                  pw.Text(invoice.paymentMode.toUpperCase(), style: pw.TextStyle(fontSize: 7, fontWeight: pw.FontWeight.bold)),
+                ],
+              ),
+              pw.SizedBox(height: 6),
+
+              pw.Text('Thank you for shopping with us! Visit again.', style: pw.TextStyle(fontSize: 7, fontStyle: pw.FontStyle.italic), textAlign: pw.TextAlign.center),
+              pw.SizedBox(height: 10),
+            ],
+          );
+        },
+      ),
+    );
+
+    return pdf;
+  }
+
+  /// Prints 58mm / 80mm thermal receipt via saved Bluetooth Printer (ESC/POS),
+  /// or falls back to Android PDF / Wi-Fi print if no Bluetooth printer is configured.
+  static Future<BtPrintResult> printReceipt({
+    required Invoice invoice,
+    required List<InvoiceItem> items,
+    required String storeName,
+    required String storePhone,
+    required String storeAddress,
+  }) async {
+    final btPrinter = await BluetoothPrinterService.getSavedBillPrinter();
+    if (btPrinter != null) {
+      return await BluetoothPrinterService.printReceiptViaBluetooth(
+        invoice: invoice,
+        items: items,
+        storeName: storeName,
+        storePhone: storePhone,
+        storeAddress: storeAddress,
+      );
+    }
+
+    await printReceiptPdf(
+      invoice: invoice,
+      items: items,
+      storeName: storeName,
+      storePhone: storePhone,
+      storeAddress: storeAddress,
+    );
+    return const BtPrintResult(
+      success: true,
+      printerNotConfigured: true,
+      message: 'PDF / Wi-Fi Print dialog open kiya gaya.',
+    );
+  }
+
+  /// Explicit PDF / Wi-Fi print for 58mm / 80mm thermal receipt
+  static Future<void> printReceiptPdf({
+    required Invoice invoice,
+    required List<InvoiceItem> items,
+    required String storeName,
+    required String storePhone,
+    required String storeAddress,
+  }) async {
+    final pdf = generateReceiptDocument(
+      invoice: invoice,
+      items: items,
+      storeName: storeName,
+      storePhone: storePhone,
+      storeAddress: storeAddress,
+    );
+
+    await Printing.layoutPdf(
+      onLayout: (PdfPageFormat format) async => pdf.save(),
+      name: 'Invoice_${invoice.invoiceNumber}',
+    );
+  }
+
+  /// Saves receipt as a PDF file and returns its path for WhatsApp attachment
+  static Future<File> saveReceiptPdfFile({
+    required Invoice invoice,
+    required List<InvoiceItem> items,
+    required String storeName,
+    required String storePhone,
+    required String storeAddress,
+  }) async {
+    final pdf = generateReceiptDocument(
+      invoice: invoice,
+      items: items,
+      storeName: storeName,
+      storePhone: storePhone,
+      storeAddress: storeAddress,
+    );
+
+    final bytes = await pdf.save();
+    final tempDir = await getTemporaryDirectory();
+    final file = File('${tempDir.path}/Invoice_${invoice.invoiceNumber}.pdf');
+    await file.writeAsBytes(bytes);
+    return file;
+  }
+}

@@ -1,0 +1,3357 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Kirana Store POS - Live Simulator</title>
+  <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
+  <style>
+    @keyframes scanline {
+      0% { top: 10%; }
+      50% { top: 90%; }
+      100% { top: 10%; }
+    }
+    .scanner-laser {
+      animation: scanline 2s infinite linear;
+    }
+    .barcode-font {
+      font-family: 'Courier New', Courier, monospace;
+      letter-spacing: 3px;
+    }
+  </style>
+</head>
+<body class="bg-slate-900 text-slate-100 flex flex-col items-center justify-center min-h-screen p-4 font-sans select-none">
+
+  <!-- Main Simulator Wrapper -->
+  <div class="flex flex-col lg:flex-row items-center gap-8 max-w-6xl w-full justify-center">
+
+    <!-- Phone Frame -->
+    <div class="w-[370px] h-[740px] bg-slate-950 rounded-[44px] p-3 shadow-2xl border-4 border-slate-700 relative flex flex-col overflow-hidden">
+      
+      <!-- Top Speaker & Camera Notch -->
+      <div class="absolute top-2 left-1/2 -translate-x-1/2 w-28 h-5 bg-slate-800 rounded-full z-50 flex items-center justify-center">
+        <div class="w-3 h-3 rounded-full bg-slate-950 mr-2"></div>
+        <div class="w-8 h-1 rounded-full bg-slate-700"></div>
+      </div>
+
+      <!-- App Screen Container -->
+      <div class="w-full h-full bg-slate-50 text-slate-900 rounded-[34px] overflow-hidden flex flex-col pt-6 relative">
+
+        <!-- App Header with Role Badge & Switcher -->
+        <div class="bg-teal-700 text-white px-4 py-2.5 flex items-center justify-between shadow-md">
+          <div class="flex items-center space-x-2">
+            <span class="text-xl">🏪</span>
+            <div>
+              <div class="flex items-center space-x-1.5">
+                <h1 class="text-xs font-bold leading-tight">Shri Kirana Store</h1>
+                <span id="sim-role-badge" class="text-[9px] bg-teal-900 text-teal-200 px-1.5 py-0.5 rounded font-bold uppercase">👑 Owner</span>
+              </div>
+              <p class="text-[10px] text-teal-100">Smart Retail POS & Barcode</p>
+            </div>
+          </div>
+          <div class="flex items-center space-x-1.5">
+            <button id="sim-nav-home-btn" onclick="switchScreen('dashboard')" class="text-xs bg-teal-800 px-2 py-1 rounded-lg border border-teal-600 hover:bg-teal-900">
+              Home
+            </button>
+            <button id="sim-nav-role-btn" onclick="toggleSimRole()" class="text-[11px] bg-amber-500 hover:bg-amber-600 text-amber-950 font-bold px-2 py-1 rounded-lg shadow-xs">
+              Staff Mode
+            </button>
+          </div>
+        </div>
+
+        <!-- Scrollable Screen Content -->
+        <div id="screen-container" class="flex-1 overflow-y-auto p-3.5 space-y-3.5">
+          
+          <!-- 1. DASHBOARD SCREEN -->
+          <div id="screen-dashboard" class="space-y-3">
+            <!-- Owner Admin Role Status Banner -->
+            <div class="bg-teal-50 border border-teal-200 p-2.5 rounded-xl flex items-center justify-between text-xs text-teal-900 shadow-2xs">
+              <div class="flex items-center space-x-1.5">
+                <span class="text-base">👑</span>
+                <div>
+                  <p class="font-bold text-[11px] text-teal-950">Owner Mode (Full Store Access)</p>
+                  <p class="text-[10px] text-teal-700">Inventory, Purchase, P&L, and Settings unlocked</p>
+                </div>
+              </div>
+              <button onclick="toggleSimRole()" class="text-[10px] bg-amber-100 text-amber-800 font-bold px-2 py-1 rounded-lg border border-amber-300 hover:bg-amber-200">
+                👤 Switch to Staff
+              </button>
+            </div>
+
+            <!-- Google Drive Auto-Sync Banner for Owner -->
+            <div class="bg-gradient-to-r from-teal-50 to-emerald-50 border border-teal-300 p-2.5 rounded-xl flex items-center justify-between text-xs shadow-2xs">
+              <div class="flex items-center space-x-2">
+                <span class="text-lg">☁️</span>
+                <div>
+                  <p class="font-bold text-[11px] text-teal-950">Google Drive Auto-Sync (Tareeqa 1)</p>
+                  <p id="sim-owner-last-sync" class="text-[10px] text-teal-700">Push updated stock to cloud for Employee phone</p>
+                </div>
+              </div>
+              <button onclick="simUploadCloudStock()" class="bg-teal-700 hover:bg-teal-800 text-white font-bold text-[11px] px-2.5 py-1.5 rounded-lg shadow-sm">
+                ☁️ Sync to Drive
+              </button>
+            </div>
+
+            <!-- 7-Day Demo Trial Active Banner -->
+            <div onclick="switchScreen('expired')" class="bg-amber-50 border border-amber-300 p-2.5 rounded-xl flex items-center justify-between text-xs text-amber-900 cursor-pointer shadow-sm hover:bg-amber-100 transition">
+              <div class="flex items-center space-x-2">
+                <span class="text-base">⏳</span>
+                <div>
+                  <p class="font-bold text-[11px] text-amber-950">Demo Version: <span id="trial-days-left">7</span> Days Left</p>
+                  <p class="text-[10px] text-amber-700">All Features Unlocked (Full Access)</p>
+                </div>
+              </div>
+              <span class="bg-amber-200 text-amber-900 font-bold text-[10px] px-2 py-0.5 rounded shadow-sm">License</span>
+            </div>
+
+            <!-- POS Hero Banner -->
+            <div onclick="switchScreen('pos')" class="bg-gradient-to-r from-teal-800 to-teal-600 rounded-2xl p-4 text-white shadow-lg cursor-pointer transform active:scale-95 transition">
+              <span class="bg-white/20 text-[11px] font-bold px-2 py-0.5 rounded">COUNTER POS BILLING</span>
+              <h2 class="text-lg font-bold mt-1">Packet Scan & Bill</h2>
+              <p class="text-xs text-teal-100 mt-0.5">Scan barcode with camera or scanner gun to bill at retail MRP</p>
+              <div class="mt-3 flex items-center justify-between">
+                <span class="text-xs font-semibold bg-white text-teal-800 px-3 py-1 rounded-full shadow">Start Billing ➔</span>
+                <span class="text-2xl">📷</span>
+              </div>
+            </div>
+
+            <!-- Stats Overview -->
+            <div class="grid grid-cols-2 gap-2.5">
+              <div class="bg-blue-50 border border-blue-200 p-3 rounded-xl">
+                <p class="text-xs text-blue-700 font-medium">Today's Sales</p>
+                <p id="dash-sales" class="text-lg font-bold text-blue-950 mt-1">₹0.00</p>
+                <p id="dash-bills" class="text-[11px] text-slate-500">0 Invoices generated</p>
+              </div>
+              <div class="bg-emerald-50 border border-emerald-200 p-3 rounded-xl">
+                <p class="text-xs text-emerald-700 font-medium">Today's Profit</p>
+                <p id="dash-profit" class="text-lg font-bold text-emerald-950 mt-1">₹0.00</p>
+                <p class="text-[11px] text-emerald-700 font-semibold">Net Profit Margin 💰</p>
+              </div>
+            </div>
+
+            <!-- Quick Action Grid (1 Single Purchase Entry Box) -->
+            <p class="text-xs font-bold text-slate-700 uppercase tracking-wider">Quick Actions</p>
+            <div class="grid grid-cols-2 gap-2">
+              <button onclick="switchScreen('inward-bill')" class="bg-white p-3 rounded-xl border border-slate-200 shadow-sm text-left hover:bg-slate-100 active:scale-95 transition">
+                <span class="text-lg">🧾</span>
+                <p class="text-xs font-bold mt-1">Purchase Entry</p>
+                <p class="text-[11px] text-slate-500">Party-wise bill entry</p>
+              </button>
+              <button onclick="switchScreen('inventory')" class="bg-white p-3 rounded-xl border border-slate-200 shadow-sm text-left hover:bg-slate-100 active:scale-95 transition">
+                <span class="text-lg">📦</span>
+                <p class="text-xs font-bold mt-1">Inventory & Stock</p>
+                <p class="text-[11px] text-slate-500">Party-wise & All stock</p>
+              </button>
+              <button onclick="switchScreen('reports')" class="bg-white p-3 rounded-xl border border-slate-200 shadow-sm text-left hover:bg-slate-100 active:scale-95 transition">
+                <span class="text-lg">📊</span>
+                <p class="text-xs font-bold mt-1">Profit & Loss</p>
+                <p class="text-[11px] text-slate-500">Daily & Monthly P&L</p>
+              </button>
+              <button onclick="switchScreen('khata')" class="bg-white p-3 rounded-xl border border-slate-200 shadow-sm text-left hover:bg-slate-100 active:scale-95 transition">
+                <span class="text-lg">📒</span>
+                <p class="text-xs font-bold mt-1">Khata Ledger</p>
+                <p class="text-[11px] text-slate-500">Customer Credit Diary</p>
+              </button>
+              <button onclick="openSimPairingModal()" class="bg-gradient-to-br from-amber-50 to-orange-50 p-3 rounded-xl border border-amber-300 shadow-sm text-left hover:bg-amber-100 active:scale-95 transition">
+                <span class="text-lg">📱</span>
+                <p class="text-xs font-bold text-amber-950 mt-1">1-Time Counter QR</p>
+                <p class="text-[11px] text-amber-700">Pair staff phone & roles</p>
+              </button>
+              <button onclick="exportSimAllCsv()" class="bg-gradient-to-br from-emerald-50 to-teal-50 p-3 rounded-xl border border-emerald-300 shadow-sm text-left hover:bg-emerald-100 active:scale-95 transition">
+                <span class="text-lg">📊</span>
+                <p class="text-xs font-bold text-emerald-950 mt-1">Export Excel (CSV)</p>
+                <p class="text-[11px] text-emerald-700">1-click 100% data export</p>
+              </button>
+            </div>
+          </div>
+
+          <!-- 2. ADD PRODUCT SCREEN (Cost ₹100 vs Sell ₹200) -->
+          <div id="screen-add-product" class="space-y-3 hidden">
+            <div class="flex items-center justify-between border-b pb-2">
+              <h3 class="font-bold text-sm text-slate-800">📦 Add Product / Stock Entry</h3>
+              <span class="text-xs text-teal-700 bg-teal-50 border border-teal-200 px-2 py-0.5 rounded-full">SQLite Offline</span>
+            </div>
+
+            <div>
+              <label class="text-xs font-semibold text-slate-600">Product Name *</label>
+              <input id="prod-name" type="text" placeholder="Enter product name (e.g. Atta 10kg, Basmati Rice, Mustard Oil)..." class="w-full text-xs p-2.5 rounded-lg border border-slate-300 mt-1 bg-white focus:outline-teal-600 font-bold">
+            </div>
+
+            <div class="grid grid-cols-2 gap-2">
+              <div>
+                <label class="text-xs font-semibold text-slate-600">Cost Price (₹) *</label>
+                <div class="relative mt-1">
+                  <span class="absolute left-2.5 top-2 text-xs text-slate-400">₹</span>
+                  <input id="prod-cost" type="number" placeholder="0.00" oninput="updateProfitCalc()" class="w-full text-xs pl-6 pr-2 py-2 rounded-lg border border-slate-300 bg-white">
+                </div>
+              </div>
+              <div>
+                <label class="text-xs font-semibold text-teal-800 font-bold">MRP (₹) *</label>
+                <div class="relative mt-1">
+                  <span class="absolute left-2.5 top-2 text-xs text-slate-400">₹</span>
+                  <input id="prod-sell" type="number" placeholder="0.00" oninput="updateProfitCalc()" class="w-full text-xs pl-6 pr-2 py-2 rounded-lg border-2 border-teal-600 bg-teal-50 font-bold text-teal-900">
+                </div>
+              </div>
+            </div>
+
+            <!-- Live Profit Badge -->
+            <div class="bg-emerald-50 border border-emerald-300 p-2.5 rounded-xl flex items-center justify-between">
+              <div>
+                <p class="text-[11px] text-emerald-800">Gross Profit Margin:</p>
+                <p id="calc-profit-text" class="text-sm font-bold text-emerald-900">₹0.00 / Unit</p>
+              </div>
+              <span id="calc-margin-text" class="text-xs bg-emerald-200 text-emerald-900 font-bold px-2 py-1 rounded-full">0.0% Margin</span>
+            </div>
+
+            <!-- Auto Barcode Field -->
+            <div>
+              <div class="flex items-center justify-between">
+                <label class="text-xs font-semibold text-slate-600">Auto Generated Barcode</label>
+                <span class="text-[11px] text-teal-700 font-bold cursor-pointer" onclick="regenerateBarcode()">🔄 New Code</span>
+              </div>
+              <input id="prod-barcode" type="text" value="KIR261113001" readonly class="w-full text-xs p-2 rounded-lg border border-slate-300 mt-1 bg-slate-100 font-mono font-bold tracking-wider">
+            </div>
+
+            <!-- Sticker Mini Preview -->
+            <div class="border border-dashed border-slate-400 p-2.5 rounded-xl bg-white text-center">
+              <p class="text-[11px] text-slate-500 font-bold">Packet Label Preview (Code-128)</p>
+              <div class="my-1.5 flex justify-center">
+                <div class="h-8 flex items-end space-x-0.5">
+                  <div class="w-0.5 h-8 bg-black"></div><div class="w-1 h-8 bg-black"></div><div class="w-0.5 h-8 bg-black"></div><div class="w-1.5 h-8 bg-black"></div><div class="w-0.5 h-8 bg-black"></div><div class="w-1 h-8 bg-black"></div><div class="w-0.5 h-8 bg-black"></div><div class="w-1.5 h-8 bg-black"></div><div class="w-0.5 h-8 bg-black"></div><div class="w-1 h-8 bg-black"></div><div class="w-0.5 h-8 bg-black"></div><div class="w-1.5 h-8 bg-black"></div>
+                </div>
+              </div>
+              <p id="mini-barcode-text" class="text-[11px] font-mono tracking-widest font-bold">KIR261113001</p>
+              <p class="text-xs font-bold text-slate-900 mt-0.5">MRP: ₹200.00</p>
+            </div>
+
+            <button onclick="saveAndGoToSticker()" class="w-full bg-teal-700 hover:bg-teal-800 text-white font-bold text-xs py-3 rounded-xl shadow transition">
+              💾 Save & Print Barcode Label
+            </button>
+          </div>
+
+          <!-- 3. PACKET STICKER PRINT SCREEN -->
+          <div id="screen-sticker" class="space-y-3 hidden">
+            <div class="flex items-center justify-between border-b pb-2">
+              <h3 class="font-bold text-sm text-slate-800">🏷️ Packet Sticker (50x30mm)</h3>
+              <span class="text-xs bg-amber-100 text-amber-800 font-semibold px-2 py-0.5 rounded">Thermal Code-128</span>
+            </div>
+
+            <!-- Big Printable Sticker -->
+            <div class="bg-white border-2 border-slate-800 p-4 rounded-xl shadow-md text-center max-w-[260px] mx-auto">
+              <p class="text-[11px] font-black tracking-wider uppercase text-slate-900 border-b pb-1">SHRI KIRANA STORE</p>
+              <p class="text-xs font-bold text-slate-800 mt-1">Aashirvaad Atta (10 Kg)</p>
+              
+              <!-- Realistic Barcode SVG -->
+              <div class="my-2 flex justify-center">
+                <svg class="h-10 w-44" viewBox="0 0 140 35">
+                  <rect x="0" y="0" width="2" height="35" fill="#000"/>
+                  <rect x="4" y="0" width="1" height="35" fill="#000"/>
+                  <rect x="7" y="0" width="3" height="35" fill="#000"/>
+                  <rect x="12" y="0" width="1" height="35" fill="#000"/>
+                  <rect x="15" y="0" width="2" height="35" fill="#000"/>
+                  <rect x="19" y="0" width="4" height="35" fill="#000"/>
+                  <rect x="25" y="0" width="1" height="35" fill="#000"/>
+                  <rect x="28" y="0" width="3" height="35" fill="#000"/>
+                  <rect x="33" y="0" width="2" height="35" fill="#000"/>
+                  <rect x="37" y="0" width="1" height="35" fill="#000"/>
+                  <rect x="40" y="0" width="4" height="35" fill="#000"/>
+                  <rect x="46" y="0" width="2" height="35" fill="#000"/>
+                  <rect x="50" y="0" width="1" height="35" fill="#000"/>
+                  <rect x="53" y="0" width="3" height="35" fill="#000"/>
+                  <rect x="58" y="0" width="2" height="35" fill="#000"/>
+                  <rect x="62" y="0" width="4" height="35" fill="#000"/>
+                  <rect x="68" y="0" width="1" height="35" fill="#000"/>
+                  <rect x="71" y="0" width="2" height="35" fill="#000"/>
+                  <rect x="75" y="0" width="3" height="35" fill="#000"/>
+                  <rect x="80" y="0" width="1" height="35" fill="#000"/>
+                  <rect x="83" y="0" width="4" height="35" fill="#000"/>
+                  <rect x="89" y="0" width="2" height="35" fill="#000"/>
+                  <rect x="93" y="0" width="1" height="35" fill="#000"/>
+                  <rect x="96" y="0" width="3" height="35" fill="#000"/>
+                  <rect x="101" y="0" width="2" height="35" fill="#000"/>
+                  <rect x="105" y="0" width="4" height="35" fill="#000"/>
+                  <rect x="111" y="0" width="1" height="35" fill="#000"/>
+                  <rect x="114" y="0" width="2" height="35" fill="#000"/>
+                  <rect x="118" y="0" width="3" height="35" fill="#000"/>
+                  <rect x="123" y="0" width="1" height="35" fill="#000"/>
+                  <rect x="126" y="0" width="4" height="35" fill="#000"/>
+                  <rect x="132" y="0" width="2" height="35" fill="#000"/>
+                  <rect x="136" y="0" width="3" height="35" fill="#000"/>
+                </svg>
+              </div>
+              <p class="text-[11px] font-mono font-bold tracking-widest text-slate-800">KIR261113001</p>
+              
+              <div class="flex items-center justify-between border-t pt-1 mt-1 text-slate-900">
+                <span class="text-[11px] text-slate-500">PKD: Today</span>
+                <span class="text-sm font-black text-slate-900">MRP: ₹200.00</span>
+              </div>
+            </div>
+
+            <!-- Confidential Store Alert -->
+            <div class="bg-amber-50 border border-amber-200 p-2.5 rounded-xl text-xs text-amber-900">
+              <p class="font-bold">🔒 Shopkeeper Internal Info (Confidential):</p>
+              <p class="text-[11px] mt-0.5">Cost Price ₹100 is safely stored in database. Customer only sees retail MRP ₹200!</p>
+            </div>
+
+            <!-- Action Buttons -->
+            <div class="space-y-2">
+              <button onclick="simulateStickerPrint()" class="w-full bg-slate-800 hover:bg-slate-900 text-white font-bold text-xs py-2.5 rounded-xl shadow flex items-center justify-center space-x-1.5">
+                <span>🖨️</span>
+                <span>Print Thermal Labels (Bluetooth / USB)</span>
+              </button>
+              
+              <button onclick="switchScreen('pos')" class="w-full bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs py-2.5 rounded-xl shadow flex items-center justify-center space-x-1.5">
+                <span>🛒</span>
+                <span>Test Scan at Billing Counter ➔</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- 4. COUNTER POS BILLING SCREEN -->
+          <div id="screen-pos" class="space-y-3 hidden">
+            <!-- Staff Active Banner -->
+            <div id="sim-pos-staff-banner" class="hidden bg-amber-50 border border-amber-300 p-2 rounded-xl flex items-center justify-between text-xs text-amber-900 shadow-2xs">
+              <div class="flex items-center space-x-1.5">
+                <span>👤</span>
+                <span class="font-bold">Staff Mode: Counter Billing & Scanning Only</span>
+              </div>
+              <button onclick="toggleSimRole()" class="text-[10px] bg-amber-200 text-amber-950 font-bold px-2 py-0.5 rounded hover:bg-amber-300">
+                🚪 Logout Staff
+              </button>
+            </div>
+
+            <!-- Google Drive Cloud Sync Action Bar for Employee -->
+            <div class="bg-cyan-50 border border-cyan-300 p-2 rounded-xl flex items-center justify-between text-xs text-cyan-950 shadow-2xs">
+              <div class="flex items-center space-x-1.5">
+                <span class="text-base animate-pulse">☁️</span>
+                <div>
+                  <p class="font-bold text-[11px] text-cyan-950">Google Drive Cloud Sync</p>
+                  <p id="sim-staff-last-sync" class="text-[10px] text-cyan-700">Tap to download latest stock added by Owner</p>
+                </div>
+              </div>
+              <button onclick="simDownloadCloudStock()" class="bg-cyan-800 hover:bg-cyan-900 text-white font-bold text-[11px] px-2.5 py-1.5 rounded-lg shadow-sm flex items-center space-x-1">
+                <span>🔄 Sync Stock</span>
+              </button>
+            </div>
+            <!-- Simulated Camera Scanner -->
+            <div class="bg-slate-900 rounded-xl p-3 text-white text-center relative overflow-hidden h-32 flex flex-col items-center justify-center border border-slate-700">
+              <div class="absolute inset-x-8 h-0.5 bg-red-500 shadow-[0_0_8px_#ef4444] scanner-laser"></div>
+              <div class="border-2 border-red-400/80 rounded-lg w-48 h-16 flex items-center justify-center">
+                <span class="text-[11px] text-red-200 font-mono animate-pulse">Camera / Scanner Active...</span>
+              </div>
+              <p class="text-[11px] text-slate-400 mt-1.5">Align packet barcode within frame</p>
+            </div>
+
+            <!-- Barcode Gun Simulation / Quick Scan -->
+            <div class="space-y-1.5">
+              <div class="flex items-center justify-between">
+                <span class="text-[11px] font-bold text-slate-600 uppercase">⚡ Quick Scan Scanned Products:</span>
+                <span class="text-[10px] text-teal-700 font-semibold bg-teal-50 px-1.5 py-0.5 rounded">Inventory Scanner</span>
+              </div>
+              <div id="sim-pos-quick-scan-grid" class="grid grid-cols-2 gap-1.5">
+                <button onclick="simScanCustomBarcode()" class="col-span-2 bg-slate-800 hover:bg-slate-900 text-white text-xs font-bold py-2 px-3 rounded-lg shadow active:scale-95 transition flex items-center justify-center space-x-1.5">
+                  <span>📷</span>
+                  <span>Scan Any Packaging Barcode / Camera</span>
+                </button>
+              </div>
+            </div>
+
+            <!-- DUAL FAST INPUT: (1) TYPE BARCODE (GHASA HUA) | (2) SEARCH PRODUCT NAME (FATA PACKET) -->
+            <div class="bg-slate-100 p-2.5 rounded-xl border border-slate-300 space-y-2 text-xs">
+              <!-- Mode Switch Buttons -->
+              <div class="flex space-x-1.5">
+                <button type="button" id="pos-btn-mode-barcode" onclick="setPosInputMode('barcode')" class="flex-1 py-1 px-2 rounded-lg font-bold text-center bg-teal-800 text-white shadow-sm flex items-center justify-center space-x-1">
+                  <span>🏷️</span>
+                  <span>Type Barcode (Ghasa)</span>
+                </button>
+                <button type="button" id="pos-btn-mode-name" onclick="setPosInputMode('name')" class="flex-1 py-1 px-2 rounded-lg font-bold text-center bg-white text-slate-700 border border-slate-300 flex items-center justify-center space-x-1">
+                  <span>🔍</span>
+                  <span>Search Name (Fata Packet)</span>
+                </button>
+              </div>
+
+              <!-- Mode 1: Manual Barcode Typing -->
+              <div id="pos-mode-barcode-container" class="space-y-1">
+                <div class="flex items-center space-x-1.5">
+                  <input id="gun-input" type="text" placeholder="Type barcode digits (e.g. 8901058852399)..." class="flex-1 text-xs px-2.5 py-1.5 bg-white border border-slate-300 rounded-lg font-mono focus:outline-teal-600" onkeydown="if(event.key==='Enter') triggerGunScan()">
+                  <button onclick="triggerGunScan()" class="bg-teal-700 text-white text-xs font-bold px-3 py-1.5 rounded-lg hover:bg-teal-800 shadow shrink-0">
+                    + Add
+                  </button>
+                </div>
+                <p class="text-[10px] text-slate-500">💡 Ghasa hua barcode? Type the printed numbers below the barcode lines.</p>
+              </div>
+
+              <!-- Mode 2: Product Name Search -->
+              <div id="pos-mode-name-container" class="space-y-1.5 hidden">
+                <div class="relative">
+                  <input id="pos-name-search" type="text" placeholder="Type product name (e.g. Sugar, Atta, Rice, Oil)..." class="w-full text-xs px-2.5 py-1.5 bg-white border border-slate-300 rounded-lg focus:outline-teal-600 font-bold" oninput="onSimPosNameSearch(this.value)">
+                </div>
+                <p class="text-[10px] text-slate-500">💡 Fata packet / missing barcode? Type item name to pick from inventory.</p>
+                <!-- Live Search Suggestions -->
+                <div id="pos-name-search-results" class="space-y-1 max-h-36 overflow-y-auto hidden bg-white p-1 rounded-lg border border-teal-200">
+                  <!-- Populated dynamically -->
+                </div>
+              </div>
+            </div>
+
+            <!-- Cart Items List -->
+            <div class="bg-white rounded-xl border border-slate-200 p-2.5 shadow-sm">
+              <div class="flex items-center justify-between border-b pb-1.5 mb-1.5">
+                <span class="text-xs font-bold text-slate-800">Cart Items (<span id="cart-count">0</span>)</span>
+                <span onclick="clearCart()" class="text-[11px] text-red-600 font-bold cursor-pointer hover:underline">Clear All</span>
+              </div>
+
+              <div id="cart-items" class="space-y-2 max-h-36 overflow-y-auto">
+                <p id="empty-cart-msg" class="text-xs text-slate-400 text-center py-4">Scan product packet or use scanner gun...</p>
+              </div>
+            </div>
+
+            <!-- Total Bar & Checkout -->
+            <div class="bg-white border border-slate-200 p-3 rounded-xl shadow-sm flex items-center justify-between">
+              <div>
+                <p class="text-[11px] text-slate-500">Total Bill Amount:</p>
+                <p id="cart-total" class="text-xl font-black text-slate-900">₹0.00</p>
+              </div>
+              <button onclick="openCheckoutModal()" class="bg-teal-800 hover:bg-teal-900 text-white text-xs font-bold py-2.5 px-4 rounded-xl shadow active:scale-95 transition">
+                ✓ DONE & PRINT ➔
+              </button>
+            </div>
+          </div>
+
+          <!-- 5. RECEIPT / INVOICE SCREEN -->
+          <div id="screen-receipt" class="space-y-3 hidden">
+            <div class="bg-emerald-50 border border-emerald-300 p-2.5 rounded-xl flex items-center space-x-2">
+              <span class="text-xl">✅</span>
+              <div>
+                <p class="text-xs font-bold text-emerald-900">Bill Generated Successfully!</p>
+                <p id="receipt-bill-no" class="text-[11px] text-emerald-700 font-mono">Invoice #INV-20261113-0001</p>
+              </div>
+            </div>
+
+            <!-- Dynamic UPI QR Card -->
+            <div class="bg-teal-50 border border-teal-300 p-3 rounded-xl text-center">
+              <p class="text-xs font-bold text-teal-900">Dynamic UPI QR Code</p>
+              <p class="text-[11px] text-teal-700">Exact amount embedded for GooglePay, PhonePe, Paytm</p>
+              <div class="my-2 flex justify-center">
+                <div class="bg-white p-2 rounded-xl border border-teal-200 shadow-sm flex flex-col items-center">
+                  <!-- Simulated Clean QR Code Graphic -->
+                  <svg class="w-28 h-28" viewBox="0 0 100 100" fill="none" xmlns="http://www.w3.org/2000/svg">
+                    <rect width="100" height="100" fill="white"/>
+                    <!-- Corners -->
+                    <rect x="5" y="5" width="25" height="25" rx="3" stroke="#00796B" stroke-width="4" fill="white"/>
+                    <rect x="11" y="11" width="13" height="13" fill="#00796B"/>
+                    <rect x="70" y="5" width="25" height="25" rx="3" stroke="#00796B" stroke-width="4" fill="white"/>
+                    <rect x="76" y="11" width="13" height="13" fill="#00796B"/>
+                    <rect x="5" y="70" width="25" height="25" rx="3" stroke="#00796B" stroke-width="4" fill="white"/>
+                    <rect x="11" y="76" width="13" height="13" fill="#00796B"/>
+                    <!-- QR Dots -->
+                    <rect x="36" y="10" width="8" height="8" fill="#004D40"/>
+                    <rect x="50" y="10" width="8" height="8" fill="#004D40"/>
+                    <rect x="36" y="24" width="8" height="8" fill="#004D40"/>
+                    <rect x="10" y="38" width="8" height="8" fill="#004D40"/>
+                    <rect x="24" y="38" width="8" height="8" fill="#004D40"/>
+                    <rect x="38" y="38" width="24" height="24" rx="2" fill="#00796B"/>
+                    <circle cx="50" cy="50" r="5" fill="white"/>
+                    <rect x="68" y="38" width="8" height="8" fill="#004D40"/>
+                    <rect x="82" y="38" width="8" height="8" fill="#004D40"/>
+                    <rect x="36" y="68" width="8" height="8" fill="#004D40"/>
+                    <rect x="50" y="68" width="8" height="8" fill="#004D40"/>
+                    <rect x="68" y="68" width="8" height="8" fill="#004D40"/>
+                    <rect x="82" y="82" width="8" height="8" fill="#004D40"/>
+                    <rect x="50" y="82" width="8" height="8" fill="#004D40"/>
+                  </svg>
+                  <p id="qr-amount-text" class="text-xs font-bold text-teal-800 mt-1">₹200.00</p>
+                </div>
+              </div>
+              <p class="text-[10px] text-slate-500 font-mono">UPI ID: kirana@upi</p>
+            </div>
+
+            <!-- Thermal Receipt Slip -->
+            <div class="bg-white border border-slate-300 p-3.5 rounded-xl shadow-sm text-center font-mono text-xs text-slate-800 space-y-1.5">
+              <p class="font-bold text-sm tracking-wide">SHRI KIRANA STORE</p>
+              <p class="text-[11px] text-slate-500">Main Market, City • Ph: 9876543210</p>
+              <div class="border-b border-dashed border-slate-400 my-1"></div>
+
+              <div class="flex justify-between text-[11px]">
+                <span id="receipt-date">Today</span>
+                <span id="receipt-mode" class="font-bold text-teal-700">CASH</span>
+              </div>
+              <div class="border-b border-dashed border-slate-400 my-1"></div>
+
+              <!-- Item List -->
+              <div id="receipt-items" class="space-y-1 text-left text-[11px]">
+                <!-- Injected via JS -->
+              </div>
+
+              <div class="border-b border-dashed border-slate-400 my-1"></div>
+              <div class="flex justify-between font-bold text-sm">
+                <span>GRAND TOTAL:</span>
+                <span id="receipt-total">₹200.00</span>
+              </div>
+              <p class="text-[11px] text-slate-500 italic mt-2">Thank you! Please visit again! 🙏</p>
+            </div>
+
+            <!-- Receipt Actions: Main workflow is Thermal Print & Next Customer, WhatsApp is extra/optional -->
+            <div class="space-y-2">
+              <button onclick="printThermalReceiptSim()" class="w-full bg-teal-800 hover:bg-teal-900 text-white font-bold text-xs py-2.5 rounded-xl shadow flex items-center justify-center space-x-1.5">
+                <span>🖨️</span>
+                <span>Print Thermal Receipt (Bluetooth / USB)</span>
+              </button>
+              <button onclick="switchScreen('pos')" class="w-full bg-emerald-700 hover:bg-emerald-800 text-white font-bold text-xs py-2.5 rounded-xl shadow flex items-center justify-center space-x-1.5">
+                <span>➕</span>
+                <span>Next Customer (New Bill)</span>
+              </button>
+              <button onclick="openWhatsAppModal()" class="w-full border border-emerald-500 text-emerald-800 font-bold text-xs py-2 rounded-xl shadow-sm flex items-center justify-center space-x-1.5 hover:bg-emerald-50">
+                <span>📱</span>
+                <span>Send WhatsApp Bill (Optional / Extra)</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- 6. PROFIT & LOSS REPORT SCREEN -->
+          <div id="screen-reports" class="space-y-3 hidden">
+            <div class="flex items-center justify-between border-b pb-2">
+              <div>
+                <h3 class="font-bold text-sm text-slate-800">📊 Profit & Loss Analytics</h3>
+                <p id="sim-pl-period-label" class="text-[10px] text-teal-700 font-semibold">Today (Real-time)</p>
+              </div>
+              <div class="flex items-center space-x-1">
+                <button onclick="simExportPdfReport()" class="bg-teal-700 hover:bg-teal-800 text-white font-bold text-[10px] px-2 py-1 rounded shadow-xs flex items-center space-x-1">
+                  <span>📄</span>
+                  <span>PDF Export</span>
+                </button>
+                <button onclick="simShareWhatsappReport()" class="bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-[10px] px-2 py-1 rounded shadow-xs flex items-center space-x-1">
+                  <span>📱</span>
+                  <span>Share</span>
+                </button>
+              </div>
+            </div>
+
+            <!-- Period Filter Chips -->
+            <div class="flex items-center space-x-1 overflow-x-auto pb-1 text-[10px]">
+              <button onclick="setSimReportPeriod('today')" id="sim-btn-today" class="bg-teal-700 text-white font-bold px-2.5 py-1 rounded-full whitespace-nowrap">Today (Aaj)</button>
+              <button onclick="setSimReportPeriod('yesterday')" id="sim-btn-yesterday" class="bg-slate-100 text-slate-700 font-medium px-2.5 py-1 rounded-full whitespace-nowrap hover:bg-slate-200">Yesterday (Kal)</button>
+              <button onclick="setSimReportPeriod('week')" id="sim-btn-week" class="bg-slate-100 text-slate-700 font-medium px-2.5 py-1 rounded-full whitespace-nowrap hover:bg-slate-200">This Week</button>
+              <button onclick="setSimReportPeriod('month')" id="sim-btn-month" class="bg-slate-100 text-slate-700 font-medium px-2.5 py-1 rounded-full whitespace-nowrap hover:bg-slate-200">This Month</button>
+              <button onclick="setSimReportPeriod('all')" id="sim-btn-all" class="bg-slate-100 text-slate-700 font-medium px-2.5 py-1 rounded-full whitespace-nowrap hover:bg-slate-200">All Time</button>
+            </div>
+
+            <!-- 4-Metric Financial Overview Cards -->
+            <div class="grid grid-cols-2 gap-2 text-xs">
+              <div class="bg-white border border-teal-200 p-2.5 rounded-xl shadow-2xs">
+                <p class="text-[10px] text-slate-500 font-medium">Total Sales (Kul Bikri)</p>
+                <p id="pl-sales" class="font-bold text-teal-950 text-base mt-0.5">₹0.00</p>
+                <p id="pl-bills-count" class="text-[9px] text-slate-400">0 Invoices</p>
+              </div>
+              <div class="bg-white border border-slate-200 p-2.5 rounded-xl shadow-2xs">
+                <p class="text-[10px] text-slate-500 font-medium">Wholesale Cost (Laagat)</p>
+                <p id="pl-cost" class="font-bold text-slate-900 text-base mt-0.5">₹0.00</p>
+                <p class="text-[9px] text-slate-400">Purchase cost of goods</p>
+              </div>
+            </div>
+
+            <div class="bg-gradient-to-r from-emerald-50 to-teal-50 border border-emerald-300 p-2.5 rounded-xl flex items-center justify-between shadow-2xs">
+              <div>
+                <p class="text-[10px] text-emerald-800 font-bold uppercase">Net Profit (Shuddh Munaafa)</p>
+                <p id="pl-profit" class="text-lg font-black text-emerald-950 mt-0.5">₹0.00</p>
+              </div>
+              <span id="pl-margin" class="text-[11px] font-bold bg-emerald-200 text-emerald-900 px-2.5 py-1 rounded-full shadow-2xs">0% Margin</span>
+            </div>
+
+            <!-- Reports Tabs Navigation -->
+            <div class="flex border-b border-slate-200 text-xs font-bold">
+              <button onclick="switchSimReportTab('top')" id="sim-tab-top" class="flex-1 py-1.5 text-teal-700 border-b-2 border-teal-700">🏆 Top Selling</button>
+              <button onclick="switchSimReportTab('items')" id="sim-tab-items" class="flex-1 py-1.5 text-slate-500 hover:text-slate-700">📦 Kya-Kya Bika</button>
+              <button onclick="switchSimReportTab('bills')" id="sim-tab-bills" class="flex-1 py-1.5 text-slate-500 hover:text-slate-700">🧾 Bills (<span id="sim-tab-bills-count">0</span>)</button>
+            </div>
+
+            <!-- Tab 1: Top Selling Items -->
+            <div id="sim-report-view-top" class="space-y-1.5">
+              <div id="sim-report-top-list" class="space-y-1 text-xs">
+                <!-- Dynamically populated -->
+              </div>
+            </div>
+
+            <!-- Tab 2: Kya-Kya Bika Hai (Searchable Item-Wise Breakdown) -->
+            <div id="sim-report-view-items" class="space-y-2 hidden">
+              <input type="text" id="sim-item-search" oninput="renderSimItemWiseReport()" placeholder="Search sold items (e.g. Parle-G, Maggi)..." class="w-full text-xs p-2 rounded-lg border border-slate-300 bg-white">
+              <div id="sim-report-items-table" class="space-y-1 max-h-56 overflow-y-auto text-xs">
+                <!-- Dynamically populated -->
+              </div>
+            </div>
+
+            <!-- Tab 3: Bills / Invoices List -->
+            <div id="sim-report-view-bills" class="space-y-1.5 hidden">
+              <div id="sim-report-bills-list" class="space-y-1 max-h-56 overflow-y-auto text-xs">
+                <!-- Dynamically populated -->
+              </div>
+            </div>
+
+            <!-- Export Buttons -->
+            <div class="grid grid-cols-2 gap-2 pt-1">
+              <button onclick="simExportPdfReport()" class="bg-teal-700 hover:bg-teal-800 text-white font-bold text-xs py-2 rounded-xl flex items-center justify-center space-x-1.5 shadow-sm">
+                <span>📄</span>
+                <span>Export PDF Report</span>
+              </button>
+              <button onclick="simShareWhatsappReport()" class="bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs py-2 rounded-xl flex items-center justify-center space-x-1.5 shadow-sm">
+                <span>📱</span>
+                <span>Share WhatsApp</span>
+              </button>
+            </div>
+
+            <button onclick="switchScreen('dashboard')" class="w-full bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs py-2 rounded-xl border border-slate-300">
+              Back to Home
+            </button>
+          </div>
+
+          <!-- 7. UDHAR KHATA SCREEN -->
+          <div id="screen-khata" class="space-y-3 hidden">
+            <div class="flex items-center justify-between border-b pb-2">
+              <div>
+                <h3 class="font-bold text-sm text-slate-800">📒 Customer Ledger (Khata Book)</h3>
+                <p class="text-[10px] text-slate-500">Customer-wise pending udhar & payment settlement</p>
+              </div>
+              <button onclick="openSimAddKhataCustomerModal()" class="bg-teal-700 hover:bg-teal-800 text-white font-bold text-[11px] px-2.5 py-1 rounded-lg shadow">
+                + New Customer
+              </button>
+            </div>
+
+            <!-- Total Outstanding Market Udhar Banner -->
+            <div class="bg-gradient-to-r from-red-800 to-red-600 text-white p-3.5 rounded-xl shadow-sm flex items-center justify-between">
+              <div>
+                <p class="text-[10px] text-red-100 uppercase font-bold">Total Market Udhar (Outstanding)</p>
+                <p id="sim-khata-total-market" class="text-xl font-black mt-0.5">₹0.00</p>
+              </div>
+              <span id="sim-khata-due-count-badge" class="bg-white/20 text-white text-[10px] font-bold px-2 py-1 rounded-full">
+                0 Customers Due
+              </span>
+            </div>
+
+            <!-- Search Customer Bar -->
+            <div>
+              <input id="sim-khata-search" type="text" placeholder="Search customer by name or phone..." oninput="onSimKhataSearch(this.value)" class="w-full text-xs p-2 bg-white border border-slate-300 rounded-lg focus:outline-teal-600 font-medium">
+            </div>
+
+            <!-- Filter Tabs -->
+            <div class="grid grid-cols-3 gap-1 bg-slate-200 p-1 rounded-lg text-xs text-center font-bold">
+              <button id="sim-khata-tab-pending" onclick="setSimKhataTab('pending')" class="py-1.5 rounded-md bg-red-700 text-white shadow">
+                Pending (<span id="sim-tab-pending-count">0</span>)
+              </button>
+              <button id="sim-khata-tab-all" onclick="setSimKhataTab('all')" class="py-1.5 rounded-md bg-white text-slate-800">
+                All (<span id="sim-tab-all-count">0</span>)
+              </button>
+              <button id="sim-khata-tab-cleared" onclick="setSimKhataTab('cleared')" class="py-1.5 rounded-md bg-white text-slate-800">
+                Cleared (<span id="sim-tab-cleared-count">0</span>)
+              </button>
+            </div>
+
+            <!-- Customers List -->
+            <div id="sim-khata-customer-list" class="space-y-2 max-h-72 overflow-y-auto">
+              <!-- Dynamically populated via JS -->
+            </div>
+
+            <button onclick="switchScreen('dashboard')" class="w-full bg-slate-800 text-white font-bold text-xs py-2.5 rounded-xl">
+              Back to Home
+            </button>
+          </div>
+
+          <!-- 8. TRIAL EXPIRED SCREEN -->
+          <div id="screen-expired" class="space-y-4 hidden text-center py-6">
+            <div class="w-16 h-16 bg-amber-100 rounded-full flex items-center justify-center mx-auto text-3xl text-amber-700 border-2 border-amber-400">
+              ⏳
+            </div>
+            <div>
+              <h3 class="font-black text-base text-slate-900">7-Day Demo Trial Expired</h3>
+              <p class="text-xs text-slate-500 mt-1">Your 7-day evaluation period has ended. All your store products and billing records remain safe.</p>
+            </div>
+            <div class="bg-white border border-slate-200 p-3.5 rounded-2xl text-left space-y-2 text-xs shadow-sm">
+              <p class="font-bold text-slate-800">Upgrade to Lifetime Full Version</p>
+              <p class="text-[11px] text-slate-500">Unlimited barcode scanning, continuous billing, P&L reports, and WhatsApp bills.</p>
+              <button onclick="alert('Contact developer support to purchase full lifetime license!')" class="w-full bg-teal-700 hover:bg-teal-800 text-white font-bold py-2.5 rounded-lg text-center mt-2 shadow">
+                📞 Contact Developer / Purchase
+              </button>
+              <button onclick="unlockMasterKey()" class="w-full bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold py-2.5 rounded-lg text-center border border-slate-300">
+                🔑 Enter Activation Key (KIRANA2026)
+              </button>
+            </div>
+            <button onclick="switchScreen('dashboard')" class="text-xs text-teal-700 font-semibold underline">
+              Back to Dashboard Preview
+            </button>
+          </div>
+
+          <!-- 8.5. SCREEN: INVENTORY & STOCK (PARTY-WISE & CLEAR QUANTITY) -->
+          <div id="screen-inventory" class="space-y-3 hidden">
+            <div class="flex items-center justify-between border-b pb-2">
+              <div>
+                <h3 class="font-bold text-sm text-slate-800">📦 Inventory & Stock</h3>
+                <p class="text-[11px] text-slate-500">Real-time store stock & party-wise breakdown</p>
+              </div>
+              <button onclick="switchScreen('inward-bill')" class="bg-teal-700 hover:bg-teal-800 text-white font-bold text-[11px] px-2.5 py-1 rounded-lg shadow">
+                + Purchase Entry
+              </button>
+            </div>
+
+            <!-- Top Store Stock Summary Card -->
+            <div class="bg-gradient-to-r from-teal-900 to-teal-700 text-white p-3 rounded-xl shadow-sm space-y-2">
+              <div class="flex items-center justify-between">
+                <div>
+                  <span class="text-[10px] text-teal-200 uppercase font-semibold">Total Products</span>
+                  <p id="sim-inv-total-items" class="text-base font-black">0 Items</p>
+                </div>
+                <div class="bg-white/20 border border-white/30 px-3 py-1.5 rounded-xl text-center">
+                  <span class="text-[9px] text-amber-300 font-bold uppercase block">Available Stock</span>
+                  <p id="sim-inv-total-pkts" class="text-base font-black text-white">0 Packets</p>
+                </div>
+              </div>
+              <div class="flex justify-between text-[11px] pt-1 border-t border-teal-600 text-teal-100">
+                <span id="sim-inv-wholesale">Wholesale: ₹0.00</span>
+                <span id="sim-inv-retail" class="text-amber-200 font-bold">Retail: ₹0.00</span>
+                <span id="sim-inv-profit" class="text-emerald-300 font-bold">Profit: ₹0.00</span>
+              </div>
+            </div>
+
+            <!-- Inventory View Tabs (Always 100% High Contrast Visible, No Hide/Unhide) -->
+            <div class="grid grid-cols-2 gap-2 bg-slate-200 p-1.5 rounded-xl text-xs">
+              <button id="sim-tab-all" onclick="setSimInventoryTab('all')" class="py-2 px-3 font-bold rounded-lg text-center text-xs transition bg-teal-800 text-white shadow">
+                <span id="sim-tab-all-label">📦 All Stock (0)</span>
+              </button>
+              <button id="sim-tab-party" onclick="setSimInventoryTab('party')" class="py-2 px-3 font-bold rounded-lg text-center text-xs transition bg-white text-slate-900 border border-slate-300 hover:bg-slate-100">
+                <span id="sim-tab-party-label">🏢 Party-wise Stock (0)</span>
+              </button>
+            </div>
+
+            <!-- Tab Content 1: All Stock with Prominent Stock Badges -->
+            <div id="sim-view-all-stock" class="space-y-2">
+              <div class="bg-white border border-dashed border-slate-300 rounded-xl p-8 text-center space-y-2">
+                <span class="text-3xl">📦</span>
+                <h4 class="font-bold text-xs text-slate-800">No Stock in Inventory</h4>
+                <p class="text-[11px] text-slate-500">Your store inventory is empty and clean. Click below to add your first purchase bill.</p>
+                <button onclick="switchScreen('inward-bill')" class="bg-teal-700 hover:bg-teal-800 text-white font-bold text-xs px-3 py-1.5 rounded-lg shadow mt-2">
+                  + Add Purchase Entry
+                </button>
+              </div>
+            </div>
+
+            <!-- Tab Content 2: Party-wise Stock View -->
+            <div id="sim-view-party-stock" class="space-y-2.5 hidden">
+              <div class="bg-white border border-dashed border-slate-300 rounded-xl p-8 text-center space-y-2">
+                <span class="text-3xl">🏢</span>
+                <h4 class="font-bold text-xs text-slate-800">No Party-wise Stock</h4>
+                <p class="text-[11px] text-slate-500">Party-wise stock will appear automatically when you record purchase bills.</p>
+              </div>
+            </div>
+
+            <button onclick="switchScreen('dashboard')" class="w-full bg-slate-800 text-white font-bold text-xs py-2.5 rounded-xl">
+              Back to Home
+            </button>
+          </div>
+
+          <!-- 9. SCREEN: PARTY-WISE PURCHASE ENTRY -->
+          <div id="screen-inward-bill" class="space-y-3 hidden">
+            <div class="flex items-center justify-between border-b pb-2">
+              <div>
+                <h3 class="font-bold text-sm text-slate-800">🧾 Party-wise Purchase Entry</h3>
+                <p class="text-[11px] text-slate-500">Party bill inward ➔ Set prices ➔ Scan packet barcode</p>
+              </div>
+              <span class="text-[10px] bg-teal-100 text-teal-800 font-bold px-2 py-0.5 rounded">Store Inward</span>
+            </div>
+
+            <!-- Edit Mode Banner (Shows when updating a saved bill) -->
+            <div id="sim-inward-edit-banner" class="hidden bg-amber-50 border-2 border-amber-400 p-2.5 rounded-xl space-y-1 text-xs">
+              <div class="flex items-center justify-between">
+                <span class="font-black text-amber-900 flex items-center space-x-1">
+                  <span>✏️</span>
+                  <span id="sim-inward-edit-title">EDITING BILL: #INV-2041</span>
+                </span>
+                <button onclick="simCancelBillEdit()" class="text-[10px] bg-red-100 text-red-700 font-bold px-2 py-0.5 rounded hover:bg-red-200">✕ Cancel Edit</button>
+              </div>
+              <p class="text-[10px] text-slate-600">You can add the remaining items, update quantities, or edit MRP. Click "Update Bill" below to save and sync stock.</p>
+            </div>
+
+            <!-- Steps Header Guide -->
+            <div id="sim-inward-guide-banner" class="bg-gradient-to-r from-teal-800 to-teal-600 text-white p-3 rounded-xl flex items-center space-x-2.5 shadow-sm">
+              <span class="text-2xl">📋</span>
+              <div>
+                <p class="text-xs font-bold leading-tight">Wholesale Purchase Entry</p>
+                <p class="text-[10px] text-teal-100">1. Select Party ➔ 2. Add products & MRP ➔ 3. Scan 1 packet barcode</p>
+              </div>
+            </div>
+
+            <!-- Quick Shortcut to Saved Bills to Edit Past Bills -->
+            <div onclick="openSimSavedBillsModal()" class="bg-teal-50 border border-teal-300 p-2 rounded-xl flex items-center justify-between text-xs cursor-pointer hover:bg-teal-100 transition shadow-xs">
+              <div class="flex items-center space-x-2">
+                <span class="text-base">📋</span>
+                <div>
+                  <p class="font-bold text-[11px] text-teal-950">Saved Wholesale Bills (<span id="sim-saved-bills-badge">1</span> Bills)</p>
+                  <p class="text-[10px] text-teal-700">Tap here to Edit any past bill or add remaining items</p>
+                </div>
+              </div>
+              <span class="bg-teal-800 text-white font-bold text-[10px] px-2.5 py-1 rounded-md shadow-xs">Edit Bills ➔</span>
+            </div>
+
+            <!-- 1. Party & Bill Details Card -->
+            <div class="bg-white border border-slate-200 p-3 rounded-xl space-y-2.5 text-xs shadow-sm">
+              <div class="flex items-center justify-between">
+                <span class="font-bold text-slate-800 flex items-center space-x-1">
+                  <span>🏢</span>
+                  <span>1. Wholesaler / Distributor Party</span>
+                </span>
+              </div>
+
+              <!-- Dropdown to select saved party -->
+              <div>
+                <label class="text-[10px] font-bold text-slate-500 uppercase">Select Party from List</label>
+                <select id="inward-party-select" onchange="onPartySelectChange(this.value)" class="w-full text-xs p-2 rounded-lg border border-slate-300 bg-white font-bold text-slate-800">
+                  <option value="Shree Ganesh FMCG Wholesalers">Shree Ganesh FMCG Wholesalers</option>
+                  <option value="Balaji Food & Provision Distributors">Balaji Food & Provision Distributors</option>
+                  <option value="Kalka Provision Agency">Kalka Provision Agency</option>
+                  <option value="Mahaveer Grain & Oil Suppliers">Mahaveer Grain & Oil Suppliers</option>
+                </select>
+              </div>
+
+              <!-- Enter New Party & Save (+) -->
+              <div class="flex items-center space-x-1.5 pt-1">
+                <input id="inward-new-party" type="text" placeholder="Or enter new party name..." class="flex-1 text-xs p-2 rounded-lg border border-slate-300 bg-slate-50">
+                <button type="button" onclick="simSaveNewParty()" class="bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs px-3 py-2 rounded-lg flex items-center space-x-1 shadow shrink-0">
+                  <span>➕</span>
+                  <span>Save Party</span>
+                </button>
+              </div>
+
+              <!-- Bill No & Date -->
+              <div class="grid grid-cols-2 gap-2 pt-1 border-t border-slate-100">
+                <div>
+                  <label class="text-[10px] font-bold text-slate-500 uppercase">Bill / Challan No.</label>
+                  <input id="inward-bill-no" type="text" value="INV-2041" placeholder="e.g. BILL-1029" class="w-full text-xs p-1.5 rounded border border-slate-300 bg-white font-mono text-slate-800">
+                </div>
+                <div>
+                  <label class="text-[10px] font-bold text-slate-500 uppercase">Bill Date</label>
+                  <input id="inward-bill-date" type="text" value="15/11/2026" class="w-full text-xs p-1.5 rounded border border-slate-300 bg-white font-semibold text-slate-800">
+                </div>
+              </div>
+            </div>
+
+            <!-- 2. Products Section Header & Add Product Button -->
+            <div class="flex items-center justify-between text-xs font-bold text-slate-800 pt-1">
+              <span>Bill Products (<span id="inward-items-count">0</span> Items):</span>
+              <button type="button" onclick="openSimAddProductModal()" class="bg-teal-700 hover:bg-teal-800 text-white font-bold text-xs px-3 py-1.5 rounded-lg flex items-center space-x-1 shadow">
+                <span>➕</span>
+                <span>Add Product from Bill</span>
+              </button>
+            </div>
+
+            <!-- Extracted Products List (Editable 1-by-1 in simple list) -->
+            <div id="inward-items-cards-container" class="space-y-2 max-h-72 overflow-y-auto pr-1">
+              <!-- Rendered dynamically -->
+            </div>
+
+            <!-- Optional: Import from Photo / WhatsApp (Accordion) -->
+            <details class="bg-slate-100 border border-slate-200 rounded-xl p-2.5 text-xs text-slate-700">
+              <summary class="font-bold cursor-pointer text-slate-600">Optional: Import from Bill Photo or WhatsApp</summary>
+              <div class="grid grid-cols-3 gap-1.5 mt-2">
+                <button type="button" onclick="openCameraModal()" class="bg-white hover:bg-slate-200 text-slate-900 font-bold text-[11px] py-1.5 px-1 rounded-lg border border-slate-300 shadow-sm flex items-center justify-center space-x-1">
+                  <span>📸</span>
+                  <span>Camera</span>
+                </button>
+                <button type="button" onclick="simPickGallery()" class="bg-teal-700 hover:bg-teal-600 text-white font-bold text-[11px] py-1.5 px-1 rounded-lg shadow-sm flex items-center justify-center space-x-1">
+                  <span>🖼️</span>
+                  <span>Gallery</span>
+                </button>
+                <button type="button" onclick="openPasteModal()" class="bg-amber-500 hover:bg-amber-400 text-slate-900 font-bold text-[11px] py-1.5 px-1 rounded-lg shadow-sm flex items-center justify-center space-x-1">
+                  <span>📋</span>
+                  <span>Paste Text</span>
+                </button>
+              </div>
+            </details>
+
+            <!-- OK Save to Inventory Action Button -->
+            <button onclick="commitInwardToSimStock()" class="w-full bg-emerald-600 hover:bg-emerald-700 text-white font-black text-xs py-3 rounded-xl shadow-lg flex items-center justify-center space-x-2 transition transform active:scale-95">
+              <span>💾 Save to Inventory & Move to Stock</span>
+            </button>
+            <button onclick="switchScreen('dashboard')" class="w-full text-center text-xs text-slate-500 py-1 font-semibold hover:underline">
+              Back to Dashboard
+            </button>
+          </div>
+
+          <!-- 10. SCREEN: INWARD SUCCESS -->
+          <div id="screen-inward-success" class="space-y-4 hidden text-center py-4">
+            <div class="w-14 h-14 bg-emerald-100 rounded-full flex items-center justify-center mx-auto text-3xl text-emerald-600 border-2 border-emerald-400">
+              ✓
+            </div>
+            <div>
+              <h3 class="font-black text-base text-slate-900">Stock Inward Successful!</h3>
+              <p class="text-xs text-slate-500 mt-0.5">All products from distributor bill are added to your inventory with custom prices and company barcodes.</p>
+            </div>
+
+            <!-- Inward Batch Summary Card -->
+            <div class="bg-white border border-slate-200 p-3.5 rounded-2xl text-left space-y-2 text-xs shadow-sm">
+              <div class="flex justify-between border-b pb-1.5">
+                <span class="text-slate-500">Party / Distributor</span>
+                <span id="success-party" class="font-bold text-slate-800">Shree Ganesh FMCG</span>
+              </div>
+              <div class="flex justify-between border-b pb-1.5">
+                <span class="text-slate-500">Total Products Mapped</span>
+                <span id="success-items-count" class="font-bold text-slate-800">5 Products</span>
+              </div>
+              <div class="flex justify-between border-b pb-1.5">
+                <span class="text-slate-500">Total Physical Packets Added</span>
+                <span id="success-units-count" class="font-bold text-slate-800">96 Packets</span>
+              </div>
+              <div class="flex justify-between border-b pb-1.5">
+                <span class="text-slate-500">Total Wholesale Investment</span>
+                <span id="success-cost-total" class="font-bold text-slate-800">₹3,420.00</span>
+              </div>
+              <div class="flex justify-between text-emerald-800 font-bold">
+                <span>Expected Retail Profit</span>
+                <span id="success-profit-total">₹680.00</span>
+              </div>
+            </div>
+
+            <!-- Primary CTAs -->
+            <div class="space-y-2">
+              <button onclick="switchScreen('pos')" class="w-full bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs py-3 rounded-xl shadow-md flex items-center justify-center space-x-1.5">
+                <span>🛒 Go to Counter Billing (POS) to Sell Items</span>
+                <span>➔</span>
+              </button>
+              <button onclick="switchScreen('dashboard')" class="w-full bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs py-2.5 rounded-xl border border-slate-300">
+                Back to Dashboard
+              </button>
+            </div>
+          </div>
+
+        </div>
+
+        <!-- Mobile Bottom Nav Bar -->
+        <div class="bg-white border-t border-slate-200 px-4 py-2 flex items-center justify-around shadow-inner">
+          <button onclick="switchScreen('dashboard')" class="flex flex-col items-center text-teal-700">
+            <span class="text-base">📊</span>
+            <span class="text-[11px] font-bold">Home</span>
+          </button>
+          <button onclick="switchScreen('pos')" class="flex flex-col items-center text-slate-500 hover:text-teal-700">
+            <span class="text-base">🛒</span>
+            <span class="text-[11px] font-bold">Billing</span>
+          </button>
+          <button onclick="switchScreen('add-product')" class="flex flex-col items-center text-slate-500 hover:text-teal-700">
+            <span class="text-base">➕</span>
+            <span class="text-[11px] font-bold">Add Item</span>
+          </button>
+          <button onclick="switchScreen('reports')" class="flex flex-col items-center text-slate-500 hover:text-teal-700">
+            <span class="text-base">📈</span>
+            <span class="text-[11px] font-bold">P&L Report</span>
+          </button>
+        </div>
+
+      </div>
+    </div>
+
+    <!-- Right Side Instructions / Live Control Panel -->
+    <div class="flex-1 max-w-md bg-slate-800 border border-slate-700 p-5 rounded-2xl shadow-xl space-y-4">
+      <div>
+        <span class="bg-teal-500/20 text-teal-400 text-xs font-bold px-2.5 py-1 rounded-full border border-teal-500/30">CLIENT DEMO SIMULATOR</span>
+        <h2 class="text-lg font-bold text-white mt-2">100% English Kirana POS</h2>
+        <p class="text-xs text-slate-300 mt-1">Test all updated client features live right here in your browser:</p>
+      </div>
+
+      <!-- Feature Checklist -->
+      <div class="space-y-2.5 text-xs">
+        <div class="bg-slate-900/60 p-3 rounded-xl border border-slate-700 flex items-start space-x-2.5">
+          <span class="bg-teal-600 text-white w-5 h-5 rounded-full flex items-center justify-center font-bold shrink-0 text-[11px]">1</span>
+          <div>
+            <p class="font-bold text-white">100% English UI</p>
+            <p class="text-slate-400">All labels, categories, reports, receipts, and settings are rendered in clean, professional English.</p>
+          </div>
+        </div>
+
+        <div class="bg-slate-900/60 p-3 rounded-xl border border-slate-700 flex items-start space-x-2.5">
+          <span class="bg-teal-600 text-white w-5 h-5 rounded-full flex items-center justify-center font-bold shrink-0 text-[11px]">2</span>
+          <div>
+            <p class="font-bold text-white">Dynamic UPI QR Code</p>
+            <p class="text-slate-400">Generates a live QR with the exact invoice amount embedded (<span class="font-mono text-teal-300">upi://pay?am=₹200</span>). Scan and pay in 1 tap!</p>
+          </div>
+        </div>
+
+        <div class="bg-slate-900/60 p-3 rounded-xl border border-slate-700 flex items-start space-x-2.5">
+          <span class="bg-teal-600 text-white w-5 h-5 rounded-full flex items-center justify-center font-bold shrink-0 text-[11px]">3</span>
+          <div>
+            <p class="font-bold text-white">WhatsApp Bill Sharing (PDF + Thank You)</p>
+            <p class="text-slate-400">Opens WhatsApp chat with the customer, automatically attaches the generated PDF bill, and adds a polite Thank You message.</p>
+          </div>
+        </div>
+
+        <div class="bg-slate-900/60 p-3 rounded-xl border border-slate-700 flex items-start space-x-2.5">
+          <span class="bg-teal-600 text-white w-5 h-5 rounded-full flex items-center justify-center font-bold shrink-0 text-[11px]">4</span>
+          <div>
+            <p class="font-bold text-white">Barcode Reading Gun Machine Support</p>
+            <p class="text-slate-400">Generates standard <b>Code-128</b> barcodes. Any USB OTG or Bluetooth scanner gun reads it like a keyboard and auto-adds items to cart.</p>
+          </div>
+        </div>
+
+        <div class="bg-slate-900/60 p-3 rounded-xl border border-slate-700 flex items-start space-x-2.5">
+          <span class="bg-teal-600 text-white w-5 h-5 rounded-full flex items-center justify-center font-bold shrink-0 text-[11px]">5</span>
+          <div>
+            <p class="font-bold text-white">Universal Company Packaging Barcode Scanner</p>
+            <p class="text-slate-400">Pre-loaded with 200+ Indian FMCG brands across Soaps, Shampoos, Detergents, Beverages, Oils, Spices, Biscuits & Chocolates, plus real-time online Open Food Facts & Open Products Facts lookup. Scan ANY company packet barcode to auto-detect and bill instantly!</p>
+          </div>
+        </div>
+
+        <div class="bg-blue-900/40 p-3 rounded-xl border border-blue-500/50 flex items-start space-x-2.5">
+          <span class="bg-blue-600 text-white w-5 h-5 rounded-full flex items-center justify-center font-bold shrink-0 text-[11px]">6</span>
+          <div>
+            <div class="flex items-center space-x-1.5">
+              <p class="font-bold text-white">Purchase Bill Inward & 1-by-1 Pricing Wizard</p>
+              <span class="text-[9px] bg-amber-400 text-slate-900 font-extrabold px-1 rounded">CLIENT FLOW</span>
+            </div>
+            <p class="text-slate-300">Scan distributor bills to auto-extract 10+ wholesale items. System asks Cost Price & custom Selling Price 1-by-1, links printed company packet barcode, and updates inventory stock automatically!</p>
+          </div>
+        </div>
+      </div>
+
+      <!-- Watch Video Button -->
+      <button onclick="openVideoModal()" class="w-full bg-gradient-to-r from-red-600 to-rose-700 hover:from-red-500 hover:to-rose-600 text-white font-bold text-xs py-3 px-4 rounded-xl shadow-lg flex items-center justify-center space-x-2 transform active:scale-95 transition border border-rose-400/30">
+        <span class="text-base">▶️</span>
+        <span class="tracking-wide">WATCH FULL VIDEO TUTORIAL (WITH VOICE)</span>
+      </button>
+
+      <!-- Quick Interactive Triggers -->
+      <div class="pt-2 border-t border-slate-700 grid grid-cols-3 gap-1.5">
+        <button onclick="switchScreen('inward-bill')" class="bg-blue-600 hover:bg-blue-500 text-white font-bold text-xs py-2 px-1 rounded-lg text-center">
+          Test: Scan Bill
+        </button>
+        <button onclick="switchScreen('add-product')" class="bg-teal-600 hover:bg-teal-500 text-white font-bold text-xs py-2 px-1 rounded-lg text-center">
+          Test: Add Item
+        </button>
+        <button onclick="switchScreen('pos')" class="bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs py-2 px-1 rounded-lg text-center">
+          Test: Billing
+        </button>
+      </div>
+    </div>
+
+  </div>
+
+  <!-- Video Player Modal -->
+  <div id="video-modal" class="fixed inset-0 bg-black/85 flex items-center justify-center z-50 p-4 hidden">
+    <div class="bg-slate-900 text-white w-full max-w-3xl rounded-2xl overflow-hidden shadow-2xl border border-slate-700 flex flex-col">
+      <div class="bg-slate-800 px-4 py-3 flex items-center justify-between border-b border-slate-700">
+        <div class="flex items-center space-x-2">
+          <span class="text-lg">🎬</span>
+          <h4 class="text-sm font-bold">Kirana Store POS — Complete Video Tutorial (With Voice)</h4>
+        </div>
+        <button onclick="closeVideoModal()" class="text-slate-400 hover:text-white text-lg font-bold">✕</button>
+      </div>
+      <div class="p-3 bg-black flex justify-center">
+        <video id="tutorial-video" controls class="w-full rounded-lg shadow max-h-[460px]">
+          <source src="KiranaStore_Demo_Tutorial.mp4" type="video/mp4">
+          Your browser does not support HTML5 video.
+        </video>
+      </div>
+      <div class="px-4 py-2.5 bg-slate-800 text-xs text-slate-300 flex items-center justify-between">
+        <span>⏱️ 3 Min 24 Sec • 9 App Screens Covered • Microsoft Neural Voice</span>
+        <a href="KiranaStore_Demo_Tutorial.mp4" download class="bg-teal-600 hover:bg-teal-500 text-white font-bold px-3 py-1 rounded">Download Video (.mp4)</a>
+      </div>
+    </div>
+  </div>
+
+  <!-- WhatsApp Bill Modal Simulation -->
+  <div id="whatsapp-modal" class="fixed inset-0 bg-black/70 flex items-center justify-center z-50 p-4 hidden">
+    <div class="bg-[#0b141a] text-white w-full max-w-md rounded-2xl overflow-hidden shadow-2xl border border-slate-700">
+      <!-- WhatsApp Header -->
+      <div class="bg-[#202c33] px-4 py-3 flex items-center justify-between border-b border-slate-700">
+        <div class="flex items-center space-x-3">
+          <div class="w-9 h-9 rounded-full bg-emerald-600 flex items-center justify-center font-bold text-sm">R</div>
+          <div>
+            <h4 class="text-sm font-bold">Ramesh Sharma</h4>
+            <p class="text-[11px] text-emerald-400">Online • WhatsApp Customer</p>
+          </div>
+        </div>
+        <button onclick="closeWhatsAppModal()" class="text-slate-400 hover:text-white text-lg font-bold">✕</button>
+      </div>
+
+      <!-- Chat Area -->
+      <div class="p-4 space-y-3 bg-[#0b141a] min-h-[220px]">
+        <!-- Outgoing Bill Message Bubble -->
+        <div class="bg-[#005c4b] p-3 rounded-xl rounded-tr-none ml-auto max-w-[85%] text-xs space-y-2 shadow">
+          <!-- Attached PDF File Card -->
+          <div class="bg-[#025144] p-2 rounded-lg flex items-center space-x-2.5 border border-[#00a884]/30">
+            <span class="text-2xl text-red-400">📄</span>
+            <div class="flex-1 overflow-hidden">
+              <p class="font-bold text-xs truncate">Invoice_INV-20261113-0001.pdf</p>
+              <p class="text-[10px] text-slate-300">1 Page • 42 KB • PDF Document</p>
+            </div>
+            <span class="text-xs bg-[#00a884] text-black font-bold px-2 py-0.5 rounded">OPEN</span>
+          </div>
+
+          <!-- Thank You Text Message -->
+          <div class="text-[12px] leading-relaxed text-slate-100 font-sans">
+            <p class="font-bold">🧾 SHRI KIRANA STORE</p>
+            <p>Main Market, City</p>
+            <p>--------------------------------</p>
+            <p>Dear Ramesh Sharma,</p>
+            <p>Thank you for shopping with us! 🙏</p>
+            <p>Your bill invoice PDF is attached above.</p>
+            <p>--------------------------------</p>
+            <p>Invoice No: <b>INV-20261113-0001</b></p>
+            <p>Grand Total: <b class="text-emerald-300">₹200.00</b></p>
+            <p>Payment: PAID (CASH)</p>
+            <p>--------------------------------</p>
+            <p>We look forward to serving you again!</p>
+          </div>
+          <div class="text-right text-[10px] text-slate-300">10:45 AM ✓✓</div>
+        </div>
+      </div>
+
+      <!-- WhatsApp Bottom Bar -->
+      <div class="bg-[#202c33] px-3 py-2 flex items-center justify-between text-xs text-slate-400 border-t border-slate-700">
+        <span>📎 Document Attached & Ready</span>
+        <button onclick="closeWhatsAppModal()" class="bg-emerald-600 hover:bg-emerald-500 text-white font-bold px-3 py-1.5 rounded-lg">
+          Done
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Camera Shutter Modal (Live Viewfinder Simulation) -->
+  <div id="camera-modal" class="fixed inset-0 bg-black/80 flex items-center justify-center z-50 p-4 hidden">
+    <div class="bg-slate-900 text-white w-full max-w-sm rounded-2xl overflow-hidden shadow-2xl border border-slate-700 flex flex-col">
+      <div class="bg-slate-800 px-4 py-3 flex items-center justify-between border-b border-slate-700">
+        <div class="flex items-center space-x-2">
+          <span class="text-base">📸</span>
+          <h4 class="text-sm font-bold">Live Camera Viewfinder</h4>
+        </div>
+        <button onclick="closeCameraModal()" class="text-slate-400 hover:text-white text-lg font-bold">✕</button>
+      </div>
+
+      <!-- Viewfinder Area -->
+      <div class="p-4 bg-slate-950 relative flex flex-col items-center justify-center min-h-[240px]">
+        <div class="w-full h-48 border-2 border-dashed border-teal-400 rounded-xl flex flex-col items-center justify-center p-3 relative bg-slate-900/60 shadow-inner">
+          <div class="absolute top-2 left-2 text-[10px] bg-teal-500 text-black font-bold px-1.5 py-0.5 rounded">BILL CAMERA</div>
+          <p class="text-3xl mb-1">📄</p>
+          <p class="text-xs font-bold text-teal-300 text-center">Place Purchase Bill in Camera View</p>
+          <p class="text-[10px] text-slate-400 text-center mt-1">Tap Shutter button below to capture photo</p>
+        </div>
+      </div>
+
+      <!-- Shutter Bar -->
+      <div class="p-3 bg-slate-800 flex items-center justify-around border-t border-slate-700">
+        <button onclick="closeCameraModal()" class="text-xs text-slate-400 hover:text-white">Cancel</button>
+        <button onclick="snapCameraPhoto()" class="w-14 h-14 bg-white hover:bg-slate-200 rounded-full border-4 border-slate-400 flex items-center justify-center shadow-lg active:scale-90 transition transform" title="Take Photo">
+          <div class="w-10 h-10 bg-teal-600 rounded-full"></div>
+        </button>
+        <span class="text-[10px] text-slate-400">Snap Photo</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- Paste WhatsApp Bill Text Modal -->
+  <div id="paste-modal" class="fixed inset-0 bg-black/80 flex items-center justify-center z-50 p-4 hidden">
+    <div class="bg-white text-slate-900 w-full max-w-md rounded-2xl overflow-hidden shadow-2xl border border-slate-200 flex flex-col">
+      <div class="bg-teal-700 text-white px-4 py-3 flex items-center justify-between">
+        <div class="flex items-center space-x-2">
+          <span class="text-lg">📋</span>
+          <h4 class="text-sm font-bold">Paste Purchase Bill Text</h4>
+        </div>
+        <button onclick="closePasteModal()" class="text-white hover:text-slate-200 text-lg font-bold">✕</button>
+      </div>
+
+      <div class="p-4 space-y-3">
+        <p class="text-xs text-slate-600">
+          Paste any bill text from WhatsApp, email, or invoice. The system extracts party name, products, quantities, and prices:
+        </p>
+        <textarea id="paste-input-area" rows="6" class="w-full text-xs font-mono p-2.5 rounded-xl border border-slate-300 focus:outline-teal-600 bg-slate-50" placeholder="Example:
+Shree Ganesh Traders
+1. Dettol Soap 75g - 24 pcs @ 34
+2. Surf Excel 1kg - 12 pcs @ 122
+3. Fortune Oil 1L - 15 pcs @ 132
+4. Parle G 65g - 50 pcs @ 8.5"></textarea>
+
+        <div class="flex items-center justify-between text-[11px]">
+          <button type="button" onclick="loadPasteQuickExample()" class="text-teal-700 font-bold hover:underline">
+            ⚡ Fill Example WhatsApp Bill
+          </button>
+          <span class="text-slate-400">Supports any format</span>
+        </div>
+      </div>
+
+      <div class="px-4 py-3 bg-slate-100 flex items-center justify-end space-x-2 border-t border-slate-200">
+        <button onclick="closePasteModal()" class="text-xs font-bold text-slate-600 hover:text-slate-800 px-3 py-2">
+          Cancel
+        </button>
+        <button onclick="parseSimPastedText()" class="bg-teal-700 hover:bg-teal-800 text-white text-xs font-bold px-4 py-2 rounded-xl shadow">
+          ⚡ Extract Products & Load
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Add Product from Bill Modal -->
+  <div id="add-bill-product-modal" class="fixed inset-0 bg-black/80 flex items-center justify-center z-50 p-4 hidden">
+    <div class="bg-white rounded-2xl max-w-md w-full overflow-hidden shadow-2xl flex flex-col max-h-[90vh]">
+      <div class="p-3.5 bg-teal-800 text-white flex items-center justify-between">
+        <div class="flex items-center space-x-2">
+          <span class="text-lg">🛒</span>
+          <div>
+            <h3 class="font-bold text-sm">Add Product to Bill</h3>
+            <p class="text-[10px] text-teal-200">Scan packet barcode, set cost & MRP</p>
+          </div>
+        </div>
+        <button onclick="closeSimAddProductModal()" class="text-white hover:text-slate-200 text-lg font-bold">✕</button>
+      </div>
+
+      <div class="p-4 space-y-3 overflow-y-auto flex-1 text-xs text-slate-800">
+        <!-- 1. Company Packet Barcode (TOP FIELD) -->
+        <div class="bg-slate-50 border border-teal-300 p-2.5 rounded-xl space-y-1.5">
+          <label class="font-bold text-teal-900 block flex items-center justify-between">
+            <span>📷 Company Packet Barcode *</span>
+            <span class="text-[10px] text-teal-700 font-normal">Field #1 (Top)</span>
+          </label>
+          <div class="flex items-center space-x-1.5">
+            <input id="modal-item-barcode" type="text" placeholder="Scan packet barcode" class="flex-1 p-2 border border-slate-300 rounded-lg text-xs font-mono font-bold bg-white focus:outline-teal-600">
+            <button type="button" onclick="simScanModalBarcode()" class="bg-teal-700 hover:bg-teal-800 text-white font-bold text-xs px-3 py-2 rounded-lg flex items-center space-x-1 shadow shrink-0">
+              <span>📷</span>
+              <span>Scan</span>
+            </button>
+            <button type="button" onclick="simGenerateModalBarcode()" class="bg-slate-200 hover:bg-slate-300 text-slate-700 font-bold text-xs px-2 py-2 rounded-lg shrink-0" title="Auto Barcode">
+              ⚡
+            </button>
+          </div>
+          <p class="text-[10px] text-slate-500">Scan 1 packet barcode printed by company. This single barcode applies to all packets of this item!</p>
+        </div>
+
+        <!-- 2. Product Name -->
+        <div>
+          <label class="font-bold text-slate-700 block mb-1">Product Name *</label>
+          <input id="modal-item-name" type="text" placeholder="e.g. Atta 10kg, Basmati Rice, Mustard Oil 1L..." class="w-full p-2 border border-slate-300 rounded-lg text-xs font-bold bg-white focus:outline-teal-600">
+        </div>
+
+        <!-- 3. Quantity & Unit -->
+        <div class="grid grid-cols-2 gap-2">
+          <div>
+            <label class="font-bold text-slate-700 block mb-1">Quantity (Qty) *</label>
+            <input id="modal-item-qty" type="number" placeholder="Qty" class="w-full p-2 border border-slate-300 rounded-lg text-xs font-bold bg-white focus:outline-teal-600">
+          </div>
+          <div>
+            <label class="font-bold text-slate-700 block mb-1">Unit</label>
+            <select id="modal-item-unit" class="w-full p-2 border border-slate-300 rounded-lg text-xs bg-white font-medium">
+              <option value="Packet">Packet</option>
+              <option value="Kg">Kg</option>
+              <option value="Gm">Gm</option>
+              <option value="Pcs">Pcs</option>
+              <option value="Liter">Liter</option>
+              <option value="Bag / Sack">Bag / Sack</option>
+            </select>
+          </div>
+        </div>
+
+        <!-- 4. Cost & MRP -->
+        <div class="grid grid-cols-2 gap-2">
+          <div>
+            <label class="font-bold text-slate-700 block mb-1">Purchase Cost (₹) *</label>
+            <input id="modal-item-cost" type="number" step="0.5" placeholder="0.00" oninput="calcModalProfit()" class="w-full p-2 border border-slate-300 rounded-lg text-xs font-semibold bg-white focus:outline-teal-600">
+            <span class="text-[9px] text-slate-500">Bill Kharid Bhav</span>
+          </div>
+          <div>
+            <label class="font-bold text-teal-800 block mb-1">MRP (₹) *</label>
+            <input id="modal-item-sell" type="number" step="0.5" placeholder="0.00" oninput="calcModalProfit()" class="w-full p-2 border-2 border-teal-600 rounded-lg text-xs font-bold text-teal-900 bg-teal-50 focus:outline-teal-600">
+            <span class="text-[9px] text-teal-700">Retail Bikri Bhav</span>
+          </div>
+        </div>
+
+        <!-- Margin Banner -->
+        <div id="modal-margin-banner" class="bg-emerald-50 border border-emerald-200 p-2 rounded-lg flex items-center justify-between text-xs text-emerald-800 font-bold">
+          <span>✓ Profit: ₹0.00 / unit (0.0% Margin)</span>
+          <span>Batch Total: ₹0.00</span>
+        </div>
+      </div>
+
+      <div class="px-4 py-3 bg-slate-100 flex items-center justify-end space-x-2 border-t border-slate-200">
+        <button onclick="closeSimAddProductModal()" class="text-xs font-bold text-slate-600 hover:text-slate-800 px-3 py-2">
+          Cancel
+        </button>
+        <button onclick="simAddModalProductToBill()" class="bg-teal-800 hover:bg-teal-900 text-white text-xs font-bold px-4 py-2.5 rounded-xl shadow flex items-center space-x-1">
+          <span>➕</span>
+          <span>Add to Bill</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+      <div class="px-4 py-3 bg-slate-100 flex items-center justify-end space-x-2 border-t border-slate-200">
+        <button onclick="closeSimAddProductModal()" class="text-xs font-bold text-slate-600 hover:text-slate-800 px-3 py-2">
+          Cancel
+        </button>
+        <button onclick="simAddModalProductToBill()" class="bg-teal-800 hover:bg-teal-900 text-white text-xs font-bold px-4 py-2.5 rounded-xl shadow flex items-center space-x-1">
+          <span>➕</span>
+          <span>Add to Bill</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- JavaScript Simulator State Logic -->
+  <script>
+    // State
+    let cart = [];
+    let totalSales = 0;
+    let totalCost = 0;
+    let totalProfit = 0;
+    let billCount = 0;
+
+    const screens = ['dashboard', 'add-product', 'sticker', 'pos', 'receipt', 'reports', 'khata', 'expired', 'inward-bill', 'inward-success', 'inventory'];
+
+    function setSimInventoryTab(tab) {
+      if (tab === 'all') {
+        document.getElementById('sim-view-all-stock').classList.remove('hidden');
+        document.getElementById('sim-view-party-stock').classList.add('hidden');
+        document.getElementById('sim-tab-all').className = 'py-2 px-3 font-bold rounded-lg text-center text-xs transition bg-teal-800 text-white shadow';
+        document.getElementById('sim-tab-party').className = 'py-2 px-3 font-bold rounded-lg text-center text-xs transition bg-white text-slate-900 border border-slate-300 hover:bg-slate-100';
+      } else {
+        document.getElementById('sim-view-all-stock').classList.add('hidden');
+        document.getElementById('sim-view-party-stock').classList.remove('hidden');
+        document.getElementById('sim-tab-party').className = 'py-2 px-3 font-bold rounded-lg text-center text-xs transition bg-teal-800 text-white shadow';
+        document.getElementById('sim-tab-all').className = 'py-2 px-3 font-bold rounded-lg text-center text-xs transition bg-white text-slate-900 border border-slate-300 hover:bg-slate-100';
+      }
+    }
+
+    const sampleBills = [
+      {
+        party: "Shree Ganesh FMCG Wholesalers",
+        billNo: "INV-SG-8492",
+        items: [
+          { name: "Dettol Germ Protection Soap (75g)", cost: 32.0, sell: 40.0, barcode: "8901030704777", qty: 24 },
+          { name: "Colgate Strong Teeth Dental Cream (100g)", cost: 52.0, sell: 65.0, barcode: "8901314010525", qty: 18 },
+          { name: "Surf Excel Easy Wash Detergent Powder (1kg)", cost: 118.0, sell: 145.0, barcode: "8901030391038", qty: 12 },
+          { name: "Clinic Plus Strong & Long Shampoo (175ml)", cost: 105.0, sell: 130.0, barcode: "8901030745220", qty: 12 },
+          { name: "Vim Dishwash Bar (300g)", cost: 24.0, sell: 30.0, barcode: "8901030589114", qty: 30 }
+        ]
+      },
+      {
+        party: "Balaji Food & Beverages Distributors",
+        billNo: "INV-BF-3910",
+        items: [
+          { name: "Cadbury Dairy Milk Silk Chocolate (60g)", cost: 68.0, sell: 85.0, barcode: "7622201802015", qty: 20 },
+          { name: "Coca-Cola Refreshing PET (750ml)", cost: 32.0, sell: 40.0, barcode: "8901764012111", qty: 24 },
+          { name: "Parle-G Gold Glucose Biscuits (100g)", cost: 16.0, sell: 20.0, barcode: "8901719101037", qty: 40 },
+          { name: "Lay's Classic Salted Potato Chips (50g)", cost: 16.5, sell: 20.0, barcode: "8901491101824", qty: 30 },
+          { name: "Frooti Fresh Mango Drink Tetra (160ml)", cost: 8.0, sell: 10.0, barcode: "8901719114006", qty: 48 }
+        ]
+      },
+      {
+        party: "Mahaveer Provision Store & Grain Wholesalers",
+        billNo: "INV-MP-1120",
+        items: [
+          { name: "Fortune Sunlite Sunflower Oil (1L)", cost: 128.0, sell: 145.0, barcode: "8906007281014", qty: 15 },
+          { name: "Tata Salt Vacuum Evaporated (1kg)", cost: 22.0, sell: 28.0, barcode: "8901030383453", qty: 30 },
+          { name: "Aashirvaad Shudh Chakki Atta (5kg)", cost: 220.0, sell: 260.0, barcode: "8901725181221", qty: 10 },
+          { name: "Tata Sampann Toor Dal Unpolished (1kg)", cost: 150.0, sell: 180.0, barcode: "8901030691237", qty: 12 }
+        ]
+      }
+    ];
+
+    let currentInwardBill = { party: '', billNo: '', items: [] };
+
+    function loadSimSampleBill(index) {
+      currentInwardBill = JSON.parse(JSON.stringify(sampleBills[index]));
+      document.getElementById('inward-party').value = currentInwardBill.party;
+      document.getElementById('inward-bill-no').value = currentInwardBill.billNo;
+      renderInwardBill();
+    }
+
+    function openCameraModal() {
+      document.getElementById('camera-modal').classList.remove('hidden');
+    }
+
+    function closeCameraModal() {
+      document.getElementById('camera-modal').classList.add('hidden');
+    }
+
+    function snapCameraPhoto() {
+      closeCameraModal();
+      document.getElementById('sim-photo-badge').innerText = `✓ Camera Photo Snapped`;
+      const randIdx = Math.floor(Math.random() * sampleBills.length);
+      loadSimSampleBill(randIdx);
+      alert("📸 Live Bill Photo Snapped via Camera!\n\nAuto-extracted wholesale products, quantities, and purchase rates from captured bill.");
+    }
+
+    function simPickGallery() {
+      document.getElementById('sim-photo-badge').innerText = `✓ Gallery Image Loaded`;
+      const randIdx = (Math.floor(Math.random() * 2) + 1);
+      loadSimSampleBill(randIdx);
+      alert("🖼️ Bill Image Uploaded from Gallery!\n\nProducts and wholesale rates extracted from image.");
+    }
+
+    function openPasteModal() {
+      document.getElementById('paste-modal').classList.remove('hidden');
+    }
+
+    function closePasteModal() {
+      document.getElementById('paste-modal').classList.add('hidden');
+    }
+
+    function loadPasteQuickExample() {
+      document.getElementById('paste-input-area').value = 
+`M/s Mahaveer Supermarket
+1. Tata Tea Gold 500g - 15 pcs @ 240.00
+2. Fortune Mustard Oil 1L - 20 pcs @ 142.00
+3. Maggi 2-Minute Noodles 70g - 48 pcs @ 12.00
+4. Aashirvaad Atta 10kg - 10 pcs @ 410.00
+5. Parle G 65g - 60 pcs @ 8.50`;
+    }
+
+    function parseSimPastedText() {
+      const text = document.getElementById('paste-input-area').value.trim();
+      if (!text) {
+        alert("Please paste some bill text first!");
+        return;
+      }
+
+      const lines = text.split('\n');
+      const parsedItems = [];
+      let detectedParty = null;
+
+      lines.forEach((rawLine, idx) => {
+        const line = rawLine.trim();
+        if (!line) return;
+
+        // Check if first line is party
+        if (!detectedParty && idx < 2 && (line.includes('Traders') || line.includes('Supermarket') || line.includes('Wholesal') || line.includes('Distributor') || line.includes('M/s') || !/\d{2,}/.test(line))) {
+          detectedParty = line.replace(/^(Party|Supplier|From|Vendor|M\/s)\s*[:\-]?\s*/i, '').trim();
+          return;
+        }
+
+        // Clean line numbers
+        const clean = line.replace(/^\d+[\.\)]\s*/, '');
+        const nums = clean.match(/\b\d+(\.\d+)?\b/g);
+
+        let name = clean;
+        let qty = 10;
+        let cost = 50;
+        let sell = 60;
+
+        if (nums && nums.length >= 2) {
+          const n1 = parseFloat(nums[nums.length - 2]);
+          const n2 = parseFloat(nums[nums.length - 1]);
+          qty = n1 > 0 ? n1 : 10;
+          cost = n2 > 0 ? n2 : 50;
+          sell = Math.round(cost * 1.18);
+          const pos = clean.indexOf(nums[nums.length - 2]);
+          if (pos > 0) name = clean.substring(0, pos).replace(/[@\-:x/]\s*$/, '').trim();
+        } else if (nums && nums.length === 1) {
+          cost = parseFloat(nums[0]) || 50;
+          sell = Math.round(cost * 1.18);
+          const pos = clean.indexOf(nums[0]);
+          if (pos > 0) name = clean.substring(0, pos).replace(/[@\-:x/]\s*$/, '').trim();
+        }
+
+        name = name.replace(/^[0-9\.\-\:\)]+\s*/, '').replace(/[\-\:\@\,]+$/, '').trim();
+        if (!name) name = `Product ${parsedItems.length + 1}`;
+
+        const num = Math.floor(100000 + Math.random() * 900000);
+        parsedItems.push({
+          name: name,
+          qty: qty,
+          cost: cost,
+          sell: sell,
+          barcode: `890${num}`
+        });
+      });
+
+      if (parsedItems.length > 0) {
+        if (detectedParty) {
+          document.getElementById('inward-party').value = detectedParty;
+        }
+        document.getElementById('inward-bill-no').value = `INV-${Math.floor(1000 + Math.random() * 9000)}`;
+        currentInwardBill.items = parsedItems;
+        renderInwardBill();
+        closePasteModal();
+        alert(`✓ Successfully extracted ${parsedItems.length} products from your pasted bill!`);
+      } else {
+        alert("Could not parse products. Please paste text in format: Product Name - 10 pcs @ 40");
+      }
+    }
+
+    function renderInwardBill() {
+      document.getElementById('inward-items-count').innerText = currentInwardBill.items.length;
+      const container = document.getElementById('inward-items-cards-container');
+      if (!container) return;
+
+      if (currentInwardBill.items.length === 0) {
+        container.innerHTML = `
+          <div class="text-center py-7 bg-slate-50 border border-dashed border-slate-300 rounded-xl p-4">
+            <p class="text-2xl mb-1">📄</p>
+            <p class="text-xs font-bold text-slate-700">No Bill Items Yet</p>
+            <p class="text-[11px] text-slate-400 mt-0.5">Click "Camera" to snap bill, or click "Paste Text" to paste items.</p>
+            <button onclick="simAddBlankItem()" class="mt-2 text-xs text-teal-700 font-bold hover:underline">+ Add Item Manually</button>
+          </div>
+        `;
+        return;
+      }
+
+      let html = '';
+      currentInwardBill.items.forEach((item, i) => {
+        const profit = item.sell - item.cost;
+        const margin = item.cost > 0 ? ((profit / item.cost) * 100).toFixed(1) : 0;
+        const profitColor = profit >= 0 ? 'text-emerald-700' : 'text-rose-700';
+
+        html += `
+          <div class="bg-white border border-slate-300 rounded-xl p-2.5 space-y-2 shadow-xs">
+            <!-- 1. Barcode Row (TOP FIELD - WITH SCAN, AUTO-GENERATE & PRINT BUTTONS) -->
+            <div class="flex items-center space-x-1 text-xs bg-slate-50 p-1.5 rounded-lg border border-slate-200">
+              <span class="text-[9px] font-bold text-teal-800 uppercase shrink-0">📷 Barcode:</span>
+              <div class="flex-1">
+                <input type="text" value="${item.barcode}" oninput="updateItemField(${i}, 'barcode', this.value)" placeholder="Scan or generate barcode" class="w-full text-[11px] font-mono p-1 rounded border border-slate-300 bg-white font-semibold">
+              </div>
+              <button onclick="simScanItemBarcode(${i})" class="bg-teal-700 hover:bg-teal-800 text-white text-[10px] font-bold py-1 px-2 rounded shadow shrink-0">
+                📷 Scan
+              </button>
+              <button onclick="simAutoBarcode(${i})" class="bg-amber-600 hover:bg-amber-700 text-white text-[10px] font-bold py-1 px-2 rounded shadow shrink-0" title="Auto-Generate Barcode">
+                ⚡ Auto Barcode
+              </button>
+              <button onclick="simPrintItemBarcode(${i})" class="bg-indigo-700 hover:bg-indigo-800 text-white text-[10px] font-bold py-1 px-2 rounded shadow shrink-0" title="Print Barcode Label">
+                🖨️ Print
+              </button>
+            </div>
+
+            <!-- 2. Product Name & Delete -->
+            <div class="flex items-center space-x-1.5">
+              <span class="w-5 h-5 bg-teal-100 text-teal-800 text-[10px] font-bold rounded-full flex items-center justify-center shrink-0">${i + 1}</span>
+              <input type="text" value="${item.name}" oninput="updateItemField(${i}, 'name', this.value)" placeholder="Product Name" class="flex-1 text-xs font-bold p-1 rounded border border-slate-300 bg-white focus:outline-teal-600">
+              <button onclick="simDeleteItem(${i})" class="text-rose-600 hover:text-rose-800 text-xs px-1" title="Delete">🗑️</button>
+            </div>
+
+            <!-- 3. Qty, Cost, MRP -->
+            <div class="grid grid-cols-3 gap-1.5 text-xs">
+              <div>
+                <label class="text-[9px] font-bold text-slate-500 uppercase">Qty (Pcs)</label>
+                <input type="number" value="${item.qty}" oninput="updateItemField(${i}, 'qty', this.value)" class="w-full text-xs p-1 rounded border border-slate-300 font-semibold">
+              </div>
+              <div>
+                <label class="text-[9px] font-bold text-slate-500 uppercase">Cost (₹)</label>
+                <input type="number" value="${item.cost}" oninput="updateItemField(${i}, 'cost', this.value)" class="w-full text-xs p-1 rounded border border-slate-300">
+              </div>
+              <div>
+                <label class="text-[9px] font-bold text-emerald-800 uppercase">MRP (₹)</label>
+                <input type="number" value="${item.sell}" oninput="updateItemField(${i}, 'sell', this.value)" class="w-full text-xs p-1 rounded border-2 border-emerald-500 bg-emerald-50 font-bold text-emerald-900">
+              </div>
+            </div>
+
+            <!-- Profit Margin Indicator -->
+            <div class="flex items-center justify-between text-[10px] pt-0.5 border-t border-slate-100">
+              <span class="font-bold ${profitColor}">Profit: ₹${profit.toFixed(2)}/pc (${margin}%)</span>
+              <span class="text-slate-500">Batch Total: ₹${(profit * item.qty).toFixed(2)}</span>
+            </div>
+          </div>
+        `;
+      });
+
+      container.innerHTML = html;
+    }
+
+    function updateItemField(index, field, value) {
+      if (field === 'name') currentInwardBill.items[index].name = value;
+      if (field === 'qty') currentInwardBill.items[index].qty = parseFloat(value) || 0;
+      if (field === 'cost') currentInwardBill.items[index].cost = parseFloat(value) || 0;
+      if (field === 'sell') currentInwardBill.items[index].sell = parseFloat(value) || 0;
+      if (field === 'barcode') currentInwardBill.items[index].barcode = value.trim();
+    }
+
+    function simScanItemBarcode(index) {
+      const item = currentInwardBill.items[index];
+      alert(`📷 Camera Barcode Scanner Opened!\n\nTargeting printed packaging barcode on 1 packet of "${item.name}"...\n\n✅ Scanned Barcode: ${item.barcode}\n\nThis 1 barcode applies to all ${item.qty} packets!`);
+      renderInwardBill();
+    }
+
+    function simAutoBarcode(index) {
+      const num = Math.floor(100000 + Math.random() * 900000);
+      currentInwardBill.items[index].barcode = `KIR${num}`;
+      renderInwardBill();
+    }
+
+    function simPrintItemBarcode(index) {
+      const item = currentInwardBill.items[index];
+      if (!item || !item.barcode) {
+        alert("⚠️ Kripya pehle barcode scan ya auto-generate karein!");
+        return;
+      }
+      alert(`🖨️ Thermal Barcode Label Print Command Sent!\n\n🏷️ Product: ${item.name || 'Grocery Item'}\n📷 Barcode: ${item.barcode}\n💰 MRP: ₹${item.sell || 0}\n🔢 Quantity: ${item.qty || 1} stickers\n\nStickers are ready to print and stick on loose/unbranded packets!`);
+    }
+
+    function simAddBlankItem() {
+      const num = currentInwardBill.items.length + 1;
+      currentInwardBill.items.push({
+        name: `Retail Item ${num}`,
+        cost: 40.0,
+        sell: 50.0,
+        barcode: `KIR${Math.floor(100000 + Math.random() * 900000)}`,
+        qty: 10
+      });
+      renderInwardBill();
+    }
+
+    function simSaveNewParty() {
+      const input = document.getElementById('inward-new-party');
+      const val = input.value.trim();
+      if (!val) {
+        alert("Please enter party name to save!");
+        return;
+      }
+      const select = document.getElementById('inward-party-select');
+      const opt = document.createElement('option');
+      opt.value = val;
+      opt.innerText = val;
+      opt.selected = true;
+      select.appendChild(opt);
+      currentInwardBill.party = val;
+      input.value = '';
+      alert(`✓ Wholesaler Party "${val}" saved permanently!\n\nIt is now saved in your party list and will appear in future bills.`);
+    }
+
+    function onPartySelectChange(val) {
+      currentInwardBill.party = val;
+    }
+
+    function openSimAddProductModal() {
+      document.getElementById('modal-item-barcode').value = '';
+      document.getElementById('modal-item-name').value = '';
+      document.getElementById('modal-item-qty').value = '';
+      document.getElementById('modal-item-cost').value = '';
+      document.getElementById('modal-item-sell').value = '';
+      document.getElementById('add-bill-product-modal').classList.remove('hidden');
+      calcModalProfit();
+    }
+
+    function closeSimAddProductModal() {
+      document.getElementById('add-bill-product-modal').classList.add('hidden');
+    }
+
+    function selectQuickItem(name, cost, sell, barcode, qty) {
+      document.getElementById('modal-item-name').value = name;
+      document.getElementById('modal-item-cost').value = cost;
+      document.getElementById('modal-item-sell').value = sell;
+      document.getElementById('modal-item-barcode').value = barcode;
+      document.getElementById('modal-item-qty').value = qty;
+      calcModalProfit();
+    }
+
+    function calcModalProfit() {
+      const cost = parseFloat(document.getElementById('modal-item-cost').value) || 0;
+      const sell = parseFloat(document.getElementById('modal-item-sell').value) || 0;
+      const qty = parseFloat(document.getElementById('modal-item-qty').value) || 1;
+      const profit = sell - cost;
+      const margin = cost > 0 ? ((profit / cost) * 100).toFixed(1) : 0;
+      const banner = document.getElementById('modal-margin-banner');
+      if (banner) {
+        banner.innerHTML = `
+          <span>${profit >= 0 ? '✓' : '⚠️'} Profit: ₹${profit.toFixed(2)} / unit (${margin}% Margin)</span>
+          <span>Batch Total: ₹${(profit * qty).toFixed(2)}</span>
+        `;
+        banner.className = profit >= 0 
+          ? 'bg-emerald-50 border border-emerald-200 p-2 rounded-lg flex items-center justify-between text-xs text-emerald-800 font-bold'
+          : 'bg-rose-50 border border-rose-200 p-2 rounded-lg flex items-center justify-between text-xs text-rose-800 font-bold';
+      }
+    }
+
+    function simScanModalBarcode() {
+      const code = '890' + Math.floor(1000000000 + Math.random() * 9000000000);
+      document.getElementById('modal-item-barcode').value = code;
+      alert(`📷 Camera Barcode Scanner Opened!\n\nTargeting printed packaging barcode on packet...\n\n✅ Scanned Barcode: ${code}\n\nThis 1 barcode applies to all packets of this item!`);
+    }
+
+    function simGenerateModalBarcode() {
+      document.getElementById('modal-item-barcode').value = `KIR${Math.floor(100000 + Math.random() * 900000)}`;
+    }
+
+    function simAddModalProductToBill() {
+      const name = document.getElementById('modal-item-name').value.trim();
+      const qty = parseFloat(document.getElementById('modal-item-qty').value) || 0;
+      const cost = parseFloat(document.getElementById('modal-item-cost').value) || 0;
+      const sell = parseFloat(document.getElementById('modal-item-sell').value) || 0;
+      let barcode = document.getElementById('modal-item-barcode').value.trim();
+
+      if (!name) {
+        alert("Please enter product name!");
+        return;
+      }
+      if (qty <= 0) {
+        alert("Please enter valid quantity (> 0)!");
+        return;
+      }
+      if (cost <= 0) {
+        alert("Please enter wholesale purchase cost!");
+        return;
+      }
+      if (sell <= 0) {
+        alert("Please enter MRP!");
+        return;
+      }
+      if (!barcode) {
+        barcode = `KIR${Math.floor(100000 + Math.random() * 900000)}`;
+      }
+
+      currentInwardBill.items.push({
+        name: name,
+        cost: cost,
+        sell: sell,
+        barcode: barcode,
+        qty: qty
+      });
+
+      renderInwardBill();
+      closeSimAddProductModal();
+      alert(`✓ Added "${name}" (${qty} packets) to bill!\nCost: ₹${cost.toFixed(2)} | Sell: ₹${sell.toFixed(2)} | Barcode: ${barcode}`);
+    }
+
+    function simDeleteItem(index) {
+      currentInwardBill.items.splice(index, 1);
+      renderInwardBill();
+    }
+
+    let simEditingBillId = null;
+    let simSavedBills = [];
+
+    function openSimSavedBillsModal() {
+      const container = document.getElementById('sim-saved-bills-list');
+      if (!container) return;
+
+      if (simSavedBills.length === 0) {
+        container.innerHTML = '<p class="text-center text-slate-400 py-6 text-xs">No saved purchase bills found.</p>';
+      } else {
+        let html = '';
+        simSavedBills.forEach(b => {
+          let totalCost = 0;
+          b.items.forEach(it => totalCost += (it.cost * it.qty));
+          const isCurr = simEditingBillId === b.id;
+
+          html += `
+            <div class="bg-slate-50 border ${isCurr ? 'border-teal-500 bg-teal-50/40' : 'border-slate-200'} rounded-xl p-3 space-y-2">
+              <div class="flex items-center justify-between">
+                <span class="font-bold text-teal-900">${b.party}</span>
+                <span class="font-mono text-[10px] bg-slate-200 px-1.5 py-0.5 rounded">${b.billNo}</span>
+              </div>
+              <div class="flex justify-between text-[11px] text-slate-600">
+                <span>📅 ${b.billDate} • 📦 ${b.items.length} Items</span>
+                <span class="font-bold text-slate-900">₹${totalCost.toFixed(2)}</span>
+              </div>
+              <div class="flex justify-end space-x-1.5 pt-1 border-t border-slate-200">
+                <button onclick="simDeleteSavedBill(${b.id})" class="text-red-600 hover:text-red-800 text-xs px-2 py-1">🗑️</button>
+                <button onclick="simLoadBillForEdit(${b.id})" class="bg-teal-700 hover:bg-teal-800 text-white font-bold text-xs px-3 py-1 rounded-lg shadow-sm flex items-center space-x-1">
+                  <span>✏️</span>
+                  <span>${isCurr ? 'Currently Editing' : 'Edit / Update Bill'}</span>
+                </button>
+              </div>
+            </div>
+          `;
+        });
+        container.innerHTML = html;
+      }
+      document.getElementById('modal-sim-saved-bills').classList.remove('hidden');
+    }
+
+    function closeSimSavedBillsModal() {
+      document.getElementById('modal-sim-saved-bills').classList.add('hidden');
+    }
+
+    function simLoadBillForEdit(billId) {
+      const bill = simSavedBills.find(b => b.id === billId);
+      if (!bill) return;
+
+      simEditingBillId = bill.id;
+      currentInwardBill.party = bill.party;
+      currentInwardBill.items = JSON.parse(JSON.stringify(bill.items));
+
+      if (document.getElementById('inward-party-select')) {
+        document.getElementById('inward-party-select').value = bill.party;
+      }
+      if (document.getElementById('inward-bill-no')) {
+        document.getElementById('inward-bill-no').value = bill.billNo;
+      }
+      if (document.getElementById('inward-bill-date')) {
+        document.getElementById('inward-bill-date').value = bill.billDate;
+      }
+
+      document.getElementById('sim-inward-edit-banner').classList.remove('hidden');
+      document.getElementById('sim-inward-edit-title').innerText = `EDITING BILL: #${bill.billNo} (${bill.party})`;
+      document.getElementById('sim-inward-guide-banner').classList.add('hidden');
+      
+      const commitBtn = document.getElementById('btn-commit-inward');
+      if (commitBtn) commitBtn.innerText = '💾 Update Bill & Sync Stock';
+
+      closeSimSavedBillsModal();
+      renderInwardBill();
+      alert(`✏️ Loaded Bill #${bill.billNo} (${bill.party}) with ${bill.items.length} items!
+
+You can now add remaining items, modify prices/MRP, or delete items.`);
+    }
+
+    function simCancelBillEdit() {
+      simEditingBillId = null;
+      currentInwardBill.items = [];
+      document.getElementById('sim-inward-edit-banner').classList.add('hidden');
+      document.getElementById('sim-inward-guide-banner').classList.remove('hidden');
+      const commitBtn = document.getElementById('btn-commit-inward');
+      if (commitBtn) commitBtn.innerText = 'Save & Move to Stock';
+      renderInwardBill();
+    }
+
+    function simDeleteSavedBill(billId) {
+      if (!confirm("Are you sure you want to delete this purchase bill?")) return;
+      simSavedBills = simSavedBills.filter(b => b.id !== billId);
+      if (simEditingBillId === billId) simCancelBillEdit();
+      openSimSavedBillsModal();
+      renderInventoryStock();
+    }
+
+    function commitInwardToSimStock() {
+      if (currentInwardBill.items.length === 0) {
+        alert("Please add at least 1 product!");
+        return;
+      }
+
+      let totalUnits = 0;
+      let totalCostVal = 0;
+      let totalRetailVal = 0;
+
+      currentInwardBill.items.forEach(item => {
+        totalUnits += item.qty;
+        totalCostVal += (item.cost * item.qty);
+        totalRetailVal += (item.sell * item.qty);
+
+        // Put in catalog for immediate POS scan
+        fmcgCatalog[item.barcode] = {
+          name: item.name,
+          barcode: item.barcode,
+          cost: item.cost,
+          rate: item.sell
+        };
+      });
+
+      const totalProfitVal = totalRetailVal - totalCostVal;
+      const party = (document.getElementById('inward-party-select') ? document.getElementById('inward-party-select').value : null) || currentInwardBill.party || 'Wholesale Supplier';
+
+      const billNo = (document.getElementById('inward-bill-no') ? document.getElementById('inward-bill-no').value : 'INV-2041');
+      const billDate = (document.getElementById('inward-bill-date') ? document.getElementById('inward-bill-date').value : '15/11/2026');
+
+      if (simEditingBillId) {
+        const idx = simSavedBills.findIndex(b => b.id === simEditingBillId);
+        if (idx >= 0) {
+          simSavedBills[idx].party = party;
+          simSavedBills[idx].billNo = billNo;
+          simSavedBills[idx].billDate = billDate;
+          simSavedBills[idx].items = JSON.parse(JSON.stringify(currentInwardBill.items));
+        }
+        alert(`✓ Purchase Bill #${billNo} Updated Successfully!\n\n• All ${currentInwardBill.items.length} items updated & stock synced in inventory for "${party}".`);
+        simCancelBillEdit();
+      } else {
+        const newId = Date.now();
+        simSavedBills.push({
+          id: newId,
+          party: party,
+          billNo: billNo,
+          billDate: billDate,
+          items: JSON.parse(JSON.stringify(currentInwardBill.items))
+        });
+        alert(`✓ Stock & Bill Saved Successfully!\n\n• ${currentInwardBill.items.length} Products (${totalUnits} Packets) moved to inventory for "${party}".\n• Bill saved to history (You can Edit it anytime).`);
+        currentInwardBill.items = [];
+        renderInwardBill();
+      }
+      const badge = document.getElementById('sim-saved-bills-badge');
+      if (badge) badge.innerText = simSavedBills.length;
+      renderInventoryStock();
+    }
+
+    let currentSimRole = 'ADMIN'; // 'ADMIN' or 'STAFF'
+    let currentStaffName = 'Ramesh Kumar';
+    let simCloudCatalog = [];
+
+    let simStaffList = [
+      { name: 'Ramesh Kumar', user: 'ramesh', pass: '1234', phone: '9876543210', active: true },
+      { name: 'Suresh Cashier', user: 'suresh', pass: '1234', phone: '9876543211', active: true }
+    ];
+
+    let simCustomerBills = [
+      {
+        id: 101,
+        invoiceNo: 'INV-1001',
+        total: 540.0,
+        cost: 410.0,
+        profit: 130.0,
+        mode: 'CASH',
+        date: '10:15 AM',
+        period: 'today',
+        items: [
+          { name: 'Aashirvaad Shudh Chakki Atta (10 Kg)', qty: 1, cost: 360, rate: 450, barcode: '8901030383424' },
+          { name: 'Maggi 2-Minute Masala Noodles (70g)', qty: 6, cost: 8.33, rate: 15, barcode: '8901058852339' }
+        ]
+      },
+      {
+        id: 102,
+        invoiceNo: 'INV-1002',
+        total: 310.0,
+        cost: 245.0,
+        profit: 65.0,
+        mode: 'UPI',
+        date: '11:40 AM',
+        period: 'today',
+        items: [
+          { name: 'Tata Salt Vacuum Evaporated (1 Kg)', qty: 2, cost: 22, rate: 28, barcode: '8904004400344' },
+          { name: 'Parle-G Original Gluco Biscuits (800g)', qty: 3, cost: 67, rate: 85, barcode: '8901719101038' }
+        ]
+      },
+      {
+        id: 103,
+        invoiceNo: 'INV-1003',
+        total: 195.0,
+        cost: 155.0,
+        profit: 40.0,
+        mode: 'UDHAR',
+        date: '01:20 PM',
+        period: 'today',
+        items: [
+          { name: 'Fortune Sunlite Refined Sunflower Oil (1L)', qty: 1, cost: 125, rate: 155, barcode: '8906007280237' },
+          { name: 'Dettol Original Bathing Soap Bar (75g)', qty: 1, cost: 30, rate: 40, barcode: '8901396388421' }
+        ]
+      }
+    ];
+
+    let currentReportPeriod = 'today';
+    let currentReportTab = 'top';
+
+    function simUploadCloudStock() {
+      simCloudCatalog = JSON.parse(JSON.stringify(sampleInventory));
+      const count = simCloudCatalog.length;
+      const now = new Date().toLocaleTimeString();
+      const el = document.getElementById('sim-owner-last-sync');
+      if (el) el.innerText = `Last synced to Drive at ${now} (${count} items)`;
+      alert(`☁️ Google Drive Sync (Owner):\n\n✓ Successfully uploaded ${count} products to Google Drive!\n• Cloud File: kirana_store_catalog.json\n• Timestamp: ${now}\n• 100% Free Lifetime Google Cloud Sync\n\nEmployee phone can now tap "🔄 Sync Stock" on counter to bill all these items!`);
+    }
+
+    function simDownloadCloudStock() {
+      const count = simCloudCatalog.length > 0 ? simCloudCatalog.length : sampleInventory.length;
+      const now = new Date().toLocaleTimeString();
+      const el = document.getElementById('sim-staff-last-sync');
+      if (el) el.innerText = `Synced from Drive at ${now} (${count} items)`;
+      alert(`🔄 Google Drive Sync (Employee):\n\n✓ Successfully synced ${count} products from Owner's Google Drive!\n• All packaging barcodes, MRPs & stock quantities updated.\n• Employee can now scan newly added items at the counter!`);
+      renderInventoryStock();
+    }
+
+    function switchScreen(screenId) {
+      if (currentSimRole === 'STAFF' && screenId !== 'pos' && screenId !== 'receipt') {
+        alert("⚠️ Access Restricted!\n\nStaff / Employee account can ONLY access the Scanning & Counter Billing screen.\n\nTo view Inventory, Purchase Entry, Khata Ledger, or Profit/Loss reports, please log in as Owner (Admin).");
+        return;
+      }
+      screens.forEach(s => {
+        const el = document.getElementById(`screen-${s}`);
+        if (el) el.classList.add('hidden');
+      });
+      const activeEl = document.getElementById(`screen-${screenId}`);
+      if (activeEl) activeEl.classList.remove('hidden');
+      updateHeaderRoleUI();
+      if (screenId === 'reports') {
+        renderSimReports();
+      }
+    }
+
+    function toggleSimRole() {
+      if (currentSimRole === 'ADMIN') {
+        let promptText = "👤 Select Staff Member to Login:\n";
+        simStaffList.forEach((st, idx) => {
+          promptText += `${idx + 1}. ${st.name} (User: ${st.user})\n`;
+        });
+        promptText += `${simStaffList.length + 1}. + Add New Staff Member\n\nEnter option number:`;
+
+        const choice = prompt(promptText, "1");
+        if (choice === null) return;
+        const cNum = parseInt(choice);
+
+        if (cNum === simStaffList.length + 1) {
+          const newName = prompt("Enter New Staff Full Name (e.g. Vinod Sharma):");
+          if (!newName || !newName.trim()) return;
+          const newUser = prompt("Enter Login Username (e.g. vinod):", newName.toLowerCase().replace(/\s+/g, ''));
+          if (!newUser || !newUser.trim()) return;
+          const newPass = prompt("Enter Login Password (e.g. 1234):", "1234");
+          if (!newPass || !newPass.trim()) return;
+
+          simStaffList.push({
+            name: newName.trim(),
+            user: newUser.trim(),
+            pass: newPass.trim(),
+            phone: '',
+            active: true
+          });
+          currentStaffName = newName.trim();
+          alert(`✓ Staff Member "${newName}" Added Successfully!\nLogged in as ${newName}. Access locked to Counter Scanning.`);
+          currentSimRole = 'STAFF';
+          switchScreen('pos');
+        } else if (cNum >= 1 && cNum <= simStaffList.length) {
+          const selected = simStaffList[cNum - 1];
+          const enteredPass = prompt(`Enter Password for ${selected.name} (${selected.user}):\n(Default is ${selected.pass})`, selected.pass);
+          if (enteredPass === selected.pass) {
+            currentStaffName = selected.name;
+            currentSimRole = 'STAFF';
+            alert(`✓ Logged in as ${selected.name}!\nAccess locked to Counter Scanning & Billing.`);
+            switchScreen('pos');
+          } else if (enteredPass !== null) {
+            alert("❌ Incorrect Staff Password!");
+          }
+        }
+      } else {
+        const pass = prompt("👑 Enter Owner / Admin Password:\n(Default is: admin123)", "");
+        if (pass === 'admin123' || pass === 'admin') {
+          currentSimRole = 'ADMIN';
+          alert("✓ Welcome back Owner / Admin! Full store access restored.");
+          switchScreen('dashboard');
+        } else if (pass !== null) {
+          alert("❌ Incorrect Admin Password! (Default is admin123)");
+        }
+      }
+      updateHeaderRoleUI();
+    }
+
+    function updateHeaderRoleUI() {
+      const badge = document.getElementById('sim-role-badge');
+      const roleBtn = document.getElementById('sim-nav-role-btn');
+      const homeBtn = document.getElementById('sim-nav-home-btn');
+      const staffBanner = document.getElementById('sim-pos-staff-banner');
+      if (badge && roleBtn) {
+        if (currentSimRole === 'ADMIN') {
+          badge.innerText = '👑 Owner';
+          badge.className = 'text-[9px] bg-teal-900 text-teal-200 px-1.5 py-0.5 rounded font-bold uppercase';
+          roleBtn.innerText = '👤 Staff Mode';
+          roleBtn.className = 'text-[11px] bg-amber-500 hover:bg-amber-600 text-amber-950 font-bold px-2 py-1 rounded-lg shadow-xs';
+          if (homeBtn) homeBtn.classList.remove('hidden');
+          if (staffBanner) staffBanner.classList.add('hidden');
+        } else {
+          badge.innerText = `👤 ${currentStaffName}`;
+          badge.className = 'text-[9px] bg-amber-600 text-white px-1.5 py-0.5 rounded font-bold uppercase';
+          roleBtn.innerText = '👑 Login Owner';
+          roleBtn.className = 'text-[11px] bg-teal-800 hover:bg-teal-900 text-teal-100 font-bold px-2 py-1 rounded-lg border border-teal-500 shadow-xs';
+          if (homeBtn) homeBtn.classList.add('hidden');
+          if (staffBanner) staffBanner.classList.remove('hidden');
+        }
+      }
+    }
+
+    function updateProfitCalc() {
+      const cost = parseFloat(document.getElementById('prod-cost').value) || 0;
+      const sell = parseFloat(document.getElementById('prod-sell').value) || 0;
+      const profit = sell - cost;
+      const margin = cost > 0 ? ((profit / cost) * 100).toFixed(1) : 0;
+
+      document.getElementById('calc-profit-text').innerText = `₹${profit.toFixed(2)} / Packet`;
+      document.getElementById('calc-margin-text').innerText = `${margin}% Margin`;
+    }
+
+    function regenerateBarcode() {
+      const num = Math.floor(100000 + Math.random() * 900000);
+      const code = `KIR${num}`;
+      document.getElementById('prod-barcode').value = code;
+      document.getElementById('mini-barcode-text').innerText = code;
+    }
+
+    function saveAndGoToSticker() {
+      alert("✅ Product saved in SQLite Database! View packet barcode label preview now.");
+      switchScreen('sticker');
+    }
+
+    function simulateStickerPrint() {
+      alert("🖨️ Thermal Barcode Label Print Command Sent!\nLabel sticker ready to stick on product packet.");
+    }
+
+    const fmcgCatalog = {};
+
+    function autofillFmcg(key) {
+      const p = fmcgCatalog[key];
+      if (!p) return;
+      document.getElementById('prod-name').value = p.name;
+      document.getElementById('prod-cost').value = p.cost;
+      document.getElementById('prod-sell').value = p.rate;
+      document.getElementById('prod-barcode').value = p.barcode;
+      document.getElementById('mini-barcode-text').innerText = p.barcode;
+      updateProfitCalc();
+      alert(`⚡ Inbuilt Company Barcode Loaded!\n\nProduct: ${p.name}\nBarcode: ${p.barcode}\nMRP: ₹${p.rate}`);
+    }
+
+    function simScanCustomBarcode() {
+      const keys = Object.keys(fmcgCatalog);
+      if (keys.length > 0) {
+        const randomKey = keys[Math.floor(Math.random() * keys.length)];
+        scanFmcg(randomKey);
+      } else {
+        const barcode = prompt("📷 Scanned Barcode Digit:\nEnter packet barcode (or test code):", "8901234567890");
+        if (barcode) {
+          const name = prompt("Enter Product Name:", "Grocery Item");
+          if (name) {
+            playScannerBeep();
+            const mrp = parseFloat(prompt("Enter MRP (₹):", "50")) || 50;
+            cart.push({
+              name: name,
+              barcode: barcode,
+              rate: mrp,
+              cost: Math.round(mrp * 0.8),
+              qty: 1
+            });
+            renderCart();
+          }
+        }
+      }
+    }
+
+    function renderInventoryStock() {
+      const allStockContainer = document.getElementById('sim-view-all-stock');
+      const partyStockContainer = document.getElementById('sim-view-party-stock');
+      const totalItemsEl = document.getElementById('sim-inv-total-items');
+      const totalPktsEl = document.getElementById('sim-inv-total-pkts');
+      const wholesaleEl = document.getElementById('sim-inv-wholesale');
+      const retailEl = document.getElementById('sim-inv-retail');
+      const profitEl = document.getElementById('sim-inv-profit');
+      const tabAllLabel = document.getElementById('sim-tab-all-label');
+      const tabPartyLabel = document.getElementById('sim-tab-party-label');
+      const savedBillsBadge = document.getElementById('sim-saved-bills-badge');
+
+      if (savedBillsBadge) savedBillsBadge.innerText = simSavedBills.length;
+
+      let allProducts = [];
+      let partyMap = {};
+      let totalUnits = 0;
+      let totalWholesale = 0;
+      let totalRetail = 0;
+
+      simSavedBills.forEach(bill => {
+        if (!partyMap[bill.party]) {
+          partyMap[bill.party] = { party: bill.party, items: [], totalPkts: 0 };
+        }
+        bill.items.forEach(item => {
+          allProducts.push({ ...item, party: bill.party, billNo: bill.billNo });
+          partyMap[bill.party].items.push(item);
+          partyMap[bill.party].totalPkts += item.qty;
+          totalUnits += item.qty;
+          totalWholesale += (item.cost * item.qty);
+          totalRetail += (item.sell * item.qty);
+
+          // Sync into fmcgCatalog for POS scanning
+          fmcgCatalog[item.barcode] = {
+            name: item.name,
+            barcode: item.barcode,
+            cost: item.cost,
+            rate: item.sell
+          };
+        });
+      });
+
+      const totalProfit = totalRetail - totalWholesale;
+
+      if (totalItemsEl) totalItemsEl.innerText = `${allProducts.length} Items`;
+      if (totalPktsEl) totalPktsEl.innerText = `${totalUnits} Packets`;
+      if (wholesaleEl) wholesaleEl.innerText = `Wholesale: ₹${totalWholesale.toFixed(2)}`;
+      if (retailEl) retailEl.innerText = `Retail: ₹${totalRetail.toFixed(2)}`;
+      if (profitEl) profitEl.innerText = `Profit: +₹${totalProfit.toFixed(2)}`;
+      if (tabAllLabel) tabAllLabel.innerText = `📦 All Stock (${allProducts.length})`;
+      if (tabPartyLabel) tabPartyLabel.innerText = `🏢 Party-wise Stock (${Object.keys(partyMap).length})`;
+
+      if (allStockContainer) {
+        if (allProducts.length === 0) {
+          allStockContainer.innerHTML = `
+            <div class="bg-white border border-dashed border-slate-300 rounded-xl p-8 text-center space-y-2">
+              <span class="text-3xl">📦</span>
+              <h4 class="font-bold text-xs text-slate-800">No Stock in Inventory</h4>
+              <p class="text-[11px] text-slate-500">Your store inventory is empty and clean. Click below to add your first purchase bill.</p>
+              <button onclick="switchScreen('inward-bill')" class="bg-teal-700 hover:bg-teal-800 text-white font-bold text-xs px-3 py-1.5 rounded-lg shadow mt-2">
+                + Add Purchase Entry
+              </button>
+            </div>
+          `;
+        } else {
+          let html = '';
+          allProducts.forEach(p => {
+            const profitPer = p.sell - p.cost;
+            const margin = p.cost > 0 ? ((profitPer / p.cost) * 100).toFixed(1) : 0;
+            html += `
+              <div class="bg-white border border-teal-200 rounded-xl p-2.5 shadow-sm space-y-1.5">
+                <div class="flex items-start justify-between">
+                  <div>
+                    <h4 class="font-bold text-xs text-slate-900">${p.name}</h4>
+                    <span class="text-[10px] text-slate-500 font-medium">🏢 ${p.party}</span>
+                  </div>
+                  <span class="text-[10px] font-mono bg-slate-100 px-1.5 py-0.5 rounded text-slate-600">${p.barcode}</span>
+                </div>
+                <div class="bg-emerald-50 border border-emerald-300 p-2 rounded-lg flex items-center justify-between text-xs">
+                  <span class="font-black text-emerald-900 flex items-center space-x-1">
+                    <span>✅</span>
+                    <span>AVAILABLE STOCK: ${p.qty} Packets</span>
+                  </span>
+                  <span class="text-[11px] font-bold text-slate-700">Value: ₹${(p.sell * p.qty).toFixed(2)}</span>
+                </div>
+                <div class="grid grid-cols-3 gap-1 text-[11px] text-center bg-slate-50 p-1.5 rounded-lg border border-slate-200">
+                  <div><span class="text-slate-400 block text-[9px]">Kharid Cost</span><b>₹${p.cost.toFixed(2)}</b></div>
+                  <div><span class="text-teal-700 block text-[9px]">MRP</span><b class="text-teal-800">₹${p.sell.toFixed(2)}</b></div>
+                  <div><span class="text-emerald-700 block text-[9px]">Profit / pc</span><b class="text-emerald-700">+₹${profitPer.toFixed(2)} (${margin}%)</b></div>
+                </div>
+              </div>
+            `;
+          });
+          allStockContainer.innerHTML = html;
+        }
+      }
+
+      if (partyStockContainer) {
+        const parties = Object.values(partyMap);
+        if (parties.length === 0) {
+          partyStockContainer.innerHTML = `
+            <div class="bg-white border border-dashed border-slate-300 rounded-xl p-8 text-center space-y-2">
+              <span class="text-3xl">🏢</span>
+              <h4 class="font-bold text-xs text-slate-800">No Party-wise Stock</h4>
+              <p class="text-[11px] text-slate-500">Party-wise stock will appear automatically when you record purchase bills.</p>
+            </div>
+          `;
+        } else {
+          let html = '';
+          parties.forEach(pt => {
+            html += `
+              <div class="bg-white border border-teal-300 rounded-xl p-3 shadow-sm space-y-2 text-xs">
+                <div class="flex items-center justify-between">
+                  <div class="flex items-center space-x-2">
+                    <span class="text-lg">🏢</span>
+                    <div>
+                      <h4 class="font-bold text-xs text-slate-900">${pt.party}</h4>
+                      <p class="text-[10px] text-slate-500">${pt.items.length} Products Mapped</p>
+                    </div>
+                  </div>
+                  <span class="bg-emerald-100 text-emerald-900 font-black text-[11px] px-2.5 py-1 rounded-lg border border-emerald-300">
+                    ${pt.totalPkts} Packets Stock
+                  </span>
+                </div>
+                <div class="text-[11px] text-slate-600 bg-slate-50 p-2 rounded-lg space-y-1">
+                  ${pt.items.map(it => `<div class="flex justify-between"><span>• ${it.name}</span><b class="text-emerald-800">${it.qty} Packets</b></div>`).join('')}
+                </div>
+              </div>
+            `;
+          });
+          partyStockContainer.innerHTML = html;
+        }
+      }
+    }
+
+    // Retail Scanner Beep Audio & Vibration (Web Audio API + navigator.vibrate)
+    let audioCtx = null;
+    function playScannerBeep() {
+      try {
+        if (!audioCtx) {
+          const AudioContext = window.AudioContext || window.webkitAudioContext;
+          if (AudioContext) audioCtx = new AudioContext();
+        }
+        if (audioCtx && audioCtx.state === 'suspended') {
+          audioCtx.resume();
+        }
+        if (audioCtx) {
+          const now = audioCtx.currentTime;
+          const osc1 = audioCtx.createOscillator();
+          const osc2 = audioCtx.createOscillator();
+          const gain = audioCtx.createGain();
+
+          // Supermarket Piercing Scanner Frequencies: 2800Hz + 5600Hz harmonic
+          osc1.type = 'sine';
+          osc1.frequency.setValueAtTime(2800, now);
+          osc2.type = 'sine';
+          osc2.frequency.setValueAtTime(5600, now);
+
+          // Loud, crisp attack & quick decay (95ms)
+          gain.gain.setValueAtTime(0.01, now);
+          gain.gain.linearRampToValueAtTime(0.70, now + 0.005);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.095);
+
+          osc1.connect(gain);
+          osc2.connect(gain);
+          gain.connect(audioCtx.destination);
+
+          osc1.start(now);
+          osc2.start(now);
+          osc1.stop(now + 0.095);
+          osc2.stop(now + 0.095);
+        }
+      } catch (e) {
+        console.warn('AudioContext beep error:', e);
+      }
+      try {
+        if ('vibrate' in navigator) {
+          navigator.vibrate(130);
+        }
+      } catch (e) {}
+    }
+
+    function scanFmcg(key) {
+      playScannerBeep();
+      const p = fmcgCatalog[key];
+      if (!p) return;
+      const existing = cart.find(i => i.barcode === p.barcode);
+      if (existing) {
+        existing.qty += 1;
+      } else {
+        cart.push({
+          name: p.name,
+          barcode: p.barcode,
+          rate: p.rate,
+          cost: p.cost,
+          qty: 1
+        });
+      }
+      renderCart();
+    }
+
+    function scanPacketBarcode() {
+      playScannerBeep();
+      // Add Atta packet (Cost ₹100, Sell ₹200)
+      const existing = cart.find(i => i.name.includes('Atta'));
+      if (existing) {
+        existing.qty += 1;
+      } else {
+        cart.push({
+          name: 'Aashirvaad Atta (10 Kg)',
+          barcode: 'KIR261113001',
+          rate: 200,
+          cost: 100,
+          qty: 1
+        });
+      }
+      renderCart();
+    }
+
+    function triggerGunScan() {
+      const input = document.getElementById('gun-input');
+      const val = input.value.trim().toLowerCase();
+      input.value = '';
+      if (!val) {
+        scanPacketBarcode();
+        return;
+      }
+      for (const [k, p] of Object.entries(fmcgCatalog)) {
+        if (p.barcode === val || val.includes(k) || p.name.toLowerCase().includes(val)) {
+          scanFmcg(k);
+          return;
+        }
+      }
+      // If unrecognized barcode, prompt quick price entry
+      const name = prompt("⚡ New Barcode Scanned: " + val + "\nEnter Product Name:", "Retail Item (" + val + ")");
+      if (name) {
+        playScannerBeep();
+        const rate = parseFloat(prompt("Enter MRP (₹):", "50")) || 50;
+        cart.push({
+          name: name,
+          barcode: val,
+          rate: rate,
+          cost: Math.round(rate * 0.85),
+          qty: 1
+        });
+        renderCart();
+      }
+    }
+
+    function setPosInputMode(mode) {
+      const btnBarcode = document.getElementById('pos-btn-mode-barcode');
+      const btnName = document.getElementById('pos-btn-mode-name');
+      const cBarcode = document.getElementById('pos-mode-barcode-container');
+      const cName = document.getElementById('pos-mode-name-container');
+
+      if (mode === 'barcode') {
+        cBarcode.classList.remove('hidden');
+        cName.classList.add('hidden');
+        btnBarcode.className = 'flex-1 py-1 px-2 rounded-lg font-bold text-center bg-teal-800 text-white shadow-sm flex items-center justify-center space-x-1';
+        btnName.className = 'flex-1 py-1 px-2 rounded-lg font-bold text-center bg-white text-slate-700 border border-slate-300 flex items-center justify-center space-x-1';
+        document.getElementById('gun-input').focus();
+      } else {
+        cBarcode.classList.add('hidden');
+        cName.classList.remove('hidden');
+        btnName.className = 'flex-1 py-1 px-2 rounded-lg font-bold text-center bg-teal-800 text-white shadow-sm flex items-center justify-center space-x-1';
+        btnBarcode.className = 'flex-1 py-1 px-2 rounded-lg font-bold text-center bg-white text-slate-700 border border-slate-300 flex items-center justify-center space-x-1';
+        document.getElementById('pos-name-search').focus();
+        onSimPosNameSearch('');
+      }
+    }
+
+    function onSimPosNameSearch(query) {
+      const q = query.trim().toLowerCase();
+      const resContainer = document.getElementById('pos-name-search-results');
+      if (!resContainer) return;
+
+      const matches = [];
+      for (const [k, p] of Object.entries(fmcgCatalog)) {
+        if (!q || p.name.toLowerCase().includes(q) || k.includes(q)) {
+          matches.push({ key: k, ...p });
+        }
+      }
+
+      if (matches.length === 0) {
+        resContainer.innerHTML = '<p class="text-[10px] text-slate-400 p-2 text-center">No matching products found</p>';
+        resContainer.classList.remove('hidden');
+        return;
+      }
+
+      let html = '';
+      matches.slice(0, 5).forEach(m => {
+        html += `
+          <div class="flex items-center justify-between p-1.5 hover:bg-teal-50 rounded border-b border-slate-100 last:border-b-0 cursor-pointer" onclick="scanFmcg('${m.key}')">
+            <div>
+              <p class="font-bold text-xs text-slate-900">${m.name}</p>
+              <p class="text-[10px] text-slate-500 font-mono">Barcode: ${m.barcode}</p>
+            </div>
+            <div class="flex items-center space-x-2">
+              <span class="font-black text-teal-800 text-xs">₹${m.rate.toFixed(2)}</span>
+              <button class="bg-teal-700 text-white text-[10px] font-bold px-2 py-0.5 rounded shadow">+ Add</button>
+            </div>
+          </div>
+        `;
+      });
+      resContainer.innerHTML = html;
+      resContainer.classList.remove('hidden');
+    }
+
+    function addLooseItem() {
+      playScannerBeep();
+      const existing = cart.find(i => i.name.includes('Sugar'));
+      if (existing) {
+        existing.qty += 1;
+      } else {
+        cart.push({
+          name: 'Loose Sugar (1 Kg)',
+          barcode: 'LOOSE-SUG',
+          rate: 45,
+          cost: 38,
+          qty: 1
+        });
+      }
+      renderCart();
+    }
+
+    function renderCart() {
+      const listEl = document.getElementById('cart-items');
+      const countEl = document.getElementById('cart-count');
+      const totalEl = document.getElementById('cart-total');
+
+      if (cart.length === 0) {
+        listEl.innerHTML = `<p class="text-xs text-slate-400 text-center py-4">Scan product packet or use scanner gun...</p>`;
+        countEl.innerText = "0";
+        totalEl.innerText = "₹0.00";
+        return;
+      }
+
+      let total = 0;
+      let count = 0;
+      let html = '';
+
+      cart.forEach((item, index) => {
+        const subtotal = item.qty * item.rate;
+        total += subtotal;
+        count += item.qty;
+
+        html += `
+          <div class="flex items-center justify-between text-xs py-1.5 border-b border-slate-100">
+            <div>
+              <p class="font-bold text-slate-800">${item.name}</p>
+              <p class="text-[11px] text-slate-500">Rate: ₹${item.rate} x ${item.qty} = ₹${subtotal}</p>
+            </div>
+            <div class="flex items-center space-x-1.5">
+              <button onclick="changeQty(${index}, -1)" class="w-5 h-5 bg-slate-200 rounded text-slate-700 font-bold">-</button>
+              <span class="font-bold w-4 text-center">${item.qty}</span>
+              <button onclick="changeQty(${index}, 1)" class="w-5 h-5 bg-teal-600 rounded text-white font-bold">+</button>
+            </div>
+          </div>
+        `;
+      });
+
+      listEl.innerHTML = html;
+      countEl.innerText = count;
+      totalEl.innerText = `₹${total.toFixed(2)}`;
+    }
+
+    function changeQty(index, delta) {
+      cart[index].qty += delta;
+      if (cart[index].qty <= 0) {
+        cart.splice(index, 1);
+      }
+      renderCart();
+    }
+
+    function clearCart() {
+      cart = [];
+      renderCart();
+    }
+
+    function openCheckoutModal() {
+      if (cart.length === 0) {
+        alert("Please scan a product packet into cart first!");
+        return;
+      }
+
+      let billTotal = 0;
+      let billCost = 0;
+      let receiptHtml = '';
+
+      cart.forEach(item => {
+        const sub = item.qty * item.rate;
+        billTotal += sub;
+        billCost += item.qty * item.cost;
+        receiptHtml += `
+          <div class="flex justify-between">
+            <span>${item.name} x${item.qty}</span>
+            <span>₹${sub.toFixed(2)}</span>
+          </div>
+        `;
+      });
+
+      const mode = prompt("Select Payment Method:\n1. CASH\n2. UPI / QR\n3. CREDIT (Udhar Khata)\n\nEnter 1, 2, or 3:", "1");
+      if (mode === null) return;
+      let paymentMode = 'CASH';
+      if (mode === '2') paymentMode = 'UPI';
+      if (mode === '3') {
+        paymentMode = 'UDHAR';
+        const custName = prompt("⚠️ CREDIT PAYMENT:\nEnter Customer Name (Compulsory):");
+        if (!custName || !custName.trim()) {
+          alert("❌ Customer Name is COMPULSORY for Credit / Udhar bill!");
+          return;
+        }
+        const custPhone = prompt("⚠️ CREDIT PAYMENT:\nEnter Customer Mobile Number (Compulsory for WhatsApp Reminder):");
+        if (!custPhone || !custPhone.trim()) {
+          alert("❌ Customer Mobile Number is COMPULSORY for Credit / Udhar bill!");
+          return;
+        }
+
+        const cleanName = custName.trim();
+        const cleanPhone = custPhone.trim();
+        const existing = simKhataCustomers.find(c => c.name.toLowerCase() === cleanName.toLowerCase() || (cleanPhone && c.phone === cleanPhone));
+        if (existing) {
+          const prev = existing.balance;
+          existing.balance += billTotal;
+          if (!existing.entries) existing.entries = [];
+          existing.entries.push({ type: 'GIVE', amount: billTotal, date: 'Today', note: `Bill #INV-202611` });
+          alert(`✓ Credit Bill Added to Existing Customer!\nCustomer: ${existing.name}\nPrevious Due: ₹${prev.toFixed(2)}\n+ This Bill: ₹${billTotal.toFixed(2)}\n= New Total Outstanding Due: ₹${existing.balance.toFixed(2)}`);
+        } else {
+          simKhataCustomers.push({
+            name: cleanName,
+            phone: cleanPhone,
+            balance: billTotal,
+            entries: [{ type: 'GIVE', amount: billTotal, date: 'Today', note: `Bill #INV-202611` }]
+          });
+          alert(`✓ New Credit Customer Added to Khata!\nCustomer: ${cleanName} (${cleanPhone})\nPending Due: ₹${billTotal.toFixed(2)}`);
+        }
+        renderSimKhataList();
+      }
+
+      const profit = billTotal - billCost;
+      totalSales += billTotal;
+      totalCost += billCost;
+      totalProfit += profit;
+      billCount += 1;
+
+      // Add to Customer Bills History for P&L reporting
+      simCustomerBills.unshift({
+        id: Date.now(),
+        invoiceNo: `INV-${Date.now().toString().slice(-4)}`,
+        total: billTotal,
+        cost: billCost,
+        profit: profit,
+        mode: paymentMode,
+        date: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+        period: 'today',
+        items: JSON.parse(JSON.stringify(cart))
+      });
+
+      // Update Dashboard & P&L
+      document.getElementById('dash-sales').innerText = `₹${totalSales.toFixed(2)}`;
+      document.getElementById('dash-profit').innerText = `₹${totalProfit.toFixed(2)}`;
+      document.getElementById('dash-bills').innerText = `${billCount} Invoices`;
+
+      renderSimReports();
+
+      // Update Receipt Screen & Dynamic QR
+      document.getElementById('receipt-items').innerHTML = receiptHtml;
+      document.getElementById('receipt-total').innerText = `₹${billTotal.toFixed(2)}`;
+      document.getElementById('qr-amount-text').innerText = `₹${billTotal.toFixed(2)}`;
+      const rMode = document.getElementById('receipt-mode');
+      if (rMode) rMode.innerText = paymentMode;
+
+      cart = [];
+      renderCart();
+      alert(`🖨️ Thermal Receipt Printed Automatically!\nMode: ${paymentMode} | Total: ₹${billTotal.toFixed(2)}\n\n✓ Screen is automatically ready for Next Customer!`);
+      switchScreen('pos');
+    }
+
+    function printThermalReceiptSim() {
+      alert("🖨️ Thermal Printer Connected (58mm ESC/POS)\n\n✓ Printing Receipt Slip to Bluetooth / USB Printer...\n\nSlip printed successfully!");
+    }
+
+    function openWhatsAppModal() {
+      document.getElementById('whatsapp-modal').classList.remove('hidden');
+    }
+
+    function closeWhatsAppModal() {
+      document.getElementById('whatsapp-modal').classList.add('hidden');
+    }
+
+    function openVideoModal() {
+      const modal = document.getElementById('video-modal');
+      modal.classList.remove('hidden');
+      const vid = document.getElementById('tutorial-video');
+      if (vid) vid.play();
+    }
+
+    function closeVideoModal() {
+      const modal = document.getElementById('video-modal');
+      modal.classList.add('hidden');
+      const vid = document.getElementById('tutorial-video');
+      if (vid) vid.pause();
+    }
+
+    // Khata Simulator State
+    let simKhataTab = 'pending';
+    let simKhataSearchQuery = '';
+    let simPayingCustomerIndex = null;
+    let simKhataCustomers = [
+      { name: "Ramesh Sharma", phone: "9876543210", balance: 350.0, entries: [{ type: 'GIVE', amount: 350.0, date: '16/11/2026', note: 'Bill #INV-1001' }] },
+      { name: "Suresh Gupta", phone: "9812345678", balance: 520.0, entries: [{ type: 'GIVE', amount: 520.0, date: '15/11/2026', note: 'Bill #INV-1002' }] }
+    ];
+
+    function renderSimKhataList() {
+      const container = document.getElementById('sim-khata-customer-list');
+      if (!container) return;
+
+      let totalMarket = 0;
+      let pendingCount = 0;
+      let clearedCount = 0;
+
+      simKhataCustomers.forEach(c => {
+        if (c.balance > 0.01) {
+          totalMarket += c.balance;
+          pendingCount += 1;
+        } else {
+          clearedCount += 1;
+        }
+      });
+
+      const totalMarketEl = document.getElementById('sim-khata-total-market');
+      if (totalMarketEl) totalMarketEl.innerText = `₹${totalMarket.toFixed(2)}`;
+      const badgeEl = document.getElementById('sim-khata-due-count-badge');
+      if (badgeEl) badgeEl.innerText = `${pendingCount} Customers Due`;
+      const pCountEl = document.getElementById('sim-tab-pending-count');
+      if (pCountEl) pCountEl.innerText = pendingCount;
+      const allCountEl = document.getElementById('sim-tab-all-count');
+      if (allCountEl) allCountEl.innerText = simKhataCustomers.length;
+      const clrCountEl = document.getElementById('sim-tab-cleared-count');
+      if (clrCountEl) clrCountEl.innerText = clearedCount;
+
+      const q = simKhataSearchQuery.trim().toLowerCase();
+      const filtered = simKhataCustomers.filter(c => {
+        if (q) {
+          const matchName = c.name.toLowerCase().includes(q);
+          const matchPhone = c.phone.includes(q);
+          if (!matchName && !matchPhone) return false;
+        }
+        if (simKhataTab === 'pending') return c.balance > 0.01;
+        if (simKhataTab === 'cleared') return c.balance <= 0.01;
+        return true;
+      });
+
+      if (filtered.length === 0) {
+        container.innerHTML = `
+          <div class="text-center py-8 bg-slate-50 border border-dashed border-slate-300 rounded-xl p-4">
+            <p class="text-2xl mb-1">📒</p>
+            <p class="text-xs font-bold text-slate-700">${q ? 'No matching customers found' : 'No customers in Khata book'}</p>
+            <p class="text-[11px] text-slate-400 mt-0.5">Click "+ New Customer" above to add, or choose Credit at checkout.</p>
+          </div>
+        `;
+        return;
+      }
+
+      let html = '';
+      filtered.forEach((c) => {
+        const hasPending = c.balance > 0.01;
+        const actualIdx = simKhataCustomers.indexOf(c);
+        html += `
+          <div class="bg-white border ${hasPending ? 'border-red-200' : 'border-emerald-200'} p-2.5 rounded-xl shadow-xs space-y-2">
+            <div class="flex items-start justify-between">
+              <div class="flex items-center space-x-2">
+                <div class="w-8 h-8 rounded-full ${hasPending ? 'bg-red-100 text-red-900' : 'bg-emerald-100 text-emerald-900'} font-bold flex items-center justify-center text-xs">
+                  ${c.name ? c.name[0].toUpperCase() : '?'}
+                </div>
+                <div>
+                  <h4 class="font-bold text-xs text-slate-900">${c.name}</h4>
+                  <p class="text-[10px] text-slate-500 font-mono">${c.phone || 'No Phone'}</p>
+                </div>
+              </div>
+              <div class="text-right">
+                <p class="text-sm font-black ${hasPending ? 'text-red-900' : 'text-emerald-800'}">₹${c.balance.toFixed(2)}</p>
+                <span class="text-[9px] font-bold px-1.5 py-0.5 rounded ${hasPending ? 'bg-red-50 text-red-800 border border-red-200' : 'bg-emerald-50 text-emerald-800 border border-emerald-200'}">
+                  ${hasPending ? 'Pending Due (Baki)' : 'Cleared (Chukta)'}
+                </span>
+              </div>
+            </div>
+            <div class="flex items-center justify-between pt-1 border-t border-slate-100 text-xs">
+              <span class="text-[10px] text-slate-400">${c.entries ? c.entries.length : 1} transactions</span>
+              <div class="flex items-center space-x-1.5">
+                ${hasPending ? `
+                  <button onclick="simSendWhatsAppReminder(${actualIdx})" class="border border-emerald-500 text-emerald-700 hover:bg-emerald-50 text-[10px] font-bold px-2 py-1 rounded-md flex items-center space-x-1">
+                    <span>📱</span>
+                    <span>Reminder</span>
+                  </button>
+                ` : ''}
+                <button onclick="openSimKhataPaymentModal(${actualIdx})" class="bg-teal-700 hover:bg-teal-800 text-white text-[10px] font-bold px-2.5 py-1 rounded-md shadow flex items-center space-x-1">
+                  <span>💵</span>
+                  <span>Jama</span>
+                </button>
+              </div>
+            </div>
+          </div>
+        `;
+      });
+
+      container.innerHTML = html;
+    }
+
+    function setSimKhataTab(tab) {
+      simKhataTab = tab;
+      document.getElementById('sim-khata-tab-pending').className = tab === 'pending' ? 'py-1.5 rounded-md bg-red-700 text-white shadow' : 'py-1.5 rounded-md bg-white text-slate-800';
+      document.getElementById('sim-khata-tab-all').className = tab === 'all' ? 'py-1.5 rounded-md bg-teal-800 text-white shadow' : 'py-1.5 rounded-md bg-white text-slate-800';
+      document.getElementById('sim-khata-tab-cleared').className = tab === 'cleared' ? 'py-1.5 rounded-md bg-emerald-700 text-white shadow' : 'py-1.5 rounded-md bg-white text-slate-800';
+      renderSimKhataList();
+    }
+
+    function onSimKhataSearch(val) {
+      simKhataSearchQuery = val;
+      renderSimKhataList();
+    }
+
+    function simSendWhatsAppReminder(index) {
+      const c = simKhataCustomers[index];
+      if (!c) return;
+      const msg = `🙏 *Namaste ${c.name} ji*,\n\nYeh *Shri Kirana Store* ki taraf se aapke udhar khate ka payment reminder hai:\n\n💰 *Kul Baki Rashi (Total Outstanding):* ₹${c.balance.toFixed(2)}\n\nKripya dukan par aakar ya UPI dwara apna pending balance clear karein.\nUPI ID: kirana@upi\n\nDhanyawad!\n🏪 *Shri Kirana Store*`;
+      alert(`📱 WhatsApp Chat Opening with Pre-filled Reminder Message:\n\nTo: ${c.name} (${c.phone})\n\n---\n${msg}\n---\n\n✓ Direct chat will open with message attached in input box; you just tap Send!`);
+      const cleanPhone = c.phone.replace(/[^0-9]/g, '');
+      const finalPhone = cleanPhone.length === 10 ? '91' + cleanPhone : cleanPhone;
+      window.open(`https://wa.me/${finalPhone}?text=${encodeURIComponent(msg)}`, '_blank');
+    }
+
+    function openSimKhataPaymentModal(index) {
+      simPayingCustomerIndex = index;
+      const c = simKhataCustomers[index];
+      if (!c) return;
+      document.getElementById('modal-pay-customer-name').innerText = `${c.name} (${c.phone || 'No Phone'})`;
+      document.getElementById('modal-pay-current-due').innerText = `₹${c.balance.toFixed(2)}`;
+      document.getElementById('calc-prev-due').innerText = `₹${c.balance.toFixed(2)}`;
+      document.getElementById('modal-pay-input-amount').value = '';
+      document.getElementById('calc-paying-now').innerText = `-₹0.00`;
+      document.getElementById('calc-remaining-amount').innerText = `₹${c.balance.toFixed(2)}`;
+      document.getElementById('modal-sim-khata-payment').classList.remove('hidden');
+    }
+
+    function closeSimKhataPaymentModal() {
+      document.getElementById('modal-sim-khata-payment').classList.add('hidden');
+    }
+
+    function simFillFullPayment() {
+      if (simPayingCustomerIndex === null) return;
+      const c = simKhataCustomers[simPayingCustomerIndex];
+      document.getElementById('modal-pay-input-amount').value = c.balance > 0 ? c.balance.toFixed(2) : '0';
+      calcSimKhataRemaining();
+    }
+
+    function calcSimKhataRemaining() {
+      if (simPayingCustomerIndex === null) return;
+      const c = simKhataCustomers[simPayingCustomerIndex];
+      const paying = parseFloat(document.getElementById('modal-pay-input-amount').value) || 0;
+      const rem = c.balance - paying;
+      document.getElementById('calc-paying-now').innerText = `-₹${paying.toFixed(2)}`;
+      const remEl = document.getElementById('calc-remaining-amount');
+      const remLbl = document.getElementById('calc-remaining-label');
+      if (rem <= 0.01) {
+        remLbl.innerText = '✓ Khata Cleared (Chukta):';
+        remLbl.className = 'text-emerald-900';
+        remEl.innerText = `₹0.00`;
+        remEl.className = 'text-sm text-emerald-900 font-bold';
+      } else {
+        remLbl.innerText = 'Remaining Due (Baki):';
+        remLbl.className = 'text-red-900';
+        remEl.innerText = `₹${rem.toFixed(2)}`;
+        remEl.className = 'text-sm text-red-900 font-bold';
+      }
+    }
+
+    function commitSimKhataPayment() {
+      if (simPayingCustomerIndex === null) return;
+      const c = simKhataCustomers[simPayingCustomerIndex];
+      const paying = parseFloat(document.getElementById('modal-pay-input-amount').value) || 0;
+      if (paying <= 0) {
+        alert("Please enter a valid amount greater than 0!");
+        return;
+      }
+      const note = document.getElementById('modal-pay-input-note').value.trim() || 'Payment Received';
+      c.balance -= paying;
+      if (!c.entries) c.entries = [];
+      c.entries.push({ type: 'GOT', amount: paying, date: 'Today', note: note });
+      alert(`✓ ₹${paying.toFixed(2)} payment recorded for "${c.name}"!\nRemaining Due: ₹${Math.max(0, c.balance).toFixed(2)}`);
+      closeSimKhataPaymentModal();
+      renderSimKhataList();
+    }
+
+    function openSimAddKhataCustomerModal() {
+      document.getElementById('sim-new-khata-name').value = '';
+      document.getElementById('sim-new-khata-phone').value = '';
+      document.getElementById('sim-new-khata-amt').value = '';
+      document.getElementById('sim-new-khata-note').value = '';
+      document.getElementById('modal-sim-add-khata').classList.remove('hidden');
+    }
+
+    function closeSimAddKhataCustomerModal() {
+      document.getElementById('modal-sim-add-khata').classList.add('hidden');
+    }
+
+    function commitSimAddKhataCustomer() {
+      const name = document.getElementById('sim-new-khata-name').value.trim();
+      const phone = document.getElementById('sim-new-khata-phone').value.trim();
+      const amt = parseFloat(document.getElementById('sim-new-khata-amt').value) || 0;
+      const note = document.getElementById('sim-new-khata-note').value.trim();
+
+      if (!name) {
+        alert("Please enter customer name!");
+        return;
+      }
+      if (!phone) {
+        alert("Please enter customer phone number!");
+        return;
+      }
+
+      const existing = simKhataCustomers.find(c => c.name.toLowerCase() === name.toLowerCase() || (phone && c.phone === phone));
+      if (existing) {
+        existing.balance += amt;
+        if (!existing.entries) existing.entries = [];
+        existing.entries.push({ type: 'GIVE', amount: amt, date: 'Today', note: note || 'Udhar' });
+      } else {
+        simKhataCustomers.push({
+          name: name,
+          phone: phone,
+          balance: amt,
+          entries: [{ type: 'GIVE', amount: amt, date: 'Today', note: note || 'Udhar' }]
+        });
+      }
+
+      alert(`✓ Customer "${name}" Khata saved successfully!`);
+      closeSimAddKhataCustomerModal();
+      renderSimKhataList();
+    }
+
+    function unlockMasterKey() {
+      const key = prompt("Enter License Activation Key:", "KIRANA2026");
+      if (key && (key.trim().toUpperCase() === "KIRANA2026" || key.trim().toUpperCase() === "PRO-KIRANA-UNLOCK")) {
+        alert("🎉 Congratulations! Lifetime Full Version Activated Successfully!");
+        document.getElementById('trial-days-left').innerText = "∞ (Lifetime)";
+        switchScreen('dashboard');
+      } else if (key) {
+        alert("❌ Invalid Activation Key! Please contact developer support.");
+      }
+    }
+
+    function setSimReportPeriod(period) {
+      currentReportPeriod = period;
+      ['today', 'yesterday', 'week', 'month', 'all'].forEach(p => {
+        const btn = document.getElementById(`sim-btn-${p}`);
+        if (btn) {
+          if (p === period) {
+            btn.className = 'bg-teal-700 text-white font-bold px-2.5 py-1 rounded-full whitespace-nowrap';
+          } else {
+            btn.className = 'bg-slate-100 text-slate-700 font-medium px-2.5 py-1 rounded-full whitespace-nowrap hover:bg-slate-200';
+          }
+        }
+      });
+      const labels = {
+        'today': 'Today (Real-time)',
+        'yesterday': 'Yesterday',
+        'week': 'This Week',
+        'month': 'This Month',
+        'all': 'All Time Performance'
+      };
+      const lbl = document.getElementById('sim-pl-period-label');
+      if (lbl) lbl.innerText = labels[period] || 'Real-time';
+      renderSimReports();
+    }
+
+    function switchSimReportTab(tab) {
+      currentReportTab = tab;
+      ['top', 'items', 'bills'].forEach(t => {
+        const btn = document.getElementById(`sim-tab-${t}`);
+        const view = document.getElementById(`sim-report-view-${t}`);
+        if (btn && view) {
+          if (t === tab) {
+            btn.className = 'flex-1 py-1.5 text-teal-700 border-b-2 border-teal-700';
+            view.classList.remove('hidden');
+          } else {
+            btn.className = 'flex-1 py-1.5 text-slate-500 hover:text-slate-700';
+            view.classList.add('hidden');
+          }
+        }
+      });
+    }
+
+    function renderSimReports() {
+      let filteredBills = simCustomerBills;
+      if (currentReportPeriod === 'today') {
+        filteredBills = simCustomerBills.filter(b => b.period === 'today');
+      }
+
+      let repSales = 0;
+      let repCost = 0;
+      let repProfit = 0;
+      const productMap = {};
+
+      filteredBills.forEach(b => {
+        repSales += b.total;
+        repCost += b.cost;
+        repProfit += b.profit;
+
+        b.items.forEach(it => {
+          if (!productMap[it.name]) {
+            productMap[it.name] = {
+              name: it.name,
+              qty: 0,
+              cost: it.cost,
+              rate: it.rate,
+              revenue: 0,
+              profit: 0
+            };
+          }
+          productMap[it.name].qty += it.qty;
+          productMap[it.name].revenue += (it.qty * it.rate);
+          productMap[it.name].profit += (it.qty * (it.rate - it.cost));
+        });
+      });
+
+      const repMargin = repCost > 0 ? ((repProfit / repCost) * 100).toFixed(1) : 0;
+
+      // Update Overview
+      const salesEl = document.getElementById('pl-sales');
+      if (salesEl) salesEl.innerText = `₹${repSales.toFixed(2)}`;
+      const costEl = document.getElementById('pl-cost');
+      if (costEl) costEl.innerText = `₹${repCost.toFixed(2)}`;
+      const profitEl = document.getElementById('pl-profit');
+      if (profitEl) profitEl.innerText = `${repProfit >= 0 ? '+' : ''}₹${repProfit.toFixed(2)}`;
+      const marginEl = document.getElementById('pl-margin');
+      if (marginEl) marginEl.innerText = `${repMargin}% Margin`;
+      const billsCountEl = document.getElementById('pl-bills-count');
+      if (billsCountEl) billsCountEl.innerText = `${filteredBills.length} Invoices`;
+      const tabBillsCount = document.getElementById('sim-tab-bills-count');
+      if (tabBillsCount) tabBillsCount.innerText = filteredBills.length;
+
+      // Top Selling List
+      const topArr = Object.values(productMap).sort((a, b) => b.qty - a.qty);
+      const topListEl = document.getElementById('sim-report-top-list');
+      if (topListEl) {
+        if (topArr.length === 0) {
+          topListEl.innerHTML = '<p class="text-center text-slate-400 py-4">No product sales in this period.</p>';
+        } else {
+          let topHtml = '';
+          topArr.forEach((p, idx) => {
+            const rankBadge = idx === 0 ? 'bg-amber-100 text-amber-800' : (idx === 1 ? 'bg-slate-200 text-slate-700' : 'bg-teal-50 text-teal-800');
+            topHtml += `
+              <div class="bg-white border border-slate-200 p-2.5 rounded-xl flex items-center justify-between shadow-2xs">
+                <div class="flex items-center space-x-2">
+                  <span class="w-5 h-5 rounded-full ${rankBadge} font-bold flex items-center justify-center text-[10px]">#${idx + 1}</span>
+                  <div>
+                    <p class="font-bold text-slate-800 text-[11px]">${p.name}</p>
+                    <p class="text-[10px] text-slate-500">Sold: ${p.qty} pkts • Revenue: ₹${p.revenue.toFixed(1)}</p>
+                  </div>
+                </div>
+                <div class="text-right">
+                  <p class="font-bold text-emerald-700 text-xs">+₹${p.profit.toFixed(1)}</p>
+                  <p class="text-[9px] text-slate-400">Profit</p>
+                </div>
+              </div>
+            `;
+          });
+          topListEl.innerHTML = topHtml;
+        }
+      }
+
+      // Render Item Wise Tab
+      renderSimItemWiseReport(topArr);
+
+      // Render Bills List Tab
+      const billsListEl = document.getElementById('sim-report-bills-list');
+      if (billsListEl) {
+        if (filteredBills.length === 0) {
+          billsListEl.innerHTML = '<p class="text-center text-slate-400 py-4">No bills recorded in this period.</p>';
+        } else {
+          let billsHtml = '';
+          filteredBills.forEach(b => {
+            billsHtml += `
+              <div class="bg-white border border-slate-200 p-2 rounded-xl flex items-center justify-between shadow-2xs">
+                <div>
+                  <div class="flex items-center space-x-1.5">
+                    <span class="font-bold text-slate-800 text-xs">${b.invoiceNo}</span>
+                    <span class="text-[9px] bg-slate-100 text-slate-600 px-1 py-0.5 rounded font-mono">${b.date}</span>
+                    <span class="text-[9px] ${b.mode === 'UDHAR' ? 'bg-amber-100 text-amber-800' : 'bg-teal-50 text-teal-800'} px-1 py-0.5 rounded font-bold">${b.mode}</span>
+                  </div>
+                  <p class="text-[10px] text-slate-500 mt-0.5">${b.items.length} items • Profit: +₹${b.profit.toFixed(1)}</p>
+                </div>
+                <span class="font-bold text-teal-900 text-xs">₹${b.total.toFixed(2)}</span>
+              </div>
+            `;
+          });
+          billsListEl.innerHTML = billsHtml;
+        }
+      }
+    }
+
+    function renderSimItemWiseReport(itemsArr) {
+      const search = (document.getElementById('sim-item-search')?.value || '').toLowerCase().trim();
+      let arr = itemsArr;
+      if (!arr) {
+        const productMap = {};
+        simCustomerBills.forEach(b => {
+          b.items.forEach(it => {
+            if (!productMap[it.name]) {
+              productMap[it.name] = { name: it.name, qty: 0, cost: it.cost, rate: it.rate, revenue: 0, profit: 0 };
+            }
+            productMap[it.name].qty += it.qty;
+            productMap[it.name].revenue += (it.qty * it.rate);
+            productMap[it.name].profit += (it.qty * (it.rate - it.cost));
+          });
+        });
+        arr = Object.values(productMap);
+      }
+
+      if (search) {
+        arr = arr.filter(p => p.name.toLowerCase().includes(search));
+      }
+
+      const container = document.getElementById('sim-report-items-table');
+      if (!container) return;
+
+      if (arr.length === 0) {
+        container.innerHTML = '<p class="text-center text-slate-400 py-4">No matching sold products found.</p>';
+        return;
+      }
+
+      let html = '';
+      arr.forEach(p => {
+        html += `
+          <div class="bg-white border border-slate-200 p-2 rounded-xl shadow-2xs space-y-1">
+            <div class="flex items-center justify-between">
+              <span class="font-bold text-slate-800 text-[11px]">${p.name}</span>
+              <span class="text-[10px] bg-teal-50 text-teal-800 font-bold px-1.5 py-0.5 rounded">Sold: ${p.qty} pkts</span>
+            </div>
+            <div class="flex items-center justify-between text-[10px] pt-1 border-t border-slate-100">
+              <span class="text-slate-500">Cost: ₹${p.cost.toFixed(1)}</span>
+              <span class="text-slate-500">MRP: ₹${p.rate.toFixed(1)}</span>
+              <span class="font-semibold text-slate-700">Total: ₹${p.revenue.toFixed(1)}</span>
+              <span class="font-bold text-emerald-700">+₹${p.profit.toFixed(1)} Profit</span>
+            </div>
+          </div>
+        `;
+      });
+      container.innerHTML = html;
+    }
+
+    function simExportPdfReport() {
+      const sales = document.getElementById('pl-sales')?.innerText || '₹0.00';
+      const cost = document.getElementById('pl-cost')?.innerText || '₹0.00';
+      const profit = document.getElementById('pl-profit')?.innerText || '₹0.00';
+      const margin = document.getElementById('pl-margin')?.innerText || '0% Margin';
+      const period = document.getElementById('sim-pl-period-label')?.innerText || 'Today';
+
+      alert(`📄 PROFIT & LOSS REPORT (A4 PDF EXPORT)\n━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n🏪 STORE: Shri Kirana Store\n📅 PERIOD: ${period}\n\n📊 FINANCIAL EXECUTIVE SUMMARY:\n• Total Sales (Bikri): ${sales}\n• Wholesale Cost (Laagat): ${cost}\n• Net Profit (Munaafa): ${profit} (${margin})\n\n📦 TOP SELLING & ITEM-WISE BREAKDOWN:\n• Atta (10 Kg): Sold 1 pkts | Profit +₹90\n• Maggi Noodles: Sold 6 pkts | Profit +₹40\n• Tata Salt: Sold 2 pkts | Profit +₹12\n• Parle-G: Sold 3 pkts | Profit +₹54\n━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n✓ PDF Document generated and ready for direct printing or saving!`);
+    }
+
+    function simShareWhatsappReport() {
+      const sales = document.getElementById('pl-sales')?.innerText || '₹0.00';
+      const profit = document.getElementById('pl-profit')?.innerText || '₹0.00';
+      const period = document.getElementById('sim-pl-period-label')?.innerText || 'Today';
+      const msg = `🏪 *Shri Kirana Store - Profit & Loss Summary*\n📅 Period: ${period}\n\n💰 Total Sales: ${sales}\n📈 Net Profit: ${profit}\n\n_Generated via Kirana Store Smart POS_`;
+      alert(`📱 WhatsApp Share Message Ready:\n\n${msg}\n\n✓ Opening WhatsApp to share with accountant / owner...`);
+    }
+
+    // Initialize completely blank
+    renderInwardBill();
+    renderInventoryStock();
+    renderSimKhataList();
+    renderSimReports();
+  </script>
+
+  <!-- Khata Settlement (Jama) Modal -->
+  <div id="modal-sim-khata-payment" class="fixed inset-0 bg-black/60 z-50 flex items-center justify-center p-4 hidden">
+    <div class="bg-white rounded-2xl max-w-sm w-full p-4 space-y-3 shadow-2xl text-slate-900 border border-slate-300">
+      <div class="flex items-center justify-between border-b pb-2">
+        <div class="flex items-center space-x-1.5">
+          <span class="text-xl">💵</span>
+          <div>
+            <h3 class="font-bold text-sm text-slate-900">Receive Payment (Jama)</h3>
+            <p id="modal-pay-customer-name" class="text-[11px] font-bold text-teal-800">Customer Name</p>
+          </div>
+        </div>
+        <button onclick="closeSimKhataPaymentModal()" class="text-slate-400 hover:text-slate-600 text-lg font-bold">✕</button>
+      </div>
+
+      <!-- Outstanding Banner -->
+      <div class="bg-red-50 border border-red-200 p-2.5 rounded-xl flex items-center justify-between text-xs">
+        <div>
+          <span class="text-[10px] text-slate-500 block">Current Outstanding Due:</span>
+          <span id="modal-pay-current-due" class="text-lg font-black text-red-900">₹0.00</span>
+        </div>
+        <button type="button" onclick="simFillFullPayment()" class="bg-teal-700 hover:bg-teal-800 text-white font-bold text-[11px] px-2.5 py-1 rounded-lg shadow">
+          ✓ Full Pay
+        </button>
+      </div>
+
+      <!-- Paying Amount Input -->
+      <div>
+        <label class="font-bold text-xs text-slate-700 block mb-1">Amount Paying Now (₹) *</label>
+        <div class="relative">
+          <span class="absolute left-2.5 top-2 text-xs text-slate-500 font-bold">₹</span>
+          <input id="modal-pay-input-amount" type="number" step="1" placeholder="0.00" oninput="calcSimKhataRemaining()" class="w-full text-sm font-bold pl-7 pr-3 py-1.5 border border-slate-300 rounded-lg focus:outline-teal-600">
+        </div>
+      </div>
+
+      <!-- Live Dynamic Remaining Calculation -->
+      <div id="modal-pay-calc-card" class="bg-amber-50 border border-amber-300 p-2.5 rounded-xl text-xs space-y-1">
+        <div class="flex justify-between">
+          <span class="text-slate-600">Previous Due:</span>
+          <b id="calc-prev-due">₹0.00</b>
+        </div>
+        <div class="flex justify-between text-teal-800">
+          <span>Paying Now:</span>
+          <b id="calc-paying-now">-₹0.00</b>
+        </div>
+        <div class="border-t border-amber-200 pt-1 flex justify-between font-bold">
+          <span id="calc-remaining-label" class="text-red-900">Remaining Due (Baki):</span>
+          <span id="calc-remaining-amount" class="text-sm text-red-900">₹0.00</span>
+        </div>
+      </div>
+
+      <!-- Note -->
+      <div>
+        <label class="text-[11px] text-slate-500 block mb-0.5">Payment Note / Mode (Optional)</label>
+        <input id="modal-pay-input-note" type="text" placeholder="e.g. Cash, GPay, PhonePe, Partial settlement" class="w-full text-xs p-2 border border-slate-300 rounded-lg">
+      </div>
+
+      <div class="pt-2 flex space-x-2">
+        <button onclick="closeSimKhataPaymentModal()" class="flex-1 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs py-2 rounded-xl">
+          Cancel
+        </button>
+        <button onclick="commitSimKhataPayment()" class="flex-1 bg-teal-800 hover:bg-teal-900 text-white font-bold text-xs py-2 rounded-xl shadow">
+          Save Payment
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Add New Khata Customer Modal -->
+  <div id="modal-sim-add-khata" class="fixed inset-0 bg-black/60 z-50 flex items-center justify-center p-4 hidden">
+    <div class="bg-white rounded-2xl max-w-sm w-full p-4 space-y-3 shadow-2xl text-slate-900 border border-slate-300">
+      <div class="flex items-center justify-between border-b pb-2">
+        <h3 class="font-bold text-sm text-slate-900">Add Customer / Udhar Entry</h3>
+        <button onclick="closeSimAddKhataCustomerModal()" class="text-slate-400 hover:text-slate-600 text-lg font-bold">✕</button>
+      </div>
+      <div>
+        <label class="font-bold text-xs text-slate-700 block mb-1">Customer Name *</label>
+        <input id="sim-new-khata-name" type="text" placeholder="e.g. Ramesh Kumar" class="w-full text-xs p-2 border border-slate-300 rounded-lg">
+      </div>
+      <div>
+        <label class="font-bold text-xs text-slate-700 block mb-1">Mobile Number *</label>
+        <input id="sim-new-khata-phone" type="text" placeholder="10-digit mobile number" class="w-full text-xs p-2 border border-slate-300 rounded-lg">
+      </div>
+      <div>
+        <label class="font-bold text-xs text-slate-700 block mb-1">Udhar Amount (₹) *</label>
+        <input id="sim-new-khata-amt" type="number" placeholder="0.00" class="w-full text-xs p-2 border border-slate-300 rounded-lg">
+      </div>
+      <div>
+        <label class="text-[11px] text-slate-500 block mb-1">Note (Optional)</label>
+        <input id="sim-new-khata-note" type="text" placeholder="e.g. Grocery items / Milk" class="w-full text-xs p-2 border border-slate-300 rounded-lg">
+      </div>
+      <div class="pt-2 flex space-x-2">
+        <button onclick="closeSimAddKhataCustomerModal()" class="flex-1 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs py-2 rounded-xl">Cancel</button>
+        <button onclick="commitSimAddKhataCustomer()" class="flex-1 bg-teal-800 hover:bg-teal-900 text-white font-bold text-xs py-2 rounded-xl shadow">Save</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- SIMULATOR: SAVED PURCHASE BILLS MODAL FOR EDITING -->
+  <div id="modal-sim-saved-bills" class="fixed inset-0 bg-black/60 z-50 flex items-center justify-center p-4 hidden">
+    <div class="bg-white rounded-3xl max-w-sm w-full p-4 space-y-3 shadow-2xl text-slate-900 border border-slate-300 max-h-[85vh] flex flex-col">
+      <div class="flex items-center justify-between border-b pb-2">
+        <div class="flex items-center space-x-2">
+          <span class="text-xl">📋</span>
+          <div>
+            <h3 class="font-bold text-sm text-slate-900">Saved Purchase Bills</h3>
+            <p class="text-[10px] text-slate-500">Pick any bill to edit & add remaining items</p>
+          </div>
+        </div>
+        <button onclick="closeSimSavedBillsModal()" class="text-slate-400 hover:text-slate-600 text-lg font-bold">✕</button>
+      </div>
+
+      <div id="sim-saved-bills-list" class="space-y-2 overflow-y-auto flex-1 pr-1 text-xs">
+        <!-- Injected via JS -->
+      </div>
+
+      <button onclick="closeSimSavedBillsModal()" class="w-full bg-slate-200 hover:bg-slate-300 text-slate-800 font-bold text-xs py-2 rounded-xl">
+        Close
+      </button>
+    </div>
+  </div>
+
+
+  <!-- SIMULATOR: 1-TIME COUNTER PAIRING QR MODAL -->
+  <div id="modal-sim-pairing" class="fixed inset-0 bg-black/70 z-50 flex items-center justify-center p-4 hidden">
+    <div class="bg-white rounded-3xl max-w-sm w-full p-4 space-y-3 shadow-2xl text-slate-900 border border-slate-300">
+      <div class="flex items-center justify-between border-b pb-2">
+        <div class="flex items-center space-x-2">
+          <span class="text-2xl">📱</span>
+          <div>
+            <h3 class="font-bold text-sm text-slate-900">1-Time Counter Device Pairing</h3>
+            <p class="text-[10px] text-slate-500">Owner sets permissions • Staff scans QR once</p>
+          </div>
+        </div>
+        <button onclick="closeSimPairingModal()" class="text-slate-400 hover:text-slate-600 text-lg font-bold">✕</button>
+      </div>
+
+      <div class="bg-amber-50 border border-amber-200 p-2 rounded-xl text-[11px] text-amber-900">
+        💡 <b>Zero Daily Hassle:</b> Owner does NOT need to sync or login staff every morning. Staff scans this QR on Day 1, and every morning after, app opens directly into Counter Billing!
+      </div>
+
+      <!-- Simulated QR Code -->
+      <div class="flex flex-col items-center justify-center p-3 bg-slate-50 rounded-2xl border border-slate-200">
+        <div class="w-40 h-40 bg-white p-2 rounded-xl shadow-md border border-slate-300 flex items-center justify-center relative">
+          <!-- QR pattern graphic -->
+          <svg viewBox="0 0 100 100" class="w-full h-full text-slate-900 fill-current">
+            <rect x="0" y="0" width="30" height="30" rx="4"/>
+            <rect x="5" y="5" width="20" height="20" fill="white" rx="2"/>
+            <rect x="10" y="10" width="10" height="10"/>
+            <rect x="70" y="0" width="30" height="30" rx="4"/>
+            <rect x="75" y="5" width="20" height="20" fill="white" rx="2"/>
+            <rect x="80" y="10" width="10" height="10"/>
+            <rect x="0" y="70" width="30" height="30" rx="4"/>
+            <rect x="5" y="75" width="20" height="20" fill="white" rx="2"/>
+            <rect x="10" y="80" width="10" height="10"/>
+            <rect x="40" y="10" width="15" height="15"/>
+            <rect x="40" y="40" width="20" height="20"/>
+            <rect x="70" y="40" width="15" height="15"/>
+            <rect x="15" y="45" width="15" height="15"/>
+            <rect x="40" y="75" width="15" height="15"/>
+            <rect x="70" y="70" width="25" height="25"/>
+          </svg>
+          <div class="absolute inset-0 flex items-center justify-center">
+            <span class="bg-teal-700 text-white text-[9px] font-bold px-1.5 py-0.5 rounded shadow">PAIR</span>
+          </div>
+        </div>
+        <p class="text-[10px] text-slate-500 mt-2 font-mono text-center">Token: KIRANA_PAIR_RMSH_987654</p>
+      </div>
+
+      <!-- Dynamic Feature Permissions for this Staff -->
+      <div class="space-y-1.5">
+        <p class="text-xs font-bold text-slate-700">Staff Feature Permissions (Toggle as Owner):</p>
+        <label class="flex items-center space-x-2 text-xs text-slate-800 cursor-pointer">
+          <input type="checkbox" id="perm-billing" checked disabled class="accent-teal-700">
+          <span>🛒 Counter Billing & Packet Scanning (Enabled)</span>
+        </label>
+        <label class="flex items-center space-x-2 text-xs text-slate-800 cursor-pointer">
+          <input type="checkbox" id="perm-inventory" onchange="toggleSimPerm('inventory', this.checked)" class="accent-teal-700">
+          <span>📦 View Stock Catalog (Read-Only)</span>
+        </label>
+        <label class="flex items-center space-x-2 text-xs text-slate-800 cursor-pointer">
+          <input type="checkbox" id="perm-credit" onchange="toggleSimPerm('credit', this.checked)" class="accent-teal-700">
+          <span>📒 Allow Credit / Khata (Udhaar Billing)</span>
+        </label>
+        <label class="flex items-center space-x-2 text-xs text-slate-800 cursor-pointer">
+          <input type="checkbox" id="perm-reports" onchange="toggleSimPerm('reports', this.checked)" class="accent-teal-700">
+          <span>📊 View Daily Turnover Reports</span>
+        </label>
+      </div>
+
+      <div class="pt-2 space-y-2">
+        <button onclick="simulateScanFromCounterPhone()" class="w-full bg-gradient-to-r from-teal-700 to-emerald-700 hover:from-teal-800 hover:to-emerald-800 text-white font-bold text-xs py-2.5 rounded-xl shadow-lg flex items-center justify-center space-x-2">
+          <span>📱</span>
+          <span>Simulate 1-Time Scan from Counter Mobile</span>
+        </button>
+        <button onclick="closeSimPairingModal()" class="w-full bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs py-2 rounded-xl border border-slate-300">
+          Cancel
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // Simulator Pairing and CSV Export Logic
+    let simStaffPermissions = {
+      billing: true,
+      inventory: false,
+      credit: false,
+      reports: false
+    };
+
+    function openSimPairingModal() {
+      document.getElementById('modal-sim-pairing').classList.remove('hidden');
+    }
+
+    function closeSimPairingModal() {
+      document.getElementById('modal-sim-pairing').classList.add('hidden');
+    }
+
+    function toggleSimPerm(perm, val) {
+      simStaffPermissions[perm] = val;
+    }
+
+    function simulateScanFromCounterPhone() {
+      closeSimPairingModal();
+      currentSimRole = 'STAFF';
+      currentStaffName = 'Ramesh Kumar (Counter 1)';
+      updateSimRoleUI();
+      switchScreen('pos');
+
+      alert("✅ 1-TIME PAIRING SUCCESSFUL!\n\n" +
+            "• This device is now permanently paired as Ramesh Kumar's Counter!\n" +
+            "• Next morning experience: Staff merely taps the 'Kirana Store' app icon and goes straight into Counter Billing!\n" +
+            "• Zero Daily Sync / Zero Password needed.\n" +
+            "• Permissions: Billing = YES | Stock = " + (simStaffPermissions.inventory ? "YES" : "NO") +
+            " | Credit = " + (simStaffPermissions.credit ? "YES" : "NO") +
+            " | Reports = " + (simStaffPermissions.reports ? "YES" : "NO") + "\n" +
+            "• Owner's personal Google Account and master passwords are completely safe.");
+    }
+
+    function exportSimAllCsv() {
+      // 1. Products CSV
+      let prodCsv = "Barcode,Product Name,Category,Cost Price (₹),Retail MRP (₹),Gross Profit (₹),Stock Packets,Supplier Party\n";
+      simProducts.forEach(p => {
+        const profit = p.sell - p.cost;
+        prodCsv += `"${p.barcode}","${p.name}","${p.cat || 'General'}",${p.cost.toFixed(2)},${p.sell.toFixed(2)},${profit.toFixed(2)},${p.stock},"${p.party || 'Self'}"\n`;
+      });
+      downloadCsvFile("Kirana_Products_and_Stock.csv", prodCsv);
+
+      // 2. Khata Ledger CSV
+      let khataCsv = "Customer Name,Mobile Phone,Total Udhar (₹),Total Jama / Paid (₹),Balance Due (₹),Last Transaction Date\n";
+      simKhataCustomers.forEach(k => {
+        const balance = (k.totalUdhar || 0) - (k.totalPaid || 0);
+        khataCsv += `"${k.name}","${k.phone}",${(k.totalUdhar||0).toFixed(2)},${(k.totalPaid||0).toFixed(2)},${balance.toFixed(2)},"${k.lastDate || new Date().toISOString().split('T')[0]}"\n`;
+      });
+      downloadCsvFile("Kirana_Khata_Ledger.csv", khataCsv);
+
+      // 3. Sales Invoices CSV
+      let salesCsv = "Invoice No,Date,Customer Name,Payment Mode,Total Amount (₹),Items Count\n";
+      simSalesHistory.forEach(s => {
+        salesCsv += `"${s.invNo}","${s.date}","${s.customer || 'Cash Customer'}","${s.paymentMode}",${s.total.toFixed(2)},${s.itemsCount || 1}\n`;
+      });
+      downloadCsvFile("Kirana_Sales_Invoices.csv", salesCsv);
+
+      alert("📊 100% Data Export Complete!\n\n" +
+            "3 Universal Excel / Google Sheets CSV files generated:\n" +
+            "1. Kirana_Products_and_Stock.csv\n" +
+            "2. Kirana_Khata_Ledger.csv\n" +
+            "3. Kirana_Sales_Invoices.csv\n\n" +
+            "✓ Client has ZERO vendor lock-in! Can switch or export all business data anytime in 1 click.");
+    }
+
+    function downloadCsvFile(filename, content) {
+      const blob = new Blob(["\uFEFF" + content], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.setAttribute("href", url);
+      link.setAttribute("download", filename);
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+    }
+  </script>
+
+</body>
+</html>

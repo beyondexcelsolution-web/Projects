@@ -1,0 +1,216 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Wholesale Purchase Invoice — Shree Ganesh FMCG Wholesalers</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    @media print {
+      body { background: white; padding: 0; }
+      .no-print { display: none; }
+    }
+  </style>
+</head>
+<body class="bg-slate-100 min-h-screen py-8 px-4 flex flex-col items-center">
+
+  <!-- Top Action Bar for Testing -->
+  <div class="max-w-3xl w-full mb-4 flex items-center justify-between bg-slate-900 text-white p-3.5 rounded-2xl shadow no-print">
+    <div>
+      <span class="text-xs bg-teal-500/30 text-teal-300 font-bold px-2 py-0.5 rounded-full border border-teal-400/40">TEST PURCHASE BILL</span>
+      <h3 class="text-sm font-bold mt-1">Wholesale Purchase Invoice (For Camera / Gallery Scan)</h3>
+      <p class="text-[11px] text-slate-300">Point mobile app camera at this screen, or copy text to test Paste feature.</p>
+    </div>
+    <div class="flex items-center space-x-2">
+      <button onclick="copyBillText()" class="bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs py-2 px-3 rounded-lg flex items-center space-x-1 shadow">
+        <span>📋</span>
+        <span id="copy-btn-text">Copy Bill Text</span>
+      </button>
+      <a href="sample_purchase_bill.jpg" download class="bg-teal-600 hover:bg-teal-500 text-white font-bold text-xs py-2 px-3 rounded-lg flex items-center space-x-1 shadow">
+        <span>📥</span>
+        <span>Download JPG</span>
+      </a>
+    </div>
+  </div>
+
+  <!-- The Actual Printable / Scannable Tax Invoice -->
+  <div class="max-w-3xl w-full bg-white border-2 border-slate-800 p-8 shadow-2xl rounded-xl space-y-5 text-slate-900 font-sans">
+    
+    <!-- Invoice Header -->
+    <div class="border-b-2 border-slate-900 pb-4 text-center">
+      <h1 class="text-2xl font-black tracking-wide uppercase text-slate-950">M/S SHREE GANESH FMCG WHOLESALERS</h1>
+      <p class="text-xs font-semibold text-slate-600 mt-0.5">Authorized Wholesale Stockist: Hindustan Unilever, Parle, ITC, Adani Wilmar & Nestlé</p>
+      <p class="text-xs text-slate-500 mt-0.5">Plot No. 42-B, Wholesale Mandi Yard, APMC Market, Ring Road, Pune - 411037</p>
+      <p class="text-xs font-bold text-slate-800 mt-1">GSTIN: 27AABCS1429K1Z5 | Phone: +91 98220 12345 | Email: sales@ganeshfmcg.com</p>
+      
+      <div class="mt-3 inline-block bg-teal-800 text-white font-bold text-xs px-4 py-1 rounded uppercase tracking-wider">
+        WHOLESALE PURCHASE TAX INVOICE / CHALLAN
+      </div>
+    </div>
+
+    <!-- Bill Meta Grid -->
+    <div class="grid grid-cols-2 gap-4 bg-slate-50 border border-slate-300 p-4 rounded-lg text-xs">
+      <div>
+        <p class="font-bold text-teal-800 uppercase text-[11px]">Billed To (Retailer / Buyer):</p>
+        <p class="font-extrabold text-sm text-slate-900 mt-1">M/s SHRI KIRANA & GENERAL STORE</p>
+        <p class="text-slate-700 mt-0.5">Proprietor: Ramesh Sharma</p>
+        <p class="text-slate-500">Shop No. 4, Main Market Road, City</p>
+        <p class="text-slate-500">Buyer Type: Retail Kirana Store</p>
+      </div>
+      <div class="border-l border-slate-200 pl-4 space-y-1">
+        <p class="font-bold text-teal-800 uppercase text-[11px]">Invoice Details:</p>
+        <p class="text-slate-800"><span class="font-bold">Invoice No:</span> <span class="font-mono font-bold text-teal-900 text-sm">INV-SG-2026/8492</span></p>
+        <p class="text-slate-800"><span class="font-bold">Invoice Date:</span> 14-Nov-2026</p>
+        <p class="text-slate-800"><span class="font-bold">Payment Terms:</span> Credit (Wholesale 7 Days)</p>
+        <p class="text-slate-800"><span class="font-bold">Dispatch Vehicle:</span> MH-12-TR-9042</p>
+      </div>
+    </div>
+
+    <!-- Products Table -->
+    <div class="overflow-hidden border border-slate-300 rounded-lg">
+      <table class="w-full text-left text-xs">
+        <thead class="bg-slate-900 text-white uppercase text-[11px]">
+          <tr>
+            <th class="py-2.5 px-3 text-center w-12">#</th>
+            <th class="py-2.5 px-3">Product Description</th>
+            <th class="py-2.5 px-3 text-center">Packaging</th>
+            <th class="py-2.5 px-3 text-center">Quantity</th>
+            <th class="py-2.5 px-3 text-right">Wholesale Rate</th>
+            <th class="py-2.5 px-3 text-right">Amount (₹)</th>
+          </tr>
+        </thead>
+        <tbody class="divide-y divide-slate-200 font-sans">
+          <tr class="hover:bg-slate-50">
+            <td class="py-2 px-3 text-center font-bold text-slate-500">1</td>
+            <td class="py-2 px-3 font-bold text-slate-900">Dettol Original Germ Protection Soap</td>
+            <td class="py-2 px-3 text-center text-slate-500">75g Pkt</td>
+            <td class="py-2 px-3 text-center font-bold text-teal-800">24 pcs</td>
+            <td class="py-2 px-3 text-right font-mono">₹34.00</td>
+            <td class="py-2 px-3 text-right font-bold font-mono">₹816.00</td>
+          </tr>
+          <tr class="bg-slate-50/60 hover:bg-slate-50">
+            <td class="py-2 px-3 text-center font-bold text-slate-500">2</td>
+            <td class="py-2 px-3 font-bold text-slate-900">Surf Excel Easy Wash Detergent Powder</td>
+            <td class="py-2 px-3 text-center text-slate-500">1kg Bag</td>
+            <td class="py-2 px-3 text-center font-bold text-teal-800">12 pcs</td>
+            <td class="py-2 px-3 text-right font-mono">₹122.00</td>
+            <td class="py-2 px-3 text-right font-bold font-mono">₹1,464.00</td>
+          </tr>
+          <tr class="hover:bg-slate-50">
+            <td class="py-2 px-3 text-center font-bold text-slate-500">3</td>
+            <td class="py-2 px-3 font-bold text-slate-900">Fortune Sunlite Refined Sunflower Oil</td>
+            <td class="py-2 px-3 text-center text-slate-500">1L Pouch</td>
+            <td class="py-2 px-3 text-center font-bold text-teal-800">15 pcs</td>
+            <td class="py-2 px-3 text-right font-mono">₹132.00</td>
+            <td class="py-2 px-3 text-right font-bold font-mono">₹1,980.00</td>
+          </tr>
+          <tr class="bg-slate-50/60 hover:bg-slate-50">
+            <td class="py-2 px-3 text-center font-bold text-slate-500">4</td>
+            <td class="py-2 px-3 font-bold text-slate-900">Colgate Strong Teeth Dental Cream</td>
+            <td class="py-2 px-3 text-center text-slate-500">100g Tube</td>
+            <td class="py-2 px-3 text-center font-bold text-teal-800">20 pcs</td>
+            <td class="py-2 px-3 text-right font-mono">₹54.00</td>
+            <td class="py-2 px-3 text-right font-bold font-mono">₹1,080.00</td>
+          </tr>
+          <tr class="hover:bg-slate-50">
+            <td class="py-2 px-3 text-center font-bold text-slate-500">5</td>
+            <td class="py-2 px-3 font-bold text-slate-900">Parle-G Glucose Biscuits (Carton Box)</td>
+            <td class="py-2 px-3 text-center text-slate-500">65g Pkt</td>
+            <td class="py-2 px-3 text-center font-bold text-teal-800">50 pcs</td>
+            <td class="py-2 px-3 text-right font-mono">₹8.50</td>
+            <td class="py-2 px-3 text-right font-bold font-mono">₹425.00</td>
+          </tr>
+          <tr class="bg-slate-50/60 hover:bg-slate-50">
+            <td class="py-2 px-3 text-center font-bold text-slate-500">6</td>
+            <td class="py-2 px-3 font-bold text-slate-900">Tata Salt Vacuum Evaporated Iodized</td>
+            <td class="py-2 px-3 text-center text-slate-500">1kg Pkt</td>
+            <td class="py-2 px-3 text-center font-bold text-teal-800">30 pcs</td>
+            <td class="py-2 px-3 text-right font-mono">₹22.00</td>
+            <td class="py-2 px-3 text-right font-bold font-mono">₹660.00</td>
+          </tr>
+          <tr class="hover:bg-slate-50">
+            <td class="py-2 px-3 text-center font-bold text-slate-500">7</td>
+            <td class="py-2 px-3 font-bold text-slate-900">Maggi 2-Minute Masala Noodles (Case 48)</td>
+            <td class="py-2 px-3 text-center text-slate-500">70g Pkt</td>
+            <td class="py-2 px-3 text-center font-bold text-teal-800">48 pcs</td>
+            <td class="py-2 px-3 text-right font-mono">₹12.00</td>
+            <td class="py-2 px-3 text-right font-bold font-mono">₹576.00</td>
+          </tr>
+          <tr class="bg-slate-50/60 hover:bg-slate-50">
+            <td class="py-2 px-3 text-center font-bold text-slate-500">8</td>
+            <td class="py-2 px-3 font-bold text-slate-900">Coca-Cola Refreshing Carbonated PET</td>
+            <td class="py-2 px-3 text-center text-slate-500">750ml Bottle</td>
+            <td class="py-2 px-3 text-center font-bold text-teal-800">24 pcs</td>
+            <td class="py-2 px-3 text-right font-mono">₹34.00</td>
+            <td class="py-2 px-3 text-right font-bold font-mono">₹816.00</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <!-- Summary & Totals -->
+    <div class="grid grid-cols-2 gap-4 bg-slate-50 border border-slate-300 p-4 rounded-lg text-xs">
+      <div class="space-y-1">
+        <p class="font-bold text-slate-700">Amount Chargeable (in words):</p>
+        <p class="font-extrabold text-slate-900">INR Seven Thousand Eight Hundred Seventeen Only</p>
+        <div class="pt-2 text-[10px] text-slate-500 space-y-0.5">
+          <p>• Goods once sold cannot be returned without original unbroken carton.</p>
+          <p>• Subject to Pune jurisdiction.</p>
+        </div>
+      </div>
+      <div class="space-y-1.5 text-right">
+        <div class="flex justify-between">
+          <span class="text-slate-600">Total Physical Packets:</span>
+          <span class="font-bold">223 Packets</span>
+        </div>
+        <div class="flex justify-between">
+          <span class="text-slate-600">Sub Total:</span>
+          <span class="font-mono font-bold">₹7,817.00</span>
+        </div>
+        <div class="flex justify-between border-t border-slate-300 pt-1.5 text-sm font-black text-teal-800">
+          <span>GRAND TOTAL:</span>
+          <span class="font-mono text-base">₹7,817.00</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Signatures -->
+    <div class="pt-6 flex items-center justify-between text-xs text-slate-600 border-t border-slate-200">
+      <div class="text-center">
+        <div class="w-44 border-b border-slate-400 mb-1"></div>
+        <p>Receiver's Signature</p>
+      </div>
+      <div class="text-center">
+        <div class="inline-block border-2 border-blue-600 text-blue-700 font-bold px-3 py-1 rounded-full text-[10px] mb-1">
+          SHREE GANESH WHOLESALERS
+        </div>
+        <div class="w-48 border-b border-slate-400 mb-1"></div>
+        <p class="font-bold text-slate-800">For SHREE GANESH FMCG WHOLESALERS</p>
+        <p class="text-[10px] text-slate-500">Authorised Signatory</p>
+      </div>
+    </div>
+
+  </div>
+
+  <script>
+    const billText = `M/s Shree Ganesh FMCG Wholesalers
+INV-SG-2026/8492
+1. Dettol Original Germ Protection Soap 75g - 24 pcs @ 34.00
+2. Surf Excel Easy Wash Detergent Powder 1kg - 12 pcs @ 122.00
+3. Fortune Sunlite Refined Sunflower Oil 1L - 15 pcs @ 132.00
+4. Colgate Strong Teeth Dental Cream 100g - 20 pcs @ 54.00
+5. Parle-G Glucose Biscuits 65g - 50 pcs @ 8.50
+6. Tata Salt Vacuum Evaporated 1kg - 30 pcs @ 22.00
+7. Maggi 2-Minute Masala Noodles 70g - 48 pcs @ 12.00
+8. Coca-Cola Refreshing Carbonated Drink 750ml - 24 pcs @ 34.00`;
+
+    function copyBillText() {
+      navigator.clipboard.writeText(billText).then(() => {
+        const btn = document.getElementById('copy-btn-text');
+        btn.innerText = "✓ Copied to Clipboard!";
+        setTimeout(() => btn.innerText = "Copy Bill Text", 3000);
+      });
+    }
+  </script>
+
+</body>
+</html>
