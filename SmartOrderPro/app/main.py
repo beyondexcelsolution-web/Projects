@@ -9,8 +9,8 @@ from fastapi.responses import FileResponse, Response, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
+from app import database as db_mod
 from app.database import (
-    DB_PATH,
     init_db,
     get_connection,
     db_transaction,
@@ -18,7 +18,7 @@ from app.database import (
     now_str,
     today_str,
 )
-from app.excel_importer import seed_initial_data_if_empty, import_order_excel
+from app.excel_importer import import_order_excel
 from app.smart_decider import compute_smart_order_decisions
 from app.exports import build_excel_bytes, build_pdf_bytes, build_challan_pdf
 from app import backup_manager, updater, trial_manager
@@ -26,15 +26,43 @@ from app import backup_manager, updater, trial_manager
 STATIC_DIR = os.path.join(trial_manager.get_bundle_dir(), "app", "static")
 
 
+def _clear_transactional_and_master_data(conn) -> None:
+    conn.execute("DELETE FROM dispatch_items")
+    conn.execute("DELETE FROM dispatches")
+    conn.execute("DELETE FROM orders")
+    conn.execute("DELETE FROM inventory_logs")
+    conn.execute("DELETE FROM skus")
+    conn.execute("DELETE FROM parties")
+
+
+def _apply_v101_clean_upgrade() -> None:
+    """Ensures v1.0.1 starts completely free of dummy/sample data (runs once per DB)."""
+    with db_transaction() as conn:
+        row = conn.execute("SELECT value FROM settings WHERE key = 'v101_clean_applied'").fetchone()
+        if row and row["value"] == "1":
+            return
+        has_any = conn.execute(
+            "SELECT (SELECT COUNT(*) FROM orders) + (SELECT COUNT(*) FROM skus) + (SELECT COUNT(*) FROM parties) AS c"
+        ).fetchone()["c"]
+    if has_any > 0 and os.path.exists(db_mod.DB_PATH):
+        try:
+            backup_manager.create_sqlite_backup(db_mod.DB_PATH, label="pre_clean_v101")
+        except Exception:
+            pass
+    with db_transaction() as conn:
+        _clear_transactional_and_master_data(conn)
+        conn.execute("INSERT OR REPLACE INTO settings (key, value) VALUES ('v101_clean_applied', '1')")
+
+
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
     init_db()
-    seed_initial_data_if_empty()
+    _apply_v101_clean_upgrade()
     updater.cleanup_staging()
     yield
 
 
-app = FastAPI(title="SmartOrder Pro ERP", version="1.0.0", lifespan=lifespan)
+app = FastAPI(title="SmartOrder Pro ERP", version="1.0.1", lifespan=lifespan)
 app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
 
 
@@ -2054,7 +2082,7 @@ def api_updates_check():
 
 @app.post("/api/updates/download")
 def api_updates_download(force_sync: bool = True):
-    ok, msg = updater.start_download_update(DB_PATH, force_sync=force_sync)
+    ok, msg = updater.start_download_update(db_mod.DB_PATH, force_sync=force_sync)
     if not ok:
         raise HTTPException(status_code=400, detail=msg)
     return {"ok": True, "message": msg}
@@ -2067,11 +2095,29 @@ def api_updates_progress():
 
 @app.post("/api/updates/install")
 def api_updates_install():
-    ok, msg = updater.apply_inplace_update(DB_PATH)
+    ok, msg = updater.apply_inplace_update(db_mod.DB_PATH)
     if not ok:
         raise HTTPException(status_code=400, detail=msg)
     init_db()
     return {"ok": True, "message": msg}
+
+
+@app.post("/api/system/clean-all-data")
+def api_clean_all_data():
+    """Creates automatic safety backup, then clears all orders, inventory, dispatches, and parties."""
+    backup_meta = None
+    if os.path.exists(db_mod.DB_PATH):
+        backup_meta, err = backup_manager.create_sqlite_backup(db_mod.DB_PATH, label="pre_clean_start")
+        if err:
+            raise HTTPException(status_code=400, detail=f"Safety backup failed before clean: {err}")
+    with db_transaction() as conn:
+        _clear_transactional_and_master_data(conn)
+        conn.execute("INSERT OR REPLACE INTO settings (key, value) VALUES ('v101_clean_applied', '1')")
+    return {
+        "ok": True,
+        "backup": backup_meta,
+        "message": "All orders, inventory, dispatches, and party records cleared for a fresh clean start.",
+    }
 
 
 @app.get("/api/backups")
@@ -2081,7 +2127,7 @@ def api_list_backups():
 
 @app.post("/api/backups/create")
 def api_create_backup(label: str = "manual"):
-    meta, err = backup_manager.create_sqlite_backup(DB_PATH, label=label)
+    meta, err = backup_manager.create_sqlite_backup(db_mod.DB_PATH, label=label)
     if err:
         raise HTTPException(status_code=400, detail=err)
     return {"ok": True, "backup": meta}
@@ -2089,7 +2135,7 @@ def api_create_backup(label: str = "manual"):
 
 @app.post("/api/backups/restore/{filename}")
 def api_restore_backup(filename: str):
-    ok, msg = backup_manager.restore_sqlite_backup(DB_PATH, filename)
+    ok, msg = backup_manager.restore_sqlite_backup(db_mod.DB_PATH, filename)
     if not ok:
         raise HTTPException(status_code=400, detail=msg)
     return {"ok": True, "message": msg}

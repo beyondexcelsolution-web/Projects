@@ -2872,6 +2872,7 @@ async function renderUpdates() {
       <div class="toolbar-group">
         <strong>SQLite Data Backups (${backups.length})</strong>
         <button class="btn btn-emerald btn-xs" onclick="createManualBackup()">+ Create Backup Now</button>
+        <button class="btn btn-amber btn-xs" onclick="cleanAllDataStart()">&#129529; Fresh Clean Start (Clear All Data)</button>
         <span class="badge badge-indigo" id="selectedCountLabel">0 selected</span>
         <button class="btn btn-danger btn-xs" id="bulkDeleteBtn" disabled onclick="bulkDeleteBackups()">Delete Selected</button>
       </div>
@@ -2970,6 +2971,17 @@ async function createManualBackup() {
   try {
     const res = await api("/api/backups/create?label=manual", { method: "POST" });
     toast(`Backup saved: ${res.backup.filename}`);
+    renderUpdates();
+  } catch (e) {
+    toast(e.message, true);
+  }
+}
+
+async function cleanAllDataStart() {
+  if (!confirm("Clear ALL orders, inventory, opening balance, dispatches, and parties for a Fresh Clean Start? An automatic SQLite backup will be saved first.")) return;
+  try {
+    const res = await api("/api/system/clean-all-data", { method: "POST" });
+    toast(res.message);
     renderUpdates();
   } catch (e) {
     toast(e.message, true);

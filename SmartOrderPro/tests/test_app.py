@@ -3,7 +3,16 @@ import pytest
 from fastapi.testclient import TestClient
 
 import app.database as db_mod
+from app.excel_importer import import_order_excel
 from app.main import app
+
+
+@pytest.fixture()
+def empty_client(tmp_path, monkeypatch):
+    test_db = str(tmp_path / "clean_orders.db")
+    monkeypatch.setattr(db_mod, "DB_PATH", test_db)
+    with TestClient(app) as c:
+        yield c
 
 
 @pytest.fixture()
@@ -11,7 +20,33 @@ def client(tmp_path, monkeypatch):
     test_db = str(tmp_path / "test_orders.db")
     monkeypatch.setattr(db_mod, "DB_PATH", test_db)
     with TestClient(app) as c:
+        import_order_excel(db_mod.DEFAULT_EXCEL_PATH, replace_existing_orders=False)
         yield c
+
+
+def test_clean_start_and_reset_utility(empty_client, tmp_path, monkeypatch):
+    from app import backup_manager
+    monkeypatch.setattr(backup_manager, "BACKUP_DIR", str(tmp_path / "backups"))
+
+    # Fresh start must have ZERO dummy orders/skus/parties
+    d = empty_client.get("/api/dashboard").json()
+    assert d["kpis"]["total_ordered"] == 0
+    assert d["kpis"]["sku_count"] == 0
+    assert d["kpis"]["order_lines_count"] == 0
+    assert d["kpis"]["party_count"] == 0
+
+    # Default departments must still exist
+    depts = empty_client.get("/api/departments").json()["departments"]
+    assert {x["dept_code"] for x in depts} >= {"AMPACK", "AVENZO", "RIGID"}
+
+    # Import Excel and then clean-all-data -> returns to 0 with safety backup saved
+    import_order_excel(db_mod.DEFAULT_EXCEL_PATH, replace_existing_orders=False)
+    assert empty_client.get("/api/dashboard").json()["kpis"]["total_ordered"] == 3305
+
+    clr = empty_client.post("/api/system/clean-all-data")
+    assert clr.status_code == 200
+    assert clr.json()["backup"]["integrity"] == "ok"
+    assert empty_client.get("/api/dashboard").json()["kpis"]["total_ordered"] == 0
 
 
 def test_seed_and_dashboard(client):
