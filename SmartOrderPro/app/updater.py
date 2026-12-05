@@ -13,6 +13,7 @@ from datetime import datetime
 from typing import Optional
 
 from app import backup_manager
+from app.trial_manager import get_data_dir
 from app.version import (
     APP_DISPLAY_NAME,
     APP_NAME,
@@ -29,7 +30,7 @@ try:
 except Exception:
     certifi = None
 
-BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+BASE_DIR = get_data_dir()
 STAGING_DIR = os.path.join(BASE_DIR, "_update_staging")
 SYNC_STATE_PATH = os.path.join(BASE_DIR, ".sync_state.json")
 

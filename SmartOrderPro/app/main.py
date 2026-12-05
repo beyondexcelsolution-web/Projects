@@ -4,7 +4,7 @@ from contextlib import asynccontextmanager
 from datetime import datetime
 from typing import List, Optional, Literal
 
-from fastapi import FastAPI, HTTPException, Query, UploadFile, File, Form
+from fastapi import FastAPI, HTTPException, Query, Request, UploadFile, File, Form
 from fastapi.responses import FileResponse, Response, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
@@ -21,9 +21,9 @@ from app.database import (
 from app.excel_importer import seed_initial_data_if_empty, import_order_excel
 from app.smart_decider import compute_smart_order_decisions
 from app.exports import build_excel_bytes, build_pdf_bytes, build_challan_pdf
-from app import backup_manager, updater
+from app import backup_manager, updater, trial_manager
 
-STATIC_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "static")
+STATIC_DIR = os.path.join(trial_manager.get_bundle_dir(), "app", "static")
 
 
 @asynccontextmanager
@@ -34,8 +34,38 @@ async def lifespan(_app: FastAPI):
     yield
 
 
-app = FastAPI(title="Smart Order Decider & Dispatch System", version="1.0.0", lifespan=lifespan)
+app = FastAPI(title="SmartOrder Pro ERP", version="1.0.0", lifespan=lifespan)
 app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
+
+
+@app.middleware("http")
+async def enforce_demo_trial(request: Request, call_next):
+    path = request.url.path
+    if path.startswith("/api/") and not path.startswith("/api/trial/"):
+        st = trial_manager.get_trial_status()
+        if not st.get("is_valid", True):
+            return JSONResponse(
+                status_code=403,
+                content={"detail": st.get("error", "15-Day Demo Expired."), "trial_expired": True},
+            )
+    return await call_next(request)
+
+
+class TrialActivateIn(BaseModel):
+    license_key: str
+
+
+@app.get("/api/trial/status")
+def api_trial_status():
+    return trial_manager.get_trial_status()
+
+
+@app.post("/api/trial/activate")
+def api_trial_activate(payload: TrialActivateIn):
+    ok, msg = trial_manager.activate_license_key(payload.license_key)
+    if not ok:
+        raise HTTPException(status_code=400, detail=msg)
+    return {"ok": True, "message": msg, "trial": trial_manager.get_trial_status()}
 
 
 @app.get("/")

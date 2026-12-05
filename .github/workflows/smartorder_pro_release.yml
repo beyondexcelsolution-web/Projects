@@ -36,7 +36,9 @@ jobs:
         working-directory: SmartOrderPro
         shell: pwsh
         run: |
-          pyinstaller --noconfirm --onedir --windowed --name SmartOrderPro --add-data "app/static;app/static" --add-data "ORDERS SHEET.xlsx;." run.py
+          python create_icon.py
+          pyinstaller --noconfirm SmartOrderPro.spec
+          Copy-Item app_icon.ico dist\SmartOrderPro\app_icon.ico -Force
 
       - name: Compile Inno Setup 6 Installer & Release Notes
         working-directory: SmartOrderPro
@@ -59,5 +61,5 @@ jobs:
         with:
           name: "SmartOrderPro v${{ env.APP_VER }}"
           body_path: SmartOrderPro/release_notes.txt
-          files: SmartOrderPro/installer_output/SmartOrderPro_Setup.exe
+          files: SmartOrderPro/installer_output/SmartOrderPro_15Day_Demo_Setup.exe
           generate_release_notes: false

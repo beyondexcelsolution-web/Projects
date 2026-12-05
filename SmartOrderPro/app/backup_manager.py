@@ -5,7 +5,9 @@ import sqlite3
 from datetime import datetime
 from typing import List, Optional, Tuple
 
-BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+from app.trial_manager import get_data_dir
+
+BASE_DIR = get_data_dir()
 BACKUP_DIR = os.path.join(BASE_DIR, "backups")
 
 

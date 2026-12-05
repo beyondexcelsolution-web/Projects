@@ -231,13 +231,55 @@ function debouncedSearch(val, fn) {
 
 // -------------------- Bootstrap & Navigation --------------------
 
+async function checkTrialBanner() {
+  const tr = await api("/api/trial/status");
+  const badge = document.getElementById("demoTrialBadge");
+  if (badge) {
+    badge.innerHTML = tr.is_activated ? "&#9989; Commercial License" : `&#9203; ${esc(tr.badge_text)}`;
+    badge.className = tr.is_activated ? "pill-tag pill-mint" : tr.is_valid ? "pill-tag pill-amber" : "pill-tag pill-blue";
+  }
+  if (!tr.is_valid) {
+    document.getElementById("navBar").style.display = "none";
+    document.querySelector(".header-actions").style.display = "none";
+    document.getElementById("appContent").innerHTML = `
+      <div class="card" style="max-width:560px;margin:48px auto;text-align:center;padding:32px 26px;border-color:#fca5a5;">
+        <div style="font-size:40px;">&#128274;</div>
+        <h2 style="color:#991b1b;margin-top:8px;">15-Day Demo Trial Expired</h2>
+        <p class="card-sub" style="margin:10px 0 18px;font-size:13.5px;line-height:1.5;">
+          ${esc(tr.error || "Your 15-day evaluation period has ended. Enter a valid license key to unlock SmartOrder Pro.")}
+        </p>
+        <div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap;">
+          <input class="input" id="trialLicKey" placeholder="Enter License Key (e.g. SMRT-...)" style="min-width:250px;" />
+          <button class="btn btn-primary" onclick="submitTrialKey()">Activate License</button>
+        </div>
+      </div>
+    `;
+    return false;
+  }
+  return true;
+}
+
+async function submitTrialKey() {
+  const key = (document.getElementById("trialLicKey").value || "").trim();
+  try {
+    const res = await api("/api/trial/activate", { method: "POST", body: JSON.stringify({ license_key: key }) });
+    toast(res.message);
+    window.location.reload();
+  } catch (e) {
+    toast(e.message, true);
+  }
+}
+
 async function bootstrap() {
+  const ok = await checkTrialBanner();
+  if (!ok) return false;
   const data = await api("/api/bootstrap");
   state.settings = data.settings;
   state.departments = data.departments || [];
   state.today = data.today;
   state.filters.strategy = state.settings.smart_decider_strategy || "max_parties";
   syncSettingsUI();
+  return true;
 }
 
 function syncSettingsUI() {
@@ -3016,6 +3058,6 @@ async function submitImportExcel() {
 
 // Init
 (async () => {
-  await bootstrap();
-  await renderPage();
+  const ok = await bootstrap();
+  if (ok) await renderPage();
 })();

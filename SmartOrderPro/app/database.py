@@ -3,9 +3,12 @@ import sqlite3
 from contextlib import contextmanager
 from datetime import datetime
 
-BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+from app.trial_manager import get_data_dir, get_bundle_dir
+
+BASE_DIR = get_data_dir()
+BUNDLE_DIR = get_bundle_dir()
 DB_PATH = os.path.join(BASE_DIR, "smart_order_decider.db")
-DEFAULT_EXCEL_PATH = os.path.join(BASE_DIR, "ORDERS SHEET.xlsx")
+DEFAULT_EXCEL_PATH = os.path.join(BUNDLE_DIR, "ORDERS SHEET.xlsx")
 
 
 def now_str() -> str:

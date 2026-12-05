@@ -231,3 +231,29 @@ def test_backup_and_inplace_zip_update(client, tmp_path, monkeypatch):
     assert open(db_mod.DB_PATH, "rb").read(15) == b"SQLite format 3"
     # Staging folder must be cleaned up (zero extra copies!)
     assert not staging.exists()
+
+
+def test_15_day_demo_expiry_and_activation(client, tmp_path, monkeypatch):
+    import json, time
+    from app import trial_manager
+
+    lic_path = tmp_path / "license_15d.json"
+    monkeypatch.setattr(trial_manager, "get_license_file", lambda: str(lic_path))
+
+    # Day 1: active 15-day demo
+    st = client.get("/api/trial/status").json()
+    assert st["is_valid"] is True
+    assert st["days_remaining"] == 15
+
+    # Simulate 16 days elapsed -> app APIs must lock with 403
+    lic_path.write_text(json.dumps({"install_time": time.time() - (16 * 86400), "trial_days": 15, "activated": False}))
+    st_exp = client.get("/api/trial/status").json()
+    assert st_exp["is_valid"] is False
+    blocked = client.get("/api/dashboard")
+    assert blocked.status_code == 403
+    assert blocked.json()["trial_expired"] is True
+
+    # Activate full key -> unlocked
+    act = client.post("/api/trial/activate", json={"license_key": "SMRT-PRO-FULL-2026"})
+    assert act.status_code == 200
+    assert client.get("/api/dashboard").status_code == 200
