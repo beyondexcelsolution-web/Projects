@@ -43,8 +43,8 @@ class AppUpdateService {
   static const String versionJsonUrl =
       'https://raw.githubusercontent.com/beyondexcelsolution-web/Projects/main/KiranaStorePOS/version.json';
 
-  static const String fallbackVersion = '1.3.1';
-  static const int fallbackVersionCode = 5;
+  static const String fallbackVersion = '1.3.2';
+  static const int fallbackVersionCode = 6;
 
   /// Reads the actually installed APK versionName & versionCode from Android PackageManager.
   static Future<LocalAppVersion> getInstalledVersion() async {
