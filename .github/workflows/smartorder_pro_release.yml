@@ -1,0 +1,63 @@
+name: Build & Publish SmartOrderPro Update
+
+on:
+  push:
+    tags:
+      - 'smartorder-v*'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-windows-installer:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout Projects Repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.10
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.10'
+
+      - name: Install Dependencies
+        working-directory: SmartOrderPro
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt pyinstaller pytest
+
+      - name: Run Automated Verification Suite
+        working-directory: SmartOrderPro
+        run: |
+          python -m pytest -v tests/test_app.py
+
+      - name: Build Console-less Windows EXE
+        working-directory: SmartOrderPro
+        shell: pwsh
+        run: |
+          pyinstaller --noconfirm --onedir --windowed --name SmartOrderPro --add-data "app/static;app/static" --add-data "ORDERS SHEET.xlsx;." run.py
+
+      - name: Compile Inno Setup 6 Installer & Release Notes
+        working-directory: SmartOrderPro
+        shell: pwsh
+        run: |
+          python ci_prepare_release.py
+          $iscc = (Get-Command iscc -ErrorAction SilentlyContinue).Source
+          if (-not $iscc -and (Test-Path "C:\Program Files (x86)\Inno Setup 6\ISCC.exe")) {
+            $iscc = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
+          }
+          if (-not $iscc) {
+            choco install innosetup -y --no-progress
+            $iscc = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
+          }
+          & $iscc installer_script.iss
+
+      - name: Publish Release with Setup Installer
+        if: startsWith(github.ref, 'refs/tags/smartorder-v')
+        uses: softprops/action-gh-release@v2
+        with:
+          name: "SmartOrderPro v${{ env.APP_VER }}"
+          body_path: SmartOrderPro/release_notes.txt
+          files: SmartOrderPro/installer_output/SmartOrderPro_Setup.exe
+          generate_release_notes: false

@@ -1,0 +1,16 @@
+__pycache__/
+*.py[cod]
+.pytest_cache/
+build/
+dist/
+installer_output/
+backups/
+_update_staging/
+*.db
+*.db-wal
+*.db-shm
+*.db-journal
+*.sqlite
+*.log
+.sync_state.json
+.env

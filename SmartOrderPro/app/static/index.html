@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SmartOrder Pro — Inventory, Party Orders &amp; Dispatch ERP</title>
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <header class="erp-header">
+    <div class="header-top">
+      <div class="brand">
+        <div class="brand-icon">SO</div>
+        <div>
+          <div class="brand-title-row">
+            <span class="brand-title">SmartOrder Pro</span>
+            <span class="pill-tag pill-blue">ERP Suite</span>
+            <span class="pill-tag pill-mint">Stock Locked</span>
+          </div>
+          <div class="brand-sub">Party-Masked Orders &bull; Daily Opening Balance &bull; Smart Dispatch</div>
+        </div>
+      </div>
+
+      <div class="header-actions">
+        <label class="mini-toggle" title="Keep real party names hidden from employees">
+          <span>&#128274; Privacy</span>
+          <span class="switch">
+            <input type="checkbox" id="togglePrivacyMask" onchange="toggleSetting('privacy_mask_enabled', this.checked)" />
+            <span class="slider"></span>
+          </span>
+        </label>
+
+        <label class="mini-toggle" title="Optional Smart Order Decider advisor">
+          <span>&#9889; Smart Decider</span>
+          <span class="switch">
+            <input type="checkbox" id="toggleSmartDecider" onchange="toggleSetting('smart_decider_enabled', this.checked)" />
+            <span class="slider"></span>
+          </span>
+        </label>
+
+        <button class="btn btn-emerald" onclick="openDailyOpeningModal()">+ Daily Opening</button>
+        <button class="btn btn-primary" onclick="openNewOrderModal()">+ New Order</button>
+        <button class="btn btn-soft" onclick="openImportExcelModal()">Import Excel</button>
+      </div>
+    </div>
+
+    <nav class="nav-bar" id="navBar">
+      <button class="nav-pill active" data-page="dashboard" onclick="navigate('dashboard')">
+        &#128202; Dashboard
+      </button>
+      <button class="nav-pill" data-page="opening" onclick="navigate('opening')">
+        &#127749; Daily Opening Balance
+      </button>
+      <button class="nav-pill" data-page="inventory" onclick="navigate('inventory')">
+        &#128230; Inventory Status <span class="nav-count" id="navSkuCount">0</span>
+      </button>
+      <button class="nav-pill" data-page="orders" onclick="navigate('orders')">
+        &#128203; Orders &amp; Party Status <span class="nav-count" id="navOrdersCount">0</span>
+      </button>
+      <button class="nav-pill" data-page="parties" onclick="navigate('parties')">
+        &#128274; Party Codes Vault <span class="nav-count" id="navPartiesCount">0</span>
+      </button>
+      <button class="nav-pill" data-page="dispatch" onclick="navigate('dispatch')">
+        &#128666; Dispatch <span class="nav-count" id="navDispatchCount">0</span>
+      </button>
+      <button class="nav-pill" data-page="smart" onclick="navigate('smart')">
+        &#9889; Smart Decider <span class="nav-count" id="navSmartBadge">ON</span>
+      </button>
+      <button class="nav-pill" data-page="dept" onclick="navigate('dept')">
+        &#127981; Dept Master <span class="nav-count" id="navDeptCount">0</span>
+      </button>
+      <button class="nav-pill" data-page="reports" onclick="navigate('reports')">
+        &#128209; Reports
+      </button>
+      <button class="nav-pill" data-page="updates" onclick="navigate('updates')">
+        &#128260; Updates <span class="nav-count" id="navUpdatesBadge">v1.0.0</span>
+      </button>
+    </nav>
+  </header>
+
+  <main class="page-shell" id="appContent">
+    <div class="card">Loading SmartOrder Pro...</div>
+  </main>
+
+  <div class="modal-backdrop" id="modalBackdrop">
+    <div class="modal" id="modalBox">
+      <div class="modal-header">
+        <h3 id="modalTitle">Modal</h3>
+        <button class="modal-close" onclick="closeModal()">&times;</button>
+      </div>
+      <div class="modal-body" id="modalBody"></div>
+      <div class="modal-footer" id="modalFooter"></div>
+    </div>
+  </div>
+
+  <div class="toast-container" id="toastContainer"></div>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>
