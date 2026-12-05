@@ -43,6 +43,10 @@
         <button class="btn btn-emerald" onclick="openDailyOpeningModal()">+ Daily Opening</button>
         <button class="btn btn-primary" onclick="openNewOrderModal()">+ New Order</button>
         <button class="btn btn-soft" onclick="openImportExcelModal()">Import Excel</button>
+        <button class="btn btn-soft" id="btnHeaderUpdate" onclick="navigate('updates')" title="Check for software updates">
+          &#128640; <span>Update</span>
+          <span class="badge badge-emerald" id="navUpdateBadge" style="display:none;margin-left:2px;">New</span>
+        </button>
       </div>
     </div>
 
@@ -75,7 +79,7 @@
         &#128209; Reports
       </button>
       <button class="nav-pill" data-page="updates" onclick="navigate('updates')">
-        &#128260; Updates <span class="nav-count" id="navUpdatesBadge">v1.0.1</span>
+        &#128640; Update
       </button>
     </nav>
   </header>

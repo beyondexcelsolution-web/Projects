@@ -1,0 +1,45 @@
+{
+  "version": "1.0.1",
+  "version_code": 101,
+  "release_date": "05-Dec-2026",
+  "title": "v1.0.1 \u2014 Clean Production Start, In-App Auto-Updater & 15-Day Demo Setup",
+  "summary": "Clean production release with zero dummy data, 1-Click Fresh Clean Start utility, Silver-style In-App Software Auto-Updater with live progress & automatic installer launch, 15-Day Demo trial protection, and custom SmartOrder Pro (SO) app branding.",
+  "highlights": [
+    {
+      "category": "feature",
+      "badge": "New",
+      "title": "In-App Software Auto-Update Center",
+      "detail": "Checks version.json directly from the central repository, displays release highlights & version history, streams the Windows Setup package with live speed/MB progress, backs up your SQLite database automatically, and launches Next -> Install -> Finish cleanly."
+    },
+    {
+      "category": "feature",
+      "badge": "New",
+      "title": "Clean Production Start & 1-Click Fresh Start",
+      "detail": "Starts completely free of dummy/sample data with default Departments (AMPACK, AVENZO, RIGID) and includes a 1-Click Fresh Clean Start option with automatic pre-clean SQLite safety backup."
+    },
+    {
+      "category": "improvement",
+      "badge": "Improvement",
+      "title": "Stock Availability Highlighting & Inventory Visuals",
+      "detail": "Orders & Party Completion tables highlight green/amber stock-ready rows; separate Daily Opening Balance and Inventory Status pages with interactive charts and searchable dropdowns everywhere."
+    },
+    {
+      "category": "fix",
+      "badge": "Bug Fix",
+      "title": "15-Day Demo Enforcement & Custom SO App Icon",
+      "detail": "Fixed custom multi-resolution app_icon.ico across Setup wizard, Desktop shortcut, Start Menu, and System Tray (no floppy disk icon), with strict 15-day demo enforcement."
+    }
+  ],
+  "download_url": "https://raw.githubusercontent.com/beyondexcelsolution-web/Projects/main/SmartOrderPro/installer_output/SmartOrderPro_15Day_Demo_Setup.exe",
+  "filesize_bytes": 23331990,
+  "filesize_mb": "22.3 MB",
+  "mandatory": false,
+  "history": [
+    {
+      "version": "1.0.0",
+      "release_date": "05-Dec-2026",
+      "title": "v1.0.0 \u2014 Initial SmartOrder Pro ERP Release",
+      "summary": "Executive Dashboard, Daily Opening Balance, Inventory Status, Party Codes Privacy Vault, Orders & Strict Stock Locking, Dispatch, Optional Smart Order Decider, Dept Master, Reports, and Excel/PDF exports."
+    }
+  ]
+}

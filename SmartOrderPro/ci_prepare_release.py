@@ -1,6 +1,7 @@
+import json
 import os
 import re
-from app.version import APP_VERSION, CURRENT_VERSION_CHANGES
+from version import APP_VERSION
 
 
 def main():
@@ -16,16 +17,17 @@ def main():
         with open(iss_path, "w", encoding="utf-8") as f:
             f.write(text)
 
-    notes = "\n".join(f"- {c}" for c in CURRENT_VERSION_CHANGES)
-    with open("release_notes.txt", "w", encoding="utf-8") as f:
-        f.write(notes + "\n")
+    if os.path.exists("version.json"):
+        with open("version.json", "r", encoding="utf-8") as f:
+            vdata = json.load(f)
+        notes = vdata.get("summary", "") + "\n" + "\n".join(
+            f"- [{h.get('badge', 'Update')}] {h.get('title', '')}: {h.get('detail', '')}"
+            for h in vdata.get("highlights", [])
+        )
+        with open("release_notes.txt", "w", encoding="utf-8") as f:
+            f.write(notes.strip() + "\n")
 
-    gh_env = os.environ.get("GITHUB_ENV")
-    if gh_env:
-        with open(gh_env, "a", encoding="utf-8") as f:
-            f.write(f"APP_VER={APP_VERSION}\n")
-
-    print(f"Prepared release notes for SmartOrderPro v{APP_VERSION}")
+    print(f"Prepared installer version & release notes for SmartOrderPro v{APP_VERSION}")
 
 
 if __name__ == "__main__":

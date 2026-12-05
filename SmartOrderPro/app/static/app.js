@@ -270,6 +270,21 @@ async function submitTrialKey() {
   }
 }
 
+async function runSessionUpdateCheck() {
+  const badge = document.getElementById("navUpdateBadge");
+  try {
+    const cached = sessionStorage.getItem("smartorder_upd_avail");
+    if (cached !== null) {
+      if (badge) badge.style.display = cached === "1" ? "inline-flex" : "none";
+      return;
+    }
+    const upd = await api("/api/updates/check");
+    const hasNew = !!upd.update_available;
+    sessionStorage.setItem("smartorder_upd_avail", hasNew ? "1" : "0");
+    if (badge) badge.style.display = hasNew ? "inline-flex" : "none";
+  } catch (_) {}
+}
+
 async function bootstrap() {
   const ok = await checkTrialBanner();
   if (!ok) return false;
@@ -279,6 +294,7 @@ async function bootstrap() {
   state.today = data.today;
   state.filters.strategy = state.settings.smart_decider_strategy || "max_parties";
   syncSettingsUI();
+  runSessionUpdateCheck();
   return true;
 }
 
@@ -337,11 +353,7 @@ async function renderPage() {
 
 async function updateNavBadges() {
   try {
-    const [d, depts, upd] = await Promise.all([
-      api("/api/dashboard"),
-      api("/api/departments"),
-      api("/api/updates/check").catch(() => null),
-    ]);
+    const [d, depts] = await Promise.all([api("/api/dashboard"), api("/api/departments")]);
     state.cache.dashboard = d;
     state.departments = depts.departments.map((x) => x.dept_code);
     document.getElementById("navOrdersCount").textContent = d.kpis.order_lines_count;
@@ -349,20 +361,6 @@ async function updateNavBadges() {
     document.getElementById("navDispatchCount").textContent = d.kpis.dispatch_count;
     document.getElementById("navPartiesCount").textContent = d.kpis.party_count;
     document.getElementById("navDeptCount").textContent = depts.departments.length;
-    if (upd) {
-      const b = document.getElementById("navUpdatesBadge");
-      if (b) {
-        if (upd.update_available) {
-          b.textContent = "NEW";
-          b.style.background = "#10b981";
-          b.style.color = "#fff";
-        } else {
-          b.textContent = `v${upd.current_version}`;
-          b.style.background = "";
-          b.style.color = "";
-        }
-      }
-    }
   } catch (_) {}
 }
 
@@ -2725,7 +2723,7 @@ async function renderReports() {
   );
 }
 
-// -------------------- 10. UPDATES & DATA BACKUPS --------------------
+// -------------------- 10. SOFTWARE UPDATE & BACKUPS --------------------
 
 let _updPollTimer = null;
 
@@ -2735,138 +2733,185 @@ async function renderUpdates() {
     _updPollTimer = null;
   }
 
-  const [upd, bRes, prog] = await Promise.all([
-    api("/api/updates/check"),
-    api("/api/backups"),
-    api("/api/updates/progress"),
-  ]);
+  const [upd, bRes] = await Promise.all([api("/api/updates/check"), api("/api/backups")]);
   state.cache.updates = upd;
   state.cache.backups = bRes.backups || [];
 
-  const pushed = (upd.pushed_changes || []).filter((c) => {
-    if (!state.filters.search) return true;
-    const q = state.filters.search.toLowerCase();
-    return c.message.toLowerCase().includes(q) || c.short_sha.toLowerCase().includes(q) || c.author.toLowerCase().includes(q);
-  });
+  const badge = document.getElementById("navUpdateBadge");
+  if (badge) badge.style.display = upd.update_available ? "inline-flex" : "none";
+  sessionStorage.setItem("smartorder_upd_avail", upd.update_available ? "1" : "0");
 
   const backups = state.cache.backups;
   const allBackupIds = backups.map((_, idx) => idx + 1);
   window._backupNamesByIdx = backups.map((b) => b.filename);
 
-  const isBusy = prog.state === "backing_up" || prog.state === "downloading" || prog.state === "installing";
-  const isReadyToInstall = prog.state === "ready";
+  const errBanner = upd.error
+    ? `<div class="card" style="background:#fffbeb;border-color:#fcd34d;color:#92400e;flex-direction:row;align-items:center;gap:10px;padding:12px 16px;">
+         <span>&#9888;</span><span>${esc(upd.error)}</span>
+       </div>`
+    : "";
 
-  document.getElementById("appContent").innerHTML = `
-    <div class="hero-bar">
-      <div class="hero-left">
-        <div class="hero-icon">&#128260;</div>
+  const actionBoxHtml = (isUpdateAvail) => `
+    <div class="inner-box" style="background:#edf5f0;border:1px solid #b7e4c7;padding:15px;">
+      <div id="btnGroupInitial" style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:12px;">
         <div>
-          <div class="hero-label">Software Updates &amp; Automatic In-Place Overwrite</div>
-          <div style="font-size:15px;font-weight:700;">
-            ${upd.update_available ? `New Update Available (${upd.pending_commits_count || 1} pushed change(s))` : `Up to Date — Version v${esc(upd.current_version)} (${esc(upd.current_commit_short)})`}
+          <div style="font-weight:700;font-size:13.5px;">
+            ${
+              isUpdateAvail
+                ? upd.is_downloaded
+                  ? "The update is ready to install"
+                  : "Install the latest version"
+                : `Latest Setup Package (v${esc(upd.latest_version)}${upd.filesize_mb ? " &middot; " + esc(upd.filesize_mb) : ""})`
+            }
           </div>
-          <div style="font-size:11.5px;color:#cbd5e1;margin-top:2px;">
-            Auto-Backup runs FIRST &rarr; Downloads internally (never in Downloads folder) &rarr; Overwrites existing app in-place with zero duplicate copies.
+          <div style="font-size:12px;color:var(--text-muted);margin-top:3px;">
+            ${
+              isUpdateAvail
+                ? "The setup window will open on this computer. Choose Next, Install, then Finish. Your data will be kept."
+                : "Need to reinstall or refresh your installed copy? Download and run the latest setup directly — your database stays safe."
+            }
           </div>
         </div>
+        ${
+          isUpdateAvail && upd.is_downloaded
+            ? `<button id="btnStartUpdate" type="button" class="btn btn-emerald" onclick="applyUpdateInstallation()">&#9654; Open Setup</button>`
+            : `<button id="btnStartUpdate" type="button" class="btn btn-emerald" onclick="startUpdateDownload('${esc(upd.download_url)}', '${esc(upd.latest_version)}')">&#11015; ${isUpdateAvail ? "Download and Install" : "Download &amp; Install Setup"}</button>`
+        }
       </div>
-      <div class="hero-right">
-        <button class="btn btn-hero-soft" onclick="renderUpdates()">Check Updates</button>
-        <button class="btn btn-emerald" ${isBusy ? "disabled" : ""} onclick="startUpdateDownload()">
-          ${isBusy ? "Working..." : "1. Backup &amp; Download Update"}
-        </button>
-        <button class="btn btn-amber" id="installInPlaceBtn" ${isReadyToInstall ? "" : "disabled"} onclick="installStagedUpdate()">
-          2. Install &amp; Overwrite In-Place
-        </button>
+
+      <div id="progressSection" style="display:none;">
+        <div style="display:flex;justify-content:space-between;font-size:12px;margin-bottom:6px;">
+          <span id="progressStatusText" style="font-weight:700;">${isUpdateAvail ? "Downloading the update" : "Downloading the setup"}</span>
+          <span id="progressPercent" style="font-weight:700;color:#059669;">0%</span>
+        </div>
+        <div class="prog-wrap" style="height:8px;margin-bottom:6px;">
+          <div id="progressBar" class="prog-fill" style="width:0%;background:#059669;"></div>
+        </div>
+        <div style="display:flex;justify-content:space-between;font-size:11.5px;color:var(--text-muted);">
+          <span id="downloadSizeInfo">0 MB</span>
+          <span id="downloadSpeedInfo">Connecting</span>
+        </div>
+      </div>
+
+      <div id="installingSection" style="display:none;text-align:center;padding:8px 0;">
+        <div style="width:40px;height:40px;border-radius:10px;background:#059669;color:#fff;display:inline-flex;align-items:center;justify-content:center;font-size:18px;margin-bottom:8px;">&#10003;</div>
+        <h4 style="font-size:15px;font-weight:700;margin-bottom:4px;">The setup window is open</h4>
+        <p style="font-size:12px;color:var(--text-muted);margin-bottom:12px;">
+          Stay on that window and choose Next, then Install, then Finish. There is no need to open the Downloads folder.
+        </p>
+        <button type="button" class="btn btn-emerald" onclick="applyUpdateInstallation()">Open the setup window again</button>
       </div>
     </div>
+  `;
 
-    <div id="updateProgressWrap" style="display:${prog.state !== "idle" ? "block" : "none"};" class="card">
+  const mainStatusCard = upd.update_available
+    ? `
+    <div class="card">
+      <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:flex-start;gap:14px;">
+        <div style="display:flex;align-items:center;gap:13px;">
+          <div style="width:44px;height:44px;border-radius:11px;background:#dcfce7;color:#059669;display:flex;align-items:center;justify-content:center;font-size:20px;">&#8599;</div>
+          <div>
+            <span class="badge badge-emerald">New release</span>
+            <h4 style="font-size:16px;font-weight:700;margin:6px 0 3px;">${esc(upd.title)}</h4>
+            <div style="font-size:12px;color:var(--text-muted);">
+              Version ${esc(upd.latest_version)}
+              ${upd.release_date ? " &middot; Released " + esc(upd.release_date) : ""}
+              ${upd.filesize_mb && upd.filesize_mb !== "Setup" ? " &middot; " + esc(upd.filesize_mb) : ""}
+            </div>
+          </div>
+        </div>
+        <div style="text-align:right;">
+          <div style="font-size:11px;font-weight:700;text-transform:uppercase;color:var(--text-muted);">Installed version</div>
+          <div style="font-size:18px;font-weight:800;">v${esc(upd.current_version)}</div>
+        </div>
+      </div>
+      ${upd.summary ? `<p style="font-size:13px;line-height:1.5;">${esc(upd.summary)}</p>` : ""}
+      ${actionBoxHtml(true)}
+    </div>`
+    : `
+    <div class="card">
+      <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:14px;">
+        <div style="display:flex;align-items:center;gap:13px;">
+          <div style="width:44px;height:44px;border-radius:11px;background:#059669;color:#fff;display:flex;align-items:center;justify-content:center;font-size:20px;">&#10003;</div>
+          <div>
+            <h4 style="font-size:16px;font-weight:700;margin-bottom:3px;">You are using the latest version</h4>
+            <p style="font-size:12.5px;color:var(--text-muted);">SmartOrder Pro is up to date. A newer release will appear automatically when published.</p>
+          </div>
+        </div>
+        <div style="text-align:right;">
+          <div style="font-size:11px;font-weight:700;text-transform:uppercase;color:var(--text-muted);">Current version</div>
+          <div style="font-size:18px;font-weight:800;color:#059669;">v${esc(upd.current_version)}</div>
+          <div style="font-size:11.5px;color:var(--text-muted);">Last checked ${esc(upd.checked_at)}</div>
+        </div>
+      </div>
+      ${upd.download_url ? actionBoxHtml(false) : ""}
+    </div>`;
+
+  const highlightsHtml =
+    upd.highlights && upd.highlights.length
+      ? `
+    <div class="card">
       <div class="card-head">
-        <div class="card-title">Update Pipeline Status: ${statusBadge(prog.state.toUpperCase())}</div>
-        <div style="font-size:12px;font-weight:700;">${prog.percent || 0}% ${prog.total_mb ? `(${prog.downloaded_mb} / ${prog.total_mb} MB)` : ""}</div>
+        <div class="card-title">What is included in this release</div>
+        <div class="toolbar-group">
+          <button class="btn btn-excel btn-xs" onclick="exportEntity('updates', 'xlsx')">Excel</button>
+          <button class="btn btn-pdf btn-xs" onclick="exportEntity('updates', 'pdf')">PDF</button>
+        </div>
       </div>
-      <div class="prog-wrap" style="height:10px;">
-        <div class="prog-fill" style="width:${prog.percent || 0}%;"></div>
+      <div style="display:flex;flex-direction:column;gap:9px;">
+        ${upd.highlights
+          .map((item) => {
+            const cls = item.category === "fix" ? "badge-rose" : item.category === "new" || item.category === "feature" ? "badge-emerald" : "badge-indigo";
+            return `
+          <div class="inner-box" style="display:flex;align-items:flex-start;gap:12px;">
+            <span class="badge ${cls}" style="margin-top:2px;">${esc(item.badge || "Update")}</span>
+            <div>
+              <div style="font-weight:700;font-size:13px;">${esc(item.title)}</div>
+              <div style="font-size:12px;color:var(--text-muted);margin-top:2px;">${esc(item.detail)}</div>
+            </div>
+          </div>`;
+          })
+          .join("")}
       </div>
-      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;font-size:12.5px;color:var(--text-muted);">
-        <span id="updateStatusMsg">${esc(prog.message)}</span>
-        ${prog.backup_file ? `<span class="badge badge-emerald">&#128274; Safety Backup: ${esc(prog.backup_file)}</span>` : ""}
+    </div>`
+      : "";
+
+  const historyHtml =
+    upd.history && upd.history.length
+      ? `
+    <div class="card">
+      <div class="card-title">Earlier releases</div>
+      <div style="display:flex;flex-direction:column;gap:12px;">
+        ${upd.history
+          .map(
+            (item) => `
+          <div style="border-left:3px solid #10b981;padding-left:12px;">
+            <div style="font-weight:700;font-size:13.5px;">${esc(item.title)}</div>
+            <div style="font-size:11.5px;color:var(--text-muted);">${esc(item.release_date)}</div>
+            <div style="font-size:12.5px;margin-top:3px;">${esc(item.summary)}</div>
+          </div>`
+          )
+          .join("")}
       </div>
+    </div>`
+      : "";
+
+  document.getElementById("appContent").innerHTML = `
+    <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;">
+      <div>
+        <h2 style="font-size:19px;font-weight:800;">&#128640; Software Update</h2>
+        <p style="font-size:12.5px;color:var(--text-muted);margin-top:2px;">Check for a new release, review what has changed, and install it on this computer.</p>
+      </div>
+      <button id="btnCheckUpdates" type="button" class="btn btn-soft" onclick="manualCheckUpdates()">
+        <span id="checkSpinner" style="display:none;">&#8987;</span>
+        <span>&#128260; Check for Updates</span>
+      </button>
     </div>
 
-    <div class="kpi-strip">
-      <div class="kpi-box accent-blue">
-        <div class="kpi-head"><span class="kpi-title">Installed Version</span><span class="kpi-badge-sm">${esc(upd.current_commit_short)}</span></div>
-        <div class="kpi-val">v${esc(upd.current_version)}</div>
-        <div class="kpi-sub">${upd.installed_at ? "Updated: " + esc(upd.installed_at) : "Active local installation"}</div>
-      </div>
-      <div class="kpi-box ${upd.update_available ? "accent-amber" : "accent-green"}">
-        <div class="kpi-head"><span class="kpi-title">Remote Status</span><span class="kpi-badge-sm">${esc(upd.latest_commit_short || "Sync")}</span></div>
-        <div class="kpi-val">${upd.update_available ? "Update Ready" : "Latest"}</div>
-        <div class="kpi-sub">${upd.latest_commit_message ? esc(upd.latest_commit_message) : "Connected to repository"}</div>
-      </div>
-      <div class="kpi-box">
-        <div class="kpi-head"><span class="kpi-title">Pushed Changes</span><span class="kpi-badge-sm">${esc(upd.repo_subfolder)}</span></div>
-        <div class="kpi-val">${(upd.pushed_changes || []).length}</div>
-        <div class="kpi-sub">${upd.pending_commits_count} new since last install</div>
-      </div>
-      <div class="kpi-box accent-green">
-        <div class="kpi-head"><span class="kpi-title">Safety Backups</span><span class="kpi-badge-sm">SQLite</span></div>
-        <div class="kpi-val">${backups.length}</div>
-        <div class="kpi-sub">Verified with SHA-256 integrity</div>
-      </div>
-      <div class="kpi-box">
-        <div class="kpi-head"><span class="kpi-title">Install Mode</span><span class="kpi-badge-sm">Zero Copies</span></div>
-        <div class="kpi-val" style="font-size:16px;">In-Place Overwrite</div>
-        <div class="kpi-sub">DB &amp; backups never touched</div>
-      </div>
-    </div>
-
-    <div class="toolbar">
-      <div class="toolbar-group">
-        <strong>Repository Pushed Changes Log (${pushed.length})</strong>
-        <input class="input" placeholder="Search commits or changes..." value="${esc(state.filters.search)}" oninput="debouncedSearch(this.value, renderUpdates)" />
-      </div>
-      <div class="toolbar-group">
-        <button class="btn btn-excel" onclick="exportEntity('updates', 'xlsx')">Excel</button>
-        <button class="btn btn-pdf" onclick="exportEntity('updates', 'pdf')">PDF</button>
-      </div>
-    </div>
-
-    <div class="table-wrap">
-      <div class="table-scroll" style="max-height:36vh;">
-        <table>
-          <thead>
-            <tr>
-              <th>Commit</th>
-              <th>Date &amp; Time</th>
-              <th>Author</th>
-              <th>Status</th>
-              <th>Pushed Change Description</th>
-            </tr>
-          </thead>
-          <tbody>
-            ${
-              pushed.length
-                ? pushed
-                    .map(
-                      (c) => `
-              <tr class="${c.status === "New Update" ? "row-stock-full" : ""}">
-                <td><code><b>${esc(c.short_sha)}</b></code></td>
-                <td>${esc(c.date)}</td>
-                <td>${esc(c.author)}</td>
-                <td>${statusBadge(c.status)}</td>
-                <td><b>${esc(c.message)}</b></td>
-              </tr>`
-                    )
-                    .join("")
-                : `<tr><td colspan="5" style="text-align:center;padding:20px;color:#64748b;">${upd.fetch_error ? "Could not reach GitHub right now: " + esc(upd.fetch_error) : "No pushed commits found yet."}</td></tr>`
-            }
-          </tbody>
-        </table>
-      </div>
-    </div>
+    ${errBanner}
+    ${mainStatusCard}
+    ${highlightsHtml}
+    ${historyHtml}
 
     <div class="toolbar">
       <div class="toolbar-group">
@@ -2883,7 +2928,7 @@ async function renderUpdates() {
     </div>
 
     <div class="table-wrap">
-      <div class="table-scroll" style="max-height:32vh;">
+      <div class="table-scroll" style="max-height:30vh;">
         <table>
           <thead>
             <tr>
@@ -2916,55 +2961,113 @@ async function renderUpdates() {
               </tr>`
                     )
                     .join("")
-                : `<tr><td colspan="7" style="text-align:center;padding:20px;color:#64748b;">No backups yet. Click "+ Create Backup Now" or run an update.</td></tr>`
+                : `<tr><td colspan="7" style="text-align:center;padding:18px;color:#64748b;">No backups yet. Click "+ Create Backup Now" or start an update.</td></tr>`
             }
           </tbody>
         </table>
       </div>
     </div>
   `;
+}
 
-  if (isBusy) {
-    _updPollTimer = setInterval(async () => {
-      if (state.page !== "updates") {
-        clearInterval(_updPollTimer);
-        _updPollTimer = null;
-        return;
-      }
-      const p = await api("/api/updates/progress");
-      if (p.state !== "backing_up" && p.state !== "downloading" && p.state !== "installing") {
-        clearInterval(_updPollTimer);
-        _updPollTimer = null;
-        if (p.state === "ready") toast("Safety backup saved & update downloaded! Click 'Install & Overwrite In-Place'.");
-        else if (p.state === "error") toast(p.message, true);
-        renderUpdates();
+function manualCheckUpdates() {
+  const btn = document.getElementById("btnCheckUpdates");
+  const spinner = document.getElementById("checkSpinner");
+  if (btn) btn.disabled = true;
+  if (spinner) spinner.style.display = "inline-block";
+  sessionStorage.removeItem("smartorder_upd_avail");
+  fetch("/api/updates/check")
+    .then((r) => r.json())
+    .then(() => renderUpdates())
+    .catch(() => {
+      if (spinner) spinner.style.display = "none";
+      if (btn) btn.disabled = false;
+      toast("Could not reach the update service. Check your internet connection.", true);
+    });
+}
+
+function resetUpdateUI() {
+  if (_updPollTimer) {
+    clearInterval(_updPollTimer);
+    _updPollTimer = null;
+  }
+  const initBox = document.getElementById("btnGroupInitial");
+  const progBox = document.getElementById("progressSection");
+  const instBox = document.getElementById("installingSection");
+  if (initBox) initBox.style.display = "flex";
+  if (progBox) progBox.style.display = "none";
+  if (instBox) instBox.style.display = "none";
+}
+
+function startUpdateDownload(url, version) {
+  const initBox = document.getElementById("btnGroupInitial");
+  const progBox = document.getElementById("progressSection");
+  if (initBox) initBox.style.display = "none";
+  if (progBox) progBox.style.display = "block";
+
+  fetch("/api/updates/download", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ download_url: url, version: version }),
+  })
+    .then((res) => res.json())
+    .then((data) => {
+      if (data.success) {
+        _updPollTimer = setInterval(checkDownloadProgress, 500);
       } else {
-        const msgEl = document.getElementById("updateStatusMsg");
-        if (msgEl) msgEl.textContent = p.message;
+        toast(data.message || "The download could not be started.", true);
+        resetUpdateUI();
       }
-    }, 800);
-  }
+    })
+    .catch(() => {
+      toast("The download could not be started.", true);
+      resetUpdateUI();
+    });
 }
 
-async function startUpdateDownload() {
-  try {
-    await api("/api/updates/download?force_sync=true", { method: "POST" });
-    toast("Step 1: Creating automatic backup before download...");
-    renderUpdates();
-  } catch (e) {
-    toast(e.message, true);
-  }
+function checkDownloadProgress() {
+  fetch("/api/updates/status")
+    .then((res) => res.json())
+    .then((st) => {
+      if (st.status === "downloading") {
+        const pct = st.progress || 0;
+        const bar = document.getElementById("progressBar");
+        const pctEl = document.getElementById("progressPercent");
+        const szEl = document.getElementById("downloadSizeInfo");
+        const spEl = document.getElementById("downloadSpeedInfo");
+        if (bar) bar.style.width = pct + "%";
+        if (pctEl) pctEl.innerText = pct + "%";
+        if (szEl) szEl.innerText = (st.downloaded_mb || 0) + " MB / " + (st.total_mb || 0) + " MB";
+        if (spEl) spEl.innerText = st.speed || "Downloading";
+      } else if (st.status === "completed") {
+        clearInterval(_updPollTimer);
+        _updPollTimer = null;
+        const txt = document.getElementById("progressStatusText");
+        if (txt) txt.innerText = "Download complete";
+        setTimeout(applyUpdateInstallation, 800);
+      } else if (st.status === "error") {
+        clearInterval(_updPollTimer);
+        _updPollTimer = null;
+        toast(st.error_message || "The download did not complete.", true);
+        resetUpdateUI();
+      }
+    });
 }
 
-async function installStagedUpdate() {
-  if (!confirm("Overwrite existing application files in-place with the downloaded update? Your SQLite database and backups remain 100% untouched.")) return;
-  try {
-    const res = await api("/api/updates/install", { method: "POST" });
-    toast(res.message);
-    setTimeout(() => window.location.reload(), 1600);
-  } catch (e) {
-    toast(e.message, true);
-  }
+function applyUpdateInstallation() {
+  const initBox = document.getElementById("btnGroupInitial");
+  const progBox = document.getElementById("progressSection");
+  const instBox = document.getElementById("installingSection");
+  if (initBox) initBox.style.display = "none";
+  if (progBox) progBox.style.display = "none";
+  if (instBox) instBox.style.display = "block";
+  fetch("/api/updates/install", { method: "POST" })
+    .then((res) => res.json())
+    .then((data) => {
+      if (data.success) toast(data.message);
+      else toast(data.message || "Could not launch setup.", true);
+    })
+    .catch(() => toast("Setup launch error.", true));
 }
 
 async function createManualBackup() {
@@ -3071,5 +3174,11 @@ async function submitImportExcel() {
 // Init
 (async () => {
   const ok = await bootstrap();
-  if (ok) await renderPage();
+  if (ok) {
+    if (window.location.pathname === "/updates") {
+      navigate("updates");
+    } else {
+      await renderPage();
+    }
+  }
 })();

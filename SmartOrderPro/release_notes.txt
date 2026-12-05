@@ -1,4 +1,5 @@
-- Clean Production Start (v1.0.1): Removed all sample/dummy orders, inventory, and test dispatches so clients start completely fresh.
-- Added 1-Click Fresh Clean Start (Clear All Data) utility with automatic pre-clean SQLite safety backup in Updates & Backup.
-- 15-Day Demo License Enforcement with custom SmartOrder Pro (SO) app icon and Next -> Next -> Install Windows Setup.
-- In-place silent update overwrite with automatic pre-download SQLite backup and zero duplicate copies.
+Clean production release with zero dummy data, 1-Click Fresh Clean Start utility, Silver-style In-App Software Auto-Updater with live progress & automatic installer launch, 15-Day Demo trial protection, and custom SmartOrder Pro (SO) app branding.
+- [New] In-App Software Auto-Update Center: Checks version.json directly from the central repository, displays release highlights & version history, streams the Windows Setup package with live speed/MB progress, backs up your SQLite database automatically, and launches Next -> Install -> Finish cleanly.
+- [New] Clean Production Start & 1-Click Fresh Start: Starts completely free of dummy/sample data with default Departments (AMPACK, AVENZO, RIGID) and includes a 1-Click Fresh Clean Start option with automatic pre-clean SQLite safety backup.
+- [Improvement] Stock Availability Highlighting & Inventory Visuals: Orders & Party Completion tables highlight green/amber stock-ready rows; separate Daily Opening Balance and Inventory Status pages with interactive charts and searchable dropdowns everywhere.
+- [Bug Fix] 15-Day Demo Enforcement & Custom SO App Icon: Fixed custom multi-resolution app_icon.ico across Setup wizard, Desktop shortcut, Start Menu, and System Tray (no floppy disk icon), with strict 15-day demo enforcement.

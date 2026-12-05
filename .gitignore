@@ -6,6 +6,7 @@ build/
 dist/
 installer_output/*
 !Seatmanagementschool/installer_output/Crescent_Islamic_High_School_Setup.exe
+!SmartOrderPro/installer_output/SmartOrderPro_15Day_Demo_Setup.exe
 *.log
 .env
 .idea/

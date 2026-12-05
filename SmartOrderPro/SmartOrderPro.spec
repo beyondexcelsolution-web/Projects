@@ -7,6 +7,7 @@ added_files = [
     ('app/static', 'app/static'),
     ('ORDERS SHEET.xlsx', '.'),
     ('app_icon.ico', '.'),
+    ('version.json', '.'),
 ] + collect_data_files('certifi')
 
 hidden = (
@@ -14,6 +15,8 @@ hidden = (
     + collect_submodules('fastapi')
     + collect_submodules('starlette')
     + [
+        'requests',
+        'version',
         'pydantic',
         'pydantic_core',
         'anyio',

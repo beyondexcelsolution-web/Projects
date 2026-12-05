@@ -1,17 +1,18 @@
 import json
 import os
+import shutil
 import sys
 import time
 from datetime import datetime
 
-from app.version import APP_NAME
-
+TRIAL_FOLDER_NAME = "SmartOrderPro"
+APP_DISPLAY = "SmartOrder Pro"
 TRIAL_DAYS = 15
 DEMO_MODE = True
 
 
 def get_bundle_dir() -> str:
-    """Directory containing bundled read-only assets (static/, ORDERS SHEET.xlsx, app_icon.ico)."""
+    """Directory containing bundled read-only assets (static/, version.json, ORDERS SHEET.xlsx, app_icon.ico)."""
     if getattr(sys, "frozen", False):
         return getattr(sys, "_MEIPASS", os.path.dirname(os.path.abspath(sys.executable)))
     return os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -19,21 +20,32 @@ def get_bundle_dir() -> str:
 
 def get_data_dir() -> str:
     """
-    Writable data directory:
-    - Frozen EXE: %LOCALAPPDATA%/SmartOrderPro (safe across Program Files & in-place upgrades)
+    Writable user data directory:
+    - Frozen EXE: %APPDATA%/SmartOrderPro (never inside Program Files install dir)
     - Source mode: project root folder
     """
     if getattr(sys, "frozen", False):
-        app_data = os.environ.get("LOCALAPPDATA") or os.path.expanduser("~")
-        target = os.path.join(app_data, APP_NAME)
+        app_data = os.environ.get("APPDATA") or os.environ.get("LOCALAPPDATA") or os.path.expanduser("~")
+        target = os.path.join(app_data, TRIAL_FOLDER_NAME)
         os.makedirs(target, exist_ok=True)
+        # Migrate from %LOCALAPPDATA%/SmartOrderPro if earlier build wrote there
+        local_data = os.environ.get("LOCALAPPDATA")
+        if local_data:
+            old_dir = os.path.join(local_data, TRIAL_FOLDER_NAME)
+            old_db = os.path.join(old_dir, "smart_order_decider.db")
+            new_db = os.path.join(target, "smart_order_decider.db")
+            if os.path.exists(old_db) and not os.path.exists(new_db):
+                try:
+                    shutil.copy2(old_db, new_db)
+                except Exception:
+                    pass
         return target
     return os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 
 def get_license_file() -> str:
-    app_data = os.environ.get("LOCALAPPDATA") or get_data_dir()
-    base = os.path.join(app_data, APP_NAME)
+    app_data = os.environ.get("APPDATA") or os.environ.get("LOCALAPPDATA") or get_data_dir()
+    base = os.path.join(app_data, TRIAL_FOLDER_NAME)
     os.makedirs(base, exist_ok=True)
     return os.path.join(base, "license_15d.json")
 
@@ -103,7 +115,7 @@ def get_trial_status() -> dict:
             "hours_remaining": 0,
             "expiry_date_str": expiry_str,
             "error": (
-                f"Your {trial_days}-Day Demo Trial for {APP_NAME} expired on {expiry_str}. "
+                f"Your {trial_days}-Day Demo Trial for {APP_DISPLAY} expired on {expiry_str}. "
                 f"Please contact Beyond Excel Solution to activate the full commercial license."
             ),
             "status_text": "15-Day Demo Expired",

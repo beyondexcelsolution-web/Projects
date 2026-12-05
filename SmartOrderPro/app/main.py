@@ -97,6 +97,7 @@ def api_trial_activate(payload: TrialActivateIn):
 
 
 @app.get("/")
+@app.get("/updates")
 def serve_home():
     return FileResponse(os.path.join(STATIC_DIR, "index.html"))
 
@@ -2032,11 +2033,11 @@ def api_export(
             ]
         elif entity == "updates":
             upd = updater.check_for_updates()
-            data = upd.get("pushed_changes", [])
-            title = "SmartOrder Pro Repository Updates & Change Log"
-            headers = ["Commit", "Date", "Author", "Status", "Change Description"]
+            data = upd.get("highlights", [])
+            title = f"SmartOrder Pro Release Notes (v{upd.get('latest_version', '')})"
+            headers = ["Badge", "Category", "Title", "Detail"]
             rows = [
-                [r["short_sha"], r["date"], r["author"], r.get("status", ""), r["message"]]
+                [r.get("badge", ""), r.get("category", ""), r.get("title", ""), r.get("detail", "")]
                 for r in data
             ]
         elif entity == "backups":
@@ -2075,31 +2076,44 @@ class BackupBulkDeleteIn(BaseModel):
     filenames: List[str]
 
 
+class UpdateDownloadIn(BaseModel):
+    download_url: Optional[str] = None
+    version: Optional[str] = None
+
+
 @app.get("/api/updates/check")
 def api_updates_check():
     return updater.check_for_updates()
 
 
 @app.post("/api/updates/download")
-def api_updates_download(force_sync: bool = True):
-    ok, msg = updater.start_download_update(db_mod.DB_PATH, force_sync=force_sync)
+def api_updates_download(payload: Optional[UpdateDownloadIn] = None):
+    url = (payload.download_url if payload else None) or ""
+    ver = (payload.version if payload else None) or ""
+    if not url or not ver:
+        info = updater.check_for_updates()
+        url = url or info.get("download_url", "")
+        ver = ver or info.get("latest_version", "")
+    if not url:
+        return JSONResponse(status_code=400, content={"success": False, "message": "No download URL available."})
+    ok, msg = updater.start_update_download(url, ver, db_path=db_mod.DB_PATH)
     if not ok:
-        raise HTTPException(status_code=400, detail=msg)
-    return {"ok": True, "message": msg}
+        return JSONResponse(status_code=400, content={"success": False, "message": msg})
+    return {"success": True, "message": msg}
 
 
+@app.get("/api/updates/status")
 @app.get("/api/updates/progress")
-def api_updates_progress():
-    return updater.get_download_progress()
+def api_updates_status():
+    return updater.get_download_status()
 
 
 @app.post("/api/updates/install")
 def api_updates_install():
-    ok, msg = updater.apply_inplace_update(db_mod.DB_PATH)
+    ok, msg = updater.trigger_installer_execution(silent=False)
     if not ok:
-        raise HTTPException(status_code=400, detail=msg)
-    init_db()
-    return {"ok": True, "message": msg}
+        return JSONResponse(status_code=400, content={"success": False, "message": msg})
+    return {"success": True, "message": msg}
 
 
 @app.post("/api/system/clean-all-data")

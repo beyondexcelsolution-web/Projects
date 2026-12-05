@@ -220,17 +220,13 @@ def test_dept_master_and_opening_summary(client):
     assert "coverable_now" in ord_resp["party_summary"][0]
 
 
-def test_backup_and_inplace_zip_update(client, tmp_path, monkeypatch):
-    import zipfile
+def test_backup_and_silverfresh_updater(client, tmp_path, monkeypatch):
     from app import backup_manager, updater
 
     b_dir = tmp_path / "backups"
     monkeypatch.setattr(backup_manager, "BACKUP_DIR", str(b_dir))
-    monkeypatch.setattr(updater, "BASE_DIR", str(tmp_path))
-    monkeypatch.setattr(updater, "STAGING_DIR", str(tmp_path / "_update_staging"))
-    monkeypatch.setattr(updater, "SYNC_STATE_PATH", str(tmp_path / ".sync_state.json"))
 
-    # Create backup via API
+    # Create & restore backup via API
     cr = client.post("/api/backups/create?label=test_pre")
     assert cr.status_code == 200
     fname = cr.json()["backup"]["filename"]
@@ -239,33 +235,38 @@ def test_backup_and_inplace_zip_update(client, tmp_path, monkeypatch):
     lst = client.get("/api/backups").json()["backups"]
     assert any(x["filename"] == fname for x in lst)
 
-    # Restore backup via API
     rst = client.post(f"/api/backups/restore/{fname}")
     assert rst.status_code == 200
 
-    # Simulate staged zip update -> verify in-place overwrite keeps db & cleans staging
-    staging = tmp_path / "_update_staging"
-    staging.mkdir(parents=True, exist_ok=True)
-    zpath = staging / "SmartOrderPro_inplace_package.zip"
-    with zipfile.ZipFile(zpath, "w") as zf:
-        zf.writestr("beyondexcelsolution-web-Projects-abc1234/SmartOrderPro/app/version.py", 'APP_VERSION = "1.0.1"\n')
-        zf.writestr("beyondexcelsolution-web-Projects-abc1234/SmartOrderPro/smart_order_decider.db", "MUST_NOT_OVERWRITE")
+    # Verify parse_version_tuple and SilverFresh-style update routes
+    assert updater.parse_version_tuple("v1.0.3") == (1, 0, 3)
+    assert updater.parse_version_tuple("1.0.2") > updater.parse_version_tuple("1.0.1")
 
-    with updater._lock:
-        updater._download_state.update({
-            "state": "ready",
-            "file_path": str(zpath),
-            "target_sha": "abc1234567890",
-            "target_version": "1.0.1",
-        })
+    # Mock remote version.json check returning newer version
+    class _FakeResp:
+        def raise_for_status(self):
+            pass
 
-    ok, msg = updater.apply_inplace_update(db_mod.DB_PATH)
-    assert ok is True
-    assert (tmp_path / "app" / "version.py").read_text() == 'APP_VERSION = "1.0.1"\n'
-    # Database must NEVER be overwritten by zip payload
-    assert open(db_mod.DB_PATH, "rb").read(15) == b"SQLite format 3"
-    # Staging folder must be cleaned up (zero extra copies!)
-    assert not staging.exists()
+        def json(self):
+            return {
+                "version": "1.0.9",
+                "title": "v1.0.9 Test Release",
+                "release_date": "06-Dec-2026",
+                "summary": "Test summary",
+                "highlights": [{"category": "feature", "badge": "New", "title": "T1", "detail": "D1"}],
+                "download_url": "https://raw.githubusercontent.com/beyondexcelsolution-web/Projects/main/SmartOrderPro/installer_output/SmartOrderPro_15Day_Demo_Setup.exe",
+                "filesize_mb": "22.0 MB",
+                "history": [],
+            }
+
+    monkeypatch.setattr(updater.requests, "get", lambda *a, **kw: _FakeResp())
+    chk = client.get("/api/updates/check")
+    assert chk.status_code == 200
+    j = chk.json()
+    assert j["update_available"] is True
+    assert j["latest_version"] == "1.0.9"
+    assert client.get("/api/updates/status").status_code == 200
+    assert client.get("/updates").status_code == 200
 
 
 def test_15_day_demo_expiry_and_activation(client, tmp_path, monkeypatch):

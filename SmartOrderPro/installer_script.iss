@@ -25,7 +25,8 @@ SolidCompression=yes
 WizardStyle=modern
 PrivilegesRequired=lowest
 PrivilegesRequiredOverridesAllowed=dialog
-CloseApplications=yes
+CloseApplications=force
+RestartApplications=yes
 UsePreviousAppDir=yes
 UsePreviousTasks=yes
 
