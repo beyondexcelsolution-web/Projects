@@ -48,8 +48,8 @@ class AppUpdateService {
   static const String versionJsonUrl =
       'https://raw.githubusercontent.com/beyondexcelsolution-web/Projects/main/AuraSalonPro/version.json';
 
-  static const String fallbackVersion = '1.0.0';
-  static const int fallbackVersionCode = 1;
+  static const String fallbackVersion = '1.0.1';
+  static const int fallbackVersionCode = 2;
 
   static Future<LocalAppVersion> getInstalledVersion() async {
     try {

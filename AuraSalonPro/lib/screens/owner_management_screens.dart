@@ -3,6 +3,7 @@ import 'package:intl/intl.dart';
 
 import '../models/salon_models.dart';
 import '../services/salon_repository.dart';
+import '../services/trial_service.dart';
 import '../theme/app_theme.dart';
 import 'app_update_screen.dart';
 
@@ -628,6 +629,27 @@ class _SalonSettingsScreenState extends State<SalonSettingsScreen> {
           const SizedBox(height: 10),
           Card(
             child: ListTile(
+              onTap: () => _openActivationDialog(context),
+              leading: CircleAvatar(
+                backgroundColor: (widget.repo.trialStatus?.isActivated ?? false) ? AppColors.emeraldSoft : AppColors.amberSoft,
+                child: Icon(
+                  (widget.repo.trialStatus?.isActivated ?? false) ? Icons.verified_rounded : Icons.key_rounded,
+                  color: (widget.repo.trialStatus?.isActivated ?? false) ? AppColors.emerald : AppColors.amber,
+                ),
+              ),
+              title: Text(
+                (widget.repo.trialStatus?.isActivated ?? false)
+                    ? 'Full Unlimited License Active'
+                    : '15-Day Demo (${widget.repo.trialStatus?.daysLeft ?? 15} days left)',
+                style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 14),
+              ),
+              subtitle: const Text('Tap to enter Activation Key or extend demo', style: TextStyle(fontSize: 11)),
+              trailing: const Icon(Icons.chevron_right_rounded),
+            ),
+          ),
+          const SizedBox(height: 10),
+          Card(
+            child: ListTile(
               onTap: () => Navigator.push(
                 context,
                 MaterialPageRoute(builder: (_) => AppUpdateScreen(repo: widget.repo)),
@@ -642,6 +664,22 @@ class _SalonSettingsScreenState extends State<SalonSettingsScreen> {
             ),
           ),
           const SizedBox(height: 10),
+          Card(
+            color: AppColors.roseSoft.withOpacity(0.5),
+            child: ListTile(
+              onTap: () => _confirmClearDummyData(context),
+              leading: const CircleAvatar(
+                backgroundColor: AppColors.roseSoft,
+                child: Icon(Icons.cleaning_services_rounded, color: AppColors.rose),
+              ),
+              title: const Text('Remove Dummy Data (Start Fresh)',
+                  style: TextStyle(fontWeight: FontWeight.w800, fontSize: 14, color: AppColors.rose)),
+              subtitle: const Text('Deletes all sample bills, customers, reminders & logs so you start 100% clean',
+                  style: TextStyle(fontSize: 11)),
+              trailing: const Icon(Icons.chevron_right_rounded, color: AppColors.rose),
+            ),
+          ),
+          const SizedBox(height: 10),
           OutlinedButton.icon(
             onPressed: () async {
               await widget.repo.resetDemoData();
@@ -650,9 +688,105 @@ class _SalonSettingsScreenState extends State<SalonSettingsScreen> {
               }
             },
             icon: const Icon(Icons.refresh_rounded),
-            label: const Text('Reset Demo Data'),
+            label: const Text('Restore Sample Demo Data'),
           ),
         ],
+      ),
+    );
+  }
+
+  void _confirmClearDummyData(BuildContext context) {
+    bool wipeStaffAndStock = false;
+    showDialog(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDlg) => AlertDialog(
+          backgroundColor: Colors.white,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
+          title: const Text('Remove All Dummy Data?', style: TextStyle(fontWeight: FontWeight.w900)),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Text(
+                'This clears all sample Visits, Bills, Customers, Pre-Bookings, Reminders, Offers, and Stock Logs so your salon starts fresh.',
+                style: TextStyle(fontSize: 12),
+              ),
+              const SizedBox(height: 10),
+              CheckboxListTile(
+                contentPadding: EdgeInsets.zero,
+                dense: true,
+                title: const Text('Also remove sample Technicians & set Stock Qty to 0', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
+                value: wipeStaffAndStock,
+                onChanged: (v) => setDlg(() => wipeStaffAndStock = v ?? false),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
+            ElevatedButton(
+              style: ElevatedButton.styleFrom(backgroundColor: AppColors.rose),
+              onPressed: () async {
+                await widget.repo.clearDummyData(clearCatalogAndStaff: wipeStaffAndStock);
+                if (ctx.mounted) Navigator.pop(ctx);
+                if (context.mounted) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(content: Text('All dummy data removed! Salon ready for real billing.'), backgroundColor: AppColors.emerald),
+                  );
+                }
+              },
+              child: const Text('Clear Dummy Data'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  void _openActivationDialog(BuildContext context) {
+    final keyCtrl = TextEditingController();
+    String? err;
+    showDialog<void>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDlg) => AlertDialog(
+          backgroundColor: Colors.white,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
+          title: const Text('License / Activation Key', style: TextStyle(fontWeight: FontWeight.w900)),
+          content: TextField(
+            controller: keyCtrl,
+            textCapitalization: TextCapitalization.characters,
+            decoration: InputDecoration(
+              labelText: 'Activation Key',
+              hintText: 'Enter key',
+              prefixIcon: const Icon(Icons.key_rounded, color: AppColors.primary),
+              errorText: err,
+            ),
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
+            ElevatedButton(
+              onPressed: () async {
+                final res = await TrialService.activateWithKey(keyCtrl.text);
+                if (res == KeyActivationType.invalid) {
+                  setDlg(() => err = 'Invalid activation key');
+                  return;
+                }
+                if (!ctx.mounted) return;
+                Navigator.pop(ctx);
+                await widget.repo.refreshTrialStatus();
+                if (context.mounted) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(
+                      content: Text(res == KeyActivationType.lifetime ? 'Full License Activated!' : 'Demo Extended!'),
+                      backgroundColor: AppColors.emerald,
+                    ),
+                  );
+                }
+              },
+              child: const Text('Activate'),
+            ),
+          ],
+        ),
       ),
     );
   }

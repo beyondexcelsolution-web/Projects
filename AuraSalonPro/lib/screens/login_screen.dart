@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../services/salon_repository.dart';
+import '../services/trial_service.dart';
 import '../theme/app_theme.dart';
 import 'app_update_screen.dart';
 
@@ -48,6 +49,55 @@ class _LoginScreenState extends State<LoginScreen> {
     } finally {
       if (mounted) setState(() => _loading = false);
     }
+  }
+
+  Future<void> _showActivateDialog() async {
+    final keyCtrl = TextEditingController();
+    String? err;
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDlg) => AlertDialog(
+          backgroundColor: Colors.white,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
+          title: const Text('Activate Full License', style: TextStyle(fontWeight: FontWeight.w900)),
+          content: TextField(
+            controller: keyCtrl,
+            textCapitalization: TextCapitalization.characters,
+            decoration: InputDecoration(
+              labelText: 'Activation Key',
+              hintText: 'Enter license key',
+              prefixIcon: const Icon(Icons.key_rounded, color: AppColors.primary),
+              errorText: err,
+            ),
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
+            ElevatedButton(
+              onPressed: () async {
+                final res = await TrialService.activateWithKey(keyCtrl.text);
+                if (res == KeyActivationType.invalid) {
+                  setDlg(() => err = 'Invalid activation key');
+                  return;
+                }
+                if (!ctx.mounted) return;
+                Navigator.pop(ctx);
+                await widget.repo.refreshTrialStatus();
+                if (mounted) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(
+                      content: Text(res == KeyActivationType.lifetime ? 'Full License Activated!' : 'Demo Extended!'),
+                      backgroundColor: AppColors.emerald,
+                    ),
+                  );
+                }
+              },
+              child: const Text('Activate'),
+            ),
+          ],
+        ),
+      ),
+    );
   }
 
   @override
@@ -127,7 +177,37 @@ class _LoginScreenState extends State<LoginScreen> {
                   ),
                 ),
 
-                const SizedBox(height: 22),
+                const SizedBox(height: 16),
+
+                // 15-Day Demo Countdown Banner
+                if (widget.repo.trialStatus != null && !widget.repo.trialStatus!.isActivated) ...[
+                  InkWell(
+                    onTap: _showActivateDialog,
+                    borderRadius: BorderRadius.circular(16),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                      decoration: BoxDecoration(
+                        color: AppColors.amberSoft,
+                        borderRadius: BorderRadius.circular(16),
+                        border: Border.all(color: AppColors.amber.withOpacity(0.5)),
+                      ),
+                      child: Row(
+                        children: [
+                          const Icon(Icons.timer_rounded, color: Color(0xFFB45309), size: 20),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              '15-Day Client Demo • ${widget.repo.trialStatus!.daysLeft} day(s) remaining (Tap to Activate Key)',
+                              style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w800, color: Color(0xFF92400E)),
+                            ),
+                          ),
+                          const Icon(Icons.key_rounded, color: Color(0xFFB45309), size: 18),
+                        ],
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+                ],
 
                 // Quick Role Demo Switcher
                 Container(

@@ -278,6 +278,29 @@ def update_salon(
     return _salon_out(salon)
 
 
+@app.post("/admin/clear-demo-data")
+def clear_demo_data(
+    payload: Dict[str, Any],
+    current_user: User = Depends(require_owner),
+    db: Session = Depends(get_db),
+) -> Dict[str, str]:
+    """Remove all dummy/sample visits, customers, reminders, logs, and pre-bookings so client starts fresh."""
+    sid = current_user.salon_id
+    db.query(ServiceReminder).filter(ServiceReminder.salon_id == sid).delete()
+    db.query(BillItem).filter(BillItem.bill_id.in_(db.query(Bill.id).filter(Bill.salon_id == sid))).delete(synchronize_session=False)
+    db.query(Bill).filter(Bill.salon_id == sid).delete()
+    db.query(PreBooking).filter(PreBooking.salon_id == sid).delete()
+    db.query(OfferCampaign).filter(OfferCampaign.salon_id == sid).delete()
+    db.query(InventoryLog).filter(InventoryLog.salon_id == sid).delete()
+    db.query(StockRequisition).filter(StockRequisition.salon_id == sid).delete()
+    db.query(Customer).filter(Customer.salon_id == sid).delete()
+    if payload.get("clear_catalog_and_staff"):
+        db.query(User).filter(User.salon_id == sid, User.role != "owner").delete()
+        db.query(InventoryItem).filter(InventoryItem.salon_id == sid).update({InventoryItem.stock_qty: 0.0})
+    db.commit()
+    return {"status": "cleared"}
+
+
 # ---------------- SERVICES ---------------- #
 
 @app.get("/services")

@@ -37,7 +37,7 @@ def test_technician_privacy_blocks_name_mobile_and_prebookings():
     assert client.get("/pre-bookings", headers=headers).status_code == 403
     assert client.get("/reports/dashboard", headers=headers).status_code == 403
     assert client.get("/customers", headers=headers).status_code == 403
-    assert client.get("/customers/lookup?phone=9890112233", headers=headers).status_code == 403
+    assert client.get("/customers/lookup?phone=9000000011", headers=headers).status_code == 403
 
     # Active visits shown to technician hide customer name AND mobile number completely
     bills = client.get("/bills?visit_status=active", headers=headers).json()
@@ -64,7 +64,7 @@ def test_pay_before_service_and_complete_visit_cycle():
         headers=headers,
         json={
             "customer_name": "Neha Kapoor",
-            "customer_phone": "9812345678",
+            "customer_phone": "9000000099",
             "assigned_technician_id": 2,
             "items": [{"item_type": "service", "service_id": sid, "quantity": 1} for sid in chosen],
             "discount_amount": 100,

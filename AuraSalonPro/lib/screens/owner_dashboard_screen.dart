@@ -146,6 +146,34 @@ class _OwnerDashboardScreenState extends State<OwnerDashboardScreen> {
 
                   const SizedBox(height: 12),
 
+                  if (widget.repo.trialStatus != null && !widget.repo.trialStatus!.isActivated) ...[
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
+                      decoration: BoxDecoration(
+                        color: AppColors.amberSoft,
+                        borderRadius: BorderRadius.circular(16),
+                        border: Border.all(color: AppColors.amber.withOpacity(0.45)),
+                      ),
+                      child: Row(
+                        children: [
+                          const Icon(Icons.timer_rounded, color: Color(0xFFB45309), size: 18),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              '15-Day Client Demo • ${widget.repo.trialStatus!.daysLeft} day(s) left',
+                              style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: Color(0xFF92400E)),
+                            ),
+                          ),
+                          InkWell(
+                            onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => SalonSettingsScreen(repo: widget.repo))).then((_) => _load()),
+                            child: const Text('Activate >', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w900, color: AppColors.primary)),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                  ],
+
                   if (_updateInfo?.hasUpdate == true) ...[
                     InkWell(
                       onTap: () => Navigator.push(

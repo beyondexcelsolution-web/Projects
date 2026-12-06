@@ -9,6 +9,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../models/salon_models.dart';
 import '../theme/app_theme.dart';
 import 'backup_service.dart';
+import 'trial_service.dart';
 
 class SalonRepository extends ChangeNotifier {
   static const String _storageKey = 'aura_salon_pro_state_v2';
@@ -19,6 +20,7 @@ class SalonRepository extends ChangeNotifier {
 
   UserAccount? currentUser;
   late SalonConfig salon;
+  TrialStatus? trialStatus;
 
   List<UserAccount> _users = [];
   List<ServiceItem> _services = [];
@@ -58,7 +60,13 @@ class SalonRepository extends ChangeNotifier {
         await _saveLocalState();
       }
     }
+    trialStatus = await TrialService.getTrialStatus();
     _initialized = true;
+    notifyListeners();
+  }
+
+  Future<void> refreshTrialStatus() async {
+    trialStatus = await TrialService.getTrialStatus();
     notifyListeners();
   }
 
@@ -93,6 +101,32 @@ class SalonRepository extends ChangeNotifier {
 
   Future<void> resetDemoData() async {
     _seedLocalDemoData();
+    await _saveLocalState();
+    notifyListeners();
+  }
+
+  /// Removes all sample/dummy customers, visits, pre-bookings, reminders, offers, and logs
+  /// so the client can start using the app with real salon data cleanly.
+  Future<void> clearDummyData({bool clearCatalogAndStaff = false}) async {
+    _assertOwner();
+    if (useCloudApi) {
+      await _post('/admin/clear-demo-data', {'clear_catalog_and_staff': clearCatalogAndStaff});
+      notifyListeners();
+      return;
+    }
+    _customers.clear();
+    _preBookings.clear();
+    _bills.clear();
+    _reminders.clear();
+    _offers.clear();
+    _inventoryLogs.clear();
+    _stockRequests.clear();
+    if (clearCatalogAndStaff) {
+      _users.removeWhere((u) => u.role != 'owner');
+      for (final item in _inventory) {
+        item.stockQty = 0;
+      }
+    }
     await _saveLocalState();
     notifyListeners();
   }
@@ -1403,7 +1437,7 @@ class SalonRepository extends ChangeNotifier {
       name: 'Aura Luxe Salon & Spa',
       tagline: 'Glow, Glam & Relax • Premium Studio',
       ownerName: 'Vikram Mehta',
-      phone: '9876543210',
+      phone: '9000000000',
       upiId: 'auraluxesalon@okicici',
       address: 'Shop 14, Sapphire Arcade, MG Road, Pune',
       gstNumber: '27AABCA1234F1Z5',
@@ -1416,7 +1450,7 @@ class SalonRepository extends ChangeNotifier {
         salonId: 1,
         name: 'Vikram Mehta (Owner)',
         username: 'owner',
-        phone: '9876543210',
+        phone: '9000000001',
         role: 'owner',
         designation: 'Salon Owner',
         isActive: true,
@@ -1437,7 +1471,7 @@ class SalonRepository extends ChangeNotifier {
         salonId: 1,
         name: 'Priya Sharma',
         username: 'priya',
-        phone: '9811122233',
+        phone: '9000000002',
         role: 'technician',
         designation: 'Senior Hair & Skin Technician',
         isActive: true,
@@ -1458,7 +1492,7 @@ class SalonRepository extends ChangeNotifier {
         salonId: 1,
         name: 'Rahul Verma',
         username: 'rahul',
-        phone: '9822233344',
+        phone: '9000000003',
         role: 'technician',
         designation: 'Spa & Hair Technician',
         isActive: true,
@@ -1540,19 +1574,19 @@ class SalonRepository extends ChangeNotifier {
     ];
 
     _customers = [
-      CustomerRecord(id: 1, name: 'Ananya Deshmukh', phone: '9890112233', gender: 'Female', totalVisits: 4, totalSpent: 11800, lastVisitAt: now.subtract(const Duration(days: 20))),
-      CustomerRecord(id: 2, name: 'Rohan Kulkarni', phone: '9890223344', gender: 'Male', totalVisits: 3, totalSpent: 5400, lastVisitAt: now.subtract(const Duration(days: 20))),
-      CustomerRecord(id: 3, name: 'Sneha Joshi', phone: '9890334455', gender: 'Female', totalVisits: 6, totalSpent: 18900, lastVisitAt: now.subtract(const Duration(days: 22))),
-      CustomerRecord(id: 4, name: 'Karan Malhotra', phone: '9890445566', gender: 'Male', totalVisits: 2, totalSpent: 3100, lastVisitAt: now.subtract(const Duration(days: 2))),
-      CustomerRecord(id: 5, name: 'Meera Nair', phone: '9890556677', gender: 'Female', totalVisits: 5, totalSpent: 14200, lastVisitAt: now.subtract(const Duration(days: 5))),
-      CustomerRecord(id: 6, name: 'Pooja Patil', phone: '9890667788', gender: 'Female', totalVisits: 2, totalSpent: 8000, lastVisitAt: now),
+      CustomerRecord(id: 1, name: 'Ananya Deshmukh', phone: '9000000011', gender: 'Female', totalVisits: 4, totalSpent: 11800, lastVisitAt: now.subtract(const Duration(days: 20))),
+      CustomerRecord(id: 2, name: 'Rohan Kulkarni', phone: '9000000012', gender: 'Male', totalVisits: 3, totalSpent: 5400, lastVisitAt: now.subtract(const Duration(days: 20))),
+      CustomerRecord(id: 3, name: 'Sneha Joshi', phone: '9000000013', gender: 'Female', totalVisits: 6, totalSpent: 18900, lastVisitAt: now.subtract(const Duration(days: 22))),
+      CustomerRecord(id: 4, name: 'Karan Malhotra', phone: '9000000014', gender: 'Male', totalVisits: 2, totalSpent: 3100, lastVisitAt: now.subtract(const Duration(days: 2))),
+      CustomerRecord(id: 5, name: 'Meera Nair', phone: '9000000015', gender: 'Female', totalVisits: 5, totalSpent: 14200, lastVisitAt: now.subtract(const Duration(days: 5))),
+      CustomerRecord(id: 6, name: 'Pooja Patil', phone: '9000000016', gender: 'Female', totalVisits: 2, totalSpent: 8000, lastVisitAt: now),
     ];
 
     _preBookings = [
       PreBookingItem(
         id: 1,
         customerName: 'Riya Kapoor',
-        customerPhone: '9870011223',
+        customerPhone: '9000000021',
         scheduledAt: 'Today, 5:30 PM',
         serviceIds: [6, 10],
         serviceNames: ['Royal Thai Aroma Spa', 'Hydra Glow Medi-Facial'],
@@ -1560,12 +1594,12 @@ class SalonRepository extends ChangeNotifier {
         advancePaid: 1000,
         status: 'confirmed',
         notes: 'Requested quiet aroma cabin on WhatsApp',
-        whatsappConfirmUrl: buildWhatsAppUrl('9870011223', 'Hi Riya Kapoor! Your WhatsApp pre-booking at Aura Luxe Salon & Spa for Today, 5:30 PM is CONFIRMED!'),
+        whatsappConfirmUrl: buildWhatsAppUrl('9000000021', 'Hi Riya Kapoor! Your WhatsApp pre-booking at Aura Luxe Salon & Spa for Today, 5:30 PM is CONFIRMED!'),
       ),
       PreBookingItem(
         id: 2,
         customerName: 'Siddharth Rao',
-        customerPhone: '9870044556',
+        customerPhone: '9000000022',
         scheduledAt: 'Tomorrow, 11:00 AM',
         serviceIds: [1, 5],
         serviceNames: ['Signature Haircut & Styling', 'Beard Trim & Hot Towel Shave'],
@@ -1573,7 +1607,7 @@ class SalonRepository extends ChangeNotifier {
         advancePaid: 0,
         status: 'pending',
         notes: 'Messaged on WhatsApp for morning grooming slot',
-        whatsappConfirmUrl: buildWhatsAppUrl('9870044556', 'Hi Siddharth Rao! Your WhatsApp pre-booking at Aura Luxe Salon & Spa for Tomorrow, 11:00 AM is CONFIRMED!'),
+        whatsappConfirmUrl: buildWhatsAppUrl('9000000022', 'Hi Siddharth Rao! Your WhatsApp pre-booking at Aura Luxe Salon & Spa for Tomorrow, 11:00 AM is CONFIRMED!'),
       ),
     ];
 

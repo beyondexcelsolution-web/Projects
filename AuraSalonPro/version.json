@@ -1,17 +1,15 @@
 {
     "app_name":  "Aura Salon Pro",
-    "version":  "1.0.0",
-    "version_code":  1,
+    "version":  "1.0.1",
+    "version_code":  2,
     "release_date":  "06-Dec-2026",
     "changes":  [
-                    "Complete Salon Visit Lifecycle (Walk-In / Pre-Book -\u003e Pay Before or After Service -\u003e Close \u0026 Thank You)",
-                    "Dynamic Split Payment (Cash + Scannable UPI QR with auto-remaining calculation)",
-                    "Strict Technician Privacy Lock (Owner creates Technicians; Customer Name \u0026 Mobile hidden)",
-                    "WhatsApp Pre-Bookings (Admin-only) \u0026 Semi-WhatsApp 20-Day Auto-Reminders + Offer Blast",
-                    "Detailed Inventory Ledger (Stock In, Staff Reissue, Stock Reconcile \u0026 Daily Staff Stock Issue Alerts)",
-                    "In-App Repository Updater with Automatic Pre-Update Backup \u0026 Zero-Data-Loss Overwrite"
+                    "Added 15-Day Client Demo Trial with countdown banner, tamper check \u0026 Activation Key unlock",
+                    "Added 1-tap Remove Dummy Data (Start Fresh) in Salon Settings",
+                    "Replaced all sample mobile numbers with synthetic 9000000xxx numbers",
+                    "Clean named APK output (Aura_Salon_Pro_v1.0.1.apk) + In-Place GitHub Auto-Updater"
                 ],
     "download_url":  "https://raw.githubusercontent.com/beyondexcelsolution-web/Projects/main/AuraSalonPro/installer_output/Aura_Salon_Pro.apk",
-    "filesize_bytes":  23847040,
-    "filesize_mb":  "22.7 MB"
+    "filesize_bytes":  23926378,
+    "filesize_mb":  "22.8 MB"
 }

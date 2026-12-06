@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import 'screens/login_screen.dart';
 import 'screens/main_shell.dart';
+import 'screens/trial_expired_screen.dart';
 import 'services/salon_repository.dart';
 import 'theme/app_theme.dart';
 
@@ -21,11 +22,14 @@ class AuraSalonApp extends StatelessWidget {
     return AnimatedBuilder(
       animation: repo,
       builder: (context, _) {
+        final isTrialExpired = repo.trialStatus?.isExpired == true;
         return MaterialApp(
           title: 'Aura Salon Pro',
           debugShowCheckedModeBanner: false,
           theme: buildSalonTheme(),
-          home: repo.currentUser == null ? LoginScreen(repo: repo) : MainShell(repo: repo),
+          home: isTrialExpired
+              ? TrialExpiredScreen(repo: repo)
+              : (repo.currentUser == null ? LoginScreen(repo: repo) : MainShell(repo: repo)),
         );
       },
     );

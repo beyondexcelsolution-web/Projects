@@ -27,7 +27,7 @@ def seed_initial_data(db: Session) -> None:
         name="Aura Luxe Salon & Spa",
         tagline="Glow, Glam & Relax • Premium Beauty Studio",
         owner_name="Vikram Mehta",
-        phone="9876543210",
+        phone="9000000000",
         upi_id="auraluxesalon@okicici",
         address="Shop 14, Sapphire Arcade, MG Road, Pune",
         gst_number="27AABCA1234F1Z5",
@@ -40,7 +40,7 @@ def seed_initial_data(db: Session) -> None:
         salon_id=salon.id,
         name="Vikram Mehta (Owner)",
         username="owner",
-        phone="9876543210",
+        phone="9000000001",
         password_hash=hash_password("owner123"),
         role="owner",
         designation="Salon Owner",
@@ -51,7 +51,7 @@ def seed_initial_data(db: Session) -> None:
         salon_id=salon.id,
         name="Priya Sharma",
         username="priya",
-        phone="9811122233",
+        phone="9000000002",
         password_hash=hash_password("emp123"),
         role="technician",
         designation="Senior Hair & Skin Technician",
@@ -67,7 +67,7 @@ def seed_initial_data(db: Session) -> None:
         salon_id=salon.id,
         name="Rahul Verma",
         username="rahul",
-        phone="9822233344",
+        phone="9000000003",
         password_hash=hash_password("emp123"),
         role="technician",
         designation="Spa & Hair Technician",
@@ -249,12 +249,12 @@ def seed_initial_data(db: Session) -> None:
 
     today = date.today()
     customers_data = [
-        ("Ananya Deshmukh", "9890112233", "Female", 4, 11800, now - timedelta(days=20)),
-        ("Rohan Kulkarni", "9890223344", "Male", 3, 5400, now - timedelta(days=20)),
-        ("Sneha Joshi", "9890334455", "Female", 6, 18900, now - timedelta(days=22)),
-        ("Karan Malhotra", "9890445566", "Male", 2, 3100, now - timedelta(days=2)),
-        ("Meera Nair", "9890556677", "Female", 5, 14200, now - timedelta(days=5)),
-        ("Pooja Patil", "9890667788", "Female", 2, 8000, now),
+        ("Ananya Deshmukh", "9000000011", "Female", 4, 11800, now - timedelta(days=20)),
+        ("Rohan Kulkarni", "9000000012", "Male", 3, 5400, now - timedelta(days=20)),
+        ("Sneha Joshi", "9000000013", "Female", 6, 18900, now - timedelta(days=22)),
+        ("Karan Malhotra", "9000000014", "Male", 2, 3100, now - timedelta(days=2)),
+        ("Meera Nair", "9000000015", "Female", 5, 14200, now - timedelta(days=5)),
+        ("Pooja Patil", "9000000016", "Female", 2, 8000, now),
     ]
     customers = []
     for name, phone, gender, visits, spent, last_v in customers_data:
@@ -277,7 +277,7 @@ def seed_initial_data(db: Session) -> None:
             PreBooking(
                 salon_id=salon.id,
                 customer_name="Riya Kapoor",
-                customer_phone="9870011223",
+                customer_phone="9000000021",
                 scheduled_at="Today, 5:30 PM",
                 service_ids=[services[5].id, services[9].id],
                 service_names=[services[5].name, services[9].name],
@@ -290,7 +290,7 @@ def seed_initial_data(db: Session) -> None:
             PreBooking(
                 salon_id=salon.id,
                 customer_name="Siddharth Rao",
-                customer_phone="9870044556",
+                customer_phone="9000000022",
                 scheduled_at="Tomorrow, 11:00 AM",
                 service_ids=[services[0].id, services[4].id],
                 service_names=[services[0].name, services[4].name],
