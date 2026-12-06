@@ -4,6 +4,7 @@ import 'core/theme/app_theme.dart';
 import 'state/app_session.dart';
 import 'ui/screens/dashboard_screen.dart';
 import 'ui/screens/login_screen.dart';
+import 'ui/screens/trial_expired_screen.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
@@ -62,9 +63,11 @@ class _CorporateOnboardingAppState extends State<CorporateOnboardingApp> {
                     ),
                   ),
                 )
-              : (_session.isLoggedIn
-                  ? DashboardScreen(session: _session)
-                  : LoginScreen(session: _session)),
+              : (_session.trialStatus?.isExpired == true
+                  ? TrialExpiredScreen(session: _session)
+                  : (_session.isLoggedIn
+                      ? DashboardScreen(session: _session)
+                      : LoginScreen(session: _session))),
         );
       },
     );

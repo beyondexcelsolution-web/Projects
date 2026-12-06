@@ -67,7 +67,7 @@ class AppDatabase {
 
   static final AppDatabase instance = AppDatabase._();
   static const String dbFileName = 'hr_onboarding.db';
-  static const int dbVersion = 1;
+  static const int dbVersion = 2;
 
   Database? _db;
   String? _overrideDbPath;
@@ -101,6 +101,7 @@ class AppDatabase {
         await db.execute('PRAGMA foreign_keys = ON');
       },
       onCreate: _onCreate,
+      onUpgrade: _onUpgrade,
     );
     return _db!;
   }
@@ -293,12 +294,30 @@ class AppDatabase {
       )
     ''');
 
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS app_meta (
+        meta_key TEXT PRIMARY KEY,
+        meta_value TEXT NOT NULL
+      )
+    ''');
+
     await db.execute(
         'CREATE INDEX idx_employees_emp_id ON employees(employee_id)');
     await db.execute(
         'CREATE INDEX idx_employees_status ON employees(status)');
 
     await _seedInitialData(db);
+  }
+
+  Future<void> _onUpgrade(Database db, int oldVersion, int newVersion) async {
+    if (oldVersion < 2) {
+      await db.execute('''
+        CREATE TABLE IF NOT EXISTS app_meta (
+          meta_key TEXT PRIMARY KEY,
+          meta_value TEXT NOT NULL
+        )
+      ''');
+    }
   }
 
   Future<void> _seedInitialData(Database db) async {
@@ -1041,6 +1060,27 @@ class AppDatabase {
       limit: limit,
     );
     return rows.map(AuditLogEntry.fromMap).toList();
+  }
+
+  Future<String> getMeta(String key, {String defaultValue = ''}) async {
+    final db = await database;
+    final rows = await db.query(
+      'app_meta',
+      where: 'meta_key = ?',
+      whereArgs: [key],
+      limit: 1,
+    );
+    if (rows.isEmpty) return defaultValue;
+    return (rows.first['meta_value'] ?? defaultValue) as String;
+  }
+
+  Future<void> setMeta(String key, String value) async {
+    final db = await database;
+    await db.insert(
+      'app_meta',
+      {'meta_key': key, 'meta_value': value},
+      conflictAlgorithm: ConflictAlgorithm.replace,
+    );
   }
 
   Future<void> _insertAudit(

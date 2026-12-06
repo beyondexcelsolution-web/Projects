@@ -11,6 +11,7 @@ import 'package:employee_onboarding/services/app_update_service.dart';
 import 'package:employee_onboarding/services/attachment_service.dart';
 import 'package:employee_onboarding/services/backup_service.dart';
 import 'package:employee_onboarding/services/pdf_service.dart';
+import 'package:employee_onboarding/services/trial_service.dart';
 
 void main() {
   late Directory tempDir;
@@ -215,5 +216,31 @@ void main() {
     }, const LocalAppVersion(versionName: '1.0.0', versionCode: 1));
     expect(manifestInfo.hasUpdate, isTrue);
     expect(manifestInfo.changes.length, 2);
+
+    // 8. 15-Day Demo Trial, Clock Tamper Check & Key Activation
+    final day0 = DateTime(2026, 12, 1, 10, 0);
+    await TrialService.resetTrialPeriod(days: 15, nowOverride: day0);
+    final activeTrial = await TrialService.getTrialStatus(
+        nowOverride: day0.add(const Duration(days: 5)));
+    expect(activeTrial.isExpired, isFalse);
+    expect(activeTrial.daysLeft, 10);
+
+    // Clock rollback tamper check
+    final tampered = await TrialService.getTrialStatus(
+        nowOverride: day0.subtract(const Duration(hours: 3)));
+    expect(tampered.isExpired, isTrue);
+
+    // After 16 days, trial expires
+    final expired = await TrialService.getTrialStatus(
+        nowOverride: day0.add(const Duration(days: 16)));
+    expect(expired.isExpired, isTrue);
+
+    // Unlock lifetime with key
+    final keyRes = await TrialService.activateWithKey('PGHR2026');
+    expect(keyRes, KeyActivationType.lifetime);
+    final unlocked = await TrialService.getTrialStatus(
+        nowOverride: day0.add(const Duration(days: 90)));
+    expect(unlocked.isActivated, isTrue);
+    expect(unlocked.isExpired, isFalse);
   });
 }

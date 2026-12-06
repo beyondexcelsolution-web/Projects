@@ -6,6 +6,7 @@ import '../../core/theme/app_theme.dart';
 import '../../data/db/app_database.dart';
 import '../../services/app_update_service.dart';
 import '../../services/attachment_service.dart';
+import '../../services/trial_service.dart';
 import '../../state/app_session.dart';
 import 'admin_settings_screen.dart';
 import 'app_update_screen.dart';
@@ -66,6 +67,70 @@ class _DashboardScreenState extends State<DashboardScreen> {
       MaterialPageRoute(builder: (_) => page),
     );
     await _refreshAll();
+  }
+
+  Future<void> _showActivateDialog() async {
+    final keyCtrl = TextEditingController();
+    String? errText;
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (context, setDlgState) => AlertDialog(
+          title: const Text('Demo Trial Activation'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                'Enter your license key to unlock the full unlimited version, or enter a demo extension code:',
+                style: TextStyle(fontSize: 13, color: AppTheme.textSecondary),
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: keyCtrl,
+                textCapitalization: TextCapitalization.characters,
+                decoration: InputDecoration(
+                  labelText: 'Activation Key',
+                  prefixIcon: const Icon(Icons.key_outlined),
+                  errorText: errText,
+                ),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('Close'),
+            ),
+            ElevatedButton(
+              onPressed: () async {
+                final res = await TrialService.activateWithKey(keyCtrl.text);
+                if (res == KeyActivationType.invalid) {
+                  setDlgState(() => errText = 'Invalid activation key.');
+                  return;
+                }
+                if (!ctx.mounted) return;
+                Navigator.pop(ctx);
+                await widget.session.refreshTrialStatus();
+                if (!mounted) return;
+                ScaffoldMessenger.of(this.context).showSnackBar(
+                  SnackBar(
+                    content: Text(
+                      res == KeyActivationType.lifetime
+                          ? 'Full Unlimited Version Activated!'
+                          : 'Demo Trial Extended!',
+                    ),
+                    backgroundColor: AppTheme.successGreen,
+                  ),
+                );
+              },
+              child: const Text('Activate'),
+            ),
+          ],
+        ),
+      ),
+    );
+    keyCtrl.dispose();
   }
 
   @override
@@ -240,6 +305,42 @@ class _DashboardScreenState extends State<DashboardScreen> {
         child: ListView(
           padding: const EdgeInsets.all(16),
           children: [
+            if (widget.session.trialStatus != null &&
+                !widget.session.trialStatus!.isActivated) ...[
+              InkWell(
+                borderRadius: BorderRadius.circular(12),
+                onTap: _showActivateDialog,
+                child: Container(
+                  margin: const EdgeInsets.only(bottom: 12),
+                  padding: const EdgeInsets.symmetric(
+                      horizontal: 12, vertical: 10),
+                  decoration: BoxDecoration(
+                    color: AppTheme.warningBg,
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: const Color(0xFFFCD34D)),
+                  ),
+                  child: Row(
+                    children: [
+                      const Icon(Icons.timer_outlined,
+                          color: AppTheme.warningAmber, size: 19),
+                      const SizedBox(width: 9),
+                      Expanded(
+                        child: Text(
+                          '15-Day Client Demo • ${widget.session.trialStatus!.daysLeft} days (${widget.session.trialStatus!.hoursLeft}h) left — Tap to Activate',
+                          style: const TextStyle(
+                            color: AppTheme.warningAmber,
+                            fontSize: 12,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                      const Icon(Icons.key_outlined,
+                          color: AppTheme.warningAmber, size: 18),
+                    ],
+                  ),
+                ),
+              ),
+            ],
             if (_remoteUpdate?.hasUpdate == true) ...[
               InkWell(
                 borderRadius: BorderRadius.circular(12),
