@@ -1,0 +1,16 @@
+{
+    "app_name":  "PG Corporate HR Onboarding",
+    "version":  "1.0.0",
+    "version_code":  1,
+    "release_date":  "06-Dec-2026",
+    "changes":  [
+                    "Initial corporate release with Light Enterprise UI \u0026 SQLite database",
+                    "40-field Employee Onboarding Wizard with auto PG000001 ID generation",
+                    "Role \u0026 custom module access control (Admin + Staff logins)",
+                    "A4 Bio-Data PDF, Corporate ID Card PDF \u0026 F\u0026F Settlement Report",
+                    "In-App Repository Auto-Updater with automatic pre-update ZIP backup"
+                ],
+    "download_url":  "https://raw.githubusercontent.com/beyondexcelsolution-web/Projects/main/EmployeeOnboarding/installer_output/Corporate_HR_Onboarding.apk",
+    "filesize_bytes":  26231882,
+    "filesize_mb":  "25 MB"
+}
