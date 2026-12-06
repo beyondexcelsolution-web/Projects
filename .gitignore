@@ -9,6 +9,7 @@ installer_output/*
 !SmartOrderPro/installer_output/SmartOrderPro_15Day_Demo_Setup.exe
 !KiranaStorePOS/installer_output/KiranaStore_Demo.apk
 !EmployeeOnboarding/installer_output/Corporate_HR_Onboarding.apk
+!AuraSalonPro/installer_output/Aura_Salon_Pro.apk
 *.log
 .env
 .idea/
