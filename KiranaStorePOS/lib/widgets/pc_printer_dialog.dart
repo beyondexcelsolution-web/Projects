@@ -1,0 +1,423 @@
+import 'package:flutter/material.dart';
+import 'package:mobile_scanner/mobile_scanner.dart';
+import '../services/pc_print_bridge_service.dart';
+
+/// Opens the Computer Print Bridge setup dialog/sheet (QR scan or IP entry + Test Print).
+/// Returns `true` if PC printer config was updated/connected.
+Future<bool> showPcPrinterSetupDialog(BuildContext context) async {
+  final res = await showModalBottomSheet<bool>(
+    context: context,
+    isScrollControlled: true,
+    shape: const RoundedRectangleBorder(
+      borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+    ),
+    builder: (ctx) => const _PcPrinterSetupSheet(),
+  );
+  return res == true;
+}
+
+class _PcPrinterSetupSheet extends StatefulWidget {
+  const _PcPrinterSetupSheet();
+
+  @override
+  State<_PcPrinterSetupSheet> createState() => _PcPrinterSetupSheetState();
+}
+
+class _PcPrinterSetupSheetState extends State<_PcPrinterSetupSheet> {
+  final TextEditingController _ipCtrl = TextEditingController();
+  final TextEditingController _portCtrl = TextEditingController(text: '9191');
+  bool _isConnecting = false;
+  bool _isTesting = false;
+  bool _showScanner = false;
+  String? _statusMsg;
+  bool _statusIsError = false;
+  PcBridgeConfig? _config;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadCurrent();
+  }
+
+  @override
+  void dispose() {
+    _ipCtrl.dispose();
+    _portCtrl.dispose();
+    super.dispose();
+  }
+
+  Future<void> _loadCurrent() async {
+    final cfg = await PcPrintBridgeService.getSavedConfig();
+    if (!mounted) return;
+    setState(() {
+      _config = cfg;
+      if (cfg.ip.isNotEmpty) _ipCtrl.text = cfg.ip;
+      _portCtrl.text = '${cfg.port}';
+    });
+  }
+
+  Future<void> _connect(String rawInput, {int? overridePort}) async {
+    setState(() {
+      _isConnecting = true;
+      _statusMsg = null;
+      _statusIsError = false;
+      _showScanner = false;
+    });
+
+    final res = await PcPrintBridgeService.pingAndSave(
+      rawInput,
+      overridePort: overridePort,
+    );
+    if (!mounted) return;
+    await _loadCurrent();
+    if (!mounted) return;
+
+    setState(() {
+      _isConnecting = false;
+      _statusMsg = res.message;
+      _statusIsError = !res.success;
+    });
+  }
+
+  Future<void> _testPrint(bool isBarcode) async {
+    setState(() {
+      _isTesting = true;
+      _statusMsg = null;
+    });
+    final res = isBarcode
+        ? await PcPrintBridgeService.testPrintBarcodeOnPc()
+        : await PcPrintBridgeService.testPrintBillOnPc();
+    if (!mounted) return;
+    setState(() {
+      _isTesting = false;
+      _statusMsg = res.message;
+      _statusIsError = !res.success;
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final cfg = _config;
+
+    return SafeArea(
+      child: Padding(
+        padding: EdgeInsets.only(
+          left: 16,
+          right: 16,
+          top: 14,
+          bottom: MediaQuery.of(context).viewInsets.bottom + 16,
+        ),
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              // Header
+              Row(
+                children: [
+                  Container(
+                    padding: const EdgeInsets.all(8),
+                    decoration: BoxDecoration(
+                      color: Colors.deepPurple.shade50,
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: Icon(Icons.computer, color: Colors.deepPurple.shade700),
+                  ),
+                  const SizedBox(width: 10),
+                  const Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Computer Printer (USB / Dongle)',
+                          style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+                        ),
+                        Text(
+                          'Mobile ➔ Wi-Fi / Hotspot ➔ Shop PC ➔ Printers',
+                          style: TextStyle(fontSize: 11, color: Colors.black54),
+                        ),
+                      ],
+                    ),
+                  ),
+                  IconButton(
+                    icon: const Icon(Icons.close),
+                    onPressed: () => Navigator.pop(context, cfg?.isConfigured == true),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 10),
+
+              // Quick Instructions
+              Container(
+                padding: const EdgeInsets.all(10),
+                decoration: BoxDecoration(
+                  color: Colors.amber.shade50,
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(color: Colors.amber.shade200),
+                ),
+                child: const Text(
+                  '1. Computer me "KiranaPrintBridge.exe" open karein aur apne USB/Dongle printers select karein.\n'
+                  '2. Phone aur Computer ko ek hi Wi-Fi (ya Phone Hotspot) se jodein.\n'
+                  '3. Neeche "Scan Computer QR" dabakar PC screen wala QR scan karein.',
+                  style: TextStyle(fontSize: 11, color: Colors.black87, height: 1.35),
+                ),
+              ),
+              const SizedBox(height: 12),
+
+              // QR Scanner Toggle
+              if (_showScanner) ...[
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(12),
+                  child: SizedBox(
+                    height: 210,
+                    width: double.infinity,
+                    child: Stack(
+                      children: [
+                        MobileScanner(
+                          onDetect: (capture) {
+                            for (final b in capture.barcodes) {
+                              final raw = b.rawValue ?? '';
+                              if (raw.startsWith('KIRANA_PC:') || RegExp(r'^\d+\.\d+\.\d+\.\d+').hasMatch(raw)) {
+                                _connect(raw);
+                                break;
+                              }
+                            }
+                          },
+                        ),
+                        Positioned(
+                          right: 8,
+                          top: 8,
+                          child: IconButton.filled(
+                            icon: const Icon(Icons.close),
+                            onPressed: () => setState(() => _showScanner = false),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 10),
+              ] else ...[
+                SizedBox(
+                  width: double.infinity,
+                  child: FilledButton.icon(
+                    style: FilledButton.styleFrom(
+                      backgroundColor: Colors.deepPurple.shade700,
+                      padding: const EdgeInsets.symmetric(vertical: 12),
+                    ),
+                    icon: const Icon(Icons.qr_code_scanner),
+                    label: const Text(
+                      '📷 Scan Computer QR Code',
+                      style: TextStyle(fontWeight: FontWeight.bold),
+                    ),
+                    onPressed: _isConnecting ? null : () => setState(() => _showScanner = true),
+                  ),
+                ),
+                const SizedBox(height: 10),
+              ],
+
+              // Manual IP + Port
+              Row(
+                children: [
+                  Expanded(
+                    flex: 3,
+                    child: TextField(
+                      controller: _ipCtrl,
+                      keyboardType: TextInputType.number,
+                      decoration: const InputDecoration(
+                        labelText: 'Computer IP',
+                        hintText: '192.168.1.36',
+                        isDense: true,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    flex: 1,
+                    child: TextField(
+                      controller: _portCtrl,
+                      keyboardType: TextInputType.number,
+                      decoration: const InputDecoration(
+                        labelText: 'Port',
+                        isDense: true,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  FilledButton(
+                    style: FilledButton.styleFrom(backgroundColor: Colors.teal.shade800),
+                    onPressed: _isConnecting
+                        ? null
+                        : () => _connect(
+                              _ipCtrl.text.trim(),
+                              overridePort: int.tryParse(_portCtrl.text.trim()) ?? 9191,
+                            ),
+                    child: _isConnecting
+                        ? const SizedBox(
+                            width: 16,
+                            height: 16,
+                            child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2),
+                          )
+                        : const Text('Connect'),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 10),
+
+              if (_statusMsg != null)
+                Container(
+                  width: double.infinity,
+                  margin: const EdgeInsets.only(bottom: 10),
+                  padding: const EdgeInsets.all(10),
+                  decoration: BoxDecoration(
+                    color: _statusIsError ? Colors.red.shade50 : Colors.green.shade50,
+                    borderRadius: BorderRadius.circular(8),
+                    border: Border.all(color: _statusIsError ? Colors.red.shade200 : Colors.green.shade300),
+                  ),
+                  child: Text(
+                    _statusMsg!,
+                    style: TextStyle(
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w600,
+                      color: _statusIsError ? Colors.red.shade900 : Colors.green.shade900,
+                    ),
+                  ),
+                ),
+
+              // Connected PC Printer Details + Format + Tests
+              if (cfg != null && cfg.isConfigured) ...[
+                Container(
+                  padding: const EdgeInsets.all(10),
+                  decoration: BoxDecoration(
+                    color: Colors.teal.shade50.withOpacity(0.5),
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(color: Colors.teal.shade200),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Connected PC: ${cfg.ip}:${cfg.port}',
+                        style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12.5, color: Colors.teal.shade900),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        'Bill Printer: ${cfg.billPrinter.isNotEmpty ? cfg.billPrinter : "PC Default"}',
+                        style: const TextStyle(fontSize: 11.5),
+                      ),
+                      Text(
+                        'Barcode Printer: ${cfg.barcodePrinter.isNotEmpty ? cfg.barcodePrinter : "PC Default"}',
+                        style: const TextStyle(fontSize: 11.5),
+                      ),
+                      const SizedBox(height: 8),
+                      Row(
+                        children: [
+                          const Text('Bill Size:', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.bold)),
+                          const SizedBox(width: 8),
+                          ChoiceChip(
+                            label: const Text('58mm', style: TextStyle(fontSize: 11)),
+                            selected: cfg.paperMm == '58',
+                            onSelected: (s) async {
+                              if (!s) return;
+                              await PcPrintBridgeService.saveFormatPrefs(paperMm: '58');
+                              await _loadCurrent();
+                            },
+                          ),
+                          const SizedBox(width: 6),
+                          ChoiceChip(
+                            label: const Text('80mm', style: TextStyle(fontSize: 11)),
+                            selected: cfg.paperMm == '80',
+                            onSelected: (s) async {
+                              if (!s) return;
+                              await PcPrintBridgeService.saveFormatPrefs(paperMm: '80');
+                              await _loadCurrent();
+                            },
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 4),
+                      Wrap(
+                        spacing: 6,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [
+                          const Text('Barcode:', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.bold)),
+                          ChoiceChip(
+                            label: const Text('50x30 TSPL', style: TextStyle(fontSize: 10.5)),
+                            selected: cfg.barcodeMode == 'TSPL_50X30',
+                            onSelected: (s) async {
+                              if (!s) return;
+                              await PcPrintBridgeService.saveFormatPrefs(barcodeMode: 'TSPL_50X30');
+                              await _loadCurrent();
+                            },
+                          ),
+                          ChoiceChip(
+                            label: const Text('40x25 TSPL', style: TextStyle(fontSize: 10.5)),
+                            selected: cfg.barcodeMode == 'TSPL_40X25',
+                            onSelected: (s) async {
+                              if (!s) return;
+                              await PcPrintBridgeService.saveFormatPrefs(barcodeMode: 'TSPL_40X25');
+                              await _loadCurrent();
+                            },
+                          ),
+                          ChoiceChip(
+                            label: const Text('58mm Thermal', style: TextStyle(fontSize: 10.5)),
+                            selected: cfg.barcodeMode == 'ESCPOS_58',
+                            onSelected: (s) async {
+                              if (!s) return;
+                              await PcPrintBridgeService.saveFormatPrefs(barcodeMode: 'ESCPOS_58');
+                              await _loadCurrent();
+                            },
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 10),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: OutlinedButton.icon(
+                              icon: const Icon(Icons.receipt_long, size: 16),
+                              label: const Text('Test Bill', style: TextStyle(fontSize: 12)),
+                              onPressed: _isTesting ? null : () => _testPrint(false),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: OutlinedButton.icon(
+                              icon: const Icon(Icons.qr_code_2, size: 16),
+                              label: const Text('Test Barcode', style: TextStyle(fontSize: 12)),
+                              onPressed: _isTesting ? null : () => _testPrint(true),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    TextButton.icon(
+                      icon: const Icon(Icons.link_off, size: 16, color: Colors.red),
+                      label: const Text('Disconnect PC', style: TextStyle(color: Colors.red, fontSize: 12)),
+                      onPressed: () async {
+                        await PcPrintBridgeService.disconnectPc();
+                        if (!context.mounted) return;
+                        Navigator.pop(context, true);
+                      },
+                    ),
+                    FilledButton(
+                      style: FilledButton.styleFrom(backgroundColor: Colors.green.shade800),
+                      onPressed: () => Navigator.pop(context, true),
+                      child: const Text('Done ✓'),
+                    ),
+                  ],
+                ),
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}

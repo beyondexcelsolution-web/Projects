@@ -11,6 +11,7 @@ import '../database/db_helper.dart';
 import '../services/scanner_feedback_service.dart';
 import '../services/printer_service.dart';
 import '../widgets/bluetooth_printer_picker.dart';
+import '../widgets/pc_printer_dialog.dart';
 import 'receipt_screen.dart';
 import 'app_update_screen.dart';
 import 'login_screen.dart';
@@ -1827,6 +1828,17 @@ class _PosBillingScreenState extends State<PosBillingScreen> {
                       ),
                     );
                   }
+                } else if (val == 'pc_printer') {
+                  final messenger = ScaffoldMessenger.of(context);
+                  final changed = await showPcPrinterSetupDialog(context);
+                  if (changed && mounted) {
+                    messenger.showSnackBar(
+                      const SnackBar(
+                        content: Text('✅ PC / Computer Printer connected & saved!'),
+                        backgroundColor: Colors.green,
+                      ),
+                    );
+                  }
                 } else if (val == 'updates') {
                   Navigator.push(
                     context,
@@ -1848,6 +1860,16 @@ class _PosBillingScreenState extends State<PosBillingScreen> {
                       Icon(Icons.print, size: 18, color: Colors.teal),
                       SizedBox(width: 8),
                       Text('Bluetooth Bill Printer'),
+                    ],
+                  ),
+                ),
+                const PopupMenuItem(
+                  value: 'pc_printer',
+                  child: Row(
+                    children: [
+                      Icon(Icons.computer, size: 18, color: Colors.indigo),
+                      SizedBox(width: 8),
+                      Text('Computer / PC Printer (Wi-Fi)'),
                     ],
                   ),
                 ),

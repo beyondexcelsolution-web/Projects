@@ -7,16 +7,27 @@ import '../models/product.dart';
 import '../models/invoice.dart';
 import '../models/invoice_item.dart';
 import 'bluetooth_printer_service.dart';
+import 'pc_print_bridge_service.dart';
 
 class PrinterService {
-  /// Prints 50mm x 30mm barcode stickers via saved Bluetooth Barcode Printer (TSPL/ESC-POS),
-  /// or falls back to Android PDF / Wi-Fi print if no Bluetooth barcode printer is saved.
+  /// Prints 50mm x 30mm barcode stickers via saved PC Bridge or Bluetooth Barcode Printer (TSPL/ESC-POS),
+  /// or falls back to Android PDF / Wi-Fi print if neither printer is configured.
   static Future<BtPrintResult> printProductLabel({
     required Product product,
     required String storeName,
     int labelCopies = 1,
     String? overrideMode,
   }) async {
+    final pcConfig = await PcPrintBridgeService.getSavedConfig();
+    if (pcConfig.isBarcodeActive) {
+      return await PcPrintBridgeService.sendBarcodeToPc(
+        product: product,
+        storeName: storeName,
+        copies: labelCopies,
+        overrideMode: overrideMode,
+      );
+    }
+
     final btPrinter = await BluetoothPrinterService.getSavedBarcodePrinter();
     if (btPrinter != null) {
       return await BluetoothPrinterService.printBarcodeLabelViaBluetooth(
@@ -221,6 +232,17 @@ class PrinterService {
     required String storePhone,
     required String storeAddress,
   }) async {
+    final pcConfig = await PcPrintBridgeService.getSavedConfig();
+    if (pcConfig.isBillActive) {
+      return await PcPrintBridgeService.sendBillToPc(
+        invoice: invoice,
+        items: items,
+        storeName: storeName,
+        storePhone: storePhone,
+        storeAddress: storeAddress,
+      );
+    }
+
     final btPrinter = await BluetoothPrinterService.getSavedBillPrinter();
     if (btPrinter != null) {
       return await BluetoothPrinterService.printReceiptViaBluetooth(

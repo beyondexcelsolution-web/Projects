@@ -4,7 +4,9 @@ import '../models/product.dart';
 import '../database/db_helper.dart';
 import '../services/printer_service.dart';
 import '../services/bluetooth_printer_service.dart';
+import '../services/pc_print_bridge_service.dart';
 import '../widgets/bluetooth_printer_picker.dart';
+import '../widgets/pc_printer_dialog.dart';
 
 class BarcodeLabelScreen extends StatefulWidget {
   final Product product;
@@ -21,6 +23,7 @@ class _BarcodeLabelScreenState extends State<BarcodeLabelScreen> {
   bool _isLoading = false;
   BtPrinterDevice? _barcodePrinter;
   String _barcodeMode = 'TSPL_50X30';
+  PcBridgeConfig? _pcConfig;
 
   @override
   void initState() {
@@ -33,11 +36,13 @@ class _BarcodeLabelScreenState extends State<BarcodeLabelScreen> {
     final name = await DatabaseHelper.instance.getSetting('store_name', defaultValue: 'Shri Kirana Store');
     final printer = await BluetoothPrinterService.getSavedBarcodePrinter();
     final mode = await BluetoothPrinterService.getBarcodeMode();
+    final pcConfig = await PcPrintBridgeService.getSavedConfig();
     if (mounted) {
       setState(() {
         _storeName = name;
         _barcodePrinter = printer;
         _barcodeMode = mode;
+        _pcConfig = pcConfig;
       });
     }
   }
@@ -63,8 +68,9 @@ class _BarcodeLabelScreenState extends State<BarcodeLabelScreen> {
       return;
     }
 
+    final pcConfig = await PcPrintBridgeService.getSavedConfig();
     final savedPrinter = await BluetoothPrinterService.getSavedBarcodePrinter();
-    if (savedPrinter == null) {
+    if (!pcConfig.isBarcodeActive && savedPrinter == null) {
       if (!mounted) return;
       final choice = await showDialog<String>(
         context: context,
@@ -72,13 +78,13 @@ class _BarcodeLabelScreenState extends State<BarcodeLabelScreen> {
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
           title: const Row(
             children: [
-              Icon(Icons.bluetooth, color: Colors.indigo),
+              Icon(Icons.qr_code_2, color: Colors.indigo),
               SizedBox(width: 8),
               Expanded(child: Text('Select Barcode Printer', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold))),
             ],
           ),
           content: const Text(
-            'Abhi koi Bluetooth Barcode Printer connect nahi hai.\n\nAap abhi Bluetooth Barcode Printer connect karke seedha stickers nikal sakte hain, ya PDF Print kar sakte hain.',
+            'Abhi koi PC ya Bluetooth Barcode Printer connect nahi hai.\n\nAap Computer se USB/Dongle barcode printer connect kar sakte hain, Bluetooth Printer jod sakte hain, ya PDF Print kar sakte hain.',
             style: TextStyle(fontSize: 13),
           ),
           actions: [
@@ -86,11 +92,16 @@ class _BarcodeLabelScreenState extends State<BarcodeLabelScreen> {
               onPressed: () => Navigator.pop(ctx, 'pdf'),
               child: const Text('PDF / Wi-Fi Print'),
             ),
-            FilledButton.icon(
-              style: FilledButton.styleFrom(backgroundColor: Colors.indigo.shade700),
-              icon: const Icon(Icons.bluetooth_connected, size: 18),
-              label: const Text('Connect Barcode Printer'),
+            OutlinedButton.icon(
+              icon: const Icon(Icons.bluetooth_connected, size: 17),
+              label: const Text('Bluetooth'),
               onPressed: () => Navigator.pop(ctx, 'bt'),
+            ),
+            FilledButton.icon(
+              style: FilledButton.styleFrom(backgroundColor: Colors.teal.shade800),
+              icon: const Icon(Icons.computer, size: 17),
+              label: const Text('Computer Printer'),
+              onPressed: () => Navigator.pop(ctx, 'pc'),
             ),
           ],
         ),
@@ -101,18 +112,26 @@ class _BarcodeLabelScreenState extends State<BarcodeLabelScreen> {
         await _printStickers(forcePdf: true);
         return;
       }
-      final connected = await showBluetoothPrinterPicker(context, role: PrinterTargetRole.barcode);
-      if (!connected || !mounted) return;
-      await _loadStoreName();
+      if (choice == 'pc') {
+        final connected = await showPcPrinterSetupDialog(context);
+        if (!connected || !mounted) return;
+        await _loadStoreName();
+        final refreshedPc = await PcPrintBridgeService.getSavedConfig();
+        if (!refreshedPc.isBarcodeActive) return;
+      } else {
+        final connected = await showBluetoothPrinterPicker(context, role: PrinterTargetRole.barcode);
+        if (!connected || !mounted) return;
+        await _loadStoreName();
+      }
     }
 
     setState(() => _isLoading = true);
     try {
-      final res = await BluetoothPrinterService.printBarcodeLabelViaBluetooth(
+      final res = await PrinterService.printProductLabel(
         product: widget.product,
         storeName: _storeName,
-        copies: _copies,
-        overrideMode: _barcodeMode,
+        labelCopies: _copies,
+        overrideMode: (_pcConfig?.isBarcodeActive ?? false) ? null : _barcodeMode,
       );
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
@@ -311,56 +330,85 @@ class _BarcodeLabelScreenState extends State<BarcodeLabelScreen> {
           ),
           const SizedBox(height: 18),
 
-          // Connected Bluetooth Barcode Printer Card
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-            decoration: BoxDecoration(
-              color: _barcodePrinter != null ? Colors.indigo.shade50 : Colors.grey.shade100,
-              borderRadius: BorderRadius.circular(10),
-              border: Border.all(
-                color: _barcodePrinter != null ? Colors.indigo.shade300 : Colors.grey.shade300,
-              ),
-            ),
-            child: Row(
-              children: [
-                Icon(
-                  _barcodePrinter != null ? Icons.bluetooth_connected : Icons.bluetooth,
-                  size: 18,
-                  color: _barcodePrinter != null ? Colors.indigo.shade800 : Colors.grey.shade700,
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        _barcodePrinter != null
-                            ? '${_barcodePrinter!.name} ($_barcodeMode)'
-                            : 'Bluetooth Barcode Printer not connected',
-                        style: TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w600,
-                          color: _barcodePrinter != null ? Colors.indigo.shade900 : Colors.black87,
-                        ),
-                      ),
-                      if (_barcodePrinter != null)
-                        Text(
-                          _barcodePrinter!.address,
-                          style: const TextStyle(fontSize: 10, color: Colors.black54),
-                        ),
-                    ],
+          // Connected Barcode Printer Card (PC Bridge or Bluetooth)
+          Builder(
+            builder: (context) {
+              final pcBarcode = (_pcConfig?.isBarcodeActive ?? false);
+              final hasAny = pcBarcode || _barcodePrinter != null;
+              return Container(
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                decoration: BoxDecoration(
+                  color: hasAny ? Colors.indigo.shade50 : Colors.grey.shade100,
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(
+                    color: hasAny ? Colors.indigo.shade300 : Colors.grey.shade300,
                   ),
                 ),
-                TextButton(
-                  style: TextButton.styleFrom(visualDensity: VisualDensity.compact),
-                  onPressed: () async {
-                    final changed = await showBluetoothPrinterPicker(context, role: PrinterTargetRole.barcode);
-                    if (changed && mounted) await _loadStoreName();
-                  },
-                  child: Text(_barcodePrinter != null ? 'Change' : 'Connect'),
+                child: Row(
+                  children: [
+                    Icon(
+                      pcBarcode
+                          ? Icons.computer
+                          : (_barcodePrinter != null ? Icons.bluetooth_connected : Icons.qr_code_2),
+                      size: 18,
+                      color: hasAny ? Colors.indigo.shade800 : Colors.grey.shade700,
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            pcBarcode
+                                ? 'PC Barcode: ${_pcConfig!.barcodePrinter} (${_pcConfig!.barcodeMode})'
+                                : (_barcodePrinter != null
+                                    ? '${_barcodePrinter!.name} ($_barcodeMode)'
+                                    : 'PC / Bluetooth Barcode Printer not connected'),
+                            style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                              color: hasAny ? Colors.indigo.shade900 : Colors.black87,
+                            ),
+                          ),
+                          if (pcBarcode)
+                            Text(
+                              'PC IP: ${_pcConfig!.ip}:${_pcConfig!.port}',
+                              style: const TextStyle(fontSize: 10, color: Colors.black54),
+                            )
+                          else if (_barcodePrinter != null)
+                            Text(
+                              _barcodePrinter!.address,
+                              style: const TextStyle(fontSize: 10, color: Colors.black54),
+                            ),
+                        ],
+                      ),
+                    ),
+                    TextButton(
+                      style: TextButton.styleFrom(visualDensity: VisualDensity.compact),
+                      onPressed: () async {
+                        if (pcBarcode) {
+                          final changed = await showPcPrinterSetupDialog(context);
+                          if (changed && mounted) await _loadStoreName();
+                        } else {
+                          final changed = await showBluetoothPrinterPicker(context, role: PrinterTargetRole.barcode);
+                          if (changed && mounted) await _loadStoreName();
+                        }
+                      },
+                      child: Text(hasAny ? 'Change' : 'Connect BT'),
+                    ),
+                    if (!pcBarcode)
+                      TextButton(
+                        style: TextButton.styleFrom(visualDensity: VisualDensity.compact),
+                        onPressed: () async {
+                          final changed = await showPcPrinterSetupDialog(context);
+                          if (changed && mounted) await _loadStoreName();
+                        },
+                        child: const Text('PC Setup'),
+                      ),
+                  ],
                 ),
-              ],
-            ),
+              );
+            },
           ),
           const SizedBox(height: 14),
 
@@ -372,9 +420,11 @@ class _BarcodeLabelScreenState extends State<BarcodeLabelScreen> {
             label: Text(
               _isLoading
                   ? 'Sending to Printer...'
-                  : (_barcodePrinter != null
-                      ? 'Print $_copies Stickers on ${_barcodePrinter!.name}'
-                      : 'Print $_copies Labels (Bluetooth / PDF)'),
+                  : ((_pcConfig?.isBarcodeActive ?? false)
+                      ? 'Print $_copies Stickers on PC (${_pcConfig!.barcodePrinter})'
+                      : (_barcodePrinter != null
+                          ? 'Print $_copies Stickers on ${_barcodePrinter!.name}'
+                          : 'Print $_copies Labels (PC / BT / PDF)')),
               style: const TextStyle(fontSize: 15),
             ),
             style: FilledButton.styleFrom(

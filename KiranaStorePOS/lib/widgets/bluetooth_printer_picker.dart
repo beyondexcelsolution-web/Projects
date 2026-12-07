@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../services/bluetooth_printer_service.dart';
+import '../services/pc_print_bridge_service.dart';
 
 enum PrinterTargetRole { bill, barcode }
 
@@ -89,8 +90,10 @@ class _BluetoothPrinterPickerSheetState extends State<_BluetoothPrinterPickerShe
       await BluetoothPrinterService.connect(device.address);
       if (widget.role == PrinterTargetRole.bill) {
         await BluetoothPrinterService.saveBillPrinter(device, paperMm: _billPaperMm);
+        await PcPrintBridgeService.setBillPrintMode('BLUETOOTH');
       } else {
         await BluetoothPrinterService.saveBarcodePrinter(device, mode: _barcodeMode);
+        await PcPrintBridgeService.setBarcodePrintMode('BLUETOOTH');
       }
       if (!mounted) return;
       Navigator.pop(context, true);

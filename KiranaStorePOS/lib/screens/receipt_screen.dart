@@ -6,7 +6,9 @@ import '../models/invoice_item.dart';
 import '../database/db_helper.dart';
 import '../services/printer_service.dart';
 import '../services/bluetooth_printer_service.dart';
+import '../services/pc_print_bridge_service.dart';
 import '../widgets/bluetooth_printer_picker.dart';
+import '../widgets/pc_printer_dialog.dart';
 import 'edit_bill_screen.dart';
 import 'pos_billing_screen.dart';
 
@@ -35,6 +37,7 @@ class _ReceiptScreenState extends State<ReceiptScreen> {
   bool _isSharing = false;
   BtPrinterDevice? _billPrinter;
   String _billPaperMm = '58';
+  PcBridgeConfig? _pcConfig;
   late Invoice _invoice;
   late List<InvoiceItem> _items;
 
@@ -59,6 +62,7 @@ class _ReceiptScreenState extends State<ReceiptScreen> {
     final upi = await DatabaseHelper.instance.getSetting('upi_id', defaultValue: 'kirana@upi');
     final billPrinter = await BluetoothPrinterService.getSavedBillPrinter();
     final paperMm = await BluetoothPrinterService.getBillPaperMm();
+    final pcConfig = await PcPrintBridgeService.getSavedConfig();
     if (mounted) {
       setState(() {
         _storeName = name;
@@ -67,6 +71,7 @@ class _ReceiptScreenState extends State<ReceiptScreen> {
         _upiId = upi;
         _billPrinter = billPrinter;
         _billPaperMm = paperMm;
+        _pcConfig = pcConfig;
       });
     }
   }
@@ -134,8 +139,9 @@ class _ReceiptScreenState extends State<ReceiptScreen> {
       return;
     }
 
+    final pcConfig = await PcPrintBridgeService.getSavedConfig();
     final savedPrinter = await BluetoothPrinterService.getSavedBillPrinter();
-    if (savedPrinter == null) {
+    if (!pcConfig.isBillActive && savedPrinter == null) {
       if (!mounted) return;
       final choice = await showDialog<String>(
         context: context,
@@ -143,13 +149,13 @@ class _ReceiptScreenState extends State<ReceiptScreen> {
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
           title: const Row(
             children: [
-              Icon(Icons.bluetooth, color: Colors.teal),
+              Icon(Icons.print, color: Colors.teal),
               SizedBox(width: 8),
               Expanded(child: Text('Select Print Method', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold))),
             ],
           ),
           content: const Text(
-            'Abhi koi Bluetooth Thermal Printer connect nahi hai.\n\nAap abhi Bluetooth Printer connect karke seedha parchi nikal sakte hain, ya PDF Print kar sakte hain.',
+            'Abhi koi PC ya Bluetooth Thermal Printer connect nahi hai.\n\nAap Computer se USB/Dongle printer connect kar sakte hain, Bluetooth Printer jod sakte hain, ya PDF Print kar sakte hain.',
             style: TextStyle(fontSize: 13),
           ),
           actions: [
@@ -157,11 +163,16 @@ class _ReceiptScreenState extends State<ReceiptScreen> {
               onPressed: () => Navigator.pop(ctx, 'pdf'),
               child: const Text('PDF / Wi-Fi Print'),
             ),
+            OutlinedButton.icon(
+              icon: const Icon(Icons.bluetooth_connected, size: 17),
+              label: const Text('Bluetooth Printer'),
+              onPressed: () => Navigator.pop(ctx, 'bt'),
+            ),
             FilledButton.icon(
               style: FilledButton.styleFrom(backgroundColor: Colors.teal.shade800),
-              icon: const Icon(Icons.bluetooth_connected, size: 18),
-              label: const Text('Connect Bluetooth Printer'),
-              onPressed: () => Navigator.pop(ctx, 'bt'),
+              icon: const Icon(Icons.computer, size: 17),
+              label: const Text('Computer Printer (Wi-Fi)'),
+              onPressed: () => Navigator.pop(ctx, 'pc'),
             ),
           ],
         ),
@@ -172,14 +183,22 @@ class _ReceiptScreenState extends State<ReceiptScreen> {
         await _printReceipt(forcePdf: true);
         return;
       }
-      final connected = await showBluetoothPrinterPicker(context, role: PrinterTargetRole.bill);
-      if (!connected || !mounted) return;
-      await _loadStoreSettings();
+      if (choice == 'pc') {
+        final connected = await showPcPrinterSetupDialog(context);
+        if (!connected || !mounted) return;
+        await _loadStoreSettings();
+        final refreshedPc = await PcPrintBridgeService.getSavedConfig();
+        if (!refreshedPc.isBillActive) return;
+      } else {
+        final connected = await showBluetoothPrinterPicker(context, role: PrinterTargetRole.bill);
+        if (!connected || !mounted) return;
+        await _loadStoreSettings();
+      }
     }
 
     setState(() => _isPrinting = true);
     try {
-      final res = await BluetoothPrinterService.printReceiptViaBluetooth(
+      final res = await PrinterService.printReceipt(
         invoice: _invoice,
         items: _items,
         storeName: _storeName,
@@ -472,46 +491,70 @@ class _ReceiptScreenState extends State<ReceiptScreen> {
           ),
           const SizedBox(height: 10),
 
-          // Connected Bluetooth Printer Status Strip
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-            decoration: BoxDecoration(
-              color: _billPrinter != null ? Colors.teal.shade50 : Colors.grey.shade100,
-              borderRadius: BorderRadius.circular(10),
-              border: Border.all(
-                color: _billPrinter != null ? Colors.teal.shade300 : Colors.grey.shade300,
-              ),
-            ),
-            child: Row(
-              children: [
-                Icon(
-                  _billPrinter != null ? Icons.bluetooth_connected : Icons.bluetooth,
-                  size: 18,
-                  color: _billPrinter != null ? Colors.teal.shade800 : Colors.grey.shade700,
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Text(
-                    _billPrinter != null
-                        ? 'Printer: ${_billPrinter!.name} (${_billPaperMm}mm)'
-                        : 'Bluetooth Bill Printer not connected',
-                    style: TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w600,
-                      color: _billPrinter != null ? Colors.teal.shade900 : Colors.black87,
-                    ),
+          // Connected Printer Status Strip (PC Bridge or Bluetooth)
+          Builder(
+            builder: (context) {
+              final pcBill = (_pcConfig?.isBillActive ?? false);
+              final hasAny = pcBill || _billPrinter != null;
+              return Container(
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                decoration: BoxDecoration(
+                  color: hasAny ? Colors.teal.shade50 : Colors.grey.shade100,
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(
+                    color: hasAny ? Colors.teal.shade300 : Colors.grey.shade300,
                   ),
                 ),
-                TextButton(
-                  style: TextButton.styleFrom(visualDensity: VisualDensity.compact),
-                  onPressed: () async {
-                    final changed = await showBluetoothPrinterPicker(context, role: PrinterTargetRole.bill);
-                    if (changed && mounted) await _loadStoreSettings();
-                  },
-                  child: Text(_billPrinter != null ? 'Change' : 'Connect'),
+                child: Row(
+                  children: [
+                    Icon(
+                      pcBill
+                          ? Icons.computer
+                          : (_billPrinter != null ? Icons.bluetooth_connected : Icons.print_disabled),
+                      size: 18,
+                      color: hasAny ? Colors.teal.shade800 : Colors.grey.shade700,
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        pcBill
+                            ? 'PC Printer: ${_pcConfig!.billPrinter} (${_pcConfig!.ip})'
+                            : (_billPrinter != null
+                                ? 'Bluetooth: ${_billPrinter!.name} (${_billPaperMm}mm)'
+                                : 'PC / Bluetooth Bill Printer not connected'),
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                          color: hasAny ? Colors.teal.shade900 : Colors.black87,
+                        ),
+                      ),
+                    ),
+                    TextButton(
+                      style: TextButton.styleFrom(visualDensity: VisualDensity.compact),
+                      onPressed: () async {
+                        if (pcBill) {
+                          final changed = await showPcPrinterSetupDialog(context);
+                          if (changed && mounted) await _loadStoreSettings();
+                        } else {
+                          final changed = await showBluetoothPrinterPicker(context, role: PrinterTargetRole.bill);
+                          if (changed && mounted) await _loadStoreSettings();
+                        }
+                      },
+                      child: Text(hasAny ? 'Change' : 'Connect BT'),
+                    ),
+                    if (!pcBill)
+                      TextButton(
+                        style: TextButton.styleFrom(visualDensity: VisualDensity.compact),
+                        onPressed: () async {
+                          final changed = await showPcPrinterSetupDialog(context);
+                          if (changed && mounted) await _loadStoreSettings();
+                        },
+                        child: const Text('PC Setup'),
+                      ),
+                  ],
                 ),
-              ],
-            ),
+              );
+            },
           ),
           const SizedBox(height: 10),
 
@@ -523,9 +566,11 @@ class _ReceiptScreenState extends State<ReceiptScreen> {
             label: Text(
               _isPrinting
                   ? 'Sending to Printer...'
-                  : (_billPrinter != null
-                      ? '🖨️ Print on ${_billPrinter!.name}'
-                      : '🖨️ Print Thermal Receipt (Bluetooth / PDF)'),
+                  : ((_pcConfig?.isBillActive ?? false)
+                      ? '🖥️ Print on PC (${_pcConfig!.billPrinter})'
+                      : (_billPrinter != null
+                          ? '🖨️ Print on ${_billPrinter!.name}'
+                          : '🖨️ Print Thermal Receipt (PC / BT / PDF)')),
             ),
             style: FilledButton.styleFrom(
               padding: const EdgeInsets.symmetric(vertical: 14),

@@ -1,0 +1,415 @@
+import 'dart:convert';
+import 'dart:io';
+import '../database/db_helper.dart';
+import '../models/invoice.dart';
+import '../models/invoice_item.dart';
+import '../models/product.dart';
+import 'bluetooth_printer_service.dart';
+
+class PcBridgeConfig {
+  final String ip;
+  final int port;
+  final String billPrinter;
+  final String barcodePrinter;
+  final String paperMm;
+  final String barcodeMode;
+  final bool isBillActive;
+  final bool isBarcodeActive;
+
+  const PcBridgeConfig({
+    required this.ip,
+    required this.port,
+    required this.billPrinter,
+    required this.barcodePrinter,
+    required this.paperMm,
+    required this.barcodeMode,
+    required this.isBillActive,
+    required this.isBarcodeActive,
+  });
+
+  bool get isConfigured => ip.isNotEmpty;
+}
+
+class PcPingResult {
+  final bool success;
+  final String ip;
+  final int port;
+  final String billPrinter;
+  final String barcodePrinter;
+  final List<String> printers;
+  final String message;
+
+  const PcPingResult({
+    required this.success,
+    required this.ip,
+    required this.port,
+    required this.billPrinter,
+    required this.barcodePrinter,
+    required this.printers,
+    required this.message,
+  });
+}
+
+class PcPrintBridgeService {
+  static const int defaultPort = 9191;
+
+  static const String keyBillPrintMode = 'print_mode_bill'; // 'PC' | 'BLUETOOTH'
+  static const String keyBarcodePrintMode = 'print_mode_barcode'; // 'PC' | 'BLUETOOTH'
+  static const String keyPcIp = 'pc_bridge_ip';
+  static const String keyPcPort = 'pc_bridge_port';
+  static const String keyPcBillPrinter = 'pc_bridge_bill_printer';
+  static const String keyPcBarcodePrinter = 'pc_bridge_barcode_printer';
+  static const String keyPcBillPaperMm = 'pc_bridge_bill_paper_mm';
+  static const String keyPcBarcodeMode = 'pc_bridge_barcode_mode';
+
+  static Future<String> getBillPrintMode() async {
+    return await DatabaseHelper.instance.getSetting(keyBillPrintMode, defaultValue: 'BLUETOOTH');
+  }
+
+  static Future<String> getBarcodePrintMode() async {
+    return await DatabaseHelper.instance.getSetting(keyBarcodePrintMode, defaultValue: 'BLUETOOTH');
+  }
+
+  static Future<void> setBillPrintMode(String mode) async {
+    await DatabaseHelper.instance.setSetting(keyBillPrintMode, mode == 'PC' ? 'PC' : 'BLUETOOTH');
+  }
+
+  static Future<void> setBarcodePrintMode(String mode) async {
+    await DatabaseHelper.instance.setSetting(keyBarcodePrintMode, mode == 'PC' ? 'PC' : 'BLUETOOTH');
+  }
+
+  static Future<PcBridgeConfig> getSavedConfig() async {
+    final db = DatabaseHelper.instance;
+    final ip = (await db.getSetting(keyPcIp)).trim();
+    final portStr = (await db.getSetting(keyPcPort, defaultValue: '$defaultPort')).trim();
+    final billPrinter = (await db.getSetting(keyPcBillPrinter)).trim();
+    final barcodePrinter = (await db.getSetting(keyPcBarcodePrinter)).trim();
+    final paperMm = (await db.getSetting(keyPcBillPaperMm, defaultValue: '58')).trim();
+    final barcodeMode = (await db.getSetting(keyPcBarcodeMode, defaultValue: 'TSPL_50X30')).trim();
+    final billMode = await getBillPrintMode();
+    final barMode = await getBarcodePrintMode();
+
+    return PcBridgeConfig(
+      ip: ip,
+      port: int.tryParse(portStr) ?? defaultPort,
+      billPrinter: billPrinter,
+      barcodePrinter: barcodePrinter,
+      paperMm: paperMm == '80' ? '80' : '58',
+      barcodeMode: (barcodeMode == 'TSPL_40X25' || barcodeMode == 'ESCPOS_58') ? barcodeMode : 'TSPL_50X30',
+      isBillActive: billMode == 'PC' && ip.isNotEmpty,
+      isBarcodeActive: barMode == 'PC' && ip.isNotEmpty,
+    );
+  }
+
+  static Future<void> saveFormatPrefs({String? paperMm, String? barcodeMode}) async {
+    final db = DatabaseHelper.instance;
+    if (paperMm != null) {
+      await db.setSetting(keyPcBillPaperMm, paperMm == '80' ? '80' : '58');
+    }
+    if (barcodeMode != null) {
+      await db.setSetting(keyPcBarcodeMode, barcodeMode);
+    }
+  }
+
+  static Future<void> disconnectPc() async {
+    final db = DatabaseHelper.instance;
+    await db.setSetting(keyPcIp, '');
+    await db.setSetting(keyPcBillPrinter, '');
+    await db.setSetting(keyPcBarcodePrinter, '');
+    await db.setSetting(keyBillPrintMode, 'BLUETOOTH');
+    await db.setSetting(keyBarcodePrintMode, 'BLUETOOTH');
+  }
+
+  /// Parses QR payload ("KIRANA_PC:192.168.1.36:9191") or manual IP ("192.168.1.36" / "192.168.1.36:9191")
+  static ({String ip, int port})? parseEndpoint(String raw) {
+    var clean = raw.trim();
+    if (clean.isEmpty) return null;
+    if (clean.startsWith('KIRANA_PC:')) {
+      clean = clean.substring('KIRANA_PC:'.length).trim();
+    } else if (clean.startsWith('http://')) {
+      clean = clean.substring('http://'.length).trim();
+    }
+    clean = clean.split('/').first.trim();
+    final parts = clean.split(':');
+    final ip = parts[0].trim();
+    if (ip.isEmpty) return null;
+    final port = (parts.length > 1 ? int.tryParse(parts[1].trim()) : null) ?? defaultPort;
+    return (ip: ip, port: port);
+  }
+
+  /// Connects to KiranaPrintBridge running on Shop Computer and saves config if reachable.
+  static Future<PcPingResult> pingAndSave(
+    String rawIpOrQr, {
+    int? overridePort,
+    bool activateBill = true,
+    bool activateBarcode = true,
+  }) async {
+    final parsed = parseEndpoint(rawIpOrQr);
+    if (parsed == null) {
+      return const PcPingResult(
+        success: false,
+        ip: '',
+        port: defaultPort,
+        billPrinter: '',
+        barcodePrinter: '',
+        printers: [],
+        message: 'Valid Computer IP address daalein (jaise 192.168.1.36).',
+      );
+    }
+
+    final ip = parsed.ip;
+    final port = overridePort ?? parsed.port;
+
+    HttpClient? client;
+    try {
+      client = HttpClient()..connectionTimeout = const Duration(seconds: 4);
+      final uri = Uri.parse('http://$ip:$port/ping');
+      final req = await client.getUrl(uri).timeout(const Duration(seconds: 4));
+      final resp = await req.close().timeout(const Duration(seconds: 4));
+
+      if (resp.statusCode != HttpStatus.ok) {
+        return PcPingResult(
+          success: false,
+          ip: ip,
+          port: port,
+          billPrinter: '',
+          barcodePrinter: '',
+          printers: const [],
+          message: 'Computer Bridge error: HTTP ${resp.statusCode}',
+        );
+      }
+
+      final body = await resp.transform(utf8.decoder).join();
+      final decoded = jsonDecode(body);
+      if (decoded is! Map<String, dynamic> || decoded['ok'] != true) {
+        return PcPingResult(
+          success: false,
+          ip: ip,
+          port: port,
+          billPrinter: '',
+          barcodePrinter: '',
+          printers: const [],
+          message: 'Invalid response from Computer Print Bridge.',
+        );
+      }
+
+      final billPrinter = (decoded['billPrinter']?.toString() ?? '').trim();
+      final barcodePrinter = (decoded['barcodePrinter']?.toString() ?? '').trim();
+      final printers = (decoded['printers'] is List)
+          ? (decoded['printers'] as List).map((e) => e.toString()).toList()
+          : <String>[];
+
+      final db = DatabaseHelper.instance;
+      await db.setSetting(keyPcIp, ip);
+      await db.setSetting(keyPcPort, '$port');
+      await db.setSetting(keyPcBillPrinter, billPrinter);
+      await db.setSetting(keyPcBarcodePrinter, barcodePrinter);
+      if (activateBill) {
+        await db.setSetting(keyBillPrintMode, 'PC');
+      }
+      if (activateBarcode) {
+        await db.setSetting(keyBarcodePrintMode, 'PC');
+      }
+
+      return PcPingResult(
+        success: true,
+        ip: ip,
+        port: port,
+        billPrinter: billPrinter,
+        barcodePrinter: barcodePrinter,
+        printers: printers,
+        message: 'Computer ($ip:$port) successfully connected!',
+      );
+    } catch (e) {
+      return PcPingResult(
+        success: false,
+        ip: ip,
+        port: port,
+        billPrinter: '',
+        barcodePrinter: '',
+        printers: const [],
+        message:
+            'Computer ($ip:$port) connect nahi hua. Check karein:\n1) PC me KiranaPrintBridge.exe chalu hai\n2) Mobile aur PC ek hi Wi-Fi / Hotspot par hain\n3) PC me "Allow Windows Firewall" dabaya hai.',
+      );
+    } finally {
+      client?.close(force: true);
+    }
+  }
+
+  static Future<BtPrintResult> _postRawToPc({
+    required String ip,
+    required int port,
+    required String role,
+    required List<int> bytes,
+    required String fallbackText,
+  }) async {
+    HttpClient? client;
+    try {
+      client = HttpClient()..connectionTimeout = const Duration(seconds: 4);
+      final uri = Uri.parse('http://$ip:$port/print-raw');
+      final req = await client.postUrl(uri).timeout(const Duration(seconds: 4));
+      req.headers.contentType = ContentType.json;
+      req.write(jsonEncode({
+        'role': role,
+        'data_base64': base64Encode(bytes),
+        'fallback_text': fallbackText,
+      }));
+
+      final resp = await req.close().timeout(const Duration(seconds: 6));
+      final body = await resp.transform(utf8.decoder).join();
+      final decoded = jsonDecode(body);
+
+      if (resp.statusCode == HttpStatus.ok && decoded is Map<String, dynamic> && decoded['ok'] == true) {
+        final msg = decoded['message']?.toString() ?? 'Printed on Computer Printer!';
+        return BtPrintResult(success: true, message: msg);
+      }
+
+      final err = (decoded is Map<String, dynamic> ? decoded['error']?.toString() : null) ??
+          'PC Print error HTTP ${resp.statusCode}';
+      return BtPrintResult(success: false, message: err);
+    } catch (e) {
+      return BtPrintResult(
+        success: false,
+        message: 'Computer Printer ($ip:$port) reach nahi hua. Check karein ki PC aur Bridge ON hain.',
+      );
+    } finally {
+      client?.close(force: true);
+    }
+  }
+
+  static Future<BtPrintResult> sendBillToPc({
+    required Invoice invoice,
+    required List<InvoiceItem> items,
+    required String storeName,
+    required String storePhone,
+    required String storeAddress,
+  }) async {
+    final cfg = await getSavedConfig();
+    if (!cfg.isConfigured) {
+      return const BtPrintResult(
+        success: false,
+        printerNotConfigured: true,
+        message: 'Computer Printer IP set nahi hai.',
+      );
+    }
+
+    final bytes = BluetoothPrinterService.buildReceiptEscPosBytes(
+      invoice: invoice,
+      items: items,
+      storeName: storeName,
+      storePhone: storePhone,
+      storeAddress: storeAddress,
+      paperMm: cfg.paperMm,
+    );
+
+    final plain = StringBuffer()
+      ..writeln(storeName.toUpperCase())
+      ..writeln('--------------------------------')
+      ..writeln('Bill: ${invoice.invoiceNumber}')
+      ..writeln('Cust: ${invoice.customerName}')
+      ..writeln('--------------------------------');
+    for (final it in items) {
+      final q = it.quantity % 1 == 0 ? '${it.quantity.toInt()}' : it.quantity.toStringAsFixed(2);
+      plain.writeln('${it.productName} x$q = Rs.${it.subtotal.toStringAsFixed(2)}');
+    }
+    plain
+      ..writeln('--------------------------------')
+      ..writeln('TOTAL: Rs.${invoice.totalAmount.toStringAsFixed(2)}')
+      ..writeln('Payment: ${invoice.paymentMode.toUpperCase()}');
+
+    return await _postRawToPc(
+      ip: cfg.ip,
+      port: cfg.port,
+      role: 'bill',
+      bytes: bytes,
+      fallbackText: plain.toString(),
+    );
+  }
+
+  static Future<BtPrintResult> sendBarcodeToPc({
+    required Product product,
+    required String storeName,
+    int copies = 1,
+    String? overrideMode,
+  }) async {
+    final cfg = await getSavedConfig();
+    if (!cfg.isConfigured) {
+      return const BtPrintResult(
+        success: false,
+        printerNotConfigured: true,
+        message: 'Computer Printer IP set nahi hai.',
+      );
+    }
+
+    final mode = overrideMode ?? cfg.barcodeMode;
+    final bytes = BluetoothPrinterService.buildBarcodeLabelBytes(
+      product: product,
+      storeName: storeName,
+      copies: copies,
+      mode: mode,
+    );
+
+    final fallback = '${storeName.toUpperCase()}\n${product.name} (${product.unit})\n'
+        'Barcode: ${product.barcode}\nMRP: Rs.${product.sellingPrice.toStringAsFixed(2)} | SKS: Rs.${product.sksPrice.toStringAsFixed(2)}';
+
+    return await _postRawToPc(
+      ip: cfg.ip,
+      port: cfg.port,
+      role: 'barcode',
+      bytes: bytes,
+      fallbackText: fallback,
+    );
+  }
+
+  static Future<BtPrintResult> testPrintBillOnPc() async {
+    final cfg = await getSavedConfig();
+    if (!cfg.isConfigured) {
+      return const BtPrintResult(success: false, printerNotConfigured: true, message: 'Pehle PC connect karein.');
+    }
+    final storeName = await DatabaseHelper.instance.getSetting('store_name', defaultValue: 'Shri Kirana Store');
+    final inv = Invoice(
+      invoiceNumber: 'TEST-PC-001',
+      customerName: 'Test Customer',
+      totalAmount: 100.0,
+      totalCost: 80.0,
+      totalProfit: 20.0,
+      paymentMode: 'Cash',
+      createdAt: DateTime.now().toIso8601String(),
+    );
+    final item = InvoiceItem(
+      invoiceId: 0,
+      productId: 0,
+      productName: 'Sample Item 1kg',
+      barcode: '8901234567890',
+      quantity: 1,
+      unit: '1kg',
+      costPrice: 80.0,
+      sellingPrice: 100.0,
+    );
+    return await sendBillToPc(
+      invoice: inv,
+      items: [item],
+      storeName: storeName,
+      storePhone: '',
+      storeAddress: 'PC Print Bridge Test (${cfg.paperMm}mm)',
+    );
+  }
+
+  static Future<BtPrintResult> testPrintBarcodeOnPc() async {
+    final cfg = await getSavedConfig();
+    if (!cfg.isConfigured) {
+      return const BtPrintResult(success: false, printerNotConfigured: true, message: 'Pehle PC connect karein.');
+    }
+    final storeName = await DatabaseHelper.instance.getSetting('store_name', defaultValue: 'Shri Kirana Store');
+    final sample = Product(
+      name: 'Test Item 1kg',
+      barcode: '8901234567890',
+      costPrice: 40,
+      sellingPrice: 50,
+      sksPrice: 45,
+      stockQuantity: 10,
+      unit: '1kg',
+    );
+    return await sendBarcodeToPc(product: sample, storeName: storeName, copies: 1);
+  }
+}

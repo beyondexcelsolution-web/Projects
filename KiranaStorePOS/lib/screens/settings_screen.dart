@@ -12,8 +12,10 @@ import '../services/p2p_sync_service.dart';
 import '../services/firebase_sync_service.dart';
 import '../services/backup_service.dart';
 import '../services/bluetooth_printer_service.dart';
+import '../services/pc_print_bridge_service.dart';
 import '../services/app_update_service.dart';
 import '../widgets/bluetooth_printer_picker.dart';
+import '../widgets/pc_printer_dialog.dart';
 import 'backup_screen.dart';
 import 'app_update_screen.dart';
 
@@ -45,8 +47,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
   String _billPaperMm = '58';
   BtPrinterDevice? _barcodePrinter;
   String _barcodeMode = 'TSPL_50X30';
+  PcBridgeConfig? _pcConfig;
   bool _isTestingPrinter = false;
-  String _appVersionLabel = 'v1.3.0';
+  String _appVersionLabel = 'v1.4.0';
 
   @override
   void initState() {
@@ -81,6 +84,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     final billPaperMm = await BluetoothPrinterService.getBillPaperMm();
     final barcodePrinter = await BluetoothPrinterService.getSavedBarcodePrinter();
     final barcodeMode = await BluetoothPrinterService.getBarcodeMode();
+    final pcConfig = await PcPrintBridgeService.getSavedConfig();
     final installedVer = await AppUpdateService.getInstalledVersion();
 
     if (mounted) {
@@ -99,6 +103,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
         _billPaperMm = billPaperMm;
         _barcodePrinter = barcodePrinter;
         _barcodeMode = barcodeMode;
+        _pcConfig = pcConfig;
         _appVersionLabel = 'v${installedVer.versionName}';
         _isLoading = false;
       });
@@ -1093,6 +1098,195 @@ class _SettingsScreenState extends State<SettingsScreen> {
                                   ],
                                 ),
                               ],
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+
+                  const SizedBox(height: 18),
+
+                  // COMPUTER / PC PRINTER BRIDGE CARD (USB / Bluetooth Dongle on PC)
+                  Card(
+                    elevation: 1.5,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                      side: BorderSide(
+                        color: (_pcConfig?.isConfigured ?? false) ? Colors.teal.shade300 : Colors.blueGrey.shade200,
+                      ),
+                    ),
+                    color: Colors.teal.shade50.withOpacity(0.35),
+                    child: Padding(
+                      padding: const EdgeInsets.all(14),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            children: [
+                              Container(
+                                padding: const EdgeInsets.all(8),
+                                decoration: BoxDecoration(
+                                  color: Colors.teal.shade100,
+                                  borderRadius: BorderRadius.circular(8),
+                                ),
+                                child: Icon(Icons.computer, color: Colors.teal.shade900, size: 22),
+                              ),
+                              const SizedBox(width: 10),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    const Text(
+                                      'Computer / PC Printers (USB / Dongle)',
+                                      style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
+                                    ),
+                                    Text(
+                                      (_pcConfig?.isConfigured ?? false)
+                                          ? 'Connected: ${_pcConfig!.ip}:${_pcConfig!.port}'
+                                          : 'PC se USB ya Bluetooth Dongle printers chalane ke liye',
+                                      style: TextStyle(
+                                        fontSize: 11,
+                                        color: (_pcConfig?.isConfigured ?? false) ? Colors.teal.shade800 : Colors.black54,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ],
+                          ),
+                          const Divider(height: 20),
+                          if (_pcConfig?.isConfigured ?? false) ...[
+                            Container(
+                              padding: const EdgeInsets.all(10),
+                              decoration: BoxDecoration(
+                                color: Colors.white,
+                                borderRadius: BorderRadius.circular(10),
+                                border: Border.all(color: Colors.teal.shade200),
+                              ),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Row(
+                                    children: [
+                                      Icon(Icons.receipt_long, size: 16, color: Colors.teal.shade800),
+                                      const SizedBox(width: 6),
+                                      Expanded(
+                                        child: Text(
+                                          'PC Bill: ${_pcConfig!.billPrinter.isEmpty ? "Not selected" : _pcConfig!.billPrinter} (${_pcConfig!.paperMm}mm)',
+                                          style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+                                        ),
+                                      ),
+                                      Container(
+                                        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                                        decoration: BoxDecoration(
+                                          color: _pcConfig!.isBillActive ? Colors.green.shade100 : Colors.grey.shade200,
+                                          borderRadius: BorderRadius.circular(6),
+                                        ),
+                                        child: Text(
+                                          _pcConfig!.isBillActive ? 'ACTIVE (PC)' : 'BLUETOOTH',
+                                          style: TextStyle(
+                                            fontSize: 9.5,
+                                            fontWeight: FontWeight.bold,
+                                            color: _pcConfig!.isBillActive ? Colors.green.shade900 : Colors.black54,
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                  const SizedBox(height: 6),
+                                  Row(
+                                    children: [
+                                      Icon(Icons.qr_code_2, size: 16, color: Colors.indigo.shade800),
+                                      const SizedBox(width: 6),
+                                      Expanded(
+                                        child: Text(
+                                          'PC Barcode: ${_pcConfig!.barcodePrinter.isEmpty ? "Not selected" : _pcConfig!.barcodePrinter}',
+                                          style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+                                        ),
+                                      ),
+                                      Container(
+                                        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                                        decoration: BoxDecoration(
+                                          color: _pcConfig!.isBarcodeActive ? Colors.green.shade100 : Colors.grey.shade200,
+                                          borderRadius: BorderRadius.circular(6),
+                                        ),
+                                        child: Text(
+                                          _pcConfig!.isBarcodeActive ? 'ACTIVE (PC)' : 'BLUETOOTH',
+                                          style: TextStyle(
+                                            fontSize: 9.5,
+                                            fontWeight: FontWeight.bold,
+                                            color: _pcConfig!.isBarcodeActive ? Colors.green.shade900 : Colors.black54,
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                  if (_billPrinter != null || _barcodePrinter != null) ...[
+                                    const SizedBox(height: 8),
+                                    Row(
+                                      children: [
+                                        if (_billPrinter != null)
+                                          Expanded(
+                                            child: OutlinedButton(
+                                              style: OutlinedButton.styleFrom(visualDensity: VisualDensity.compact),
+                                              onPressed: () async {
+                                                await PcPrintBridgeService.setBillPrintMode(
+                                                  _pcConfig!.isBillActive ? 'BLUETOOTH' : 'PC',
+                                                );
+                                                await _loadSettings();
+                                              },
+                                              child: Text(
+                                                _pcConfig!.isBillActive ? 'Bill: Use Bluetooth' : 'Bill: Use PC',
+                                                style: const TextStyle(fontSize: 11),
+                                              ),
+                                            ),
+                                          ),
+                                        if (_billPrinter != null && _barcodePrinter != null) const SizedBox(width: 8),
+                                        if (_barcodePrinter != null)
+                                          Expanded(
+                                            child: OutlinedButton(
+                                              style: OutlinedButton.styleFrom(visualDensity: VisualDensity.compact),
+                                              onPressed: () async {
+                                                await PcPrintBridgeService.setBarcodePrintMode(
+                                                  _pcConfig!.isBarcodeActive ? 'BLUETOOTH' : 'PC',
+                                                );
+                                                await _loadSettings();
+                                              },
+                                              child: Text(
+                                                _pcConfig!.isBarcodeActive ? 'Barcode: Use BT' : 'Barcode: Use PC',
+                                                style: const TextStyle(fontSize: 11),
+                                              ),
+                                            ),
+                                          ),
+                                      ],
+                                    ),
+                                  ],
+                                ],
+                              ),
+                            ),
+                            const SizedBox(height: 10),
+                          ],
+                          SizedBox(
+                            width: double.infinity,
+                            child: FilledButton.icon(
+                              style: FilledButton.styleFrom(
+                                backgroundColor: Colors.teal.shade800,
+                                visualDensity: VisualDensity.compact,
+                              ),
+                              icon: const Icon(Icons.qr_code_scanner, size: 17),
+                              label: Text(
+                                (_pcConfig?.isConfigured ?? false)
+                                    ? 'Manage / Reconnect PC Printer (QR / IP)'
+                                    : 'Connect PC Printer via Wi-Fi (QR / IP)',
+                                style: const TextStyle(fontSize: 12),
+                              ),
+                              onPressed: () async {
+                                final changed = await showPcPrinterSetupDialog(context);
+                                if (changed && mounted) {
+                                  await _loadSettings();
+                                }
+                              },
                             ),
                           ),
                         ],
