@@ -530,7 +530,7 @@ class _BackupSettingsScreenState extends State<BackupSettingsScreen> {
               onPressed: () async {
                 final ok = await showConfirmDialog(
                   context,
-                  title: 'Clear Demo / Business Data',
+                  title: 'Clear Business Data',
                   message:
                       'This clears all Products, Stock History, Sales, Purchases, Clients, and Vendors (keeping your Admin & Staff logins) so you can start completely fresh. Take a backup first if needed!',
                   confirmLabel: 'Clear Data',
@@ -544,7 +544,7 @@ class _BackupSettingsScreenState extends State<BackupSettingsScreen> {
                 }
               },
               icon: const Icon(Icons.cleaning_services_rounded, size: 18),
-              label: const Text('Start Fresh (Clear Sample Business Data)'),
+              label: const Text('Start Fresh (Clear Business Records)'),
             ),
           ],
         ],

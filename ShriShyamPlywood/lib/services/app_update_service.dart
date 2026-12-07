@@ -49,8 +49,8 @@ class AppUpdateService {
   static const String fallbackApkUrl =
       'https://github.com/beyondexcelsolution-web/Projects/raw/main/ShriShyamPlywood/installer_output/ShriShyamPly.apk';
 
-  static const String fallbackVersion = '1.3.0';
-  static const int fallbackVersionCode = 5;
+  static const String fallbackVersion = '1.3.1';
+  static const int fallbackVersionCode = 6;
 
   /// Reads installed APK versionName & versionCode from Android PackageManager.
   static Future<LocalAppVersion> getInstalledVersion() async {

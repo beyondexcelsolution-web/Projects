@@ -57,8 +57,11 @@ void main() {
         containsAll(['brand', 'materialName', 'size', 'design', 'hsn', 'pRate', 'sRate']));
 
     expect(provider.brands.length, greaterThanOrEqualTo(5));
-    expect(provider.products.length, greaterThanOrEqualTo(8));
-    expect(provider.users.length, 3);
+    expect(provider.products, isEmpty);
+    expect(provider.sales, isEmpty);
+    expect(provider.movements, isEmpty);
+    expect(provider.users.length, 1);
+    expect(provider.users.first.isAdmin, isTrue);
   });
 
   test('Category Master supports add, rename with propagation, and delete', () async {
@@ -67,6 +70,19 @@ void main() {
       ..enableUpdateCheck = false
       ..enableAutoBackup = false;
     await provider.initialize();
+
+    await provider.saveProduct(PlywoodProduct(
+      name: 'CenturyPly • PLY WOOD (18mm)',
+      category: 'PLY WOOD',
+      brand: 'CenturyPly',
+      thickness: '18mm',
+      sheetSize: '8x4 ft',
+      godownLocation: 'Main Godown',
+      stockQty: 10,
+      purchaseRate: 2000,
+      sellingRate: 2500,
+      updatedAt: DateTime.now(),
+    ));
 
     await provider.saveCategory(ProductCategory(
       name: 'WPC Board',
@@ -94,6 +110,17 @@ void main() {
       ..enableUpdateCheck = false
       ..enableAutoBackup = false;
     await provider.initialize();
+
+    await provider.saveProduct(PlywoodProduct(
+      name: 'CenturyPly • PLY WOOD',
+      category: 'PLY WOOD',
+      brand: 'CenturyPly',
+      godownLocation: 'Main Godown',
+      stockQty: 10,
+      purchaseRate: 2000,
+      sellingRate: 2500,
+      updatedAt: DateTime.now(),
+    ));
 
     await provider.saveBrand(BrandItem(
       name: 'Shyam Gold Ply',
@@ -157,6 +184,21 @@ void main() {
     await provider.initialize();
     final admin = provider.users.firstWhere((u) => u.isAdmin);
     provider.loginWithPin(admin, admin.pin);
+
+    await provider.saveProduct(PlywoodProduct(
+      name: 'Greenply • PLY WOOD (18mm)',
+      category: 'PLY WOOD',
+      brand: 'Greenply',
+      thickness: '18mm',
+      sheetSize: '8x4 ft',
+      lengthFt: 8,
+      widthFt: 4,
+      godownLocation: 'Main Godown',
+      stockQty: 50,
+      purchaseRate: 1600,
+      sellingRate: 2000,
+      updatedAt: DateTime.now(),
+    ));
 
     final product = provider.products.first;
     final initialQty = product.stockQty;
@@ -228,6 +270,16 @@ void main() {
       ..enableUpdateCheck = false
       ..enableAutoBackup = false;
     await provider.initialize();
+    await provider.saveProduct(PlywoodProduct(
+      name: 'Backup Test Plywood',
+      category: 'PLY WOOD',
+      brand: 'CenturyPly',
+      godownLocation: 'Main Godown',
+      stockQty: 25,
+      purchaseRate: 1500,
+      sellingRate: 1900,
+      updatedAt: DateTime.now(),
+    ));
     final snapshot = await DatabaseService.instance.exportFullSnapshot();
     final expectedProducts = provider.products.length;
 
@@ -277,6 +329,16 @@ void main() {
       ..enableUpdateCheck = false
       ..enableAutoBackup = false;
     await provider.initialize();
+    await provider.saveProduct(PlywoodProduct(
+      name: 'Cloud Test HDHMR',
+      category: 'HDHMR',
+      brand: 'Action Tesa',
+      godownLocation: 'Main Godown',
+      stockQty: 12,
+      purchaseRate: 1700,
+      sellingRate: 2100,
+      updatedAt: DateTime.now(),
+    ));
     final initialCount = provider.products.length;
 
     await provider.saveBrand(BrandItem(
@@ -292,7 +354,7 @@ void main() {
     await provider.refreshAll();
     expect(provider.products.length, initialCount);
     expect(provider.brandByName('CloudTestBrand'), isNotNull);
-    expect(provider.users.any((u) => u.effectiveStaffId == 'EMP-01'), isTrue);
+    expect(provider.users.any((u) => u.isAdmin), isTrue);
   });
 
   test('AppUpdateService parses manifest and detects newer versions cleanly', () {
