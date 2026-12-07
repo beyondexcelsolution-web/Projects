@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:math';
 import 'package:flutter/foundation.dart';
 import '../models/models.dart';
 import '../services/app_update_service.dart';
@@ -137,6 +138,9 @@ class AppProvider extends ChangeNotifier {
   }
 
   Future<void> _initCloudSync() async {
+    // Never pull someone else's cloud Godown on an unconfigured fresh install.
+    if (needsAdminInitialSetup) return;
+
     final ready = await FirebaseSyncService.instance.initializeFirebase();
     if (!ready) return;
 
@@ -292,6 +296,14 @@ class AppProvider extends ChangeNotifier {
     return idValid && otpValid;
   }
 
+  String _generateUniqueGodownId() {
+    const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+    final rng = Random.secure();
+    final suffix =
+        List.generate(6, (_) => chars[rng.nextInt(chars.length)]).join();
+    return 'SHYAM-$suffix';
+  }
+
   Future<void> completeAdminInitialSetup({
     required String adminName,
     required String newAdminId,
@@ -307,13 +319,27 @@ class AppProvider extends ChangeNotifier {
     );
     await _db.saveUser(updated);
     await _db.saveSetting('admin_setup_done', '1');
+    // Assign a private Godown Sync ID so this client's data never collides with any other phone.
+    final currentSyncId = settings['sync_godown_id'] ?? 'SHYAM-01';
+    if (currentSyncId.isEmpty || currentSyncId == 'SHYAM-01') {
+      await _db.saveSetting('sync_godown_id', _generateUniqueGodownId());
+    }
     await refreshAll();
     currentUser = users.firstWhere(
       (u) => u.isAdmin,
       orElse: () => updated,
     );
     selectedTabIndex = 0;
-    await _pushCloudIfReady();
+    if (enableCloudSync &&
+        await FirebaseSyncService.instance.initializeFirebase()) {
+      await FirebaseSyncService.instance.pushLocalState(syncGodownId);
+      FirebaseSyncService.instance.startListening(
+        syncGodownId,
+        onRemoteStateApplied: () {
+          refreshAll();
+        },
+      );
+    }
     notifyListeners();
   }
 

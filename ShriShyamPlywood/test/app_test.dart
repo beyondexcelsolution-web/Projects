@@ -405,6 +405,8 @@ void main() {
     );
 
     expect(provider.needsAdminInitialSetup, isFalse);
+    expect(provider.syncGodownId, startsWith('SHYAM-'));
+    expect(provider.syncGodownId, isNot('SHYAM-01'));
     expect(provider.currentUser, isNotNull);
     expect(provider.currentUser!.effectiveStaffId, 'shyam_owner');
     expect(provider.currentUser!.pin, 'Shyam@9090');

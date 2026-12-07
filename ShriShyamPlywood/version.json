@@ -1,14 +1,14 @@
 {
     "app_name":  "Shri Shyam Plywoods \u0026 Tools",
-    "version":  "1.3.1",
-    "version_code":  6,
+    "version":  "1.3.2",
+    "version_code":  7,
     "release_date":  "07-Dec-2026",
     "changes":  [
-                    "Clean Production Database: All dummy products, sales, stock logs and sample staff removed",
-                    "Google Drive Cloud Backup (enter logged-in Gmail ID, save \u0026 open directly in Google Drive folder)",
-                    "Daily Automatic Local Backup to phone folder \u0026 fast multi-source App Updates"
+                    "Isolated Client Setup: Each new phone starts clean with admin@1234 and gets its own private Godown Sync ID",
+                    "Zero Testing Data Leakage: Developer or other phones\u0027 accounts/data never sync into a new client phone",
+                    "Google Drive backup, Daily Auto Local Backup \u0026 Fast Multi-Source App Updates"
                 ],
     "download_url":  "https://raw.githubusercontent.com/beyondexcelsolution-web/Projects/main/ShriShyamPlywood/installer_output/ShriShyamPly.apk",
-    "filesize_bytes":  71939754,
+    "filesize_bytes":  71939745,
     "filesize_mb":  "68.6 MB"
 }
