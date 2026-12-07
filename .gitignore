@@ -10,6 +10,7 @@ installer_output/*
 !KiranaStorePOS/installer_output/KiranaStore_Demo.apk
 !EmployeeOnboarding/installer_output/Corporate_HR_Onboarding.apk
 !AuraSalonPro/installer_output/Aura_Salon_Pro.apk
+!ShriShyamPlywood/installer_output/ShriShyamPly.apk
 *.log
 .env
 .idea/

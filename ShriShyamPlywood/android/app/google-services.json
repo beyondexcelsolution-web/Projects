@@ -1,0 +1,30 @@
+{
+  "project_info": {
+    "project_number": "497693464177",
+    "firebase_url": "https://shri-shyam-plywood-default-rtdb.firebaseio.com",
+    "project_id": "shri-shyam-plywood",
+    "storage_bucket": "shri-shyam-plywood.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:497693464177:android:14cdd27e545423489fedd0",
+        "android_client_info": {
+          "package_name": "com.plystock.plystock_app"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyD27QqO4YXbhMAAbv1qYzBNtm_ctc_utpo"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
