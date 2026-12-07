@@ -27,6 +27,11 @@ DEFAULT_PORT = 9191
 APP_NAME = "Kirana Print Bridge"
 
 
+def get_resource_path(filename: str) -> str:
+    base = getattr(sys, "_MEIPASS", os.path.dirname(os.path.abspath(__file__)))
+    return os.path.join(base, filename)
+
+
 def get_config_path() -> str:
     base = os.environ.get("APPDATA") or os.path.expanduser("~")
     folder = os.path.join(base, "KiranaPrintBridge")
@@ -361,6 +366,17 @@ class KiranaBridgeApp:
         self.root.geometry("820x620")
         self.root.minsize(760, 560)
         self.root.configure(bg="#F4F6F8")
+
+        try:
+            ico_path = get_resource_path("kirana_bridge.ico")
+            if os.path.exists(ico_path):
+                self.root.iconbitmap(default=ico_path)
+            png_path = get_resource_path("kirana_bridge.png")
+            if os.path.exists(png_path):
+                self._win_icon_photo = ImageTk.PhotoImage(Image.open(png_path).resize((64, 64), Image.Resampling.LANCZOS))
+                self.root.iconphoto(True, self._win_icon_photo)
+        except Exception:
+            pass
 
         self.config = load_config()
         self.state = BridgeState(self.config, self.append_log_threadsafe)
@@ -774,6 +790,12 @@ class KiranaBridgeApp:
                 messagebox.showerror(APP_NAME, f"Firewall error: {msg}\n{ex}")
 
     def _create_tray_image(self):
+        try:
+            png_path = get_resource_path("kirana_bridge.png")
+            if os.path.exists(png_path):
+                return Image.open(png_path).convert("RGBA").resize((64, 64), Image.Resampling.LANCZOS)
+        except Exception:
+            pass
         img = Image.new("RGB", (64, 64), "#00796B")
         draw = ImageDraw.Draw(img)
         draw.rectangle([14, 22, 50, 44], fill="white")
