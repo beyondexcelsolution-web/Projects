@@ -9,13 +9,16 @@ import 'package:provider/provider.dart';
 
 void main() {
   testWidgets(
-      'Shri Shyam live app enforces light theme without 7-day demo badge',
+      'Shri Shyam live app hides all passwords on LoginScreen and enforces light theme',
       (WidgetTester tester) async {
     final provider = AppProvider()
       ..enableCloudSync = false
       ..enableUpdateCheck = false
       ..isLoading = false
-      ..settings = {'business_name': 'Shri Shyam Plywoods & Tools'}
+      ..settings = {
+        'business_name': 'Shri Shyam Plywoods & Tools',
+        'admin_setup_done': '0',
+      }
       ..users = [AppUser.adminDefault()];
 
     await tester.pumpWidget(
@@ -29,10 +32,14 @@ void main() {
     );
 
     expect(find.text('Shri Shyam'), findsOneWidget);
-    expect(find.text('Employee Phone? Connect to Main App'), findsOneWidget);
+    expect(find.text('Admin First-Time Login'), findsOneWidget);
+    expect(find.textContaining('admin@1234'), findsNothing);
+    expect(find.textContaining('1234'), findsNothing);
+    expect(find.textContaining('Default Demo Credentials'), findsNothing);
     expect(find.textContaining('7-Day Demo'), findsNothing);
 
-    provider.loginWithPin(AppUser.adminDefault(), '1234');
+    provider.settings['admin_setup_done'] = '1';
+    provider.loginWithPin(AppUser.adminDefault(), 'admin@1234');
     await tester.pumpWidget(
       ChangeNotifierProvider<AppProvider>.value(
         value: provider,

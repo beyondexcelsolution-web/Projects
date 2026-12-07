@@ -16,12 +16,35 @@ class LoginScreen extends StatefulWidget {
 class _LoginScreenState extends State<LoginScreen> {
   AppUser? _selectedUser;
   final TextEditingController _pinController = TextEditingController();
+  bool _obscureLoginSecret = true;
   String? _errorMsg;
   bool _joiningCloud = false;
+
+  // First-time Admin setup controllers
+  final TextEditingController _otpAdminIdCtrl = TextEditingController();
+  final TextEditingController _otpPassCtrl = TextEditingController();
+  bool _obscureOtp = true;
+  bool _otpVerified = false;
+  String? _otpError;
+
+  final _setupFormKey = GlobalKey<FormState>();
+  final TextEditingController _newAdminNameCtrl =
+      TextEditingController(text: 'Owner (Admin)');
+  final TextEditingController _newAdminIdCtrl = TextEditingController();
+  final TextEditingController _newAdminPassCtrl = TextEditingController();
+  final TextEditingController _confirmAdminPassCtrl = TextEditingController();
+  bool _obscureNewPass = true;
+  bool _savingSetup = false;
 
   @override
   void dispose() {
     _pinController.dispose();
+    _otpAdminIdCtrl.dispose();
+    _otpPassCtrl.dispose();
+    _newAdminNameCtrl.dispose();
+    _newAdminIdCtrl.dispose();
+    _newAdminPassCtrl.dispose();
+    _confirmAdminPassCtrl.dispose();
     super.dispose();
   }
 
@@ -30,8 +53,49 @@ class _LoginScreenState extends State<LoginScreen> {
     final ok = provider.loginWithPin(_selectedUser!, _pinController.text.trim());
     if (!ok) {
       setState(() {
-        _errorMsg = 'Incorrect PIN. Please try again.';
+        _errorMsg = _selectedUser!.isAdmin
+            ? 'Incorrect Admin password. Please try again.'
+            : 'Incorrect PIN. Please try again.';
       });
+    }
+  }
+
+  void _verifyOneTimeAdmin(AppProvider provider) {
+    final ok = provider.verifyInitialAdminOtp(
+      _otpAdminIdCtrl.text,
+      _otpPassCtrl.text,
+    );
+    if (!ok) {
+      setState(() {
+        _otpError = 'Invalid Admin ID or one-time password.';
+      });
+      return;
+    }
+    setState(() {
+      _otpError = null;
+      _otpVerified = true;
+    });
+  }
+
+  Future<void> _saveCustomAdminCredentials(AppProvider provider) async {
+    if (!_setupFormKey.currentState!.validate()) return;
+    setState(() => _savingSetup = true);
+    try {
+      await provider.completeAdminInitialSetup(
+        adminName: _newAdminNameCtrl.text.trim(),
+        newAdminId: _newAdminIdCtrl.text.trim(),
+        newPassword: _newAdminPassCtrl.text.trim(),
+      );
+      if (mounted) {
+        showAppSnack(context, 'Admin ID & Password created successfully!');
+      }
+    } catch (e) {
+      if (mounted) {
+        showAppSnack(context, e.toString().replaceFirst('Exception: ', ''),
+            isError: true);
+      }
+    } finally {
+      if (mounted) setState(() => _savingSetup = false);
     }
   }
 
@@ -97,7 +161,6 @@ class _LoginScreenState extends State<LoginScreen> {
               const SizedBox(height: 10),
               TextFormField(
                 controller: pinCtrl,
-                keyboardType: TextInputType.number,
                 obscureText: true,
                 decoration: const InputDecoration(
                   labelText: 'Staff PIN *',
@@ -147,6 +210,7 @@ class _LoginScreenState extends State<LoginScreen> {
   Widget build(BuildContext context) {
     final provider = context.watch<AppProvider>();
     final isStaffDevice = provider.isStaffLinkedDevice;
+    final needsSetup = provider.needsAdminInitialSetup;
 
     final activeUsers = provider.users.where((u) {
       if (!u.isActive) return false;
@@ -345,142 +409,124 @@ class _LoginScreenState extends State<LoginScreen> {
                     ),
                   ),
                   const SizedBox(height: 18),
-                  Text(
-                    isStaffDevice ? 'Staff Account' : 'Select Account',
-                    style: const TextStyle(
-                      fontSize: 15,
-                      fontWeight: FontWeight.w700,
-                      color: AppColors.textPrimary,
+                  if (needsSetup)
+                    _buildFirstTimeAdminSetup(context, provider)
+                  else ...[
+                    Text(
+                      isStaffDevice ? 'Staff Account' : 'Select Account',
+                      style: const TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w700,
+                        color: AppColors.textPrimary,
+                      ),
                     ),
-                  ),
-                  const SizedBox(height: 10),
-                  ...activeUsers.map((user) {
-                    final isSelected = _selectedUser?.id == user.id;
-                    return Padding(
-                      padding: const EdgeInsets.only(bottom: 10),
-                      child: ClickableCard(
-                        onTap: () {
-                          setState(() {
-                            _selectedUser = user;
-                            _errorMsg = null;
-                            _pinController.clear();
-                          });
-                        },
-                        color: isSelected
-                            ? AppColors.primarySoft
-                            : AppColors.surface,
-                        borderColor:
-                            isSelected ? AppColors.primary : AppColors.border,
-                        child: Row(
-                          children: [
-                            CircleAvatar(
-                              radius: 21,
-                              backgroundColor: user.isAdmin
-                                  ? AppColors.primary
-                                  : AppColors.emerald,
-                              child: Icon(
-                                user.isAdmin
-                                    ? Icons.admin_panel_settings_rounded
-                                    : Icons.person_rounded,
-                                color: Colors.white,
-                                size: 22,
+                    const SizedBox(height: 10),
+                    ...activeUsers.map((user) {
+                      final isSelected = _selectedUser?.id == user.id;
+                      return Padding(
+                        padding: const EdgeInsets.only(bottom: 10),
+                        child: ClickableCard(
+                          onTap: () {
+                            setState(() {
+                              _selectedUser = user;
+                              _errorMsg = null;
+                              _pinController.clear();
+                            });
+                          },
+                          color: isSelected
+                              ? AppColors.primarySoft
+                              : AppColors.surface,
+                          borderColor:
+                              isSelected ? AppColors.primary : AppColors.border,
+                          child: Row(
+                            children: [
+                              CircleAvatar(
+                                radius: 21,
+                                backgroundColor: user.isAdmin
+                                    ? AppColors.primary
+                                    : AppColors.emerald,
+                                child: Icon(
+                                  user.isAdmin
+                                      ? Icons.admin_panel_settings_rounded
+                                      : Icons.person_rounded,
+                                  color: Colors.white,
+                                  size: 22,
+                                ),
                               ),
-                            ),
-                            const SizedBox(width: 12),
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    user.name,
-                                    style: const TextStyle(
-                                      fontWeight: FontWeight.w700,
-                                      fontSize: 14.5,
-                                      color: AppColors.textPrimary,
+                              const SizedBox(width: 12),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      user.name,
+                                      style: const TextStyle(
+                                        fontWeight: FontWeight.w700,
+                                        fontSize: 14.5,
+                                        color: AppColors.textPrimary,
+                                      ),
                                     ),
-                                  ),
-                                  const SizedBox(height: 2),
-                                  Text(
-                                    '${user.effectiveStaffId} • ${user.designation}',
-                                    style: const TextStyle(
-                                      fontSize: 12,
-                                      color: AppColors.textSecondary,
+                                    const SizedBox(height: 2),
+                                    Text(
+                                      '${user.effectiveStaffId} • ${user.designation}',
+                                      style: const TextStyle(
+                                        fontSize: 12,
+                                        color: AppColors.textSecondary,
+                                      ),
                                     ),
-                                  ),
-                                ],
+                                  ],
+                                ),
                               ),
+                              StatusBadge(
+                                label: user.isAdmin ? 'ADMIN' : 'STAFF',
+                                color: user.isAdmin
+                                    ? AppColors.primary
+                                    : AppColors.emerald,
+                                bgColor: user.isAdmin
+                                    ? Colors.white
+                                    : AppColors.emeraldSoft,
+                              ),
+                            ],
+                          ),
+                        ),
+                      );
+                    }),
+                    const SizedBox(height: 10),
+                    if (_selectedUser != null) ...[
+                      TextField(
+                        controller: _pinController,
+                        keyboardType: _selectedUser!.isAdmin
+                            ? TextInputType.text
+                            : TextInputType.number,
+                        obscureText: _obscureLoginSecret,
+                        onSubmitted: (_) => _attemptLogin(provider),
+                        decoration: InputDecoration(
+                          labelText: _selectedUser!.isAdmin
+                              ? 'Enter Admin Password for ${_selectedUser!.effectiveStaffId}'
+                              : 'Enter PIN for ${_selectedUser!.name}',
+                          hintText: _selectedUser!.isAdmin
+                              ? 'Enter your Admin password'
+                              : 'Enter your staff PIN',
+                          prefixIcon: const Icon(Icons.lock_outline_rounded),
+                          suffixIcon: IconButton(
+                            icon: Icon(
+                              _obscureLoginSecret
+                                  ? Icons.visibility_outlined
+                                  : Icons.visibility_off_outlined,
                             ),
-                            StatusBadge(
-                              label: user.isAdmin ? 'ADMIN' : 'STAFF',
-                              color: user.isAdmin
-                                  ? AppColors.primary
-                                  : AppColors.emerald,
-                              bgColor: user.isAdmin
-                                  ? Colors.white
-                                  : AppColors.emeraldSoft,
-                            ),
-                          ],
+                            onPressed: () => setState(() =>
+                                _obscureLoginSecret = !_obscureLoginSecret),
+                          ),
+                          errorText: _errorMsg,
                         ),
                       ),
-                    );
-                  }),
-                  const SizedBox(height: 10),
-                  if (_selectedUser != null) ...[
-                    TextField(
-                      controller: _pinController,
-                      keyboardType: TextInputType.number,
-                      obscureText: true,
-                      maxLength: 6,
-                      onSubmitted: (_) => _attemptLogin(provider),
-                      decoration: InputDecoration(
-                        labelText: 'Enter PIN for ${_selectedUser!.name}',
-                        hintText: '4-digit PIN',
-                        prefixIcon: const Icon(Icons.lock_outline_rounded),
-                        errorText: _errorMsg,
-                        counterText: '',
-                      ),
-                    ),
-                    const SizedBox(height: 12),
-                    ElevatedButton.icon(
-                      onPressed: () => _attemptLogin(provider),
-                      icon: const Icon(Icons.login_rounded),
-                      label: const Text('Unlock Godown Workspace'),
-                      style: ElevatedButton.styleFrom(
-                        padding: const EdgeInsets.symmetric(vertical: 15),
-                      ),
-                    ),
-                    if (!isStaffDevice) ...[
                       const SizedBox(height: 12),
-                      Container(
-                        padding: const EdgeInsets.all(12),
-                        decoration: BoxDecoration(
-                          color: AppColors.surfaceAlt,
-                          borderRadius: BorderRadius.circular(12),
-                          border: Border.all(color: AppColors.border),
-                        ),
-                        child: const Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              'Default Demo Credentials:',
-                              style: TextStyle(
-                                fontSize: 12,
-                                fontWeight: FontWeight.w700,
-                                color: AppColors.textPrimary,
-                              ),
-                            ),
-                            SizedBox(height: 4),
-                            Text(
-                              '• Owner (Admin): PIN 1234\n'
-                              '• EMP-01 (Godown Manager): PIN 1111\n'
-                              '• EMP-02 (Dispatch Clerk): PIN 2222',
-                              style: TextStyle(
-                                fontSize: 11.5,
-                                color: AppColors.textSecondary,
-                                height: 1.45,
-                              ),
-                            ),
-                          ],
+                      ElevatedButton.icon(
+                        onPressed: () => _attemptLogin(provider),
+                        icon: const Icon(Icons.login_rounded),
+                        label: const Text('Unlock Godown Workspace'),
+                        style: ElevatedButton.styleFrom(
+                          padding: const EdgeInsets.symmetric(vertical: 15),
                         ),
                       ),
                     ],
@@ -489,6 +535,214 @@ class _LoginScreenState extends State<LoginScreen> {
               ),
             ),
           ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildFirstTimeAdminSetup(BuildContext context, AppProvider provider) {
+    if (!_otpVerified) {
+      return ClickableCard(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const Row(
+              children: [
+                CircleAvatar(
+                  radius: 18,
+                  backgroundColor: AppColors.primarySoft,
+                  child: Icon(Icons.admin_panel_settings_rounded,
+                      color: AppColors.primary, size: 20),
+                ),
+                SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Admin First-Time Login',
+                        style: TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.w800,
+                          color: AppColors.textPrimary,
+                        ),
+                      ),
+                      Text(
+                        'Enter one-time Admin ID & password to create your own account.',
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: AppColors.textSecondary,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 14),
+            TextField(
+              controller: _otpAdminIdCtrl,
+              textInputAction: TextInputAction.next,
+              decoration: const InputDecoration(
+                labelText: 'Admin ID *',
+                hintText: 'Enter initial Admin ID',
+                prefixIcon: Icon(Icons.person_outline_rounded),
+              ),
+            ),
+            const SizedBox(height: 10),
+            TextField(
+              controller: _otpPassCtrl,
+              obscureText: _obscureOtp,
+              onSubmitted: (_) => _verifyOneTimeAdmin(provider),
+              decoration: InputDecoration(
+                labelText: 'One-Time Password *',
+                hintText: 'Enter one-time password',
+                prefixIcon: const Icon(Icons.lock_outline_rounded),
+                suffixIcon: IconButton(
+                  icon: Icon(_obscureOtp
+                      ? Icons.visibility_outlined
+                      : Icons.visibility_off_outlined),
+                  onPressed: () => setState(() => _obscureOtp = !_obscureOtp),
+                ),
+                errorText: _otpError,
+              ),
+            ),
+            const SizedBox(height: 14),
+            ElevatedButton.icon(
+              onPressed: () => _verifyOneTimeAdmin(provider),
+              icon: const Icon(Icons.verified_user_rounded),
+              label: const Text('Verify & Create My Admin ID'),
+              style: ElevatedButton.styleFrom(
+                padding: const EdgeInsets.symmetric(vertical: 14),
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
+    return ClickableCard(
+      child: Form(
+        key: _setupFormKey,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const Row(
+              children: [
+                CircleAvatar(
+                  radius: 18,
+                  backgroundColor: AppColors.emeraldSoft,
+                  child: Icon(Icons.check_circle_rounded,
+                      color: AppColors.emerald, size: 20),
+                ),
+                SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Create Your Permanent Admin Account',
+                        style: TextStyle(
+                          fontSize: 15.5,
+                          fontWeight: FontWeight.w800,
+                          color: AppColors.emerald,
+                        ),
+                      ),
+                      Text(
+                        'Set your own Admin ID and private Admin password.',
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: AppColors.textSecondary,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 14),
+            TextFormField(
+              controller: _newAdminNameCtrl,
+              decoration: const InputDecoration(
+                labelText: 'Owner / Admin Name *',
+                prefixIcon: Icon(Icons.badge_outlined),
+              ),
+              validator: (v) =>
+                  v == null || v.trim().isEmpty ? 'Enter name' : null,
+            ),
+            const SizedBox(height: 10),
+            TextFormField(
+              controller: _newAdminIdCtrl,
+              decoration: const InputDecoration(
+                labelText: 'Create Your Admin ID *',
+                hintText: 'e.g. shyam_owner',
+                prefixIcon: Icon(Icons.account_circle_outlined),
+              ),
+              validator: (v) {
+                final clean = v?.trim() ?? '';
+                if (clean.length < 3) return 'Min 3 characters';
+                return null;
+              },
+            ),
+            const SizedBox(height: 10),
+            TextFormField(
+              controller: _newAdminPassCtrl,
+              obscureText: _obscureNewPass,
+              decoration: InputDecoration(
+                labelText: 'Create Admin Password *',
+                hintText: 'Minimum 4 characters',
+                prefixIcon: const Icon(Icons.lock_reset_rounded),
+                suffixIcon: IconButton(
+                  icon: Icon(_obscureNewPass
+                      ? Icons.visibility_outlined
+                      : Icons.visibility_off_outlined),
+                  onPressed: () =>
+                      setState(() => _obscureNewPass = !_obscureNewPass),
+                ),
+              ),
+              validator: (v) {
+                final clean = v?.trim() ?? '';
+                if (clean.length < 4) return 'Min 4 characters';
+                if (clean == 'admin@1234') {
+                  return 'Please choose your own personal password';
+                }
+                return null;
+              },
+            ),
+            const SizedBox(height: 10),
+            TextFormField(
+              controller: _confirmAdminPassCtrl,
+              obscureText: _obscureNewPass,
+              decoration: const InputDecoration(
+                labelText: 'Confirm Admin Password *',
+                prefixIcon: Icon(Icons.lock_outline_rounded),
+              ),
+              validator: (v) => v?.trim() != _newAdminPassCtrl.text.trim()
+                  ? 'Passwords do not match'
+                  : null,
+            ),
+            const SizedBox(height: 14),
+            ElevatedButton.icon(
+              style: ElevatedButton.styleFrom(
+                backgroundColor: AppColors.emerald,
+                padding: const EdgeInsets.symmetric(vertical: 14),
+              ),
+              onPressed: _savingSetup
+                  ? null
+                  : () => _saveCustomAdminCredentials(provider),
+              icon: _savingSetup
+                  ? const SizedBox(
+                      width: 18,
+                      height: 18,
+                      child: CircularProgressIndicator(
+                          color: Colors.white, strokeWidth: 2),
+                    )
+                  : const Icon(Icons.save_rounded),
+              label: Text(
+                _savingSetup ? 'Saving...' : 'Save & Unlock Workspace',
+              ),
+            ),
+          ],
         ),
       ),
     );

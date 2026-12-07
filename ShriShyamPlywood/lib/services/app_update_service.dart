@@ -43,8 +43,8 @@ class AppUpdateService {
   static const String versionJsonUrl =
       'https://raw.githubusercontent.com/beyondexcelsolution-web/Projects/main/ShriShyamPlywood/version.json';
 
-  static const String fallbackVersion = '1.2.0';
-  static const int fallbackVersionCode = 3;
+  static const String fallbackVersion = '1.2.1';
+  static const int fallbackVersionCode = 4;
 
   /// Reads installed APK versionName & versionCode from Android PackageManager.
   static Future<LocalAppVersion> getInstalledVersion() async {

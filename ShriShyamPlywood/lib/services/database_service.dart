@@ -29,7 +29,7 @@ class DatabaseService {
             : p.join(await getDatabasesPath(), 'plystock_godown.db'));
     return openDatabase(
       dbPath,
-      version: 6,
+      version: 7,
       onCreate: (db, version) async {
         await _createTables(db);
         await _seedInitialData(db);
@@ -101,6 +101,32 @@ class DatabaseService {
               whereArgs: [schema.name],
             );
           }
+        }
+        if (oldVersion < 7) {
+          final admins = await db.query(
+            'users',
+            where: 'role = ?',
+            whereArgs: ['admin'],
+          );
+          var hasCustomAdmin = false;
+          for (final row in admins) {
+            final pin = (row['pin'] as String? ?? '').trim();
+            if (pin == '1234' || pin.isEmpty) {
+              await db.update(
+                'users',
+                {'staff_id': 'admin', 'pin': 'admin@1234'},
+                where: 'id = ?',
+                whereArgs: [row['id']],
+              );
+            } else if (pin != 'admin@1234') {
+              hasCustomAdmin = true;
+            }
+          }
+          await db.insert(
+            'app_settings',
+            {'key': 'admin_setup_done', 'value': hasCustomAdmin ? '1' : '0'},
+            conflictAlgorithm: ConflictAlgorithm.replace,
+          );
         }
       },
     );
@@ -337,6 +363,10 @@ class DatabaseService {
     await db.insert('app_settings', {
       'key': 'sync_device_role',
       'value': 'admin',
+    });
+    await db.insert('app_settings', {
+      'key': 'admin_setup_done',
+      'value': '0',
     });
 
     await _seedDefaultCategories(db);

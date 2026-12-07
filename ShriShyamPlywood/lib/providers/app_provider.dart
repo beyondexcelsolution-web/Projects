@@ -258,6 +258,46 @@ class AppProvider extends ChangeNotifier {
   }
 
   // ===================== AUTH & RBAC =====================
+  bool get needsAdminInitialSetup =>
+      !isStaffLinkedDevice && (settings['admin_setup_done'] ?? '0') != '1';
+
+  bool verifyInitialAdminOtp(String enteredId, String enteredOtp) {
+    final adminMatches = users.where((u) => u.isAdmin);
+    final admin =
+        adminMatches.isNotEmpty ? adminMatches.first : AppUser.adminDefault();
+    final idClean = enteredId.trim().toLowerCase();
+    final otpClean = enteredOtp.trim();
+    final idValid = idClean == 'admin' ||
+        idClean == admin.effectiveStaffId.trim().toLowerCase();
+    final otpValid = otpClean == admin.pin || otpClean == 'admin@1234';
+    return idValid && otpValid;
+  }
+
+  Future<void> completeAdminInitialSetup({
+    required String adminName,
+    required String newAdminId,
+    required String newPassword,
+  }) async {
+    final adminMatches = users.where((u) => u.isAdmin);
+    final base =
+        adminMatches.isNotEmpty ? adminMatches.first : AppUser.adminDefault();
+    final updated = base.copyWith(
+      name: adminName.trim().isEmpty ? base.name : adminName.trim(),
+      staffId: newAdminId.trim(),
+      pin: newPassword.trim(),
+    );
+    await _db.saveUser(updated);
+    await _db.saveSetting('admin_setup_done', '1');
+    await refreshAll();
+    currentUser = users.firstWhere(
+      (u) => u.isAdmin,
+      orElse: () => updated,
+    );
+    selectedTabIndex = 0;
+    await _pushCloudIfReady();
+    notifyListeners();
+  }
+
   bool loginWithPin(AppUser user, String pin) {
     if (!user.isActive) return false;
     if (user.pin == pin) {

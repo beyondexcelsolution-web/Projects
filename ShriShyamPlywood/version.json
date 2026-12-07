@@ -1,16 +1,14 @@
 {
     "app_name":  "Shri Shyam Plywoods \u0026 Tools",
-    "version":  "1.2.0",
-    "version_code":  3,
+    "version":  "1.2.1",
+    "version_code":  4,
     "release_date":  "07-Dec-2026",
     "changes":  [
-                    "Permanent Live Edition (7-day demo lock and demo badges removed)",
-                    "In-App Update center (auto-backup database, download \u0026 overwrite same app safely)",
-                    "Dedicated Category Pages (HDHMR, PLY WOOD, LAMINATE, MOLDING, LAUBER, ACP, HPL, Hardware)",
-                    "Hardware Sub-Categories (Intech, 3D Kabja, Channel, Quadro) \u0026 custom fields per category",
-                    "Firebase Realtime Database two-way live sync \u0026 Staff QR Code access"
+                    "Secure Login: Removed default password display from login screen",
+                    "First-Time Admin Setup: Enter one-time setup password, then create your own Admin ID \u0026 Password",
+                    "Permanent Live Edition \u0026 auto-backup before in-app updates"
                 ],
     "download_url":  "https://raw.githubusercontent.com/beyondexcelsolution-web/Projects/main/ShriShyamPlywood/installer_output/ShriShyamPly.apk",
-    "filesize_bytes":  71905851,
+    "filesize_bytes":  71906482,
     "filesize_mb":  "68.6 MB"
 }

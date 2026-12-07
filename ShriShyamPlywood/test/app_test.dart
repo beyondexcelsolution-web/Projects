@@ -151,7 +151,7 @@ void main() {
       ..enableUpdateCheck = false;
     await provider.initialize();
     final admin = provider.users.firstWhere((u) => u.isAdmin);
-    provider.loginWithPin(admin, '1234');
+    provider.loginWithPin(admin, admin.pin);
 
     final product = provider.products.first;
     final initialQty = product.stockQty;
@@ -314,5 +314,34 @@ void main() {
     );
     expect(same.hasUpdate, isFalse);
     expect(AppUpdateService.compareSemver('1.10.0', '1.2.0'), greaterThan(0));
+  });
+
+  test('First-time admin setup accepts admin/admin@1234 and saves custom ID & password',
+      () async {
+    final provider = AppProvider()
+      ..enableCloudSync = false
+      ..enableUpdateCheck = false;
+    await provider.initialize();
+
+    expect(provider.needsAdminInitialSetup, isTrue);
+    expect(provider.verifyInitialAdminOtp('admin', 'wrong'), isFalse);
+    expect(provider.verifyInitialAdminOtp('other', 'admin@1234'), isFalse);
+    expect(provider.verifyInitialAdminOtp('admin', 'admin@1234'), isTrue);
+
+    await provider.completeAdminInitialSetup(
+      adminName: 'Ramesh Owner',
+      newAdminId: 'shyam_owner',
+      newPassword: 'Shyam@9090',
+    );
+
+    expect(provider.needsAdminInitialSetup, isFalse);
+    expect(provider.currentUser, isNotNull);
+    expect(provider.currentUser!.effectiveStaffId, 'shyam_owner');
+    expect(provider.currentUser!.pin, 'Shyam@9090');
+
+    provider.logout();
+    final updatedAdmin = provider.users.firstWhere((u) => u.isAdmin);
+    expect(provider.loginWithPin(updatedAdmin, 'admin@1234'), isFalse);
+    expect(provider.loginWithPin(updatedAdmin, 'Shyam@9090'), isTrue);
   });
 }

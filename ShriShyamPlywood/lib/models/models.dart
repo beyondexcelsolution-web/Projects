@@ -109,12 +109,12 @@ class AppUser {
     };
     return AppUser(
       id: 1,
-      staffId: 'ADMIN',
+      staffId: 'admin',
       name: 'Owner (Admin)',
       phone: '9876543210',
       role: 'admin',
       designation: 'Client Admin',
-      pin: '1234',
+      pin: 'admin@1234',
       isActive: true,
       canViewCostAndProfit: true,
       permissions: perms,

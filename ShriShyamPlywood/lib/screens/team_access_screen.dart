@@ -524,9 +524,9 @@ class _EmployeeEditorScreenState extends State<EmployeeEditorScreen> {
                       Expanded(
                         child: TextFormField(
                           controller: _staffIdCtrl,
-                          enabled: !isAdminUser,
-                          decoration:
-                              const InputDecoration(labelText: 'Staff ID *'),
+                          decoration: InputDecoration(
+                            labelText: isAdminUser ? 'Admin ID *' : 'Staff ID *',
+                          ),
                           validator: (v) =>
                               v == null || v.trim().isEmpty ? 'Required' : null,
                         ),
@@ -535,14 +535,18 @@ class _EmployeeEditorScreenState extends State<EmployeeEditorScreen> {
                       Expanded(
                         child: TextFormField(
                           controller: _pinCtrl,
-                          keyboardType: TextInputType.number,
-                          maxLength: 6,
-                          decoration: const InputDecoration(
-                            labelText: 'Login PIN *',
+                          keyboardType: isAdminUser
+                              ? TextInputType.text
+                              : TextInputType.number,
+                          maxLength: isAdminUser ? 32 : 6,
+                          decoration: InputDecoration(
+                            labelText: isAdminUser
+                                ? 'Admin Password *'
+                                : 'Login PIN *',
                             counterText: '',
                           ),
                           validator: (v) => (v == null || v.trim().length < 4)
-                              ? 'Min 4 digits'
+                              ? 'Min 4 characters'
                               : null,
                         ),
                       ),
