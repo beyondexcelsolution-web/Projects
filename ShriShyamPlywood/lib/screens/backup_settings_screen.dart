@@ -17,24 +17,129 @@ class BackupSettingsScreen extends StatefulWidget {
 class _BackupSettingsScreenState extends State<BackupSettingsScreen> {
   List<LocalBackupInfo> _backups = [];
   String _backupFolderPath = '';
+  String _autoBackupFolderPath = '';
+  String? _driveFolderName;
+  late TextEditingController _gmailCtrl;
   bool _loading = true;
+  bool _driveBusy = false;
+  bool _autoBusy = false;
 
   @override
   void initState() {
     super.initState();
+    final provider = context.read<AppProvider>();
+    _gmailCtrl =
+        TextEditingController(text: provider.settings['drive_gmail_id'] ?? '');
     _loadBackups();
+  }
+
+  @override
+  void dispose() {
+    _gmailCtrl.dispose();
+    super.dispose();
   }
 
   Future<void> _loadBackups() async {
     setState(() => _loading = true);
     final dirPath = await BackupService.instance.getBackupDirectoryPath();
+    final autoPath = await BackupService.instance.getAutoBackupDirectoryPath();
+    final driveFolder = await BackupService.instance.getDriveFolderName();
     final list = await BackupService.instance.listLocalBackups();
     if (mounted) {
       setState(() {
         _backupFolderPath = dirPath;
+        _autoBackupFolderPath = autoPath;
+        _driveFolderName = driveFolder;
         _backups = list;
         _loading = false;
       });
+    }
+  }
+
+  Future<void> _backupToGoogleDrive(AppProvider provider) async {
+    final gmail = _gmailCtrl.text.trim();
+    if (gmail.isEmpty || !gmail.contains('@')) {
+      showAppSnack(
+        context,
+        'Please enter your logged-in Gmail ID (e.g. name@gmail.com).',
+        isError: true,
+      );
+      return;
+    }
+    setState(() => _driveBusy = true);
+    try {
+      await provider.saveBackupPreference('drive_gmail_id', gmail);
+      final res =
+          await BackupService.instance.saveToGoogleDrive(gmailId: gmail);
+      await provider.refreshAll();
+      await _loadBackups();
+      if (mounted) {
+        showAppSnack(context, res.message, isError: !res.success);
+      }
+    } finally {
+      if (mounted) setState(() => _driveBusy = false);
+    }
+  }
+
+  Future<void> _linkDriveFolder() async {
+    setState(() => _driveBusy = true);
+    try {
+      final folder = await BackupService.instance.pickDriveFolder();
+      await _loadBackups();
+      if (mounted && folder != null) {
+        showAppSnack(context, 'Google Drive folder linked: $folder');
+      }
+    } catch (e) {
+      if (mounted) {
+        showAppSnack(context, e.toString().replaceFirst('Exception: ', ''),
+            isError: true);
+      }
+    } finally {
+      if (mounted) setState(() => _driveBusy = false);
+    }
+  }
+
+  Future<void> _restoreFromDriveFolder(AppProvider provider) async {
+    final ok = await showConfirmDialog(
+      context,
+      title: 'Restore from Google Drive Folder',
+      message:
+          'Restore database from ShriShyam_Latest_Backup.json in your linked Drive folder?',
+      confirmLabel: 'Restore',
+    );
+    if (!ok) return;
+    setState(() => _driveBusy = true);
+    try {
+      await BackupService.instance.restoreFromDriveFolder();
+      await provider.refreshAll();
+      if (mounted) showAppSnack(context, 'Restored from Google Drive!');
+    } catch (e) {
+      if (mounted) {
+        showAppSnack(context, e.toString().replaceFirst('Exception: ', ''),
+            isError: true);
+      }
+    } finally {
+      if (mounted) setState(() => _driveBusy = false);
+    }
+  }
+
+  Future<void> _runAutoBackupNow(AppProvider provider) async {
+    setState(() => _autoBusy = true);
+    try {
+      final info =
+          await BackupService.instance.runDailyAutoBackupIfDue(force: true);
+      await provider.refreshAll();
+      await _loadBackups();
+      if (mounted) {
+        showAppSnack(
+          context,
+          info != null
+              ? 'Daily auto-backup saved: ${info.fileName}'
+              : 'Auto-backup completed.',
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _autoBusy = false);
     }
   }
 
@@ -100,6 +205,171 @@ class _BackupSettingsScreenState extends State<BackupSettingsScreen> {
       body: ListView(
         padding: const EdgeInsets.fromLTRB(16, 8, 16, 30),
         children: [
+          // 1. Google Drive Backup Card (Gmail ID + Open Google Drive Folder)
+          ClickableCard(
+            color: AppColors.blueSoft,
+            borderColor: AppColors.blue.withOpacity(0.35),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const Row(
+                  children: [
+                    Icon(Icons.add_to_drive_rounded, color: AppColors.blue),
+                    SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        'Google Drive Cloud Backup',
+                        style: TextStyle(
+                          fontWeight: FontWeight.w800,
+                          fontSize: 16,
+                          color: AppColors.blue,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 6),
+                const Text(
+                  'Enter your logged-in Gmail ID and tap Backup to open Google Drive and save your full database inside a Drive folder.',
+                  style: TextStyle(
+                    fontSize: 12,
+                    color: AppColors.textPrimary,
+                    height: 1.35,
+                  ),
+                ),
+                const SizedBox(height: 10),
+                TextField(
+                  controller: _gmailCtrl,
+                  keyboardType: TextInputType.emailAddress,
+                  decoration: const InputDecoration(
+                    labelText: 'Logged-in Gmail ID *',
+                    hintText: 'e.g. yourname@gmail.com',
+                    prefixIcon: Icon(Icons.email_outlined),
+                    fillColor: Colors.white,
+                  ),
+                ),
+                if (_driveFolderName != null) ...[
+                  const SizedBox(height: 8),
+                  Text(
+                    'Linked Drive Folder: $_driveFolderName',
+                    style: const TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
+                      color: AppColors.emerald,
+                    ),
+                  ),
+                ],
+                const SizedBox(height: 10),
+                ElevatedButton.icon(
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: AppColors.blue,
+                    padding: const EdgeInsets.symmetric(vertical: 13),
+                  ),
+                  onPressed: _driveBusy
+                      ? null
+                      : () => _backupToGoogleDrive(provider),
+                  icon: _driveBusy
+                      ? const SizedBox(
+                          width: 18,
+                          height: 18,
+                          child: CircularProgressIndicator(
+                              color: Colors.white, strokeWidth: 2),
+                        )
+                      : const Icon(Icons.cloud_upload_rounded, size: 18),
+                  label: Text(
+                    _driveBusy
+                        ? 'Opening Google Drive...'
+                        : 'Backup & Open Google Drive',
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Row(
+                  children: [
+                    Expanded(
+                      child: OutlinedButton.icon(
+                        onPressed: _driveBusy ? null : _linkDriveFolder,
+                        icon: const Icon(Icons.create_new_folder_outlined,
+                            size: 17),
+                        label: const Text('Link Folder'),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: OutlinedButton.icon(
+                        onPressed: _driveBusy
+                            ? null
+                            : () => _restoreFromDriveFolder(provider),
+                        icon: const Icon(Icons.cloud_download_outlined,
+                            size: 17),
+                        label: const Text('Restore Drive'),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 14),
+          // 2. Daily Automatic Local Backup Card
+          ClickableCard(
+            color: AppColors.primarySoft,
+            borderColor: AppColors.primary.withOpacity(0.35),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  value: (provider.settings['auto_backup_enabled'] ?? '1') == '1',
+                  activeColor: AppColors.emerald,
+                  title: const Text(
+                    'Daily Automatic Local Backup',
+                    style: TextStyle(
+                      fontWeight: FontWeight.w800,
+                      fontSize: 15,
+                      color: AppColors.primary,
+                    ),
+                  ),
+                  subtitle: Text(
+                    'Saves an automatic daily copy to phone local folder.\nFolder: $_autoBackupFolderPath',
+                    style: const TextStyle(
+                        fontSize: 11.5, color: AppColors.textPrimary),
+                  ),
+                  onChanged: (v) => provider.saveBackupPreference(
+                      'auto_backup_enabled', v ? '1' : '0'),
+                ),
+                if ((provider.settings['auto_backup_last_at'] ?? '')
+                    .isNotEmpty)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 8),
+                    child: Text(
+                      'Last Auto-Backup: ${AppFormatters.dateTime(DateTime.tryParse(provider.settings['auto_backup_last_at'] ?? '') ?? DateTime.now())}',
+                      style: const TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
+                        color: AppColors.emerald,
+                      ),
+                    ),
+                  ),
+                OutlinedButton.icon(
+                  onPressed: _autoBusy
+                      ? null
+                      : () => _runAutoBackupNow(provider),
+                  icon: _autoBusy
+                      ? const SizedBox(
+                          width: 16,
+                          height: 16,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : const Icon(Icons.autorenew_rounded, size: 18),
+                  label: Text(_autoBusy
+                      ? 'Saving Auto Backup...'
+                      : 'Run Daily Auto-Backup Now'),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 14),
+          // 3. Offline Local Backup Card
           ClickableCard(
             color: AppColors.emeraldSoft,
             borderColor: AppColors.emerald.withOpacity(0.3),

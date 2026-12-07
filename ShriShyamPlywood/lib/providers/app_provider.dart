@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import '../models/models.dart';
 import '../services/app_update_service.dart';
+import '../services/backup_service.dart';
 import '../services/database_service.dart';
 import '../services/firebase_sync_service.dart';
 
@@ -42,6 +43,7 @@ class AppProvider extends ChangeNotifier {
 
   bool enableCloudSync = true;
   bool enableUpdateCheck = true;
+  bool enableAutoBackup = true;
   bool isLoading = true;
   AppUser? currentUser;
   RemoteUpdateInfo? availableUpdate;
@@ -100,7 +102,24 @@ class AppProvider extends ChangeNotifier {
     if (enableUpdateCheck) {
       checkAppUpdatesSilently();
     }
+    if (enableAutoBackup) {
+      _runDailyAutoBackup();
+    }
     isLoading = false;
+    notifyListeners();
+  }
+
+  Future<void> _runDailyAutoBackup() async {
+    final created = await BackupService.instance.runDailyAutoBackupIfDue();
+    if (created != null) {
+      settings = await _db.getSettings();
+      notifyListeners();
+    }
+  }
+
+  Future<void> saveBackupPreference(String key, String value) async {
+    await _db.saveSetting(key, value);
+    settings = await _db.getSettings();
     notifyListeners();
   }
 

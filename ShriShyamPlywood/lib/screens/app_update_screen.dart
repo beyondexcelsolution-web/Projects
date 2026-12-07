@@ -61,7 +61,7 @@ class _AppUpdateScreenState extends State<AppUpdateScreen> {
       setState(() {
         _isChecking = false;
         _error =
-            'Could not check for updates. Please check your internet connection.';
+            'Update check failed: ${e.toString().replaceFirst('Exception: ', '')}';
       });
     }
   }

@@ -31,7 +31,8 @@ void main() {
   test('Database seeds Shri Shyam categories, brands, products & RBAC', () async {
     final provider = AppProvider()
       ..enableCloudSync = false
-      ..enableUpdateCheck = false;
+      ..enableUpdateCheck = false
+      ..enableAutoBackup = false;
     await provider.initialize();
 
     expect(provider.businessName, 'Shri Shyam Plywoods & Tools');
@@ -63,7 +64,8 @@ void main() {
   test('Category Master supports add, rename with propagation, and delete', () async {
     final provider = AppProvider()
       ..enableCloudSync = false
-      ..enableUpdateCheck = false;
+      ..enableUpdateCheck = false
+      ..enableAutoBackup = false;
     await provider.initialize();
 
     await provider.saveCategory(ProductCategory(
@@ -89,7 +91,8 @@ void main() {
   test('Brand Master supports add, rename with product propagation, and delete', () async {
     final provider = AppProvider()
       ..enableCloudSync = false
-      ..enableUpdateCheck = false;
+      ..enableUpdateCheck = false
+      ..enableAutoBackup = false;
     await provider.initialize();
 
     await provider.saveBrand(BrandItem(
@@ -113,7 +116,8 @@ void main() {
   test('Products auto-build display title and support manual custom fields', () async {
     final provider = AppProvider()
       ..enableCloudSync = false
-      ..enableUpdateCheck = false;
+      ..enableUpdateCheck = false
+      ..enableAutoBackup = false;
     await provider.initialize();
 
     final autoName = PlywoodProduct.buildDisplayName(
@@ -148,7 +152,8 @@ void main() {
   test('Sale edit and delete atomically adjust stock', () async {
     final provider = AppProvider()
       ..enableCloudSync = false
-      ..enableUpdateCheck = false;
+      ..enableUpdateCheck = false
+      ..enableAutoBackup = false;
     await provider.initialize();
     final admin = provider.users.firstWhere((u) => u.isAdmin);
     provider.loginWithPin(admin, admin.pin);
@@ -220,7 +225,8 @@ void main() {
   test('Full snapshot backup export and restore round-trip', () async {
     final provider = AppProvider()
       ..enableCloudSync = false
-      ..enableUpdateCheck = false;
+      ..enableUpdateCheck = false
+      ..enableAutoBackup = false;
     await provider.initialize();
     final snapshot = await DatabaseService.instance.exportFullSnapshot();
     final expectedProducts = provider.products.length;
@@ -268,7 +274,8 @@ void main() {
       () async {
     final provider = AppProvider()
       ..enableCloudSync = false
-      ..enableUpdateCheck = false;
+      ..enableUpdateCheck = false
+      ..enableAutoBackup = false;
     await provider.initialize();
     final initialCount = provider.products.length;
 
@@ -320,7 +327,8 @@ void main() {
       () async {
     final provider = AppProvider()
       ..enableCloudSync = false
-      ..enableUpdateCheck = false;
+      ..enableUpdateCheck = false
+      ..enableAutoBackup = false;
     await provider.initialize();
 
     expect(provider.needsAdminInitialSetup, isTrue);
@@ -343,5 +351,10 @@ void main() {
     final updatedAdmin = provider.users.firstWhere((u) => u.isAdmin);
     expect(provider.loginWithPin(updatedAdmin, 'admin@1234'), isFalse);
     expect(provider.loginWithPin(updatedAdmin, 'Shyam@9090'), isTrue);
+
+    await provider.saveBackupPreference('drive_gmail_id', 'client@gmail.com');
+    await provider.saveBackupPreference('auto_backup_enabled', '1');
+    expect(provider.settings['drive_gmail_id'], 'client@gmail.com');
+    expect(provider.settings['auto_backup_enabled'], '1');
   });
 }

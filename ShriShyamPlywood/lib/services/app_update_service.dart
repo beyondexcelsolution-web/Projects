@@ -40,11 +40,17 @@ class AppUpdateService {
   static const MethodChannel _channel =
       MethodChannel('com.plystock.plystock_app/updater');
 
+  static const String firebaseVersionUrl =
+      'https://shri-shyam-plywood-default-rtdb.firebaseio.com/godowns/_app_update.json';
+  static const String jsDelivrVersionUrl =
+      'https://cdn.jsdelivr.net/gh/beyondexcelsolution-web/Projects@main/ShriShyamPlywood/version.json';
   static const String versionJsonUrl =
       'https://raw.githubusercontent.com/beyondexcelsolution-web/Projects/main/ShriShyamPlywood/version.json';
+  static const String fallbackApkUrl =
+      'https://github.com/beyondexcelsolution-web/Projects/raw/main/ShriShyamPlywood/installer_output/ShriShyamPly.apk';
 
-  static const String fallbackVersion = '1.2.1';
-  static const int fallbackVersionCode = 4;
+  static const String fallbackVersion = '1.3.0';
+  static const int fallbackVersionCode = 5;
 
   /// Reads installed APK versionName & versionCode from Android PackageManager.
   static Future<LocalAppVersion> getInstalledVersion() async {
@@ -139,21 +145,29 @@ class AppUpdateService {
     );
   }
 
-  /// Fetches remote version.json from the Projects GitHub repository.
+  /// Fetches live update manifest from Firebase RTDB (<0.5s), jsDelivr CDN, or GitHub Raw.
   static Future<RemoteUpdateInfo> checkForUpdate() async {
     final current = await getInstalledVersion();
-    final body = await fetchUpdateManifestJson(versionJsonUrl);
+    final body = await fetchFirstWorkingManifest(const [
+      firebaseVersionUrl,
+      jsDelivrVersionUrl,
+      versionJsonUrl,
+    ]);
     return parseManifest(body, current: current);
   }
 
-  /// Downloads the latest APK file with streaming progress into temp cache.
+  /// Downloads the latest APK file with fallback mirror URL and live progress.
   static Future<String> downloadApk(
     String url, {
     required void Function(int received, int total) onProgress,
     int fallbackTotalBytes = 0,
   }) {
-    return downloadUpdateApkFile(
+    final urls = <String>[
       url,
+      if (url != fallbackApkUrl) fallbackApkUrl,
+    ];
+    return downloadUpdateApkFile(
+      urls,
       onProgress: onProgress,
       fallbackTotalBytes: fallbackTotalBytes,
     );

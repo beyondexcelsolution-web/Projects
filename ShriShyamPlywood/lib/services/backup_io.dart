@@ -21,7 +21,7 @@ class BackupPlatformRecord {
   });
 }
 
-Future<Directory> _getIoBackupDir() async {
+Future<Directory> _getIoBackupDir({String? subDir}) async {
   Directory? baseDir;
   try {
     if (Platform.isAndroid) {
@@ -30,7 +30,10 @@ Future<Directory> _getIoBackupDir() async {
   } catch (_) {}
   baseDir ??= await getApplicationDocumentsDirectory();
 
-  final backupDir = Directory(p.join(baseDir.path, 'PlyStock_Backups'));
+  final targetPath = subDir == null
+      ? p.join(baseDir.path, 'PlyStock_Backups')
+      : p.join(baseDir.path, 'PlyStock_Backups', subDir);
+  final backupDir = Directory(targetPath);
   if (!await backupDir.exists()) {
     await backupDir.create(recursive: true);
   }
@@ -42,14 +45,63 @@ Future<String> platformGetBackupDirectoryPath() async {
   return dir.path;
 }
 
+Future<String> platformGetAutoBackupDirectoryPath() async {
+  final dir = await _getIoBackupDir(subDir: 'AutoDaily');
+  return dir.path;
+}
+
+Future<void> _tryWritePublicDownloadCopy(
+    String fileName, String encodedJson) async {
+  if (!Platform.isAndroid) return;
+  try {
+    final dlDir = Directory('/storage/emulated/0/Download/ShriShyam_Backups');
+    if (!await dlDir.exists()) {
+      await dlDir.create(recursive: true);
+    }
+    final publicFile = File(p.join(dlDir.path, fileName));
+    await publicFile.writeAsString(encodedJson);
+  } catch (_) {
+    try {
+      final rootDl = Directory('/storage/emulated/0/Download');
+      if (await rootDl.exists()) {
+        final publicFile = File(p.join(rootDl.path, fileName));
+        await publicFile.writeAsString(encodedJson);
+      }
+    } catch (_) {}
+  }
+}
+
 Future<BackupPlatformRecord> platformWriteBackupJson(
   String fileName,
   String encodedJson,
-  Map<String, int> counts,
-) async {
-  final dir = await _getIoBackupDir();
+  Map<String, int> counts, {
+  String? subDir,
+  int? keepLatestCount,
+}) async {
+  final dir = await _getIoBackupDir(subDir: subDir);
   final file = File(p.join(dir.path, fileName));
   await file.writeAsString(encodedJson);
+  await _tryWritePublicDownloadCopy(fileName, encodedJson);
+
+  if (keepLatestCount != null && keepLatestCount > 0) {
+    try {
+      final all = dir
+          .listSync()
+          .whereType<File>()
+          .where((f) => f.path.toLowerCase().endsWith('.json'))
+          .toList()
+        ..sort((a, b) =>
+            b.statSync().modified.compareTo(a.statSync().modified));
+      if (all.length > keepLatestCount) {
+        for (final old in all.sublist(keepLatestCount)) {
+          try {
+            await old.delete();
+          } catch (_) {}
+        }
+      }
+    } catch (_) {}
+  }
+
   return BackupPlatformRecord(
     filePath: file.path,
     fileName: fileName,
@@ -61,13 +113,19 @@ Future<BackupPlatformRecord> platformWriteBackupJson(
 
 Future<List<BackupPlatformRecord>> platformListBackups() async {
   final dir = await _getIoBackupDir();
-  if (!await dir.exists()) return [];
-
-  final files = dir
-      .listSync()
-      .whereType<File>()
-      .where((f) => f.path.toLowerCase().endsWith('.json'))
-      .toList();
+  final autoDir = await _getIoBackupDir(subDir: 'AutoDaily');
+  final dirs = [dir, autoDir];
+  final files = <File>[];
+  for (final d in dirs) {
+    if (await d.exists()) {
+      files.addAll(
+        d
+            .listSync()
+            .whereType<File>()
+            .where((f) => f.path.toLowerCase().endsWith('.json')),
+      );
+    }
+  }
 
   files.sort((a, b) => b.statSync().modified.compareTo(a.statSync().modified));
 
@@ -112,10 +170,23 @@ Future<void> platformDeleteBackup(String filePath) async {
   }
 }
 
+Future<String> platformWriteTempBackupFile(
+    String fileName, String encodedJson) async {
+  final tempDir = await getTemporaryDirectory();
+  final file = File(p.join(tempDir.path, fileName));
+  await file.writeAsString(encodedJson);
+  return file.path;
+}
+
+Future<String> platformGetTempFilePath(String fileName) async {
+  final tempDir = await getTemporaryDirectory();
+  return p.join(tempDir.path, fileName);
+}
+
 Future<void> platformShareFile(String filePath, {String? subject}) async {
   await Share.shareXFiles(
-    [XFile(filePath)],
-    subject: subject ?? 'PlyStock Pro Export',
+    [XFile(filePath, mimeType: 'application/json')],
+    subject: subject ?? 'Shri Shyam Plywoods Backup',
   );
 }
 

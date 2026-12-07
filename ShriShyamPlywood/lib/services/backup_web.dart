@@ -40,11 +40,17 @@ Future<String> platformGetBackupDirectoryPath() async {
   return 'Browser Storage (Simulator)';
 }
 
+Future<String> platformGetAutoBackupDirectoryPath() async {
+  return 'Browser Storage / AutoDaily (Simulator)';
+}
+
 Future<BackupPlatformRecord> platformWriteBackupJson(
   String fileName,
   String encodedJson,
-  Map<String, int> counts,
-) async {
+  Map<String, int> counts, {
+  String? subDir,
+  int? keepLatestCount,
+}) async {
   final store = _readStore();
   store[fileName] = encodedJson;
   _writeStore(store);
@@ -97,10 +103,19 @@ Future<void> platformDeleteBackup(String filePath) async {
   _writeStore(store);
 }
 
+Future<String> platformWriteTempBackupFile(
+    String fileName, String encodedJson) async {
+  return fileName;
+}
+
+Future<String> platformGetTempFilePath(String fileName) async {
+  return fileName;
+}
+
 Future<void> platformShareFile(String filePath, {String? subject}) async {
   final store = _readStore();
   final content = store[filePath] ?? filePath;
-  await Share.share(content, subject: subject ?? 'PlyStock Pro Export');
+  await Share.share(content, subject: subject ?? 'Shri Shyam Plywoods Export');
 }
 
 Future<String> platformWriteCsv(String reportKey, String csvContent) async {

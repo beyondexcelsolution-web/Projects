@@ -2,18 +2,18 @@
 setlocal EnableDelayedExpansion
 
 echo ====================================================================
-echo   ShriShyamPlywood - Build APK & Push Update to GitHub Projects Repo
+echo   ShriShyamPlywood - Build APK & Push Update to GitHub + Firebase
 echo ====================================================================
 echo.
 
-set /p VER="Enter new version number (e.g. 1.2.0): "
+set /p VER="Enter new version number (e.g. 1.3.1): "
 if "%VER%"=="" (
     echo Version cannot be empty!
     pause
     exit /b 1
 )
 
-set /p CODE="Enter numeric version code (higher than previous, e.g. 3): "
+set /p CODE="Enter numeric version code (higher than previous, e.g. 6): "
 if "%CODE%"=="" (
     echo Version code cannot be empty!
     pause
@@ -26,7 +26,7 @@ if "%CHANGES_RAW%"=="" (
 )
 
 echo.
-echo [1/4] Updating pubspec.yaml, app_update_service.dart & version.json...
+echo [1/5] Updating pubspec.yaml, app_update_service.dart & version.json...
 powershell -NoProfile -ExecutionPolicy Bypass -Command ^
   "$ver = '%VER%'; $code = [int]'%CODE%'; $raw = '%CHANGES_RAW%'; " ^
   "$pub = Get-Content 'pubspec.yaml' -Raw; " ^
@@ -52,7 +52,7 @@ if errorlevel 1 (
 )
 
 echo.
-echo [2/4] Building Release APK (same package & signing key - client DB 100%% safe)...
+echo [2/5] Building Release APK (same package & signing key - client DB 100%% safe)...
 call flutter build apk --release
 if errorlevel 1 (
     echo APK build failed!
@@ -68,11 +68,13 @@ powershell -NoProfile -ExecutionPolicy Bypass -Command ^
   "$vj = Get-Content 'version.json' -Raw | ConvertFrom-Json; " ^
   "$vj.filesize_bytes = $sz; " ^
   "$vj.filesize_mb = $mb; " ^
-  "$vj | ConvertTo-Json -Depth 5 | ForEach-Object { [System.IO.File]::WriteAllText((Resolve-Path 'version.json').Path, $_, [System.Text.UTF8Encoding]::new($false)) }; " ^
-  "Write-Host ('Updated version.json APK size: ' + $mb)"
+  "$jsonOut = $vj | ConvertTo-Json -Depth 5; " ^
+  "[System.IO.File]::WriteAllText((Resolve-Path 'version.json').Path, $jsonOut, [System.Text.UTF8Encoding]::new($false)); " ^
+  "Write-Host ('Updated version.json APK size: ' + $mb); " ^
+  "try { Invoke-RestMethod -Uri 'https://shri-shyam-plywood-default-rtdb.firebaseio.com/godowns/_app_update.json' -Method Put -ContentType 'application/json' -Body $jsonOut | Out-Null; Write-Host 'Firebase _app_update manifest synced!' } catch { Write-Host ('Warning: Firebase manifest sync failed: ' + $_.Exception.Message) }"
 
 echo.
-echo [3/4] Syncing project to C:\Users\pramo\PycharmProjects\Projects\ShriShyamPlywood ...
+echo [3/5] Syncing project to C:\Users\pramo\PycharmProjects\Projects\ShriShyamPlywood ...
 set "PROJ_REPO=C:\Users\pramo\PycharmProjects\Projects"
 set "TARGET_DIR=%PROJ_REPO%\ShriShyamPlywood"
 
@@ -91,7 +93,7 @@ if not exist "%TARGET_DIR%\installer_output" mkdir "%TARGET_DIR%\installer_outpu
 copy /Y "c:\Users\pramo\PycharmProjects\Plywoodapp\ShriShyamPly.apk" "%TARGET_DIR%\installer_output\ShriShyamPly.apk" >nul
 
 echo.
-echo [4/4] Pushing ShriShyamPlywood v%VER% to GitHub Projects repo...
+echo [4/5] Pushing ShriShyamPlywood v%VER% to GitHub Projects repo...
 git add ShriShyamPlywood .gitignore
 git add -f ShriShyamPlywood/installer_output/ShriShyamPly.apk
 git commit -m "ShriShyamPlywood v%VER%: %CHANGES_RAW%"
@@ -104,8 +106,6 @@ if errorlevel 1 (
 )
 
 echo.
-echo ====================================================================
-echo   SUCCESS! ShriShyamPlywood v%VER% pushed to GitHub!
-echo   Client will see an alert on Dashboard ^& can tap App Updates ^> Update!
-echo ====================================================================
+echo [5/5] SUCCESS! ShriShyamPlywood v%VER% pushed to GitHub + Firebase!
+echo   Client will see instant alert on Dashboard & can tap Backup + Update!
 pause
