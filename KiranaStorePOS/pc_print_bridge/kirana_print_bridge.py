@@ -537,7 +537,7 @@ class KiranaBridgeApp:
             text="Phone aur Computer ek hi Wi-Fi (ya Phone Hotspot) par hone chahiye. Internet na ho tab bhi chalega.",
             bg="white",
             fg="#455A64",
-            font=("Segoe UI", 8.5),
+            font=("Segoe UI", 9),
             wraplength=470,
             justify="left",
         ).pack(anchor="w", pady=(4, 0))
@@ -599,7 +599,7 @@ class KiranaBridgeApp:
         self.all_ips_label = tk.Label(
             right,
             text="",
-            font=("Consolas", 8.5),
+            font=("Consolas", 8),
             bg="white",
             fg="#607D8B",
         )
