@@ -3,7 +3,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import 'providers/app_provider.dart';
-import 'screens/demo_locked_screen.dart';
 import 'screens/home_shell.dart';
 import 'screens/login_screen.dart';
 import 'theme/app_theme.dart';
@@ -116,26 +115,7 @@ class _RootGate extends StatefulWidget {
   State<_RootGate> createState() => _RootGateState();
 }
 
-class _RootGateState extends State<_RootGate> with WidgetsBindingObserver {
-  @override
-  void initState() {
-    super.initState();
-    WidgetsBinding.instance.addObserver(this);
-  }
-
-  @override
-  void dispose() {
-    WidgetsBinding.instance.removeObserver(this);
-    super.dispose();
-  }
-
-  @override
-  void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed && mounted) {
-      context.read<AppProvider>().refreshDemoStatus();
-    }
-  }
-
+class _RootGateState extends State<_RootGate> {
   @override
   Widget build(BuildContext context) {
     final provider = context.watch<AppProvider>();
@@ -149,7 +129,7 @@ class _RootGateState extends State<_RootGate> with WidgetsBindingObserver {
               CircularProgressIndicator(color: AppColors.primary),
               SizedBox(height: 14),
               Text(
-                'Loading PlyStock Pro...',
+                'Loading Shri Shyam Plywoods...',
                 style: TextStyle(
                   fontWeight: FontWeight.w600,
                   color: AppColors.textSecondary,
@@ -159,11 +139,6 @@ class _RootGateState extends State<_RootGate> with WidgetsBindingObserver {
           ),
         ),
       );
-    }
-
-    final trial = provider.demoTrialStatus;
-    if (trial != null && trial.isExpired) {
-      return DemoLockedScreen(status: trial);
     }
 
     if (provider.currentUser == null) {

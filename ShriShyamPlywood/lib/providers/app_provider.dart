@@ -3,7 +3,6 @@ import 'package:flutter/foundation.dart';
 import '../models/models.dart';
 import '../services/app_update_service.dart';
 import '../services/database_service.dart';
-import '../services/demo_trial_service.dart';
 import '../services/firebase_sync_service.dart';
 
 enum TimePeriod { daily, weekly, monthly, all }
@@ -45,7 +44,6 @@ class AppProvider extends ChangeNotifier {
   bool enableUpdateCheck = true;
   bool isLoading = true;
   AppUser? currentUser;
-  DemoTrialStatus? demoTrialStatus;
   RemoteUpdateInfo? availableUpdate;
   bool get hasAppUpdate => availableUpdate?.hasUpdate == true;
 
@@ -233,13 +231,7 @@ class AppProvider extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> refreshDemoStatus() async {
-    demoTrialStatus = await DemoTrialService.checkAndUpdate();
-    notifyListeners();
-  }
-
   Future<void> refreshAll() async {
-    demoTrialStatus = await DemoTrialService.checkAndUpdate();
     users = await _db.getUsers();
     categories = await _db.getCategories();
     brands = await _db.getBrands();

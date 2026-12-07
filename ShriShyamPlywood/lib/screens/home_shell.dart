@@ -286,34 +286,6 @@ class _MoreHubScreen extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 16),
-          if (provider.demoTrialStatus != null) ...[
-            Container(
-              margin: const EdgeInsets.only(bottom: 12),
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
-              decoration: BoxDecoration(
-                color: AppColors.amberSoft,
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: AppColors.amber.withOpacity(0.35)),
-              ),
-              child: Row(
-                children: [
-                  const Icon(Icons.timer_outlined,
-                      size: 18, color: AppColors.amber),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text(
-                      '${provider.demoTrialStatus!.badgeText} (Expires ${AppFormatters.date(provider.demoTrialStatus!.expiryAt)})',
-                      style: const TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w700,
-                        color: AppColors.amber,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ],
           ...items.map((item) => Padding(
                 padding: const EdgeInsets.only(bottom: 10),
                 child: ClickableCard(

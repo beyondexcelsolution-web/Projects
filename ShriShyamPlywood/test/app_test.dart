@@ -5,7 +5,6 @@ import 'package:plystock_app/models/models.dart';
 import 'package:plystock_app/providers/app_provider.dart';
 import 'package:plystock_app/services/app_update_service.dart';
 import 'package:plystock_app/services/database_service.dart';
-import 'package:plystock_app/services/demo_trial_service.dart';
 import 'package:plystock_app/services/firebase_sync_service.dart';
 import 'package:plystock_app/theme/app_theme.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
@@ -20,12 +19,10 @@ void main() {
     tempDir = await Directory.systemTemp.createTemp('plystock_test_');
     await DatabaseService.instance.close();
     DatabaseService.instance.customDbPath = '${tempDir.path}/test.db';
-    DemoTrialService.customMarkerDir = tempDir.path;
   });
 
   tearDown(() async {
     await DatabaseService.instance.close();
-    DemoTrialService.customMarkerDir = null;
     if (await tempDir.exists()) {
       await tempDir.delete(recursive: true);
     }
@@ -61,8 +58,6 @@ void main() {
     expect(provider.brands.length, greaterThanOrEqualTo(5));
     expect(provider.products.length, greaterThanOrEqualTo(8));
     expect(provider.users.length, 3);
-    expect(provider.demoTrialStatus?.isExpired, isFalse);
-    expect(provider.demoTrialStatus?.daysRemaining, 7);
   });
 
   test('Category Master supports add, rename with propagation, and delete', () async {
@@ -220,33 +215,6 @@ void main() {
     await provider.deleteSale(updatedSale);
     expect(provider.products.firstWhere((p) => p.id == product.id).stockQty,
         initialQty);
-  });
-
-  test('7-Day Demo Trial locks after 7 days or on clock rollback', () {
-    final start = DateTime(2026, 11, 27, 10, 0);
-
-    final day0 = DemoTrialService.evaluate(
-      firstLaunchAt: start,
-      lastSeenAt: start,
-      now: start,
-    );
-    expect(day0.isExpired, isFalse);
-    expect(day0.daysRemaining, 7);
-
-    final day7 = DemoTrialService.evaluate(
-      firstLaunchAt: start,
-      lastSeenAt: start.add(const Duration(days: 6)),
-      now: start.add(const Duration(days: 7)),
-    );
-    expect(day7.isExpired, isTrue);
-
-    final tampered = DemoTrialService.evaluate(
-      firstLaunchAt: start,
-      lastSeenAt: start.add(const Duration(days: 4)),
-      now: start.add(const Duration(days: 1)),
-    );
-    expect(tampered.isExpired, isTrue);
-    expect(tampered.clockTampered, isTrue);
   });
 
   test('Full snapshot backup export and restore round-trip', () async {
