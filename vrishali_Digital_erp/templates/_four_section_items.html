@@ -1,144 +1,144 @@
 {% macro four_section_tabs() %}
-<div class="aesthetic-card overflow-hidden">
-    <!-- Section Tab Headers + Quick Add Buttons on Same Bar (Zero Extra Strip) -->
-    <div class="border-b border-slate-200 bg-gradient-to-r from-pink-50/70 via-indigo-50/70 to-teal-50/70 flex flex-wrap items-center justify-between text-[11px] font-bold pr-2">
+<div class="aesthetic-card overflow-hidden flex-1 flex flex-col min-h-[150px]">
+    <!-- Section Tab Headers + Quick Add Buttons -->
+    <div class="border-b border-slate-200 bg-gradient-to-r from-pink-50/70 via-indigo-50/70 to-teal-50/70 flex flex-wrap items-center justify-between text-xs font-bold pr-2.5 shrink-0">
         <div class="flex flex-wrap">
-            <button type="button" onclick="switchSection('flex')" id="tab_flex" class="section-tab-btn active px-3 py-1.5 border-b-2 flex items-center space-x-1.5 transition">
+            <button type="button" onclick="switchSection('flex')" id="tab_flex" class="section-tab-btn active px-3.5 py-2 border-b-2 flex items-center space-x-1.5 transition">
                 <i class="fa-solid fa-maximize text-pink-600"></i>
                 <span>1. Flex &amp; Large Format</span>
                 <span id="badge_flex_count" class="px-1.5 py-0.5 rounded-full text-[10px] bg-pink-100 text-pink-700 font-extrabold">0</span>
             </button>
-            <button type="button" onclick="switchSection('digital')" id="tab_digital" class="section-tab-btn px-3 py-1.5 border-b-2 border-transparent text-slate-600 hover:text-slate-900 flex items-center space-x-1.5 transition">
+            <button type="button" onclick="switchSection('digital')" id="tab_digital" class="section-tab-btn px-3.5 py-2 border-b-2 border-transparent text-slate-600 hover:text-slate-900 flex items-center space-x-1.5 transition">
                 <i class="fa-solid fa-copy text-indigo-600"></i>
                 <span>2. Digital Print</span>
                 <span id="badge_digital_count" class="px-1.5 py-0.5 rounded-full text-[10px] bg-slate-200 text-slate-700 font-extrabold">0</span>
             </button>
-            <button type="button" onclick="switchSection('offset')" id="tab_offset" class="section-tab-btn px-3 py-1.5 border-b-2 border-transparent text-slate-600 hover:text-slate-900 flex items-center space-x-1.5 transition">
+            <button type="button" onclick="switchSection('offset')" id="tab_offset" class="section-tab-btn px-3.5 py-2 border-b-2 border-transparent text-slate-600 hover:text-slate-900 flex items-center space-x-1.5 transition">
                 <i class="fa-solid fa-newspaper text-teal-600"></i>
                 <span>3. Offset</span>
                 <span id="badge_offset_count" class="px-1.5 py-0.5 rounded-full text-[10px] bg-slate-200 text-slate-700 font-extrabold">0</span>
             </button>
-            <button type="button" onclick="switchSection('other')" id="tab_other" class="section-tab-btn px-3 py-1.5 border-b-2 border-transparent text-slate-600 hover:text-slate-900 flex items-center space-x-1.5 transition">
+            <button type="button" onclick="switchSection('other')" id="tab_other" class="section-tab-btn px-3.5 py-2 border-b-2 border-transparent text-slate-600 hover:text-slate-900 flex items-center space-x-1.5 transition">
                 <i class="fa-solid fa-trophy text-purple-600"></i>
                 <span>4. Custom / Other</span>
                 <span id="badge_other_count" class="px-1.5 py-0.5 rounded-full text-[10px] bg-slate-200 text-slate-700 font-extrabold">0</span>
             </button>
         </div>
         <div class="flex items-center space-x-1.5 py-1">
-            <button type="button" onclick="addActiveSectionRow(1)" class="px-2.5 py-1 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-[10px] font-extrabold rounded-lg border border-indigo-200 transition">
+            <button type="button" onclick="addActiveSectionRow(1)" class="px-3 py-1 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-[11px] font-extrabold rounded-lg border border-indigo-200 transition">
                 <i class="fa-solid fa-plus mr-1"></i> Add Row
             </button>
-            <button type="button" onclick="addActiveSectionRow(5)" class="px-2.5 py-1 bg-pink-50 hover:bg-pink-100 text-pink-700 text-[10px] font-extrabold rounded-lg border border-pink-200 transition">
+            <button type="button" onclick="addActiveSectionRow(5)" class="px-3 py-1 bg-pink-50 hover:bg-pink-100 text-pink-700 text-[11px] font-extrabold rounded-lg border border-pink-200 transition">
                 <i class="fa-solid fa-layer-group mr-1"></i> +5 Rows
             </button>
         </div>
     </div>
 
     <!-- TAB 1: FLEX & LARGE FORMAT -->
-    <div id="section_flex" class="p-1.5">
-        <div class="overflow-x-auto max-h-32 overflow-y-auto rounded-lg border border-slate-200/70">
+    <div id="section_flex" class="p-2 flex-1 flex flex-col min-h-0">
+        <div class="overflow-x-auto flex-1 overflow-y-auto rounded-lg border border-slate-200/70">
             <table class="w-full text-left border-collapse text-xs">
                 <thead class="sticky top-0 z-10">
                     <tr class="border-b border-slate-200 text-white uppercase font-bold tracking-wider text-[10px]">
-                        <th class="py-1 px-2 min-w-[125px]">Media</th>
-                        <th class="py-1 px-2 min-w-[125px]">Roll Deduct</th>
-                        <th class="py-1 px-2 min-w-[105px]">Job Title</th>
-                        <th class="py-1 px-1 w-14 text-center">W</th>
-                        <th class="py-1 px-1 w-14 text-center">H</th>
-                        <th class="py-1 px-1 w-20">Unit</th>
-                        <th class="py-1 px-1 w-12 text-center">Qty</th>
-                        <th class="py-1 px-1 w-16 text-center">SqFt</th>
-                        <th class="py-1 px-1 w-16 text-right">Rate/SqFt</th>
-                        <th class="py-1 px-1 w-16 text-right">Extra ₹</th>
-                        <th class="py-1 px-1 w-20 text-right">Design ₹</th>
-                        <th class="py-1 px-2 text-right w-20">Total (₹)</th>
-                        <th class="py-1 px-1 text-center w-8">Del</th>
+                        <th class="py-1.5 px-2 min-w-[135px]">Media</th>
+                        <th class="py-1.5 px-2 min-w-[135px]">Roll Deduct</th>
+                        <th class="py-1.5 px-2 min-w-[110px]">Job Title</th>
+                        <th class="py-1.5 px-1.5 w-16 text-center">W</th>
+                        <th class="py-1.5 px-1.5 w-16 text-center">H</th>
+                        <th class="py-1.5 px-1.5 min-w-[92px] w-24">Unit</th>
+                        <th class="py-1.5 px-1.5 w-14 text-center">Qty</th>
+                        <th class="py-1.5 px-1.5 w-16 text-center">SqFt</th>
+                        <th class="py-1.5 px-1.5 w-20 text-right">Rate/SqFt</th>
+                        <th class="py-1.5 px-1.5 w-20 text-right">Extra ₹</th>
+                        <th class="py-1.5 px-1.5 w-20 text-right">Design ₹</th>
+                        <th class="py-1.5 px-2 text-right w-24">Total (₹)</th>
+                        <th class="py-1.5 px-1.5 text-center w-9">Del</th>
                     </tr>
                 </thead>
                 <tbody id="flex_items_tbody" class="divide-y divide-slate-100 bg-white"></tbody>
             </table>
         </div>
-        <div id="flex_empty_state" class="py-2 text-center text-slate-400 text-[11px] border border-dashed border-slate-200 rounded-lg mt-1">
+        <div id="flex_empty_state" class="py-4 text-center text-slate-400 text-xs border border-dashed border-slate-200 rounded-lg mt-1.5">
             Click <strong>"Add Row"</strong> above to add Flex items.
         </div>
     </div>
 
     <!-- TAB 2: DIGITAL PRINT -->
-    <div id="section_digital" class="p-1.5 hidden">
-        <div class="overflow-x-auto max-h-32 overflow-y-auto rounded-lg border border-slate-200/70">
+    <div id="section_digital" class="p-2 flex-1 flex flex-col min-h-0 hidden">
+        <div class="overflow-x-auto flex-1 overflow-y-auto rounded-lg border border-slate-200/70">
             <table class="w-full text-left border-collapse text-xs">
                 <thead class="sticky top-0 z-10">
                     <tr class="border-b border-slate-200 text-white uppercase font-bold tracking-wider text-[10px]">
-                        <th class="py-1 px-2 min-w-[140px]">Media / Paper</th>
-                        <th class="py-1 px-2 min-w-[105px]">Job Name</th>
-                        <th class="py-1 px-2 w-20">Size</th>
-                        <th class="py-1 px-2 w-24">Sides</th>
-                        <th class="py-1 px-1 w-14 text-center">Qty</th>
-                        <th class="py-1 px-1 w-14 text-center">Clicks</th>
-                        <th class="py-1 px-1 w-20 text-right">Unit Rate</th>
-                        <th class="py-1 px-1 w-20 text-right">Design ₹</th>
-                        <th class="py-1 px-2 text-right w-20">Total (₹)</th>
-                        <th class="py-1 px-1 text-center w-8">Del</th>
+                        <th class="py-1.5 px-2 min-w-[150px]">Media / Paper</th>
+                        <th class="py-1.5 px-2 min-w-[110px]">Job Name</th>
+                        <th class="py-1.5 px-2 w-24">Size</th>
+                        <th class="py-1.5 px-2 w-28">Sides</th>
+                        <th class="py-1.5 px-1.5 w-16 text-center">Qty</th>
+                        <th class="py-1.5 px-1.5 w-16 text-center">Clicks</th>
+                        <th class="py-1.5 px-1.5 w-20 text-right">Unit Rate</th>
+                        <th class="py-1.5 px-1.5 w-20 text-right">Design ₹</th>
+                        <th class="py-1.5 px-2 text-right w-24">Total (₹)</th>
+                        <th class="py-1.5 px-1.5 text-center w-9">Del</th>
                     </tr>
                 </thead>
                 <tbody id="digital_items_tbody" class="divide-y divide-slate-100 bg-white"></tbody>
             </table>
         </div>
-        <div id="digital_empty_state" class="py-2 text-center text-slate-400 text-[11px] border border-dashed border-slate-200 rounded-lg mt-1">
+        <div id="digital_empty_state" class="py-4 text-center text-slate-400 text-xs border border-dashed border-slate-200 rounded-lg mt-1.5">
             Click <strong>"Add Row"</strong> above to add Digital items.
         </div>
     </div>
 
     <!-- TAB 3: OFFSET PRINT -->
-    <div id="section_offset" class="p-1.5 hidden">
-        <div class="overflow-x-auto max-h-32 overflow-y-auto rounded-lg border border-slate-200/70">
+    <div id="section_offset" class="p-2 flex-1 flex flex-col min-h-0 hidden">
+        <div class="overflow-x-auto flex-1 overflow-y-auto rounded-lg border border-slate-200/70">
             <table class="w-full text-left border-collapse text-xs">
                 <thead class="sticky top-0 z-10">
                     <tr class="border-b border-slate-200 text-white uppercase font-bold tracking-wider text-[10px]">
-                        <th class="py-1 px-2 min-w-[140px]">Item</th>
-                        <th class="py-1 px-2 min-w-[105px]">Job Name</th>
-                        <th class="py-1 px-2 w-28">Paper GSM</th>
-                        <th class="py-1 px-2 w-20">Size</th>
-                        <th class="py-1 px-2 w-24 text-center">Bulk Qty</th>
-                        <th class="py-1 px-1 w-20 text-right">Design ₹</th>
-                        <th class="py-1 px-2 text-right w-20">Total (₹)</th>
-                        <th class="py-1 px-1 text-center w-8">Del</th>
+                        <th class="py-1.5 px-2 min-w-[150px]">Item</th>
+                        <th class="py-1.5 px-2 min-w-[110px]">Job Name</th>
+                        <th class="py-1.5 px-2 w-28">Paper GSM</th>
+                        <th class="py-1.5 px-2 w-24">Size</th>
+                        <th class="py-1.5 px-2 w-28 text-center">Bulk Qty</th>
+                        <th class="py-1.5 px-1.5 w-20 text-right">Design ₹</th>
+                        <th class="py-1.5 px-2 text-right w-24">Total (₹)</th>
+                        <th class="py-1.5 px-1.5 text-center w-9">Del</th>
                     </tr>
                 </thead>
                 <tbody id="offset_items_tbody" class="divide-y divide-slate-100 bg-white"></tbody>
             </table>
         </div>
-        <div id="offset_empty_state" class="py-2 text-center text-slate-400 text-[11px] border border-dashed border-slate-200 rounded-lg mt-1">
+        <div id="offset_empty_state" class="py-4 text-center text-slate-400 text-xs border border-dashed border-slate-200 rounded-lg mt-1.5">
             Click <strong>"Add Row"</strong> above to add Offset items.
         </div>
     </div>
 
     <!-- TAB 4: OTHER / CUSTOM ITEMS -->
-    <div id="section_other" class="p-1.5 hidden">
-        <div class="overflow-x-auto max-h-32 overflow-y-auto rounded-lg border border-slate-200/70">
+    <div id="section_other" class="p-2 flex-1 flex flex-col min-h-0 hidden">
+        <div class="overflow-x-auto flex-1 overflow-y-auto rounded-lg border border-slate-200/70">
             <table class="w-full text-left border-collapse text-xs">
                 <thead class="sticky top-0 z-10">
                     <tr class="border-b border-slate-200 text-white uppercase font-bold tracking-wider text-[10px]">
-                        <th class="py-1 px-2 min-w-[140px]">Item Name</th>
-                        <th class="py-1 px-2 min-w-[105px]">Job / Event Ref</th>
-                        <th class="py-1 px-2 min-w-[120px]">Specification</th>
-                        <th class="py-1 px-1 w-14 text-center">Qty</th>
-                        <th class="py-1 px-1 w-20 text-right">Unit Rate</th>
-                        <th class="py-1 px-1 w-20 text-right">Design ₹</th>
-                        <th class="py-1 px-2 text-right w-20">Total (₹)</th>
-                        <th class="py-1 px-1 text-center w-8">Del</th>
+                        <th class="py-1.5 px-2 min-w-[150px]">Item Name</th>
+                        <th class="py-1.5 px-2 min-w-[110px]">Job / Event Ref</th>
+                        <th class="py-1.5 px-2 min-w-[130px]">Specification</th>
+                        <th class="py-1.5 px-1.5 w-16 text-center">Qty</th>
+                        <th class="py-1.5 px-1.5 w-20 text-right">Unit Rate</th>
+                        <th class="py-1.5 px-1.5 w-20 text-right">Design ₹</th>
+                        <th class="py-1.5 px-2 text-right w-24">Total (₹)</th>
+                        <th class="py-1.5 px-1.5 text-center w-9">Del</th>
                     </tr>
                 </thead>
                 <tbody id="other_items_tbody" class="divide-y divide-slate-100 bg-white"></tbody>
             </table>
         </div>
-        <div id="other_empty_state" class="py-2 text-center text-slate-400 text-[11px] border border-dashed border-slate-200 rounded-lg mt-1">
+        <div id="other_empty_state" class="py-4 text-center text-slate-400 text-xs border border-dashed border-slate-200 rounded-lg mt-1.5">
             Click <strong>"Add Row"</strong> above to add Custom items.
         </div>
     </div>
 
-    <!-- Ultra-Slim Section Breakdown Summary Strip -->
-    <div class="bg-gradient-to-r from-slate-100/90 via-indigo-50/70 to-pink-50/70 border-t border-slate-200 px-3 py-1 grid grid-cols-2 sm:grid-cols-4 gap-2 text-[11px]">
+    <!-- Section Breakdown Summary Strip -->
+    <div class="bg-gradient-to-r from-slate-100/90 via-indigo-50/70 to-pink-50/70 border-t border-slate-200 px-3.5 py-1.5 grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs shrink-0">
         <div class="flex items-center gap-1.5">
             <span class="text-slate-600 font-bold">Flex:</span>
             <span id="summary_flex_total" class="font-black text-pink-700">₹0.00</span>

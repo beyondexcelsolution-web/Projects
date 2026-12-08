@@ -1,6 +1,6 @@
 APP_NAME = "vrishali_Digital_erp"
 APP_DISPLAY_NAME = "vrishali_Digital_erp"
-APP_VERSION = "2.4.0"
+APP_VERSION = "2.4.1"
 DEFAULT_GITHUB_REPO = "beyondexcelsolution-web/Projects"
 RELEASE_TAG_PREFIX = "vderp-v"
 INSTALLER_ASSET_KEYWORD = "vrishali_Digital_erp"

@@ -2,7 +2,7 @@
 {% from '_four_section_items.html' import four_section_tabs, quick_customer_modal %}
 
 {% block title %}{% if edit_order %}Edit Invoice {{ edit_order.job_number }}{% else %}New Order / Invoice{% endif %} - vrishali_Digital_erp{% endblock %}
-{% block main_pad %}py-1.5{% endblock %}
+{% block main_pad %}py-2 lg:flex-1 lg:flex lg:flex-col lg:min-h-0 lg:overflow-hidden{% endblock %}
 
 {% block extra_css %}
 <style>
@@ -18,22 +18,22 @@
 {% endblock %}
 
 {% block content %}
-<div class="max-w-7xl mx-auto space-y-1.5">
+<div class="w-full h-full flex flex-col gap-2 min-h-0">
 
-    <!-- Ultra-Slim Header -->
-    <div class="flex items-center justify-between gap-2">
+    <!-- Header Strip -->
+    <div class="flex items-center justify-between gap-2 shrink-0">
         <div class="flex items-center space-x-2">
-            <h1 class="text-base font-black text-slate-900 tracking-tight">
+            <h1 class="text-lg font-black text-slate-900 tracking-tight">
                 {% if edit_order %}Edit Invoice {{ edit_order.job_number }}{% else %}Create New Order / Invoice{% endif %}
             </h1>
-            <span class="hidden sm:inline-block px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-indigo-50 text-indigo-700 border border-indigo-200">Fast Zero-Scroll Billing</span>
+            <span class="hidden sm:inline-block px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-indigo-50 text-indigo-700 border border-indigo-200">4-Section Fast Billing</span>
         </div>
-        <a href="{{ url_for('orders_list') }}" class="px-2.5 py-1 text-[11px] font-bold text-slate-700 bg-white/90 border border-slate-200 rounded-lg hover:bg-slate-50 shadow-sm transition flex items-center">
-            <i class="fa-solid fa-arrow-left mr-1"></i> Back to Orders
+        <a href="{{ url_for('orders_list') }}" class="px-3 py-1.5 text-xs font-bold text-slate-700 bg-white/90 border border-slate-200 rounded-xl hover:bg-slate-50 shadow-sm transition flex items-center">
+            <i class="fa-solid fa-arrow-left mr-1.5"></i> Back to Orders
         </a>
     </div>
 
-    <form id="orderForm" method="POST" action="{{ url_for('extra.edit_order', order_id=edit_order.id) if edit_order else url_for('new_order') }}" class="space-y-1.5">
+    <form id="orderForm" method="POST" action="{{ url_for('extra.edit_order', order_id=edit_order.id) if edit_order else url_for('new_order') }}" class="flex-1 flex flex-col gap-2 min-h-0">
         <input type="hidden" name="flex_items_json" id="flex_items_json" value="[]">
         <input type="hidden" name="digital_items_json" id="digital_items_json" value="[]">
         <input type="hidden" name="offset_items_json" id="offset_items_json" value="[]">
@@ -42,15 +42,15 @@
         <input type="hidden" name="credit_work_ids" id="credit_work_ids" value="{{ credit_work_ids or '' }}">
         <input type="hidden" name="save_and_print" id="save_and_print" value="0">
 
-        <!-- 1. Ultra-Compact Customer & Invoice Meta Strip -->
-        <div class="aesthetic-card p-2 space-y-1">
-            <div class="grid grid-cols-1 md:grid-cols-12 gap-2 items-end text-xs">
+        <!-- 1. Customer & Book / Date Meta Strip -->
+        <div class="aesthetic-card p-2.5 space-y-1.5 shrink-0">
+            <div class="grid grid-cols-1 md:grid-cols-12 gap-2.5 items-end text-xs">
                 <div class="md:col-span-4">
-                    <div class="flex items-center justify-between mb-0.5">
-                        <label class="text-[9px] font-extrabold text-slate-600 uppercase">1. Customer <span class="text-rose-500">*</span></label>
+                    <div class="flex items-center justify-between mb-1">
+                        <label class="text-[10px] font-extrabold text-slate-600 uppercase">1. Customer <span class="text-rose-500">*</span></label>
                         <button type="button" onclick="openCustomerModal()" class="text-[10px] font-extrabold text-pink-700 hover:underline"><i class="fa-solid fa-user-plus mr-0.5"></i>+ Quick Add</button>
                     </div>
-                    <select name="customer_id" id="customer_id" required onchange="onCustomerSelected(this.value)" class="w-full px-2 py-1 bg-slate-50 border border-slate-200 rounded-lg text-xs font-bold text-slate-800 outline-none">
+                    <select name="customer_id" id="customer_id" required onchange="onCustomerSelected(this.value)" class="w-full px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold text-slate-800 outline-none">
                         <option value="">-- Choose Customer or Search by Mobile --</option>
                         {% for cust in customers %}
                         <option value="{{ cust.id }}" data-phone="{{ cust.phone }}" data-balance="{{ cust.current_balance }}" data-gst="{{ cust.gstin }}" data-rate="{{ cust.custom_flex_rate or '' }}">
@@ -60,111 +60,117 @@
                     </select>
                 </div>
 
-                <div class="md:col-span-2 bg-slate-50 px-2 py-1 rounded-lg border border-slate-200">
+                <div class="md:col-span-2 bg-slate-50 px-2.5 py-1.5 rounded-xl border border-slate-200">
                     <span class="text-[9px] font-extrabold text-slate-500 uppercase block leading-tight">Balance / GSTIN</span>
                     <div class="flex items-center justify-between gap-1">
-                        <span id="cust_balance_badge" class="text-[11px] font-black text-slate-900">₹0.00</span>
-                        <span id="cust_gst_badge" class="text-[9px] font-mono text-indigo-700 truncate max-w-[75px]">No GST</span>
+                        <span id="cust_balance_badge" class="text-xs font-black text-slate-900">₹0.00</span>
+                        <span id="cust_gst_badge" class="text-[10px] font-mono text-indigo-700 truncate max-w-[85px]">No GST</span>
                     </div>
                 </div>
 
                 <div class="md:col-span-2">
-                    <label class="block text-[9px] font-extrabold text-slate-600 uppercase mb-0.5">Accounting Book</label>
-                    <select name="company_id" id="order_company_id" onchange="onOrderBookChange(this.value)" class="w-full px-2 py-1 bg-slate-50 border border-slate-200 rounded-lg text-xs font-extrabold outline-none">
+                    <label class="block text-[10px] font-extrabold text-slate-600 uppercase mb-1">Accounting Book</label>
+                    <select name="company_id" id="order_company_id" onchange="onOrderBookChange(this.value)" class="w-full px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-extrabold outline-none">
                         <option value="CASH" {% if (edit_order.company_id if edit_order else active_company) != 'GST' %}selected{% endif %}>Cash / Non-GST</option>
                         <option value="GST" {% if (edit_order.company_id if edit_order else active_company) == 'GST' %}selected{% endif %}>GST Book</option>
                     </select>
                 </div>
 
                 <div class="md:col-span-2">
-                    <label class="block text-[9px] font-extrabold text-slate-600 uppercase mb-0.5">Invoice Date</label>
-                    <input type="date" name="order_date" value="{{ edit_order.order_date.strftime('%Y-%m-%d') if edit_order and edit_order.order_date else today_date }}" class="w-full px-2 py-1 bg-slate-50 border border-slate-200 rounded-lg text-xs font-bold outline-none">
+                    <label class="block text-[10px] font-extrabold text-slate-600 uppercase mb-1">Invoice Date</label>
+                    <input type="date" name="order_date" value="{{ edit_order.order_date.strftime('%Y-%m-%d') if edit_order and edit_order.order_date else today_date }}" class="w-full px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold outline-none">
                 </div>
 
                 <div class="md:col-span-2">
-                    <label class="block text-[9px] font-extrabold text-slate-600 uppercase mb-0.5">Job Name / Ref</label>
-                    <input type="text" name="job_name" value="{{ edit_order.job_name if edit_order else '' }}" placeholder="e.g. Shop Banner" class="w-full px-2 py-1 bg-slate-50 border border-slate-200 rounded-lg text-xs outline-none">
+                    <label class="block text-[10px] font-extrabold text-slate-600 uppercase mb-1">Job Name / Ref</label>
+                    <input type="text" name="job_name" value="{{ edit_order.job_name if edit_order else '' }}" placeholder="e.g. Shop Banner" class="w-full px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-xl text-xs outline-none">
                 </div>
             </div>
 
-            <div id="cust_rate_banner" class="hidden px-2.5 py-0.5 rounded-lg bg-amber-50 border border-amber-200 text-[10px] text-amber-900 flex items-center justify-between">
+            <div id="cust_rate_banner" class="hidden px-3 py-1 rounded-xl bg-amber-50 border border-amber-200 text-[11px] text-amber-900 flex items-center justify-between">
                 <span><i class="fa-solid fa-tag text-amber-600 mr-1"></i><strong>Dedicated Flex Rate:</strong> <span id="cust_special_rate_val" class="font-extrabold text-indigo-700 underline">₹0.00</span> / sq.ft</span>
                 <span class="text-[9px] font-extrabold uppercase">Auto-Applied</span>
             </div>
         </div>
 
-        <!-- 2. Shared 4-Category Section Tabs -->
+        <!-- 2. Flex-Expanding 4-Category Section Tabs (Automatically fills screen cleanly!) -->
         {{ four_section_tabs() }}
 
-        <!-- 3. Ultra-Compact Production & Settlement Row -->
-        <div class="grid grid-cols-1 lg:grid-cols-12 gap-2">
+        <!-- 3. Balanced Production & Settlement Card Row -->
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-2.5 shrink-0">
             <!-- Left: Production & Delivery -->
-            <div class="lg:col-span-4 aesthetic-card p-2.5 space-y-1.5 text-xs">
-                <div class="flex items-center space-x-1.5 border-b border-slate-100 pb-1">
-                    <span class="w-4 h-4 rounded bg-indigo-100 text-indigo-700 flex items-center justify-center text-[9px] font-extrabold">2</span>
-                    <h3 class="font-extrabold text-slate-800 text-[11px]">Production &amp; Delivery</h3>
-                </div>
-
-                <div class="grid grid-cols-2 gap-1.5">
-                    <div>
-                        <label class="block text-[9px] font-bold text-slate-600 uppercase mb-0.5">Designer</label>
-                        <select name="designer_id" class="w-full px-2 py-1 bg-slate-50 border border-slate-200 rounded-lg text-xs font-semibold outline-none">
-                            <option value="">-- Select --</option>
-                            {% for d in designers %}<option value="{{ d.id }}" {% if edit_order and edit_order.designer_id == d.id %}selected{% endif %}>{{ d.name }}</option>{% endfor %}
-                        </select>
+            <div class="lg:col-span-4 aesthetic-card p-3 space-y-2 text-xs flex flex-col justify-between">
+                <div class="space-y-2">
+                    <div class="flex items-center space-x-2 border-b border-slate-100 pb-1.5">
+                        <span class="w-5 h-5 rounded-md bg-indigo-100 text-indigo-700 flex items-center justify-center text-[10px] font-extrabold">2</span>
+                        <h3 class="font-extrabold text-slate-800 text-xs">Production &amp; Delivery</h3>
                     </div>
+
+                    <div class="grid grid-cols-2 gap-2">
+                        <div>
+                            <label class="block text-[10px] font-bold text-slate-600 uppercase mb-1">Designer</label>
+                            <select name="designer_id" class="w-full px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold outline-none">
+                                <option value="">-- Select --</option>
+                                {% for d in designers %}<option value="{{ d.id }}" {% if edit_order and edit_order.designer_id == d.id %}selected{% endif %}>{{ d.name }}</option>{% endfor %}
+                            </select>
+                        </div>
+                        <div>
+                            <label class="block text-[10px] font-bold text-slate-600 uppercase mb-1">Due Date</label>
+                            <input type="date" name="due_date" value="{{ today_date }}" class="w-full px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold outline-none">
+                        </div>
+                    </div>
+
                     <div>
-                        <label class="block text-[9px] font-bold text-slate-600 uppercase mb-0.5">Due Date</label>
-                        <input type="date" name="due_date" value="{{ today_date }}" class="w-full px-2 py-1 bg-slate-50 border border-slate-200 rounded-lg text-xs font-bold outline-none">
+                        <label class="block text-[10px] font-bold text-slate-600 uppercase mb-1">Job Notes / Instructions</label>
+                        <textarea name="notes" rows="2" placeholder="e.g. Eyelets on 4 corners, matte lamination" class="w-full px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-xl text-xs outline-none">{{ edit_order.notes if edit_order else '' }}</textarea>
                     </div>
                 </div>
 
-                <div>
-                    <label class="block text-[9px] font-bold text-slate-600 uppercase mb-0.5">Job Notes / Instructions</label>
-                    <input type="text" name="notes" value="{{ edit_order.notes if edit_order else '' }}" placeholder="e.g. Eyelets on 4 corners, matte lamination" class="w-full px-2 py-1 bg-slate-50 border border-slate-200 rounded-lg text-xs outline-none">
-                </div>
-
-                <div class="px-2.5 py-1.5 bg-emerald-50/90 border border-emerald-200 rounded-lg flex items-center justify-between">
-                    <div class="flex items-center space-x-1.5">
-                        <i class="fa-brands fa-whatsapp text-emerald-600 text-sm"></i>
+                <div class="px-3 py-2 bg-emerald-50/90 border border-emerald-200 rounded-xl flex items-center justify-between">
+                    <div class="flex items-center space-x-2">
+                        <i class="fa-brands fa-whatsapp text-emerald-600 text-base"></i>
                         <span class="text-[11px] font-extrabold text-emerald-950">WhatsApp + PDF ready on save</span>
                     </div>
-                    <input type="checkbox" name="send_whatsapp" id="send_whatsapp" value="1" checked class="w-3.5 h-3.5 text-emerald-600 rounded">
+                    <input type="checkbox" name="send_whatsapp" id="send_whatsapp" value="1" checked class="w-4 h-4 text-emerald-600 rounded">
                 </div>
             </div>
 
             <!-- Right: Billing Calculation & Settlement -->
-            <div class="lg:col-span-8 aesthetic-card p-2.5 space-y-1.5 text-xs">
-                <div class="flex items-center justify-between border-b border-slate-100 pb-1">
-                    <div class="flex items-center space-x-1.5">
-                        <span class="w-4 h-4 rounded bg-pink-100 text-pink-700 flex items-center justify-center text-[9px] font-extrabold">3</span>
-                        <h3 class="font-extrabold text-slate-800 text-[11px]">Billing Calculation &amp; Settlement</h3>
+            <div class="lg:col-span-8 aesthetic-card p-3 space-y-2 text-xs">
+                <div class="flex items-center justify-between border-b border-slate-100 pb-1.5">
+                    <div class="flex items-center space-x-2">
+                        <span class="w-5 h-5 rounded-md bg-pink-100 text-pink-700 flex items-center justify-center text-[10px] font-extrabold">3</span>
+                        <h3 class="font-extrabold text-slate-800 text-xs">Billing Calculation &amp; Settlement</h3>
                     </div>
-                    <span id="gst_split_preview" class="text-[10px] font-bold text-indigo-700 bg-indigo-50 px-2 py-0.5 rounded-full">Non-GST / 0% Tax</span>
+                    <span id="gst_split_preview" class="text-[10px] font-bold text-indigo-700 bg-indigo-50 px-2.5 py-0.5 rounded-full">Non-GST / 0% Tax</span>
                 </div>
 
-                <!-- Slim Row 1: Subtotal | Bill Design | Discount | Taxable | GST % | Treatment | Type | GST Amt -->
-                <div class="grid grid-cols-4 sm:grid-cols-8 gap-1.5 items-center">
-                    <div class="px-1.5 py-1 bg-slate-50 rounded-lg border border-slate-200">
-                        <span class="block text-[8px] font-bold text-slate-500 uppercase">Subtotal</span>
-                        <input type="number" step="0.01" name="subtotal" id="calc_subtotal" value="{{ edit_order.subtotal if edit_order else '0.00' }}" readonly class="w-full font-black text-slate-900 bg-transparent border-none outline-none text-[11px]">
+                <!-- Row 1: Subtotal, Bill Design, Discount, Taxable -->
+                <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                    <div class="px-2.5 py-1.5 bg-slate-50 rounded-xl border border-slate-200 flex items-center justify-between">
+                        <span class="text-[10px] font-bold text-slate-500 uppercase">Subtotal</span>
+                        <input type="number" step="0.01" name="subtotal" id="calc_subtotal" value="{{ edit_order.subtotal if edit_order else '0.00' }}" readonly class="w-20 text-right font-black text-slate-900 bg-transparent border-none outline-none text-xs">
                     </div>
-                    <div class="px-1.5 py-1 bg-slate-50 rounded-lg border border-slate-200">
-                        <label class="block text-[8px] font-bold text-slate-500 uppercase">Bill Design</label>
-                        <input type="number" step="0.01" name="bill_design_charges" id="calc_bill_design" value="{{ edit_order.bill_design_charges if edit_order else '0.00' }}" oninput="recalculateGrandTotal()" class="w-full font-bold text-slate-900 bg-transparent outline-none text-[11px]">
+                    <div class="px-2.5 py-1.5 bg-slate-50 rounded-xl border border-slate-200 flex items-center justify-between">
+                        <label class="text-[10px] font-bold text-slate-500 uppercase">Bill Design</label>
+                        <input type="number" step="0.01" name="bill_design_charges" id="calc_bill_design" value="{{ edit_order.bill_design_charges if edit_order else '0.00' }}" oninput="recalculateGrandTotal()" class="w-16 text-right font-bold text-slate-900 bg-transparent outline-none text-xs">
                     </div>
-                    <div class="px-1.5 py-1 bg-slate-50 rounded-lg border border-slate-200">
-                        <label class="block text-[8px] font-bold text-slate-500 uppercase">Discount</label>
-                        <input type="number" step="0.01" name="discount" id="calc_discount" value="{{ edit_order.discount if edit_order else '0.00' }}" oninput="recalculateGrandTotal()" class="w-full font-bold text-slate-900 bg-transparent outline-none text-[11px]">
+                    <div class="px-2.5 py-1.5 bg-slate-50 rounded-xl border border-slate-200 flex items-center justify-between">
+                        <label class="text-[10px] font-bold text-slate-500 uppercase">Discount</label>
+                        <input type="number" step="0.01" name="discount" id="calc_discount" value="{{ edit_order.discount if edit_order else '0.00' }}" oninput="recalculateGrandTotal()" class="w-16 text-right font-bold text-slate-900 bg-transparent outline-none text-xs">
                     </div>
-                    <div class="px-1.5 py-1 bg-slate-50 rounded-lg border border-slate-200">
-                        <span class="block text-[8px] font-bold text-slate-500 uppercase">Taxable</span>
-                        <input type="number" step="0.01" name="taxable_amount" id="calc_taxable_amount" value="{{ edit_order.taxable_amount if edit_order and edit_order.taxable_amount else '0.00' }}" readonly class="w-full font-bold text-slate-800 bg-transparent border-none outline-none text-[11px]">
+                    <div class="px-2.5 py-1.5 bg-slate-50 rounded-xl border border-slate-200 flex items-center justify-between">
+                        <span class="text-[10px] font-bold text-slate-500 uppercase">Taxable</span>
+                        <input type="number" step="0.01" name="taxable_amount" id="calc_taxable_amount" value="{{ edit_order.taxable_amount if edit_order and edit_order.taxable_amount else '0.00' }}" readonly class="w-20 text-right font-bold text-slate-800 bg-transparent border-none outline-none text-xs">
                     </div>
-                    <div class="px-1 py-0.5 bg-indigo-50/60 rounded-lg border border-indigo-100">
-                        <label class="block text-[8px] font-bold text-slate-600 uppercase">GST %</label>
+                </div>
+
+                <!-- Row 2: Unclipped GST Options Strip -->
+                <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 p-2 rounded-xl bg-indigo-50/50 border border-indigo-100 items-center">
+                    <div class="flex items-center justify-between gap-1">
+                        <label class="text-[10px] font-bold text-slate-600 uppercase whitespace-nowrap">GST %</label>
                         {% set cur_gst = edit_order.gst_percent if edit_order else (book_profile.default_gst_rate if active_company == 'GST' else 0) %}
-                        <select name="gst_percent" id="calc_gst_percent" onchange="recalculateGrandTotal()" class="w-full text-[11px] bg-transparent font-bold outline-none">
+                        <select name="gst_percent" id="calc_gst_percent" onchange="recalculateGrandTotal()" class="flex-1 text-xs px-2 py-1 bg-white border border-slate-200 rounded-lg font-bold outline-none">
                             <option value="0" {% if cur_gst == 0 %}selected{% endif %}>0%</option>
                             <option value="5" {% if cur_gst == 5 %}selected{% endif %}>5%</option>
                             <option value="12" {% if cur_gst == 12 %}selected{% endif %}>12%</option>
@@ -172,58 +178,58 @@
                             <option value="28" {% if cur_gst == 28 %}selected{% endif %}>28%</option>
                         </select>
                     </div>
-                    <div class="px-1 py-0.5 bg-indigo-50/60 rounded-lg border border-indigo-100">
-                        <label class="block text-[8px] font-bold text-slate-600 uppercase">Mode</label>
+                    <div class="flex items-center justify-between gap-1">
+                        <label class="text-[10px] font-bold text-slate-600 uppercase whitespace-nowrap">Mode</label>
                         {% set cur_treat = edit_order.gst_treatment if edit_order and edit_order.gst_treatment else 'Exclusive' %}
-                        <select name="gst_treatment" id="calc_gst_treatment" onchange="recalculateGrandTotal()" class="w-full text-[11px] bg-transparent font-bold outline-none">
-                            <option value="Exclusive" {% if cur_treat == 'Exclusive' %}selected{% endif %}>Excl.</option>
-                            <option value="Inclusive" {% if cur_treat == 'Inclusive' %}selected{% endif %}>Incl.</option>
+                        <select name="gst_treatment" id="calc_gst_treatment" onchange="recalculateGrandTotal()" class="flex-1 text-xs px-2 py-1 bg-white border border-slate-200 rounded-lg font-bold outline-none">
+                            <option value="Exclusive" {% if cur_treat == 'Exclusive' %}selected{% endif %}>Exclusive</option>
+                            <option value="Inclusive" {% if cur_treat == 'Inclusive' %}selected{% endif %}>Inclusive</option>
                         </select>
                     </div>
-                    <div class="px-1 py-0.5 bg-indigo-50/60 rounded-lg border border-indigo-100">
-                        <label class="block text-[8px] font-bold text-slate-600 uppercase">GST Type</label>
+                    <div class="flex items-center justify-between gap-1">
+                        <label class="text-[10px] font-bold text-slate-600 uppercase whitespace-nowrap">Type</label>
                         {% set cur_kind = edit_order.gst_kind if edit_order and edit_order.gst_kind else 'CGST-SGST' %}
-                        <select name="gst_kind" id="calc_gst_kind" onchange="recalculateGrandTotal()" class="w-full text-[11px] bg-transparent font-bold outline-none">
+                        <select name="gst_kind" id="calc_gst_kind" onchange="recalculateGrandTotal()" class="flex-1 text-xs px-2 py-1 bg-white border border-slate-200 rounded-lg font-bold outline-none">
                             <option value="CGST-SGST" {% if cur_kind != 'IGST' %}selected{% endif %}>CGST+SGST</option>
                             <option value="IGST" {% if cur_kind == 'IGST' %}selected{% endif %}>IGST</option>
                         </select>
                     </div>
-                    <div class="px-1.5 py-1 bg-indigo-50/60 rounded-lg border border-indigo-100 text-right">
-                        <span class="block text-[8px] font-bold text-slate-600 uppercase">GST Amt</span>
-                        <input type="number" step="0.01" name="gst_amount" id="calc_gst_amount" value="{{ edit_order.gst_amount if edit_order else '0.00' }}" readonly class="w-full text-right font-black text-indigo-800 bg-transparent border-none outline-none text-[11px]">
+                    <div class="flex items-center justify-between">
+                        <span class="text-[10px] font-bold text-slate-600 uppercase">GST Amt</span>
+                        <input type="number" step="0.01" name="gst_amount" id="calc_gst_amount" value="{{ edit_order.gst_amount if edit_order else '0.00' }}" readonly class="w-20 text-right font-black text-indigo-800 bg-transparent border-none outline-none text-xs">
                     </div>
                 </div>
 
-                <!-- Slim Row 2: Grand Total + Paid Now + Balance Due + Payment Mode -->
-                <div class="grid grid-cols-2 sm:grid-cols-12 gap-1.5 items-center">
-                    <div class="col-span-2 sm:col-span-4 px-2.5 py-1.5 bg-gradient-to-r from-slate-900 via-indigo-950 to-purple-950 text-white rounded-xl flex justify-between items-center">
+                <!-- Row 3: Grand Total + Paid Now + Due + Payment Mode -->
+                <div class="grid grid-cols-2 sm:grid-cols-12 gap-2 items-center">
+                    <div class="col-span-2 sm:col-span-4 px-3 py-2 bg-gradient-to-r from-slate-900 via-indigo-950 to-purple-950 text-white rounded-xl flex justify-between items-center">
                         <span class="text-[10px] font-extrabold uppercase text-pink-300">Grand Total</span>
                         <div class="flex items-center">
                             <span class="text-xs font-bold text-pink-400 mr-0.5">₹</span>
-                            <input type="number" step="0.01" name="grand_total" id="calc_grand_total" value="{{ edit_order.grand_total if edit_order else '0.00' }}" readonly class="text-base font-black text-right bg-transparent border-none outline-none text-pink-300 w-24">
+                            <input type="number" step="0.01" name="grand_total" id="calc_grand_total" value="{{ edit_order.grand_total if edit_order else '0.00' }}" readonly class="text-lg font-black text-right bg-transparent border-none outline-none text-pink-300 w-24">
                         </div>
                     </div>
 
                     {% if not edit_order %}
-                    <div class="sm:col-span-3 px-2 py-1 bg-emerald-50/70 border border-emerald-200 rounded-xl">
-                        <div class="flex justify-between items-center">
-                            <label class="text-[8px] font-extrabold text-emerald-900 uppercase">Paid Now ₹</label>
-                            <div class="space-x-1">
-                                <button type="button" onclick="addSplitReceiptRow()" class="text-[8px] font-extrabold text-indigo-700 hover:underline">+Split</button>
-                                <button type="button" onclick="acceptFullPayment()" class="text-[8px] font-extrabold text-emerald-700 hover:underline">Full</button>
+                    <div class="sm:col-span-3 px-2.5 py-1.5 bg-emerald-50/70 border border-emerald-200 rounded-xl">
+                        <div class="flex justify-between items-center mb-0.5">
+                            <label class="text-[9px] font-extrabold text-emerald-900 uppercase">Paid Now ₹</label>
+                            <div class="space-x-1.5">
+                                <button type="button" onclick="addSplitReceiptRow()" class="text-[9px] font-extrabold text-indigo-700 hover:underline">+Split</button>
+                                <button type="button" onclick="acceptFullPayment()" class="text-[9px] font-extrabold text-emerald-700 hover:underline">Full</button>
                             </div>
                         </div>
-                        <input type="number" step="0.01" name="advance_paid" id="calc_advance_paid" value="0.00" oninput="recalculateBalance()" class="w-full bg-white px-1.5 py-0.5 border border-emerald-200 rounded text-xs font-black text-emerald-700 outline-none">
+                        <input type="number" step="0.01" name="advance_paid" id="calc_advance_paid" value="0.00" oninput="recalculateBalance()" class="w-full bg-white px-2 py-0.5 border border-emerald-200 rounded text-xs font-black text-emerald-700 outline-none">
                     </div>
 
-                    <div class="sm:col-span-2 px-2 py-1 bg-rose-50/70 border border-rose-200 rounded-xl text-right">
-                        <span class="text-[8px] font-bold text-rose-800 uppercase block">Due</span>
-                        <span id="calc_balance_badge" class="text-xs font-black text-rose-600">₹0.00</span>
+                    <div class="sm:col-span-2 px-2.5 py-1.5 bg-rose-50/70 border border-rose-200 rounded-xl text-right">
+                        <span class="text-[9px] font-bold text-rose-800 uppercase block">Balance Due</span>
+                        <span id="calc_balance_badge" class="text-sm font-black text-rose-600">₹0.00</span>
                     </div>
 
-                    <div class="col-span-2 sm:col-span-3 px-2 py-1 bg-slate-50 border border-slate-200 rounded-xl">
-                        <label class="text-[8px] font-bold text-slate-500 uppercase block">Payment Mode</label>
-                        <select name="payment_mode" id="payment_mode" onchange="onPaymentModeChange(this.value)" class="w-full bg-transparent text-[11px] font-bold outline-none">
+                    <div class="col-span-2 sm:col-span-3 px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-xl">
+                        <label class="text-[9px] font-bold text-slate-500 uppercase block">Payment Mode</label>
+                        <select name="payment_mode" id="payment_mode" onchange="onPaymentModeChange(this.value)" class="w-full bg-transparent text-xs font-bold outline-none">
                             <option value="Cash">Cash</option>
                             <option value="PhonePe / GPay (UPI)">UPI (GPay/PhonePe)</option>
                             <option value="Bank Transfer">Bank / NEFT</option>
@@ -236,25 +242,24 @@
 
                 {% if not edit_order %}
                 <div id="bank_details_div" class="hidden">
-                    <input type="text" name="transaction_ref" placeholder="Bank / UTR / Ref No." class="w-full px-2.5 py-1 bg-slate-50 border border-slate-200 rounded-lg text-xs outline-none">
+                    <input type="text" name="transaction_ref" placeholder="Bank / UTR / Ref No." class="w-full px-3 py-1.5 bg-slate-50 border border-slate-200 rounded-xl text-xs outline-none">
                 </div>
-                <div id="cust_advance_box" class="hidden px-2.5 py-1 rounded-lg bg-emerald-50/80 border border-emerald-200 flex items-center justify-between text-xs">
+                <div id="cust_advance_box" class="hidden px-3 py-1.5 rounded-xl bg-emerald-50/80 border border-emerald-200 flex items-center justify-between text-xs">
                     <span class="font-extrabold text-emerald-900"><i class="fa-solid fa-piggy-bank mr-1"></i> Advance Credit: <span id="cust_advance_avail">₹0.00</span></span>
                     <input type="number" step="0.01" name="deposit_adjusted" id="calc_deposit_adjusted" value="0.00" oninput="recalculateBalance()" class="w-24 text-right px-2 py-0.5 bg-white border border-emerald-300 rounded font-black text-emerald-800 outline-none">
                 </div>
-                <div id="split_receipts_container" class="space-y-1 hidden"></div>
+                <div id="split_receipts_container" class="space-y-1.5 hidden"></div>
 
-                <!-- Action Buttons Directly Visible With Zero Scroll -->
-                <div class="grid grid-cols-2 gap-2">
-                    <button type="submit" onclick="document.getElementById('save_and_print').value='0'" class="py-2 bg-gradient-to-r from-pink-600 via-rose-600 to-indigo-600 hover:from-pink-700 hover:to-indigo-700 text-white font-extrabold text-xs rounded-xl shadow-md transition flex items-center justify-center space-x-1.5">
+                <div class="grid grid-cols-2 gap-2.5">
+                    <button type="submit" onclick="document.getElementById('save_and_print').value='0'" class="py-2.5 bg-gradient-to-r from-pink-600 via-rose-600 to-indigo-600 hover:from-pink-700 hover:to-indigo-700 text-white font-extrabold text-xs rounded-xl shadow-md transition flex items-center justify-center space-x-2">
                         <i class="fa-solid fa-cloud-arrow-up"></i><span>Save Order / Invoice</span>
                     </button>
-                    <button type="submit" onclick="document.getElementById('save_and_print').value='1'" class="py-2 bg-slate-900 hover:bg-slate-800 text-white font-extrabold text-xs rounded-xl shadow-md transition flex items-center justify-center space-x-1.5">
+                    <button type="submit" onclick="document.getElementById('save_and_print').value='1'" class="py-2.5 bg-slate-900 hover:bg-slate-800 text-white font-extrabold text-xs rounded-xl shadow-md transition flex items-center justify-center space-x-2">
                         <i class="fa-solid fa-print text-pink-400"></i><span>Save &amp; Print Invoice</span>
                     </button>
                 </div>
                 {% else %}
-                <button type="submit" onclick="document.getElementById('save_and_print').value='0'" class="w-full py-2 bg-gradient-to-r from-pink-600 via-rose-600 to-indigo-600 text-white font-extrabold text-xs rounded-xl shadow-md">
+                <button type="submit" onclick="document.getElementById('save_and_print').value='0'" class="w-full py-2.5 bg-gradient-to-r from-pink-600 via-rose-600 to-indigo-600 text-white font-extrabold text-xs rounded-xl shadow-md">
                     <i class="fa-solid fa-cloud-arrow-up mr-1.5"></i> Update Invoice
                 </button>
                 {% endif %}
