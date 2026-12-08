@@ -398,15 +398,17 @@ class PcPrintBridgeService {
     try {
       client = HttpClient()..connectionTimeout = const Duration(seconds: 4);
       final uri = Uri.parse('http://$ip:$port/print-raw');
-      final req = await client.postUrl(uri).timeout(const Duration(seconds: 4));
-      req.headers.contentType = ContentType.json;
-      req.write(jsonEncode({
+      final bodyBytes = utf8.encode(jsonEncode({
         'role': role,
         'data_base64': base64Encode(bytes),
         'fallback_text': fallbackText,
       }));
+      final req = await client.postUrl(uri).timeout(const Duration(seconds: 5));
+      req.headers.contentType = ContentType.json;
+      req.contentLength = bodyBytes.length;
+      req.add(bodyBytes);
 
-      final resp = await req.close().timeout(const Duration(seconds: 6));
+      final resp = await req.close().timeout(const Duration(seconds: 10));
       final body = await resp.transform(utf8.decoder).join();
       final decoded = jsonDecode(body);
 

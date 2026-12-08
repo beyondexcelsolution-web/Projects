@@ -1,15 +1,14 @@
 {
     "app_name": "Kirana Store POS",
-    "version": "1.4.1",
-    "version_code": 8,
+    "version": "1.4.2",
+    "version_code": 9,
     "release_date": "08-Dec-2026",
     "changes": [
-        "Fixed Computer Printer (Wi-Fi / Hotspot) connection on Android 9-15 (enabled local HTTP traffic)",
-        "Added 1-tap 'Auto-Find PC' button to automatically discover KiranaPrintBridge.exe on shop Wi-Fi",
-        "Auto-refreshing PC IP & multi-IP QR code in KiranaPrintBridge.exe + Public/Private Windows Firewall fix",
-        "Fixed QR Scanner camera conflict from Billing screen & wider Port input box (no clipping)"
+        "Fixed 'Expecting value: line 1 column 1 (char 0)' error when printing Test Bill / Test Barcode on PC Printer",
+        "Fixed Dart HTTP POST requests to send explicit Content-Length headers + chunked HTTP decoding in KiranaPrintBridge.exe",
+        "Added 1-tap 'Auto-Find PC' Wi-Fi discovery, auto-refreshing PC IP/QR, and Public/Private Firewall fix"
     ],
     "download_url": "https://raw.githubusercontent.com/beyondexcelsolution-web/Projects/main/KiranaStorePOS/installer_output/KiranaStore_Demo.apk",
-    "filesize_bytes": 53772073,
+    "filesize_bytes": 53772305,
     "filesize_mb": "51.3 MB"
 }

@@ -410,14 +410,44 @@ def make_handler(state: BridgeState):
             else:
                 self._send_json(404, {"ok": False, "error": "Not found"})
 
+        def _read_body_bytes(self) -> bytes:
+            te = (self.headers.get("Transfer-Encoding") or "").lower()
+            if "chunked" in te:
+                chunks = []
+                while True:
+                    size_line = self.rfile.readline()
+                    if not size_line:
+                        break
+                    size_str = size_line.strip().split(b";", 1)[0]
+                    if not size_str:
+                        continue
+                    chunk_len = int(size_str, 16)
+                    if chunk_len == 0:
+                        # Consume trailing CRLF after final 0-length chunk
+                        while True:
+                            trail = self.rfile.readline()
+                            if not trail or trail in (b"\r\n", b"\n"):
+                                break
+                        break
+                    chunks.append(self.rfile.read(chunk_len))
+                    self.rfile.read(2)  # Consume CRLF after chunk payload
+                return b"".join(chunks)
+
+            length = int(self.headers.get("Content-Length") or "0")
+            if length > 0:
+                return self.rfile.read(length)
+            return b""
+
         def do_POST(self):
             if self.path != "/print-raw":
                 self._send_json(404, {"ok": False, "error": "Unknown endpoint"})
                 return
 
             try:
-                length = int(self.headers.get("Content-Length", "0"))
-                raw_body = self.rfile.read(length)
+                raw_body = self._read_body_bytes()
+                if not raw_body:
+                    self._send_json(400, {"ok": False, "error": "Empty request body received by PC Bridge."})
+                    return
                 data = json.loads(raw_body.decode("utf-8"))
                 role = (data.get("role") or "bill").strip().lower()
                 b64 = data.get("data_base64") or ""
