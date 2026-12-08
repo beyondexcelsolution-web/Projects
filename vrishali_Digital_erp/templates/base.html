@@ -272,32 +272,32 @@
 
         <!-- Main Workspace Column -->
         <div class="flex-1 flex flex-col min-w-0">
-            <!-- Flash Messages Container -->
-            <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 mt-4 no-print w-full">
-                {% with messages = get_flashed_messages(with_categories=true) %}
-                    {% if messages %}
-                        {% for category, message in messages %}
-                            <div class="p-3.5 mb-2.5 rounded-2xl border flex items-center justify-between shadow-sm {% if category == 'success' %}bg-emerald-50/90 border-emerald-200 text-emerald-900{% elif category == 'danger' %}bg-rose-50/90 border-rose-200 text-rose-900{% elif category == 'warning' %}bg-amber-50/90 border-amber-200 text-amber-900{% else %}bg-sky-50/90 border-sky-200 text-sky-900{% endif %}">
-                                <div class="flex items-center space-x-3">
-                                    <i class="fa-solid {% if category == 'success' %}fa-circle-check text-emerald-600{% elif category == 'danger' %}fa-circle-exclamation text-rose-600{% elif category == 'warning' %}fa-triangle-exclamation text-amber-600{% else %}fa-circle-info text-sky-600{% endif %} text-base"></i>
-                                    <span class="text-xs font-semibold">{{ message }}</span>
-                                </div>
-                                <button onclick="this.parentElement.remove()" class="text-slate-400 hover:text-slate-600">
-                                    <i class="fa-solid fa-xmark"></i>
-                                </button>
+            <!-- Flash Messages Container (0px when empty) -->
+            {% with messages = get_flashed_messages(with_categories=true) %}
+                {% if messages %}
+                <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 mt-2.5 no-print w-full">
+                    {% for category, message in messages %}
+                        <div class="p-3 mb-2 rounded-2xl border flex items-center justify-between shadow-sm {% if category == 'success' %}bg-emerald-50/90 border-emerald-200 text-emerald-900{% elif category == 'danger' %}bg-rose-50/90 border-rose-200 text-rose-900{% elif category == 'warning' %}bg-amber-50/90 border-amber-200 text-amber-900{% else %}bg-sky-50/90 border-sky-200 text-sky-900{% endif %}">
+                            <div class="flex items-center space-x-3">
+                                <i class="fa-solid {% if category == 'success' %}fa-circle-check text-emerald-600{% elif category == 'danger' %}fa-circle-exclamation text-rose-600{% elif category == 'warning' %}fa-triangle-exclamation text-amber-600{% else %}fa-circle-info text-sky-600{% endif %} text-base"></i>
+                                <span class="text-xs font-semibold">{{ message }}</span>
                             </div>
-                        {% endfor %}
-                    {% endif %}
-                {% endwith %}
-            </div>
+                            <button onclick="this.parentElement.remove()" class="text-slate-400 hover:text-slate-600">
+                                <i class="fa-solid fa-xmark"></i>
+                            </button>
+                        </div>
+                    {% endfor %}
+                </div>
+                {% endif %}
+            {% endwith %}
 
             <!-- Main Content Area -->
-            <main class="flex-1 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-5 w-full">
+            <main class="flex-1 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 {% block main_pad %}py-4{% endblock %} w-full">
                 {% block content %}{% endblock %}
             </main>
 
             <!-- Footer -->
-            <footer class="bg-gradient-to-r from-sky-50/90 via-indigo-50/90 to-pink-50/90 backdrop-blur-sm border-t border-indigo-200/70 py-3.5 text-center text-[11px] text-indigo-900/70 no-print mt-auto">
+            <footer class="bg-gradient-to-r from-sky-50/90 via-indigo-50/90 to-pink-50/90 backdrop-blur-sm border-t border-indigo-200/70 py-2 text-center text-[11px] text-indigo-900/70 no-print mt-auto">
                 <p class="font-medium">&copy; 2026 <strong>vrishali_Digital_erp</strong> v{{ app_version }} • Offline-First Printing Business Management</p>
             </footer>
         </div>
@@ -459,6 +459,51 @@
                 }
             })
             .catch(err => alert('Error: ' + err));
+        }
+
+        function showWaPdfToast(msg) {
+            let toast = document.getElementById('waPdfToast');
+            if (!toast) {
+                toast = document.createElement('div');
+                toast.id = 'waPdfToast';
+                toast.className = 'fixed bottom-5 right-5 z-[100] max-w-sm bg-slate-900 text-white px-4 py-3 rounded-2xl shadow-2xl border border-emerald-400 text-xs flex items-start gap-2.5';
+                document.body.appendChild(toast);
+            }
+            toast.innerHTML = '<i class="fa-brands fa-whatsapp text-emerald-400 text-lg mt-0.5"></i><div>' + msg + '</div>';
+            toast.classList.remove('hidden');
+            clearTimeout(window._waToastTimer);
+            window._waToastTimer = setTimeout(() => toast.classList.add('hidden'), 9000);
+        }
+
+        function sendWhatsAppWithPdf(kind, objId) {
+            fetch(`/api/whatsapp/prepare-pdf/${kind}/${objId}`, { method: 'POST' })
+                .then(r => r.json())
+                .then(res => {
+                    if (!res.success) {
+                        alert(res.message || 'Could not generate PDF');
+                        return;
+                    }
+                    // 1. Trigger direct PDF file download into browser
+                    const a = document.createElement('a');
+                    a.href = res.pdf_url;
+                    a.download = res.filename || 'Document.pdf';
+                    document.body.appendChild(a);
+                    a.click();
+                    a.remove();
+
+                    // 2. Open WhatsApp chat with prefilled summary
+                    if (res.wa_url) {
+                        window.open(res.wa_url, '_blank');
+                    }
+
+                    // 3. Helpful confirmation (PDF also placed on Windows Clipboard for instant Ctrl+V attach!)
+                    if (res.clipboard_copied) {
+                        showWaPdfToast(`<b>${res.filename}</b> downloaded &amp; copied to Clipboard!<br><span class="text-emerald-300">WhatsApp chat me <b>Ctrl + V</b> dabate hi PDF attach ho jayegi.</span>`);
+                    } else {
+                        showWaPdfToast(`<b>${res.filename}</b> downloaded in <b>Downloads/vrishali_PDFs</b>! Attach this PDF in WhatsApp chat.`);
+                    }
+                })
+                .catch(err => alert('WhatsApp PDF error: ' + err));
         }
     </script>
     <script src="{{ url_for('static', filename='js/table_tools.js') }}"></script>

@@ -428,4 +428,89 @@ def test_07_dual_book_gst_media_and_batch_workflows(client):
     }, follow_redirects=True).status_code == 200
 
 
+def test_08_design_charges_four_tabs_and_whatsapp_pdf(client):
+    """Verify per-item Design Charges across all 4 sections, 4-tab Quotation/Credit Work, & WhatsApp PDF."""
+    from models import Customer, Order, Quotation, CreditWorkEntry
+    with erp_app.app.app_context():
+        cust = Customer.query.first()
+        cid = cust.id
+
+    # 1. Verify /orders/new, /quotations/new, and /credit-work all render shared 4-tab UI with Design column
+    for route in ["/orders/new", "/quotations/new", "/credit-work"]:
+        r = client.get(route)
+        assert r.status_code == 200
+        assert b"Design" in r.data
+        assert b"1. Flex" in r.data and b"2. Digital Print" in r.data
+
+    # 2. Order with per-item design_charges across ALL 4 sections
+    res = client.post("/orders/new", data={
+        "customer_id": cid, "company_id": "CASH", "job_name": "Design Per Item Order",
+        "flex_items_json": json.dumps([{"media_name": "Star Flex (340 GSM)", "width": 10, "height": 5, "unit": "ft", "quantity": 1, "rate_per_sqft": 12, "design_charges": 100}]),
+        "digital_items_json": json.dumps([{"media_name": "130 GSM Art Paper", "quantity": 10, "rate_per_unit": 20, "design_charges": 50}]),
+        "offset_items_json": json.dumps([{"item_name": "Leaflet / Pamphlet", "quantity": 1000, "base_amount": 1200, "design_charges": 150, "total_amount": 1350}]),
+        "other_items_json": json.dumps([{"item_name": "Standee", "quantity": 2, "rate_per_unit": 500, "design_charges": 80}]),
+        "bill_design_charges": "0", "discount": "0", "gst_percent": "0", "advance_paid": "0", "payment_mode": "Cash"
+    }, follow_redirects=True)
+    assert res.status_code == 200
+
+    with erp_app.app.app_context():
+        ord_obj = Order.query.filter_by(job_name="Design Per Item Order").first()
+        assert ord_obj is not None
+        assert ord_obj.flex_items[0].design_charges == 100.0
+        assert ord_obj.flex_items[0].total_amount == 700.0
+        assert ord_obj.digital_items[0].design_charges == 50.0
+        assert ord_obj.digital_items[0].total_amount == 250.0
+        assert ord_obj.offset_items[0].design_charges == 150.0
+        assert ord_obj.offset_items[0].total_amount == 1350.0
+        assert ord_obj.other_items[0].design_charges == 80.0
+        assert ord_obj.other_items[0].total_amount == 1080.0
+        oid = ord_obj.id
+
+    # 3. Direct Order PDF + WhatsApp PDF Prepare API
+    pdf_resp = client.get(f"/orders/{oid}/pdf")
+    assert pdf_resp.status_code == 200
+    assert pdf_resp.data.startswith(b"%PDF")
+
+    wa_resp = client.post(f"/api/whatsapp/prepare-pdf/order/{oid}")
+    assert wa_resp.status_code == 200
+    wa_data = wa_resp.get_json()
+    assert wa_data["success"] is True
+    assert wa_data["filename"].endswith(".pdf")
+    assert "wa.me" in wa_data["wa_url"]
+
+    # 4. Quotation using 4-tab layout with per-item Design Charges -> PDF -> Convert
+    qt_resp = client.post("/quotations/new", data={
+        "customer_id": cid, "company_id": "CASH", "job_name": "4Tab Estimate",
+        "flex_items_json": json.dumps([{"media_name": "Normal Flex", "width": 5, "height": 4, "unit": "ft", "quantity": 1, "rate_per_sqft": 10, "design_charges": 75}]),
+        "digital_items_json": "[]", "offset_items_json": "[]", "other_items_json": "[]",
+        "bill_design_charges": "0", "discount": "0", "gst_percent": "0"
+    }, follow_redirects=True)
+    assert qt_resp.status_code == 200
+
+    with erp_app.app.app_context():
+        qt_obj = Quotation.query.filter_by(job_name="4Tab Estimate").first()
+        assert qt_obj is not None
+        assert qt_obj.grand_total == 275.0
+        assert qt_obj.items[0].design_charges == 75.0
+        qid = qt_obj.id
+
+    assert client.get(f"/quotations/{qid}/pdf").data.startswith(b"%PDF")
+    assert client.post(f"/api/whatsapp/prepare-pdf/quotation/{qid}").get_json()["success"] is True
+    assert client.post(f"/quotations/{qid}/convert", follow_redirects=True).status_code == 200
+
+    # 5. Credit Work using 4-tab layout with design charges
+    cw_resp = client.post("/credit-work/add", data={
+        "customer_id": cid, "company_id": "CASH", "work_date": "2026-12-08",
+        "flex_items_json": json.dumps([{"media_name": "Blackback Flex", "job_name": "Shop Hoarding", "width": 10, "height": 4, "unit": "ft", "quantity": 1, "rate_per_sqft": 15, "design_charges": 120}]),
+        "digital_items_json": "[]", "offset_items_json": "[]", "other_items_json": "[]"
+    }, follow_redirects=True)
+    assert cw_resp.status_code == 200
+    with erp_app.app.app_context():
+        cw_obj = CreditWorkEntry.query.filter_by(description="Shop Hoarding").first()
+        assert cw_obj is not None
+        assert cw_obj.design_charge == 120.0
+        assert cw_obj.amount == 720.0
+
+
+
 

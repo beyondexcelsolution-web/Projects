@@ -9,6 +9,7 @@
 <body class="bg-slate-100 p-6 font-sans text-slate-900">
     <div class="max-w-3xl mx-auto bg-white p-8 rounded-2xl shadow-lg border border-slate-200">
         <div class="no-print flex justify-end gap-2 mb-4">
+            <a href="{{ url_for('extra.download_quotation_pdf', quote_id=qt.id, download=1) }}" class="px-4 py-2 bg-rose-600 text-white text-xs font-bold rounded-lg">Download PDF</a>
             <button onclick="window.print()" class="px-4 py-2 bg-indigo-600 text-white text-xs font-bold rounded-lg">Print / Save PDF</button>
             <button onclick="window.close()" class="px-4 py-2 bg-slate-200 text-slate-700 text-xs font-bold rounded-lg">Close</button>
         </div>
@@ -42,6 +43,7 @@
                     <th class="p-2.5 text-center">Size / SqFt</th>
                     <th class="p-2.5 text-center">Qty</th>
                     <th class="p-2.5 text-right">Rate</th>
+                    <th class="p-2.5 text-right">Design ₹</th>
                     <th class="p-2.5 text-right">Amount</th>
                 </tr>
             </thead>
@@ -53,6 +55,7 @@
                     <td class="p-2.5 text-center">{% if it.total_sqft > 0 %}{{ it.width }}×{{ it.height }} {{ it.unit }} ({{ it.total_sqft }} sqft){% else %}-{% endif %}</td>
                     <td class="p-2.5 text-center font-bold">{{ it.quantity }}</td>
                     <td class="p-2.5 text-right">₹{{ "{:,.2f}".format(it.rate) }}</td>
+                    <td class="p-2.5 text-right">₹{{ "{:,.2f}".format(it.design_charges or 0) }}</td>
                     <td class="p-2.5 text-right font-bold">₹{{ "{:,.2f}".format(it.total_amount) }}</td>
                 </tr>
                 {% endfor %}

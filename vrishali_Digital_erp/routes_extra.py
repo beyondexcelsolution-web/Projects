@@ -1,5 +1,6 @@
 import os
 import json
+import subprocess
 import tempfile
 from functools import wraps
 from datetime import datetime, date, timedelta
@@ -477,13 +478,14 @@ def edit_order(order_id):
             for item in digital_items:
                 q = int(float(to_dec(item.get('quantity', 1))))
                 r = float(round2(item.get('rate_per_unit', 0)))
-                tot = float(round2(to_dec(q) * to_dec(r)))
+                des = float(round2(item.get('design_charges', 0)))
+                tot = float(round2(to_dec(q) * to_dec(r) + to_dec(des)))
                 di = DigitalOrderItem(
                     order_id=order.id, media_name=item.get('media_name', '130 GSM'),
                     job_name=item.get('job_name', ''), paper_size=item.get('paper_size', '18x23'),
                     print_side=item.get('print_side', 'single'), color_type=item.get('color_type', 'color'),
                     quantity=q, machine_impressions=int(item.get('machine_impressions', q)),
-                    rate_per_unit=r, total_amount=tot
+                    rate_per_unit=r, design_charges=des, total_amount=tot
                 )
                 digital_total = float(round2(to_dec(digital_total) + to_dec(tot)))
                 db.session.add(di)
@@ -492,12 +494,16 @@ def edit_order(order_id):
             offset_items = json.loads(request.form.get('offset_items_json', '[]'))
             offset_total = 0.0
             for item in offset_items:
-                tot = float(round2(item.get('total_amount', 0)))
+                des = float(round2(item.get('design_charges', 0)))
+                if 'base_amount' in item:
+                    tot = float(round2(to_dec(item.get('base_amount', 0)) + to_dec(des)))
+                else:
+                    tot = float(round2(item.get('total_amount', 0)))
                 oi = OffsetOrderItem(
                     order_id=order.id, item_name=item.get('item_name', 'Pamphlet'),
                     job_name=item.get('job_name', ''), paper_gsm=item.get('paper_gsm', '100 GSM'),
                     size=item.get('size', 'A4'), quantity=int(float(to_dec(item.get('quantity', 1000)))),
-                    total_amount=tot
+                    design_charges=des, total_amount=tot
                 )
                 offset_total = float(round2(to_dec(offset_total) + to_dec(tot)))
                 db.session.add(oi)
@@ -508,11 +514,12 @@ def edit_order(order_id):
             for item in other_items:
                 q = int(float(to_dec(item.get('quantity', 1))))
                 r = float(round2(item.get('rate_per_unit', 0)))
-                tot = float(round2(to_dec(q) * to_dec(r)))
+                des = float(round2(item.get('design_charges', 0)))
+                tot = float(round2(to_dec(q) * to_dec(r) + to_dec(des)))
                 oth = OtherOrderItem(
                     order_id=order.id, item_name=item.get('item_name', 'Custom'),
                     job_name=item.get('job_name', ''), specification=item.get('specification', ''),
-                    quantity=q, rate_per_unit=r, total_amount=tot
+                    quantity=q, rate_per_unit=r, design_charges=des, total_amount=tot
                 )
                 other_total = float(round2(to_dec(other_total) + to_dec(tot)))
                 db.session.add(oth)
@@ -590,17 +597,21 @@ def edit_order(order_id):
             "id": i.id, "media_name": i.media_name, "job_name": i.job_name,
             "paper_size": i.paper_size, "print_side": i.print_side, "color_type": i.color_type,
             "quantity": i.quantity, "machine_impressions": i.machine_impressions,
-            "rate_per_unit": i.rate_per_unit, "total_amount": i.total_amount
+            "rate_per_unit": i.rate_per_unit, "design_charges": i.design_charges or 0,
+            "total_amount": i.total_amount
         } for i in order.digital_items],
         "offset": [{
             "id": i.id, "item_name": i.item_name, "job_name": i.job_name,
             "paper_gsm": i.paper_gsm, "size": i.size, "quantity": i.quantity,
+            "design_charges": i.design_charges or 0,
+            "base_amount": round((i.total_amount or 0) - (i.design_charges or 0), 2),
             "total_amount": i.total_amount
         } for i in order.offset_items],
         "other": [{
             "id": i.id, "item_name": i.item_name, "job_name": i.job_name,
             "specification": i.specification, "quantity": i.quantity,
-            "rate_per_unit": i.rate_per_unit, "total_amount": i.total_amount
+            "rate_per_unit": i.rate_per_unit, "design_charges": i.design_charges or 0,
+            "total_amount": i.total_amount
         } for i in order.other_items],
     }
 
@@ -867,16 +878,42 @@ def credit_work_list():
 
     entries = q.order_by(CreditWorkEntry.work_date.desc(), CreditWorkEntry.id.desc()).all()
     customers = Customer.query.order_by(Customer.name.asc()).all()
+    designers = Designer.query.filter_by(is_active=True).all()
     medias = MediaMaster.query.filter_by(is_active=True).all()
+    flex_medias = MediaMaster.query.filter_by(category='flex', is_active=True).all()
+    digital_medias = MediaMaster.query.filter_by(category='digital', is_active=True).all()
+    offset_medias = MediaMaster.query.filter_by(category='offset', is_active=True).all()
+    other_medias = MediaMaster.query.filter_by(category='other', is_active=True).all()
+    digital_slabs = DigitalSlabRate.query.all()
+    offset_bulk = OffsetBulkRate.query.all()
+    groups = CustomerGroup.query.all()
+    stock_rolls = [
+        {"id": st.id, "name": st.name, "gap": float(st.roll_gap_inches or 0),
+         "balance": services.get_stock_item_metrics(st)["balance"]}
+        for st in StockItem.query.filter_by(is_active=True).order_by(StockItem.name.asc()).all()
+    ]
+    roll_map = {m.media_name: m.stock_item_id for m in RollMediaMapping.query.all()}
     total_unbilled = db.session.query(db.func.sum(CreditWorkEntry.amount)).filter_by(status='UNBILLED', company_id=co).scalar() or 0.0
+    show_register_tab = bool(request.args.get('status') or request.args.get('customer_id') or request.args.get('tab') == 'register')
     return render_template(
         'credit_work.html',
         entries=entries,
         customers=customers,
+        designers=designers,
         medias=medias,
+        flex_medias=flex_medias,
+        digital_medias=digital_medias,
+        offset_medias=offset_medias,
+        other_medias=other_medias,
+        groups=groups,
+        slabs_json=json.dumps([{"media_name": s.media_name, "min_qty": s.min_qty, "max_qty": s.max_qty, "single": s.rate_single_side, "both": s.rate_both_side} for s in digital_slabs]),
+        offset_bulk_json=json.dumps([{"item_name": o.item_name, "paper_gsm": o.paper_gsm, "size": o.size, "qty": o.quantity, "price": o.total_price} for o in offset_bulk]),
+        stock_rolls_json=json.dumps(stock_rolls),
+        roll_map_json=json.dumps(roll_map),
         status_filter=status_filter,
         cust_filter=cust_filter,
         total_unbilled=total_unbilled,
+        show_register_tab=show_register_tab,
         today=date.today().strftime('%Y-%m-%d')
     )
 
@@ -884,17 +921,68 @@ def credit_work_list():
 @extra_bp.route('/credit-work/add', methods=['POST'])
 def add_credit_work():
     try:
-        co = services.get_active_company_id()
+        co = (request.form.get('company_id') or services.get_active_company_id() or 'CASH').upper()
         cust_id = int(request.form.get('customer_id'))
         w_date_str = request.form.get('work_date', '')
         w_date = datetime.strptime(w_date_str, '%Y-%m-%d').date() if w_date_str else date.today()
         cat = request.form.get('category', 'flex')
 
-        # Support BOTH v0.8.7 Multi-Row JSON batch submission AND single-row form fields
+        # Support BOTH 4-tab section JSON, legacy entries_json, AND single-row form fields
         entries_json = request.form.get('entries_json', '').strip()
-        if entries_json:
-            raw_rows = json.loads(entries_json)
-        else:
+        raw_rows = json.loads(entries_json) if entries_json else []
+        if not raw_rows and (
+            request.form.get('flex_items_json') or request.form.get('digital_items_json')
+            or request.form.get('offset_items_json') or request.form.get('other_items_json')
+        ):
+            for fi in json.loads(request.form.get('flex_items_json', '[]') or '[]'):
+                raw_rows.append({
+                    "category": "flex",
+                    "media_name": fi.get("media_name", ""),
+                    "description": fi.get("job_name", ""),
+                    "width": fi.get("width", 0),
+                    "height": fi.get("height", 0),
+                    "unit": fi.get("unit", "ft"),
+                    "quantity": fi.get("quantity", 1),
+                    "rate": fi.get("rate_per_sqft", 0),
+                    "design_charge": fi.get("design_charges", 0),
+                    "other_charges": (fi.get("rivet_charges", 0) or 0) + (fi.get("framing_charges", 0) or 0) + (fi.get("other_charges", 0) or 0),
+                })
+            for di in json.loads(request.form.get('digital_items_json', '[]') or '[]'):
+                raw_rows.append({
+                    "category": "digital",
+                    "media_name": di.get("media_name", ""),
+                    "description": di.get("job_name", ""),
+                    "size_text": f"{di.get('paper_size', '18x23')} {di.get('print_side', 'single')}",
+                    "quantity": di.get("quantity", 1),
+                    "rate": di.get("rate_per_unit", 0),
+                    "design_charge": di.get("design_charges", 0),
+                })
+            for oi in json.loads(request.form.get('offset_items_json', '[]') or '[]'):
+                q_o = max(1, int(float(to_dec(oi.get("quantity", 1000)))))
+                des_o = float(round2(oi.get("design_charges", 0)))
+                base_o = float(round2(oi.get("base_amount", max(0.0, float(oi.get("total_amount", 0)) - des_o))))
+                raw_rows.append({
+                    "category": "offset",
+                    "media_name": oi.get("item_name", "Leaflet / Pamphlet"),
+                    "description": oi.get("job_name", ""),
+                    "size_text": f"{oi.get('paper_gsm', '')} {oi.get('size', '')}".strip(),
+                    "quantity": q_o,
+                    "rate": float(round2(base_o / q_o)) if q_o else 0,
+                    "override_base_amt": base_o,
+                    "design_charge": des_o,
+                })
+            for ot in json.loads(request.form.get('other_items_json', '[]') or '[]'):
+                raw_rows.append({
+                    "category": "other",
+                    "media_name": ot.get("item_name", "Custom Item"),
+                    "description": ot.get("job_name", ""),
+                    "size_text": ot.get("specification", ""),
+                    "quantity": ot.get("quantity", 1),
+                    "rate": ot.get("rate_per_unit", 0),
+                    "design_charge": ot.get("design_charges", 0),
+                    "notes": ot.get("specification", ""),
+                })
+        elif not raw_rows:
             raw_rows = [{
                 "category": cat,
                 "media_name": request.form.get('media_name', '').strip(),
@@ -905,10 +993,12 @@ def add_credit_work():
                 "unit": request.form.get('unit', 'ft'),
                 "quantity": request.form.get('quantity') or 1,
                 "rate": request.form.get('rate') or 0,
+                "design_charge": request.form.get('design_charge') or request.form.get('design_charges') or 0,
                 "notes": request.form.get('notes', '').strip()
             }]
 
         saved_count = 0
+        first_cw = None
         for row in raw_rows:
             r_cat = row.get('category', cat) or 'flex'
             media_name = str(row.get('media_name') or '').strip()
@@ -920,35 +1010,60 @@ def add_credit_work():
             unit = str(row.get('unit') or 'ft')
             qty = max(1, int(float(to_dec(row.get('quantity') or 1))))
             rate = float(round2(row.get('rate') or 0))
+            des_c = float(round2(row.get('design_charge') or row.get('design_charges') or 0))
+            extra_c = float(round2(row.get('other_charges') or 0))
             size_text = str(row.get('size_text') or (f"{width:g} x {height:g}" if width > 0 and height > 0 else '')).strip()
-            notes = str(row.get('notes') or '').strip()
+            notes = str(row.get('notes') or request.form.get('notes', '')).strip()
 
             if r_cat == 'flex' and width > 0 and height > 0:
                 _, t_sqft = calc_sqft(width, height, unit, qty)
                 sqft_f = float(round2(t_sqft))
-                amt = float(round2(t_sqft * to_dec(rate)))
+                amt = float(round2(t_sqft * to_dec(rate) + to_dec(des_c) + to_dec(extra_c)))
+            elif 'override_base_amt' in row:
+                sqft_f = 0.0
+                amt = float(round2(to_dec(row['override_base_amt']) + to_dec(des_c)))
             else:
                 sqft_f = 0.0
-                amt = float(round2(to_dec(qty) * to_dec(rate)))
+                amt = float(round2(to_dec(qty) * to_dec(rate) + to_dec(des_c) + to_dec(extra_c)))
 
             cw = CreditWorkEntry(
                 company_id=co, customer_id=cust_id, work_date=w_date, category=r_cat,
                 media_name=media_name or desc or 'Print Job', description=desc,
                 size_text=size_text, width=width, height=height, unit=unit, quantity=qty,
-                total_sqft=sqft_f, rate=rate, amount=amt, status='UNBILLED', notes=notes
+                total_sqft=sqft_f, rate=rate, design_charge=des_c, amount=amt, status='UNBILLED', notes=notes
             )
             db.session.add(cw)
+            if first_cw is None:
+                first_cw = cw
             saved_count += 1
 
         if saved_count == 0:
             raise ValueError("Enter at least one credit work description or media item.")
+
+        bill_design = float(round2(request.form.get('bill_design_charges', 0) or 0))
+        bill_disc = float(round2(request.form.get('discount', 0) or 0))
+        if first_cw and (bill_design > 0 or bill_disc > 0):
+            first_cw.design_charge = float(round2(to_dec(first_cw.design_charge) + to_dec(bill_design)))
+            first_cw.discount = float(round2(to_dec(first_cw.discount) + to_dec(bill_disc)))
+            first_cw.amount = float(round2(max(to_dec(0), to_dec(first_cw.amount) + to_dec(bill_design) - to_dec(bill_disc))))
+
+        adv_paid = float(round2(request.form.get('advance_paid', 0) or 0))
+        if adv_paid > 0:
+            services.record_customer_payment(
+                customer_id=cust_id,
+                amount=adv_paid,
+                payment_mode=request.form.get('payment_mode', 'Cash'),
+                payment_type="DEPOSIT",
+                company_id=co,
+                notes=f"Advance recorded with Credit Work ({request.form.get('job_name', '').strip() or 'Credit Work'})"
+            )
         services.log_audit("ADD_CREDIT_WORK", "CreditWork", cust_id, f"Book:{co}, {saved_count} entries")
         db.session.commit()
         flash(f"{saved_count} credit work entr{'y' if saved_count == 1 else 'ies'} logged successfully!", "success")
     except Exception as e:
         db.session.rollback()
         flash(f"Error adding credit work: {str(e)}", "danger")
-    return redirect(url_for('extra.credit_work_list'))
+    return redirect(url_for('extra.credit_work_list', tab='register'))
 
 
 @extra_bp.route('/credit-work/<int:entry_id>/delete', methods=['POST'])
@@ -1015,45 +1130,110 @@ def new_quotation():
             cust_id = int(request.form.get('customer_id'))
             valid_str = request.form.get('valid_until', '')
             valid_until = datetime.strptime(valid_str, '%Y-%m-%d').date() if valid_str else (date.today() + timedelta(days=val_days))
-            items = json.loads(request.form.get('items_json', '[]'))
-            if not items:
-                flash("Add at least one item to create a quotation.", "warning")
-                return redirect(url_for('extra.new_quotation'))
 
             subtotal = to_dec(0)
             parsed_items = []
-            for it in items:
-                cat = it.get('category', 'flex')
-                w = float(to_dec(it.get('width', 0)))
-                h = float(to_dec(it.get('height', 0)))
-                u = it.get('unit', 'ft')
-                q = max(1, int(float(to_dec(it.get('quantity', 1)))))
-                rate = float(round2(it.get('rate', 0)))
-                disc = float(round2(it.get('discount', 0)))
-                if cat == 'flex' and w > 0 and h > 0:
-                    _, t_sqft = calc_sqft(w, h, u, q)
-                    sqft_f = float(round2(t_sqft))
-                    line_amt = float(round2(max(to_dec(0), t_sqft * to_dec(rate) - to_dec(disc))))
-                else:
-                    sqft_f = 0.0
-                    line_amt = float(round2(max(to_dec(0), to_dec(q) * to_dec(rate) - to_dec(disc))))
-                subtotal += to_dec(line_amt)
-                parsed_items.append({
-                    "category": cat, "media_name": it.get('media_name', 'Print Item'),
-                    "description": it.get('description', ''), "width": w, "height": h,
-                    "unit": u, "quantity": q, "total_sqft": sqft_f,
-                    "rate": rate, "discount": disc, "total_amount": line_amt
-                })
+            # Support 4-tab New-Invoice-style JSON inputs + legacy items_json fallback
+            has_four_tabs = any(request.form.get(k) for k in ('flex_items_json', 'digital_items_json', 'offset_items_json', 'other_items_json'))
+            if has_four_tabs:
+                for it in json.loads(request.form.get('flex_items_json', '[]') or '[]'):
+                    des = float(round2(it.get('design_charges', 0)))
+                    calc = calc_flex_item(
+                        it.get('width', 0), it.get('height', 0), it.get('unit', 'ft'),
+                        it.get('quantity', 1), it.get('rate_per_sqft', 0),
+                        des, it.get('rivet_charges', 0), it.get('framing_charges', 0), it.get('other_charges', 0)
+                    )
+                    subtotal += to_dec(calc['total_amount'])
+                    parsed_items.append({
+                        "category": "flex", "media_name": it.get('media_name', 'Flex'),
+                        "description": it.get('job_name', ''), "width": float(to_dec(it.get('width', 0))),
+                        "height": float(to_dec(it.get('height', 0))), "unit": it.get('unit', 'ft'),
+                        "quantity": max(1, int(float(to_dec(it.get('quantity', 1))))),
+                        "total_sqft": calc['total_sqft'], "rate": float(round2(it.get('rate_per_sqft', 0))),
+                        "design_charges": des, "discount": 0.0, "total_amount": calc['total_amount']
+                    })
+                for it in json.loads(request.form.get('digital_items_json', '[]') or '[]'):
+                    q = max(1, int(float(to_dec(it.get('quantity', 1)))))
+                    r = float(round2(it.get('rate_per_unit', 0)))
+                    des = float(round2(it.get('design_charges', 0)))
+                    tot = float(round2(to_dec(q) * to_dec(r) + to_dec(des)))
+                    subtotal += to_dec(tot)
+                    parsed_items.append({
+                        "category": "digital", "media_name": it.get('media_name', 'Digital'),
+                        "description": f"{it.get('job_name', '')} ({it.get('paper_size', '')} {it.get('print_side', '')})".strip(),
+                        "width": 0.0, "height": 0.0, "unit": it.get('paper_size', 'Sheet'),
+                        "quantity": q, "total_sqft": 0.0, "rate": r,
+                        "design_charges": des, "discount": 0.0, "total_amount": tot
+                    })
+                for it in json.loads(request.form.get('offset_items_json', '[]') or '[]'):
+                    q = max(1, int(float(to_dec(it.get('quantity', 1000)))))
+                    des = float(round2(it.get('design_charges', 0)))
+                    base_tot = float(round2(it.get('base_amount', max(0.0, float(it.get('total_amount', 0)) - des))))
+                    tot = float(round2(to_dec(base_tot) + to_dec(des)))
+                    subtotal += to_dec(tot)
+                    parsed_items.append({
+                        "category": "offset", "media_name": it.get('item_name', 'Offset'),
+                        "description": f"{it.get('job_name', '')} ({it.get('paper_gsm', '')} {it.get('size', '')})".strip(),
+                        "width": 0.0, "height": 0.0, "unit": it.get('size', 'A4'),
+                        "quantity": q, "total_sqft": 0.0, "rate": float(round2(base_tot / q)) if q else 0.0,
+                        "design_charges": des, "discount": 0.0, "total_amount": tot
+                    })
+                for it in json.loads(request.form.get('other_items_json', '[]') or '[]'):
+                    q = max(1, int(float(to_dec(it.get('quantity', 1)))))
+                    r = float(round2(it.get('rate_per_unit', 0)))
+                    des = float(round2(it.get('design_charges', 0)))
+                    tot = float(round2(to_dec(q) * to_dec(r) + to_dec(des)))
+                    subtotal += to_dec(tot)
+                    parsed_items.append({
+                        "category": "other", "media_name": it.get('item_name', 'Custom Item'),
+                        "description": f"{it.get('job_name', '')} {it.get('specification', '')}".strip(),
+                        "width": 0.0, "height": 0.0, "unit": "Nos",
+                        "quantity": q, "total_sqft": 0.0, "rate": r,
+                        "design_charges": des, "discount": 0.0, "total_amount": tot
+                    })
+            else:
+                items = json.loads(request.form.get('items_json', '[]') or '[]')
+                for it in items:
+                    cat = it.get('category', 'flex')
+                    w = float(to_dec(it.get('width', 0)))
+                    h = float(to_dec(it.get('height', 0)))
+                    u = it.get('unit', 'ft')
+                    q = max(1, int(float(to_dec(it.get('quantity', 1)))))
+                    rate = float(round2(it.get('rate', 0)))
+                    des = float(round2(it.get('design_charges', 0)))
+                    disc = float(round2(it.get('discount', 0)))
+                    if cat == 'flex' and w > 0 and h > 0:
+                        _, t_sqft = calc_sqft(w, h, u, q)
+                        sqft_f = float(round2(t_sqft))
+                        line_amt = float(round2(max(to_dec(0), t_sqft * to_dec(rate) + to_dec(des) - to_dec(disc))))
+                    else:
+                        sqft_f = 0.0
+                        line_amt = float(round2(max(to_dec(0), to_dec(q) * to_dec(rate) + to_dec(des) - to_dec(disc))))
+                    subtotal += to_dec(line_amt)
+                    parsed_items.append({
+                        "category": cat, "media_name": it.get('media_name', 'Print Item'),
+                        "description": it.get('description', ''), "width": w, "height": h,
+                        "unit": u, "quantity": q, "total_sqft": sqft_f,
+                        "rate": rate, "design_charges": des, "discount": disc, "total_amount": line_amt
+                    })
 
+            if not parsed_items:
+                flash("Add at least one item to create a quotation.", "warning")
+                return redirect(url_for('extra.new_quotation'))
+
+            bill_design = float(round2(request.form.get('bill_design_charges', 0) or 0))
             bill_disc = float(round2(request.form.get('discount', 0) or 0))
             gst_pct = float(round2(request.form.get('gst_percent', 0) or 0))
-            totals = calc_order_totals(subtotal, bill_disc, gst_pct)
+            gst_treat = request.form.get('gst_treatment', 'Exclusive')
+            gst_kind = request.form.get('gst_kind', 'CGST-SGST')
+            co = (request.form.get('company_id') or services.get_active_company_id() or 'CASH').upper()
+            totals = calc_order_totals(subtotal, bill_disc, gst_pct, bill_design, company_id=co, gst_treatment=gst_treat, gst_kind=gst_kind)
 
             q_no = services.get_next_sequence("QT", Quotation, Quotation.quote_number)
             qt = Quotation(
                 quote_number=q_no, customer_id=cust_id, quote_date=date.today(),
                 valid_until=valid_until, job_name=request.form.get('job_name', '').strip(),
-                subtotal=totals['subtotal'],
+                subtotal=totals['subtotal'], design_charges=totals['bill_design_charges'],
                 discount=totals['discount'], gst_percent=totals['gst_percent'],
                 gst_amount=totals['gst_amount'], grand_total=totals['grand_total'],
                 status='OPEN', notes=request.form.get('notes', '')
@@ -1067,17 +1247,43 @@ def new_quotation():
             services.log_audit("CREATE_QUOTATION", "Quotation", q_no, f"Total: Rs.{qt.grand_total}")
             db.session.commit()
             flash(f"Quotation {q_no} created!", "success")
+            if request.form.get('save_and_print') == '1':
+                return redirect(url_for('extra.print_quotation', quote_id=qt.id))
             return redirect(url_for('extra.quotations_list'))
         except Exception as e:
             db.session.rollback()
             flash(f"Error creating quotation: {str(e)}", "danger")
 
     customers = Customer.query.order_by(Customer.name.asc()).all()
+    designers = Designer.query.filter_by(is_active=True).all()
     medias = MediaMaster.query.filter_by(is_active=True).all()
+    flex_medias = MediaMaster.query.filter_by(category='flex', is_active=True).all()
+    digital_medias = MediaMaster.query.filter_by(category='digital', is_active=True).all()
+    offset_medias = MediaMaster.query.filter_by(category='offset', is_active=True).all()
+    other_medias = MediaMaster.query.filter_by(category='other', is_active=True).all()
+    digital_slabs = DigitalSlabRate.query.all()
+    offset_bulk = OffsetBulkRate.query.all()
+    groups = CustomerGroup.query.all()
+    stock_rolls = [
+        {"id": st.id, "name": st.name, "gap": float(st.roll_gap_inches or 0),
+         "balance": services.get_stock_item_metrics(st)["balance"]}
+        for st in StockItem.query.filter_by(is_active=True).order_by(StockItem.name.asc()).all()
+    ]
+    roll_map = {m.media_name: m.stock_item_id for m in RollMediaMapping.query.all()}
     return render_template(
         'quotations/create.html',
         customers=customers,
+        designers=designers,
         medias=medias,
+        flex_medias=flex_medias,
+        digital_medias=digital_medias,
+        offset_medias=offset_medias,
+        other_medias=other_medias,
+        groups=groups,
+        slabs_json=json.dumps([{"media_name": s.media_name, "min_qty": s.min_qty, "max_qty": s.max_qty, "single": s.rate_single_side, "both": s.rate_both_side} for s in digital_slabs]),
+        offset_bulk_json=json.dumps([{"item_name": o.item_name, "paper_gsm": o.paper_gsm, "size": o.size, "qty": o.quantity, "price": o.total_price} for o in offset_bulk]),
+        stock_rolls_json=json.dumps(stock_rolls),
+        roll_map_json=json.dumps(roll_map),
         default_valid=(date.today() + timedelta(days=val_days)).strftime('%Y-%m-%d'),
         today=date.today().strftime('%Y-%m-%d')
     )
@@ -1100,8 +1306,8 @@ def convert_quotation(quote_id):
     try:
         co = services.get_active_company_id()
         job_no = _generate_order_number(co)
-        gst_pct = float(qt.gst_percent or 0) if co == 'GST' else float(qt.gst_percent or 0)
-        totals = calc_order_totals(qt.subtotal, qt.discount, gst_pct, 0, company_id=co)
+        gst_pct = float(qt.gst_percent or 0)
+        totals = calc_order_totals(qt.subtotal, qt.discount, gst_pct, qt.design_charges or 0, company_id=co)
         order = Order(
             job_number=job_no,
             company_id=co,
@@ -1109,6 +1315,7 @@ def convert_quotation(quote_id):
             customer_id=qt.customer_id,
             job_name=qt.job_name or f"From {qt.quote_number}",
             subtotal=totals['subtotal'],
+            bill_design_charges=totals['bill_design_charges'],
             discount=totals['discount'],
             taxable_amount=totals['taxable_amount'],
             gst_percent=totals['gst_percent'],
@@ -1128,31 +1335,33 @@ def convert_quotation(quote_id):
 
         flex_t = digital_t = offset_t = other_t = 0.0
         for it in qt.items:
+            des_c = float(getattr(it, 'design_charges', 0) or 0)
             if it.category == 'flex':
                 db.session.add(FlexOrderItem(
                     order_id=order.id, media_name=it.media_name, job_name=it.description,
                     width=it.width, height=it.height, unit=it.unit, quantity=it.quantity,
                     total_sqft=it.total_sqft, rate_per_sqft=it.rate,
-                    base_amount=it.total_amount, total_amount=it.total_amount
+                    base_amount=round(it.total_amount - des_c, 2), design_charges=des_c,
+                    total_amount=it.total_amount
                 ))
                 flex_t += it.total_amount
             elif it.category == 'digital':
                 db.session.add(DigitalOrderItem(
                     order_id=order.id, media_name=it.media_name, job_name=it.description,
                     quantity=it.quantity, machine_impressions=it.quantity,
-                    rate_per_unit=it.rate, total_amount=it.total_amount
+                    rate_per_unit=it.rate, design_charges=des_c, total_amount=it.total_amount
                 ))
                 digital_t += it.total_amount
             elif it.category == 'offset':
                 db.session.add(OffsetOrderItem(
                     order_id=order.id, item_name=it.media_name, job_name=it.description,
-                    quantity=it.quantity, total_amount=it.total_amount
+                    quantity=it.quantity, design_charges=des_c, total_amount=it.total_amount
                 ))
                 offset_t += it.total_amount
             else:
                 db.session.add(OtherOrderItem(
                     order_id=order.id, item_name=it.media_name, job_name=it.description,
-                    quantity=it.quantity, rate_per_unit=it.rate, total_amount=it.total_amount
+                    quantity=it.quantity, rate_per_unit=it.rate, design_charges=des_c, total_amount=it.total_amount
                 ))
                 other_t += it.total_amount
 
@@ -2546,5 +2755,111 @@ def delete_price_list_item(item_id):
     db.session.commit()
     flash(f"Removed '{it.product_name}' from Price List.", "info")
     return redirect(url_for('extra.price_list_page'))
+
+
+# =========================================================
+# 21. DIRECT INVOICE & QUOTATION PDF + WHATSAPP PDF HELPER
+# =========================================================
+def _save_pdf_and_copy_to_clipboard(filename: str, pdf_bytes: bytes) -> tuple[str, bool]:
+    """Saves PDF into Downloads/vrishali_PDFs and places file onto Windows clipboard for instant Ctrl+V in WhatsApp."""
+    downloads_dir = os.path.join(os.path.expanduser("~"), "Downloads", "vrishali_PDFs")
+    os.makedirs(downloads_dir, exist_ok=True)
+    safe_name = "".join(c if c.isalnum() or c in "._-" else "_" for c in filename)
+    out_path = os.path.join(downloads_dir, safe_name)
+    with open(out_path, "wb") as f:
+        f.write(pdf_bytes)
+
+    copied = False
+    if os.name == "nt":
+        try:
+            ps_path = out_path.replace("'", "''")
+            res = subprocess.run(
+                ["powershell", "-NoProfile", "-STA", "-Command", f"Set-Clipboard -Path '{ps_path}'"],
+                capture_output=True, text=True, timeout=4,
+                creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)
+            )
+            copied = (res.returncode == 0)
+        except Exception:
+            copied = False
+    return out_path, copied
+
+
+@extra_bp.route('/orders/<int:order_id>/pdf')
+def download_order_pdf(order_id):
+    order = Order.query.get_or_404(order_id)
+    company = CompanyProfile.query.first()
+    book = services.get_book_profile(order.company_id or 'CASH')
+    pdf_bytes = export_utils.build_order_invoice_pdf_bytes(order, company, book)
+    filename = f"Invoice_{order.job_number}.pdf".replace("/", "-")
+    disp = "attachment" if request.args.get("download") == "1" else "inline"
+    return Response(
+        pdf_bytes,
+        mimetype="application/pdf",
+        headers={"Content-Disposition": f"{disp}; filename={filename}"}
+    )
+
+
+@extra_bp.route('/quotations/<int:quote_id>/pdf')
+def download_quotation_pdf(quote_id):
+    qt = Quotation.query.get_or_404(quote_id)
+    company = CompanyProfile.query.first()
+    pdf_bytes = export_utils.build_quotation_pdf_bytes(qt, company)
+    filename = f"Quotation_{qt.quote_number}.pdf".replace("/", "-")
+    disp = "attachment" if request.args.get("download") == "1" else "inline"
+    return Response(
+        pdf_bytes,
+        mimetype="application/pdf",
+        headers={"Content-Disposition": f"{disp}; filename={filename}"}
+    )
+
+
+@extra_bp.route('/api/whatsapp/prepare-pdf/<kind>/<int:obj_id>', methods=['POST'])
+def prepare_whatsapp_pdf(kind, obj_id):
+    try:
+        company = CompanyProfile.query.first()
+        if kind == 'order':
+            order = Order.query.get_or_404(obj_id)
+            book = services.get_book_profile(order.company_id or 'CASH')
+            pdf_bytes = export_utils.build_order_invoice_pdf_bytes(order, company, book)
+            filename = f"Invoice_{order.job_number}.pdf".replace("/", "-")
+            pdf_url = url_for('extra.download_order_pdf', order_id=order.id, download=1)
+            wa_url = services.render_whatsapp_url("INVOICE", order.customer.phone if order.customer else "", {
+                "company_id": order.company_id,
+                "customer": order.customer.name if order.customer else "Customer",
+                "invoice_no": order.job_number,
+                "date": order.order_date.strftime('%d-%b-%Y') if order.order_date else '',
+                "total": f"{order.grand_total:,.2f}",
+                "amount": f"{order.advance_paid:,.2f}",
+                "due": f"{order.balance_amount:,.2f}",
+                "mode": order.payment_mode
+            })
+        elif kind == 'quotation':
+            qt = Quotation.query.get_or_404(obj_id)
+            pdf_bytes = export_utils.build_quotation_pdf_bytes(qt, company)
+            filename = f"Quotation_{qt.quote_number}.pdf".replace("/", "-")
+            pdf_url = url_for('extra.download_quotation_pdf', quote_id=qt.id, download=1)
+            wa_url = services.render_whatsapp_url("INVOICE", qt.customer.phone if qt.customer else "", {
+                "customer": qt.customer.name if qt.customer else "Customer",
+                "invoice_no": qt.quote_number,
+                "date": qt.quote_date.strftime('%d-%b-%Y') if qt.quote_date else '',
+                "total": f"{qt.grand_total:,.2f}",
+                "amount": "0.00",
+                "due": f"{qt.grand_total:,.2f}",
+                "mode": "Estimate"
+            })
+        else:
+            return jsonify({"success": False, "message": "Invalid type"}), 400
+
+        saved_path, clipboard_copied = _save_pdf_and_copy_to_clipboard(filename, pdf_bytes)
+        return jsonify({
+            "success": True,
+            "filename": filename,
+            "saved_path": saved_path,
+            "clipboard_copied": clipboard_copied,
+            "pdf_url": pdf_url,
+            "wa_url": wa_url,
+        })
+    except Exception as e:
+        return jsonify({"success": False, "message": str(e)}), 500
 
 

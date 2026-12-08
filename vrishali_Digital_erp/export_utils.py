@@ -401,3 +401,317 @@ def build_pdf_bytes(title: str, headers: list[str], rows: list[list], subtitle: 
 
     doc.build(elements)
     return buf.getvalue()
+
+
+def _esc_pdf(val) -> str:
+    return str(val if val is not None else "").replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+
+
+def build_order_invoice_pdf_bytes(order, company=None, book=None) -> bytes:
+    """Builds a clean A4 Invoice PDF with itemized breakdown, per-item Design Charges & GST summary."""
+    buf = io.BytesIO()
+    doc = SimpleDocTemplate(
+        buf, pagesize=A4,
+        leftMargin=12 * mm, rightMargin=12 * mm,
+        topMargin=12 * mm, bottomMargin=12 * mm
+    )
+    styles = getSampleStyleSheet()
+    title_s = ParagraphStyle("InvTitle", parent=styles["Heading1"], fontSize=15, textColor=colors.HexColor("#0F172A"), spaceAfter=2)
+    meta_s = ParagraphStyle("InvMeta", parent=styles["Normal"], fontSize=8.5, leading=11.5, textColor=colors.HexColor("#334155"))
+    cell_s = ParagraphStyle("InvCell", parent=styles["Normal"], fontSize=8, leading=10.5, textColor=colors.HexColor("#0F172A"))
+    hdr_s = ParagraphStyle("InvHdr", parent=styles["Normal"], fontSize=8, leading=10, textColor=colors.white, fontName="Helvetica-Bold")
+    right_s = ParagraphStyle("InvRight", parent=styles["Normal"], fontSize=8, leading=10.5, alignment=2, textColor=colors.HexColor("#0F172A"))
+
+    comp_name = (book or {}).get("name") or (company.company_name if company else APP_DISPLAY_NAME)
+    comp_addr = (book or {}).get("address") or (company.address if company else "")
+    comp_phone = (book or {}).get("phone") or (company.phone if company else "")
+    comp_gstin = (book or {}).get("gstin") or (company.gstin if company else "")
+    doc_label = "TAX INVOICE" if (order.company_id == "GST" or (order.gst_amount or 0) > 0) else (order.document_type or "NON-GST INVOICE")
+
+    cust_name = order.customer.name if order.customer else "Walk-in Customer"
+    cust_phone = order.customer.phone if order.customer else ""
+    cust_addr = order.customer.address if order.customer and order.customer.address else ""
+    cust_gst = order.customer.gstin if order.customer and order.customer.gstin else ""
+
+    header_tbl = Table([
+        [
+            Paragraph(
+                f"<b>{_esc_pdf(comp_name)}</b><br/>"
+                f"<font size=8 color='#475569'>{_esc_pdf(comp_addr)}<br/>"
+                f"Phone: {_esc_pdf(comp_phone)}"
+                + (f" | GSTIN: {_esc_pdf(comp_gstin)}" if comp_gstin else "")
+                + "</font>",
+                title_s
+            ),
+            Paragraph(
+                f"<b>{_esc_pdf(doc_label)}</b><br/>"
+                f"<font size=10 color='#4338CA'><b>{_esc_pdf(order.job_number)}</b></font><br/>"
+                f"<font size=8 color='#475569'>Date: {order.order_date.strftime('%d-%b-%Y') if order.order_date else ''}<br/>"
+                + (f"Job: {_esc_pdf(order.job_name)}<br/>" if order.job_name else "")
+                + f"Status: {_esc_pdf(order.payment_status)}</font>",
+                ParagraphStyle("HdrRight", parent=meta_s, alignment=2)
+            )
+        ]
+    ], colWidths=[115 * mm, 71 * mm])
+    header_tbl.setStyle(TableStyle([
+        ("VALIGN", (0, 0), (-1, -1), "TOP"),
+        ("LINEBELOW", (0, 0), (-1, 0), 1.2, colors.HexColor("#1E1B4B")),
+        ("BOTTOMPADDING", (0, 0), (-1, 0), 6),
+    ]))
+
+    bill_to = Table([[
+        Paragraph(
+            f"<font size=7.5 color='#64748B'><b>BILLED TO:</b></font><br/>"
+            f"<b>{_esc_pdf(cust_name)}</b><br/>"
+            + (f"{_esc_pdf(cust_addr)}<br/>" if cust_addr else "")
+            + f"Phone: {_esc_pdf(cust_phone)}"
+            + (f" &nbsp;|&nbsp; GSTIN: <b>{_esc_pdf(cust_gst)}</b>" if cust_gst else ""),
+            meta_s
+        ),
+        Paragraph(
+            f"<font size=7.5 color='#64748B'><b>PAYMENT SUMMARY:</b></font><br/>"
+            f"Grand Total: <b>Rs.{order.grand_total:,.2f}</b><br/>"
+            f"Paid: <font color='#047857'><b>Rs.{order.advance_paid:,.2f}</b></font><br/>"
+            f"Balance Due: <font color='#BE123C'><b>Rs.{order.balance_amount:,.2f}</b></font>",
+            ParagraphStyle("PayRight", parent=meta_s, alignment=2)
+        )
+    ]], colWidths=[110 * mm, 76 * mm])
+    bill_to.setStyle(TableStyle([
+        ("BACKGROUND", (0, 0), (-1, -1), colors.HexColor("#F8FAFC")),
+        ("BOX", (0, 0), (-1, -1), 0.5, colors.HexColor("#CBD5E1")),
+        ("TOPPADDING", (0, 0), (-1, -1), 6),
+        ("BOTTOMPADDING", (0, 0), (-1, -1), 6),
+        ("LEFTPADDING", (0, 0), (-1, -1), 8),
+        ("RIGHTPADDING", (0, 0), (-1, -1), 8),
+    ]))
+
+    rows = [[
+        Paragraph("#", hdr_s),
+        Paragraph("Description & Size", hdr_s),
+        Paragraph("Qty", hdr_s),
+        Paragraph("Rate", hdr_s),
+        Paragraph("Design", hdr_s),
+        Paragraph("Extra", hdr_s),
+        Paragraph("Amount (Rs.)", hdr_s),
+    ]]
+    idx = 1
+    for f in order.flex_items:
+        extras = (f.rivet_charges or 0) + (f.framing_charges or 0) + (f.other_charges or 0)
+        desc = f"<b>{_esc_pdf(f.media_name)}</b>"
+        if f.job_name:
+            desc += f"<br/><font size=7 color='#475569'>{_esc_pdf(f.job_name)}</font>"
+        desc += f"<br/><font size=7 color='#4338CA'>{f.width} x {f.height} {f.unit} ({f.total_sqft} sqft)</font>"
+        rows.append([
+            Paragraph(str(idx), cell_s),
+            Paragraph(desc, cell_s),
+            Paragraph(str(f.quantity), cell_s),
+            Paragraph(f"{f.rate_per_sqft:,.2f}", right_s),
+            Paragraph(f"{(f.design_charges or 0):,.2f}", right_s),
+            Paragraph(f"{extras:,.2f}", right_s),
+            Paragraph(f"<b>{f.total_amount:,.2f}</b>", right_s),
+        ])
+        idx += 1
+
+    for d in order.digital_items:
+        desc = f"<b>{_esc_pdf(d.media_name)}</b>"
+        if d.job_name:
+            desc += f"<br/><font size=7 color='#475569'>{_esc_pdf(d.job_name)}</font>"
+        desc += f"<br/><font size=7 color='#4338CA'>{_esc_pdf(d.paper_size)} | {_esc_pdf(d.print_side).title()} Side</font>"
+        rows.append([
+            Paragraph(str(idx), cell_s),
+            Paragraph(desc, cell_s),
+            Paragraph(str(d.quantity), cell_s),
+            Paragraph(f"{d.rate_per_unit:,.2f}", right_s),
+            Paragraph(f"{(d.design_charges or 0):,.2f}", right_s),
+            Paragraph("-", right_s),
+            Paragraph(f"<b>{d.total_amount:,.2f}</b>", right_s),
+        ])
+        idx += 1
+
+    for o in order.offset_items:
+        desc = f"<b>{_esc_pdf(o.item_name)}</b>"
+        if o.job_name:
+            desc += f"<br/><font size=7 color='#475569'>{_esc_pdf(o.job_name)}</font>"
+        desc += f"<br/><font size=7 color='#4338CA'>{_esc_pdf(o.paper_gsm)} | {_esc_pdf(o.size)}</font>"
+        rows.append([
+            Paragraph(str(idx), cell_s),
+            Paragraph(desc, cell_s),
+            Paragraph(f"{o.quantity} pcs", cell_s),
+            Paragraph("Bulk", right_s),
+            Paragraph(f"{(o.design_charges or 0):,.2f}", right_s),
+            Paragraph("-", right_s),
+            Paragraph(f"<b>{o.total_amount:,.2f}</b>", right_s),
+        ])
+        idx += 1
+
+    for oth in order.other_items:
+        desc = f"<b>{_esc_pdf(oth.item_name)}</b>"
+        if oth.job_name or oth.specification:
+            desc += f"<br/><font size=7 color='#475569'>{_esc_pdf(oth.job_name)} {_esc_pdf(oth.specification)}</font>"
+        rows.append([
+            Paragraph(str(idx), cell_s),
+            Paragraph(desc, cell_s),
+            Paragraph(str(oth.quantity), cell_s),
+            Paragraph(f"{oth.rate_per_unit:,.2f}", right_s),
+            Paragraph(f"{(oth.design_charges or 0):,.2f}", right_s),
+            Paragraph("-", right_s),
+            Paragraph(f"<b>{oth.total_amount:,.2f}</b>", right_s),
+        ])
+        idx += 1
+
+    items_tbl = Table(rows, colWidths=[9 * mm, 76 * mm, 16 * mm, 21 * mm, 21 * mm, 18 * mm, 25 * mm], repeatRows=1)
+    items_tbl.setStyle(TableStyle([
+        ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#1E1B4B")),
+        ("ROWBACKGROUNDS", (0, 1), (-1, -1), [colors.white, colors.HexColor("#F8FAFC")]),
+        ("GRID", (0, 0), (-1, -1), 0.4, colors.HexColor("#CBD5E1")),
+        ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+        ("TOPPADDING", (0, 0), (-1, -1), 4),
+        ("BOTTOMPADDING", (0, 0), (-1, -1), 4),
+    ]))
+
+    summary_rows = [["Subtotal:", f"Rs. {order.subtotal:,.2f}"]]
+    if (order.bill_design_charges or 0) > 0:
+        summary_rows.append(["Bill Design Charges:", f"Rs. {order.bill_design_charges:,.2f}"])
+    if (order.discount or 0) > 0:
+        summary_rows.append(["Discount:", f"- Rs. {order.discount:,.2f}"])
+    if (order.gst_amount or 0) > 0:
+        summary_rows.append([f"GST ({order.gst_percent}%):", f"Rs. {order.gst_amount:,.2f}"])
+    summary_rows.append(["Grand Total:", f"Rs. {order.grand_total:,.2f}"])
+    summary_rows.append(["Paid:", f"Rs. {order.advance_paid:,.2f}"])
+    summary_rows.append(["Balance Due:", f"Rs. {order.balance_amount:,.2f}"])
+
+    sum_tbl = Table(summary_rows, colWidths=[45 * mm, 35 * mm], hAlign="RIGHT")
+    sum_tbl.setStyle(TableStyle([
+        ("ALIGN", (0, 0), (0, -1), "LEFT"),
+        ("ALIGN", (1, 0), (1, -1), "RIGHT"),
+        ("FONTSIZE", (0, 0), (-1, -1), 8.5),
+        ("FONTNAME", (0, -3), (-1, -3), "Helvetica-Bold"),
+        ("LINEABOVE", (0, -3), (-1, -3), 1.0, colors.HexColor("#0F172A")),
+        ("GRID", (0, 0), (-1, -1), 0.3, colors.HexColor("#E2E8F0")),
+        ("TOPPADDING", (0, 0), (-1, -1), 3),
+        ("BOTTOMPADDING", (0, 0), (-1, -1), 3),
+    ]))
+
+    upi_line = f"UPI ID: {_esc_pdf(company.upi_id)}" if company and company.upi_id else ""
+    elements = [
+        header_tbl,
+        Spacer(1, 4 * mm),
+        bill_to,
+        Spacer(1, 5 * mm),
+        items_tbl,
+        Spacer(1, 5 * mm),
+        sum_tbl,
+        Spacer(1, 6 * mm),
+        Paragraph(f"<font size=8 color='#475569'>{upi_line}<br/>{_esc_pdf(company.terms if company else '')}</font>", meta_s),
+    ]
+    doc.build(elements)
+    return buf.getvalue()
+
+
+def build_quotation_pdf_bytes(qt, company=None) -> bytes:
+    """Builds a clean A4 Quotation / Estimate PDF."""
+    buf = io.BytesIO()
+    doc = SimpleDocTemplate(
+        buf, pagesize=A4,
+        leftMargin=12 * mm, rightMargin=12 * mm,
+        topMargin=12 * mm, bottomMargin=12 * mm
+    )
+    styles = getSampleStyleSheet()
+    title_s = ParagraphStyle("QtTitle", parent=styles["Heading1"], fontSize=15, textColor=colors.HexColor("#0F172A"), spaceAfter=2)
+    meta_s = ParagraphStyle("QtMeta", parent=styles["Normal"], fontSize=8.5, leading=11.5, textColor=colors.HexColor("#334155"))
+    cell_s = ParagraphStyle("QtCell", parent=styles["Normal"], fontSize=8, leading=10.5, textColor=colors.HexColor("#0F172A"))
+    hdr_s = ParagraphStyle("QtHdr", parent=styles["Normal"], fontSize=8, leading=10, textColor=colors.white, fontName="Helvetica-Bold")
+    right_s = ParagraphStyle("QtRight", parent=styles["Normal"], fontSize=8, leading=10.5, alignment=2, textColor=colors.HexColor("#0F172A"))
+
+    comp_name = company.company_name if company else APP_DISPLAY_NAME
+    heading = (company.quote_heading if company and company.quote_heading else "QUOTATION / ESTIMATE")
+    cust_name = qt.customer.name if qt.customer else "Customer"
+    cust_phone = qt.customer.phone if qt.customer else ""
+
+    header_tbl = Table([[
+        Paragraph(
+            f"<b>{_esc_pdf(comp_name)}</b><br/>"
+            f"<font size=8 color='#475569'>{_esc_pdf(company.address if company else '')}<br/>"
+            f"Phone: {_esc_pdf(company.phone if company else '')}</font>",
+            title_s
+        ),
+        Paragraph(
+            f"<b>{_esc_pdf(heading)}</b><br/>"
+            f"<font size=10 color='#6D28D9'><b>{_esc_pdf(qt.quote_number)}</b></font><br/>"
+            f"<font size=8 color='#475569'>Date: {qt.quote_date.strftime('%d-%b-%Y') if qt.quote_date else ''}<br/>"
+            f"Valid Until: {qt.valid_until.strftime('%d-%b-%Y') if qt.valid_until else '-'}</font>",
+            ParagraphStyle("QtHdrRight", parent=meta_s, alignment=2)
+        )
+    ]], colWidths=[115 * mm, 71 * mm])
+    header_tbl.setStyle(TableStyle([
+        ("VALIGN", (0, 0), (-1, -1), "TOP"),
+        ("LINEBELOW", (0, 0), (-1, 0), 1.2, colors.HexColor("#6D28D9")),
+        ("BOTTOMPADDING", (0, 0), (-1, 0), 6),
+    ]))
+
+    rows = [[
+        Paragraph("#", hdr_s),
+        Paragraph("Item / Specification", hdr_s),
+        Paragraph("Size / SqFt", hdr_s),
+        Paragraph("Qty", hdr_s),
+        Paragraph("Rate", hdr_s),
+        Paragraph("Design", hdr_s),
+        Paragraph("Amount (Rs.)", hdr_s),
+    ]]
+    for idx, it in enumerate(qt.items, start=1):
+        size_str = f"{it.width}x{it.height} {it.unit} ({it.total_sqft} sqft)" if (it.total_sqft or 0) > 0 else "-"
+        desc = f"<b>{_esc_pdf(it.media_name)}</b>"
+        if it.description:
+            desc += f"<br/><font size=7 color='#475569'>{_esc_pdf(it.description)}</font>"
+        rows.append([
+            Paragraph(str(idx), cell_s),
+            Paragraph(desc, cell_s),
+            Paragraph(_esc_pdf(size_str), cell_s),
+            Paragraph(str(it.quantity), cell_s),
+            Paragraph(f"{it.rate:,.2f}", right_s),
+            Paragraph(f"{(getattr(it, 'design_charges', 0) or 0):,.2f}", right_s),
+            Paragraph(f"<b>{it.total_amount:,.2f}</b>", right_s),
+        ])
+
+    items_tbl = Table(rows, colWidths=[9 * mm, 69 * mm, 32 * mm, 14 * mm, 19 * mm, 19 * mm, 24 * mm], repeatRows=1)
+    items_tbl.setStyle(TableStyle([
+        ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#6D28D9")),
+        ("ROWBACKGROUNDS", (0, 1), (-1, -1), [colors.white, colors.HexColor("#FAF5FF")]),
+        ("GRID", (0, 0), (-1, -1), 0.4, colors.HexColor("#CBD5E1")),
+        ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+        ("TOPPADDING", (0, 0), (-1, -1), 4),
+        ("BOTTOMPADDING", (0, 0), (-1, -1), 4),
+    ]))
+
+    sum_rows = [["Subtotal:", f"Rs. {qt.subtotal:,.2f}"]]
+    if (qt.design_charges or 0) > 0:
+        sum_rows.append(["Design Charges:", f"Rs. {qt.design_charges:,.2f}"])
+    if (qt.discount or 0) > 0:
+        sum_rows.append(["Discount:", f"- Rs. {qt.discount:,.2f}"])
+    if (qt.gst_amount or 0) > 0:
+        sum_rows.append([f"GST ({qt.gst_percent}%):", f"Rs. {qt.gst_amount:,.2f}"])
+    sum_rows.append(["Estimated Total:", f"Rs. {qt.grand_total:,.2f}"])
+
+    sum_tbl = Table(sum_rows, colWidths=[45 * mm, 35 * mm], hAlign="RIGHT")
+    sum_tbl.setStyle(TableStyle([
+        ("ALIGN", (0, 0), (0, -1), "LEFT"),
+        ("ALIGN", (1, 0), (1, -1), "RIGHT"),
+        ("FONTSIZE", (0, 0), (-1, -1), 8.5),
+        ("FONTNAME", (0, -1), (-1, -1), "Helvetica-Bold"),
+        ("LINEABOVE", (0, -1), (-1, -1), 1.0, colors.HexColor("#6D28D9")),
+        ("GRID", (0, 0), (-1, -1), 0.3, colors.HexColor("#E2E8F0")),
+    ]))
+
+    elements = [
+        header_tbl,
+        Spacer(1, 4 * mm),
+        Paragraph(f"<b>Quotation For:</b> {_esc_pdf(cust_name)} ({_esc_pdf(cust_phone)})" + (f" &nbsp;|&nbsp; Job: {_esc_pdf(qt.job_name)}" if qt.job_name else ""), meta_s),
+        Spacer(1, 4 * mm),
+        items_tbl,
+        Spacer(1, 5 * mm),
+        sum_tbl,
+        Spacer(1, 6 * mm),
+        Paragraph(f"<font size=8 color='#475569'>{_esc_pdf(qt.notes or (company.quote_footer if company else ''))}</font>", meta_s),
+    ]
+    doc.build(elements)
+    return buf.getvalue()

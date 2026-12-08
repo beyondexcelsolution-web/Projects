@@ -226,6 +226,7 @@ class DigitalOrderItem(db.Model):
     machine_impressions = db.Column(db.Integer, default=1)
 
     rate_per_unit = db.Column(db.Float, default=0.0)
+    design_charges = db.Column(db.Float, default=0.0)
     discount = db.Column(db.Float, default=0.0)
     gst_rate = db.Column(db.Float, default=0.0)
     gst_amount = db.Column(db.Float, default=0.0)
@@ -245,6 +246,7 @@ class OffsetOrderItem(db.Model):
 
     quantity = db.Column(db.Integer, nullable=False)
     rate_per_unit = db.Column(db.Float, default=0.0)
+    design_charges = db.Column(db.Float, default=0.0)
     discount = db.Column(db.Float, default=0.0)
     gst_rate = db.Column(db.Float, default=0.0)
     gst_amount = db.Column(db.Float, default=0.0)
@@ -263,6 +265,7 @@ class OtherOrderItem(db.Model):
 
     quantity = db.Column(db.Integer, default=1)
     rate_per_unit = db.Column(db.Float, default=0.0)
+    design_charges = db.Column(db.Float, default=0.0)
     discount = db.Column(db.Float, default=0.0)
     gst_rate = db.Column(db.Float, default=0.0)
     gst_amount = db.Column(db.Float, default=0.0)
@@ -384,6 +387,7 @@ class QuotationItem(db.Model):
     quantity = db.Column(db.Integer, default=1)
     total_sqft = db.Column(db.Float, default=0.0)
     rate = db.Column(db.Float, default=0.0)
+    design_charges = db.Column(db.Float, default=0.0)
     discount = db.Column(db.Float, default=0.0)
     total_amount = db.Column(db.Float, default=0.0)
 

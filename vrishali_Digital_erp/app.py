@@ -485,25 +485,33 @@ def new_order():
             for item in digital_items:
                 q = int(float(to_dec(item.get('quantity', 1))))
                 r = float(round2(item.get('rate_per_unit', 0)))
-                tot = float(round2(to_dec(q) * to_dec(r)))
+                des = float(round2(item.get('design_charges', 0)))
+                tot = float(round2(to_dec(q) * to_dec(r) + to_dec(des)))
                 digital_total += to_dec(tot)
-                parsed_digital.append((item, q, r, tot))
+                parsed_digital.append((item, q, r, des, tot))
 
             offset_total = to_dec(0)
             parsed_offset = []
             for item in offset_items:
-                tot = float(round2(item.get('total_amount', 0)))
+                base_tot = float(round2(item.get('base_amount', item.get('total_amount', 0))))
+                des = float(round2(item.get('design_charges', 0)))
+                # If caller already summed design_charges into total_amount, prefer base_amount + design_charges
+                if 'base_amount' in item:
+                    tot = float(round2(to_dec(item.get('base_amount', 0)) + to_dec(des)))
+                else:
+                    tot = float(round2(to_dec(base_tot) + to_dec(des))) if float(round2(item.get('total_amount', 0))) == base_tot and des > 0 and item.get('_total_includes_design') is not True else float(round2(item.get('total_amount', 0)))
                 offset_total += to_dec(tot)
-                parsed_offset.append((item, tot))
+                parsed_offset.append((item, des, tot))
 
             other_total = to_dec(0)
             parsed_other = []
             for item in other_items:
                 q = int(float(to_dec(item.get('quantity', 1))))
                 r = float(round2(item.get('rate_per_unit', 0)))
-                tot = float(round2(to_dec(q) * to_dec(r)))
+                des = float(round2(item.get('design_charges', 0)))
+                tot = float(round2(to_dec(q) * to_dec(r) + to_dec(des)))
                 other_total += to_dec(tot)
-                parsed_other.append((item, q, r, tot))
+                parsed_other.append((item, q, r, des, tot))
 
             subtotal = round2(flex_total + digital_total + offset_total + other_total)
             bill_design = float(round2(request.form.get('bill_design_charges', 0) or 0))
@@ -610,7 +618,7 @@ def new_order():
                     total_amount=calc['total_amount']
                 ))
 
-            for item, q, r, tot in parsed_digital:
+            for item, q, r, des, tot in parsed_digital:
                 db.session.add(DigitalOrderItem(
                     order_id=order.id,
                     media_name=item.get('media_name', '130 GSM'),
@@ -621,10 +629,11 @@ def new_order():
                     quantity=q,
                     machine_impressions=int(item.get('machine_impressions', q)),
                     rate_per_unit=r,
+                    design_charges=des,
                     total_amount=tot
                 ))
 
-            for item, tot in parsed_offset:
+            for item, des, tot in parsed_offset:
                 db.session.add(OffsetOrderItem(
                     order_id=order.id,
                     item_name=item.get('item_name', 'Pamphlet'),
@@ -632,10 +641,11 @@ def new_order():
                     paper_gsm=item.get('paper_gsm', '100 GSM'),
                     size=item.get('size', 'A4'),
                     quantity=int(float(to_dec(item.get('quantity', 1000)))),
+                    design_charges=des,
                     total_amount=tot
                 ))
 
-            for item, q, r, tot in parsed_other:
+            for item, q, r, des, tot in parsed_other:
                 db.session.add(OtherOrderItem(
                     order_id=order.id,
                     item_name=item.get('item_name', 'Trophy'),
@@ -643,6 +653,7 @@ def new_order():
                     specification=item.get('specification', ''),
                     quantity=q,
                     rate_per_unit=r,
+                    design_charges=des,
                     total_amount=tot
                 ))
 
@@ -719,13 +730,14 @@ def new_order():
             preload_customer_id = entries[0].customer_id
             preload_data = {"flex": [], "digital": [], "offset": [], "other": []}
             for e in entries:
+                des_c = float(e.design_charge or 0)
                 if e.category == 'flex':
                     preload_data["flex"].append({
                         "id": e.id * 1000, "media_name": e.media_name, "job_name": e.description,
                         "width": e.width or 1, "height": e.height or 1, "unit": e.unit or 'ft',
                         "quantity": e.quantity or 1, "total_sqft": e.total_sqft or 1,
-                        "rate_per_sqft": e.rate or 0, "base_amount": e.amount or 0,
-                        "design_charges": 0, "rivet_charges": 0, "framing_charges": 0,
+                        "rate_per_sqft": e.rate or 0, "base_amount": round((e.amount or 0) - des_c, 2),
+                        "design_charges": des_c, "rivet_charges": 0, "framing_charges": 0,
                         "other_charges": 0, "total_amount": e.amount or 0
                     })
                 elif e.category == 'digital':
@@ -733,19 +745,20 @@ def new_order():
                         "id": e.id * 1000, "media_name": e.media_name, "job_name": e.description,
                         "paper_size": "18x23", "print_side": "single", "color_type": "color",
                         "quantity": e.quantity or 1, "machine_impressions": e.quantity or 1,
-                        "rate_per_unit": e.rate or 0, "total_amount": e.amount or 0
+                        "rate_per_unit": e.rate or 0, "design_charges": des_c, "total_amount": e.amount or 0
                     })
                 elif e.category == 'offset':
                     preload_data["offset"].append({
                         "id": e.id * 1000, "item_name": e.media_name, "job_name": e.description,
-                        "paper_gsm": "100 GSM", "size": "A4", "quantity": e.quantity or 1000,
-                        "total_amount": e.amount or 0
+                        "paper_gsm": "100 GSM", "size": e.size_text or "A4", "quantity": e.quantity or 1000,
+                        "base_amount": round((e.amount or 0) - des_c, 2),
+                        "design_charges": des_c, "total_amount": e.amount or 0
                     })
                 else:
                     preload_data["other"].append({
                         "id": e.id * 1000, "item_name": e.media_name, "job_name": e.description,
                         "specification": e.notes or "", "quantity": e.quantity or 1,
-                        "rate_per_unit": e.rate or 0, "total_amount": e.amount or 0
+                        "rate_per_unit": e.rate or 0, "design_charges": des_c, "total_amount": e.amount or 0
                     })
 
     slabs_data = [

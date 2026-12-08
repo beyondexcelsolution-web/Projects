@@ -101,9 +101,8 @@
                         </td>
                         <td class="py-3 px-3 text-right whitespace-nowrap space-x-1">
                             <a href="{{ url_for('print_invoice', order_id=order.id) }}" target="_blank" class="p-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg inline-block" title="Print Invoice"><i class="fa-solid fa-print"></i></a>
-                            {% if wa_links is defined and wa_links.get(order.id) %}
-                            <a href="{{ wa_links[order.id] }}" target="_blank" class="p-1.5 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 rounded-lg inline-block font-bold text-[10px]" title="Send WhatsApp"><i class="fa-brands fa-whatsapp"></i> WA</a>
-                            {% endif %}
+                            <a href="{{ url_for('extra.download_order_pdf', order_id=order.id, download=1) }}" class="p-1.5 bg-rose-50 hover:bg-rose-100 text-rose-700 rounded-lg inline-block" title="Download PDF"><i class="fa-solid fa-file-pdf"></i></a>
+                            <button type="button" onclick="sendWhatsAppWithPdf('order', {{ order.id }})" class="p-1.5 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 rounded-lg inline-block font-bold text-[10px]" title="Send WhatsApp + PDF"><i class="fa-brands fa-whatsapp"></i> WA+PDF</button>
                             <a href="{{ url_for('view_order', order_id=order.id) }}" class="p-1.5 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 rounded-lg inline-block" title="View Details"><i class="fa-solid fa-eye"></i></a>
                             {% if order.payment_status != 'CANCELLED' %}
                             <a href="{{ url_for('extra.edit_order', order_id=order.id) }}" class="p-1.5 bg-amber-50 hover:bg-amber-100 text-amber-700 rounded-lg inline-block" title="Edit Invoice"><i class="fa-solid fa-pen"></i></a>

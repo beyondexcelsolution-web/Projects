@@ -30,9 +30,14 @@
 
         <!-- Action Buttons -->
         <div class="flex flex-wrap items-center gap-2">
-            <!-- Customizable WhatsApp Template Share Button -->
-            <a href="{{ wa_url }}" target="_blank" class="px-3.5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-xl shadow-sm transition flex items-center">
-                <i class="fa-brands fa-whatsapp text-sm mr-1.5"></i> WhatsApp Bill
+            <!-- WhatsApp Bill + PDF Share Button -->
+            <button type="button" onclick="sendWhatsAppWithPdf('order', {{ order.id }})" class="px-3.5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-xl shadow-sm transition flex items-center">
+                <i class="fa-brands fa-whatsapp text-sm mr-1.5"></i> WhatsApp + PDF
+            </button>
+
+            <!-- Direct PDF Download -->
+            <a href="{{ url_for('extra.download_order_pdf', order_id=order.id, download=1) }}" class="px-3.5 py-2 bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold rounded-xl shadow-sm transition flex items-center">
+                <i class="fa-solid fa-file-pdf mr-1.5"></i> PDF
             </a>
 
             <!-- Print Invoice -->
@@ -126,7 +131,8 @@
                         <th class="py-2.5 px-3 text-center">Qty</th>
                         <th class="py-2.5 px-3 text-right">Total SqFt</th>
                         <th class="py-2.5 px-3 text-right">Rate/SqFt</th>
-                        <th class="py-2.5 px-3 text-right">Extras</th>
+                        <th class="py-2.5 px-3 text-right">Extra ₹</th>
+                        <th class="py-2.5 px-3 text-right">Design ₹</th>
                         <th class="py-2.5 px-3 text-right">Amount</th>
                     </tr>
                 </thead>
@@ -139,7 +145,8 @@
                         <td class="py-2.5 px-3 text-center font-black">{{ item.quantity }}</td>
                         <td class="py-2.5 px-3 text-right font-semibold">{{ item.total_sqft }} sqft</td>
                         <td class="py-2.5 px-3 text-right text-slate-600">₹{{ "{:,.2f}".format(item.rate_per_sqft) }}</td>
-                        <td class="py-2.5 px-3 text-right text-slate-500">₹{{ "{:,.2f}".format(item.design_charges + item.rivet_charges) }}</td>
+                        <td class="py-2.5 px-3 text-right text-slate-500">₹{{ "{:,.2f}".format((item.rivet_charges or 0) + (item.framing_charges or 0) + (item.other_charges or 0)) }}</td>
+                        <td class="py-2.5 px-3 text-right text-slate-600">₹{{ "{:,.2f}".format(item.design_charges or 0) }}</td>
                         <td class="py-2.5 px-3 text-right font-black text-slate-900">₹{{ "{:,.2f}".format(item.total_amount) }}</td>
                     </tr>
                     {% endfor %}
@@ -164,6 +171,7 @@
                         <th class="py-2.5 px-3 text-center">Sheets</th>
                         <th class="py-2.5 px-3 text-center">Clicks</th>
                         <th class="py-2.5 px-3 text-right">Unit Rate</th>
+                        <th class="py-2.5 px-3 text-right">Design ₹</th>
                         <th class="py-2.5 px-3 text-right">Amount</th>
                     </tr>
                 </thead>
@@ -177,6 +185,7 @@
                         <td class="py-2.5 px-3 text-center font-black">{{ item.quantity }}</td>
                         <td class="py-2.5 px-3 text-center font-black text-indigo-700">{{ item.machine_impressions }}</td>
                         <td class="py-2.5 px-3 text-right text-slate-600">₹{{ "{:,.2f}".format(item.rate_per_unit) }}</td>
+                        <td class="py-2.5 px-3 text-right text-slate-600">₹{{ "{:,.2f}".format(item.design_charges or 0) }}</td>
                         <td class="py-2.5 px-3 text-right font-black text-slate-900">₹{{ "{:,.2f}".format(item.total_amount) }}</td>
                     </tr>
                     {% endfor %}
@@ -199,6 +208,7 @@
                         <th class="py-2.5 px-3">Paper</th>
                         <th class="py-2.5 px-3">Size</th>
                         <th class="py-2.5 px-3 text-center">Bulk Qty</th>
+                        <th class="py-2.5 px-3 text-right">Design ₹</th>
                         <th class="py-2.5 px-3 text-right">Total Price</th>
                     </tr>
                 </thead>
@@ -210,6 +220,7 @@
                         <td class="py-2.5 px-3">{{ item.paper_gsm }}</td>
                         <td class="py-2.5 px-3 font-medium">{{ item.size }}</td>
                         <td class="py-2.5 px-3 text-center font-black">{{ item.quantity }} pcs</td>
+                        <td class="py-2.5 px-3 text-right text-slate-600">₹{{ "{:,.2f}".format(item.design_charges or 0) }}</td>
                         <td class="py-2.5 px-3 text-right font-black text-slate-900">₹{{ "{:,.2f}".format(item.total_amount) }}</td>
                     </tr>
                     {% endfor %}
@@ -232,6 +243,7 @@
                         <th class="py-2.5 px-3">Specification</th>
                         <th class="py-2.5 px-3 text-center">Qty</th>
                         <th class="py-2.5 px-3 text-right">Unit Rate</th>
+                        <th class="py-2.5 px-3 text-right">Design ₹</th>
                         <th class="py-2.5 px-3 text-right">Amount</th>
                     </tr>
                 </thead>
@@ -243,6 +255,7 @@
                         <td class="py-2.5 px-3 font-medium">{{ item.specification }}</td>
                         <td class="py-2.5 px-3 text-center font-black">{{ item.quantity }}</td>
                         <td class="py-2.5 px-3 text-right text-slate-600">₹{{ "{:,.2f}".format(item.rate_per_unit) }}</td>
+                        <td class="py-2.5 px-3 text-right text-slate-600">₹{{ "{:,.2f}".format(item.design_charges or 0) }}</td>
                         <td class="py-2.5 px-3 text-right font-black text-slate-900">₹{{ "{:,.2f}".format(item.total_amount) }}</td>
                     </tr>
                     {% endfor %}

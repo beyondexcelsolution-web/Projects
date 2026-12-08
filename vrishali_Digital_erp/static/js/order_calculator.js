@@ -17,14 +17,27 @@ function getFlexRateForMedia(mediaName) {
     return m ? parseFloat(m.rate) : 10.0;
 }
 
+let currentActiveSection = 'flex';
+
 // Tab switcher
 function switchSection(sectionId) {
+    currentActiveSection = sectionId;
     ['flex', 'digital', 'offset', 'other'].forEach(sec => {
         document.getElementById(`section_${sec}`).classList.add('hidden');
         document.getElementById(`tab_${sec}`).classList.remove('active');
     });
     document.getElementById(`section_${sectionId}`).classList.remove('hidden');
     document.getElementById(`tab_${sectionId}`).classList.add('active');
+}
+
+function addActiveSectionRow(count) {
+    const n = count || 1;
+    for (let i = 0; i < n; i++) {
+        if (currentActiveSection === 'flex') addFlexRow();
+        else if (currentActiveSection === 'digital') addDigitalRow();
+        else if (currentActiveSection === 'offset') addOffsetRow();
+        else addOtherRow();
+    }
 }
 
 // ----------------- CUSTOMER HANDLER -----------------
@@ -218,6 +231,10 @@ function updateFlexRow(id, field, value) {
         if (rateInp) rateInp.value = row.rate_per_sqft;
         const stockSel = document.getElementById(`flex_stock_${idx}`);
         if (stockSel && mappedRoll) stockSel.value = mappedRoll;
+    } else if (field === 'other_charges') {
+        row.rivet_charges = 0;
+        row.framing_charges = 0;
+        row.other_charges = parseFloat(value) || 0;
     } else if (field === 'unit' || field === 'job_name' || field === 'stock_item_id') {
         row[field] = value;
     } else {
@@ -281,52 +298,57 @@ function renderFlexRows() {
 
         let unitBadgeText = r.unit === 'in' ? 'Inch → SqFt' : (r.unit === 'cm' ? 'CM → SqFt' : '');
 
+        const extraVal = (r.rivet_charges || 0) + (r.framing_charges || 0) + (r.other_charges || 0);
+
         html += `
         <tr class="hover:bg-slate-50/70 border-b border-slate-100">
-            <td class="p-2">
-                <select onchange="updateFlexRow(${r.id}, 'media_name', this.value)" class="w-full text-xs p-1.5 bg-white border border-slate-200 rounded font-medium">
+            <td class="p-1.5">
+                <select onchange="updateFlexRow(${r.id}, 'media_name', this.value)" class="w-full text-xs p-1 bg-white border border-slate-200 rounded font-medium">
                     ${mediaOptions}
                 </select>
             </td>
-            <td class="p-2">
-                <select id="flex_stock_${idx}" onchange="updateFlexRow(${r.id}, 'stock_item_id', this.value)" class="w-full text-[11px] p-1.5 bg-teal-50/70 border border-teal-200 rounded font-semibold text-teal-900">
+            <td class="p-1.5">
+                <select id="flex_stock_${idx}" onchange="updateFlexRow(${r.id}, 'stock_item_id', this.value)" class="w-full text-[11px] p-1 bg-teal-50/70 border border-teal-200 rounded font-semibold text-teal-900">
                     ${rollOptions}
                 </select>
             </td>
-            <td class="p-2">
-                <input type="text" placeholder="Job/Board title" value="${escAttr(r.job_name || '')}" oninput="updateFlexRow(${r.id}, 'job_name', this.value)" class="w-full text-xs p-1.5 bg-white border border-slate-200 rounded">
+            <td class="p-1.5">
+                <input type="text" placeholder="Job/Board title" value="${escAttr(r.job_name || '')}" oninput="updateFlexRow(${r.id}, 'job_name', this.value)" class="w-full text-xs p-1 bg-white border border-slate-200 rounded">
             </td>
-            <td class="p-2">
-                <input type="number" step="0.1" value="${r.width}" oninput="updateFlexRow(${r.id}, 'width', this.value)" class="w-full text-xs p-1.5 bg-white border border-slate-200 rounded text-center font-bold">
+            <td class="p-1.5">
+                <input type="number" step="0.1" value="${r.width}" oninput="updateFlexRow(${r.id}, 'width', this.value)" class="w-full text-xs p-1 bg-white border border-slate-200 rounded text-center font-bold">
             </td>
-            <td class="p-2">
-                <input type="number" step="0.1" value="${r.height}" oninput="updateFlexRow(${r.id}, 'height', this.value)" class="w-full text-xs p-1.5 bg-white border border-slate-200 rounded text-center font-bold">
+            <td class="p-1.5">
+                <input type="number" step="0.1" value="${r.height}" oninput="updateFlexRow(${r.id}, 'height', this.value)" class="w-full text-xs p-1 bg-white border border-slate-200 rounded text-center font-bold">
             </td>
-            <td class="p-2">
-                <select onchange="updateFlexRow(${r.id}, 'unit', this.value)" class="w-full text-xs p-1.5 bg-white border border-slate-200 rounded font-semibold text-indigo-700">
+            <td class="p-1.5">
+                <select onchange="updateFlexRow(${r.id}, 'unit', this.value)" class="w-full text-xs p-1 bg-white border border-slate-200 rounded font-semibold text-indigo-700">
                     <option value="ft" ${r.unit === 'ft' ? 'selected' : ''}>Feet (ft)</option>
                     <option value="in" ${r.unit === 'in' ? 'selected' : ''}>Inch (in)</option>
                     <option value="cm" ${r.unit === 'cm' ? 'selected' : ''}>CM (cm)</option>
                 </select>
-                <span id="flex_unit_badge_${idx}" class="text-[10px] text-pink-600 block">${unitBadgeText}</span>
+                <span id="flex_unit_badge_${idx}" class="text-[9px] text-pink-600 block">${unitBadgeText}</span>
             </td>
-            <td class="p-2">
-                <input type="number" min="1" value="${r.quantity}" oninput="updateFlexRow(${r.id}, 'quantity', this.value)" class="w-full text-xs p-1.5 bg-white border border-slate-200 rounded text-center font-bold">
+            <td class="p-1.5">
+                <input type="number" min="1" value="${r.quantity}" oninput="updateFlexRow(${r.id}, 'quantity', this.value)" class="w-full text-xs p-1 bg-white border border-slate-200 rounded text-center font-bold">
             </td>
-            <td class="p-2 text-center">
+            <td class="p-1.5 text-center">
                 <span id="flex_sqft_${idx}" class="font-bold text-slate-800 text-xs">${r.total_sqft}</span>
-                <span class="text-[10px] text-slate-400 block">sq.ft</span>
+                <span class="text-[9px] text-slate-400 block">sq.ft</span>
             </td>
-            <td class="p-2">
-                <input id="flex_rate_${idx}" type="number" step="0.5" value="${r.rate_per_sqft}" oninput="updateFlexRow(${r.id}, 'rate_per_sqft', this.value)" class="w-full text-xs p-1.5 bg-white border border-slate-200 rounded text-right font-bold text-indigo-600">
+            <td class="p-1.5">
+                <input id="flex_rate_${idx}" type="number" step="0.5" value="${r.rate_per_sqft}" oninput="updateFlexRow(${r.id}, 'rate_per_sqft', this.value)" class="w-full text-xs p-1 bg-white border border-slate-200 rounded text-right font-bold text-indigo-600">
             </td>
-            <td class="p-2">
-                <input type="number" step="10" placeholder="+ Extra" value="${(r.design_charges || 0) + (r.rivet_charges || 0)}" oninput="updateFlexRow(${r.id}, 'design_charges', this.value)" class="w-full text-xs p-1.5 bg-white border border-slate-200 rounded text-right">
+            <td class="p-1.5">
+                <input type="number" step="10" placeholder="Extra" value="${extraVal}" oninput="updateFlexRow(${r.id}, 'other_charges', this.value)" class="w-full text-xs p-1 bg-white border border-slate-200 rounded text-right">
             </td>
-            <td id="flex_total_${idx}" class="p-2 text-right font-bold text-slate-900 text-xs">
+            <td class="p-1.5">
+                <input type="number" step="10" placeholder="Design" value="${r.design_charges || 0}" oninput="updateFlexRow(${r.id}, 'design_charges', this.value)" class="w-full text-xs p-1 bg-white border border-slate-200 rounded text-right" data-field="design">
+            </td>
+            <td id="flex_total_${idx}" class="p-1.5 text-right font-bold text-slate-900 text-xs whitespace-nowrap">
                 ₹${r.total_amount.toLocaleString('en-IN', {minimumFractionDigits: 2})}
             </td>
-            <td class="p-2 text-center">
+            <td class="p-1.5 text-center">
                 <button type="button" onclick="removeFlexRow(${r.id})" class="text-slate-400 hover:text-rose-600 transition"><i class="fa-solid fa-trash-can"></i></button>
             </td>
         </tr>
@@ -348,6 +370,7 @@ function addDigitalRow() {
         quantity: 25,
         machine_impressions: 25,
         rate_per_unit: 15.0,
+        design_charges: 0.0,
         total_amount: 375.0
     };
     digitalRows.push(row);
@@ -364,29 +387,30 @@ function removeDigitalRow(id) {
 
 function calculateDigitalRow(row) {
     const q = parseInt(row.quantity) || 1;
-    // Machine Impressions (Single = 1x, Both = 2x) as explained in video
     row.machine_impressions = row.print_side === 'both' ? q * 2 : q;
 
-    // Check Slab Rates
-    let rate = 15.0; // fallback default
-    const matchingSlabs = DIGITAL_SLABS.filter(s => s.media_name === row.media_name);
-    if (matchingSlabs.length > 0) {
-        const found = matchingSlabs.find(s => q >= s.min_qty && q <= s.max_qty);
-        if (found) {
-            rate = row.print_side === 'both' ? found.both : found.single;
+    let rate = parseFloat(row.rate_per_unit) || 0;
+    if (!row._manual_rate) {
+        rate = 15.0;
+        const matchingSlabs = DIGITAL_SLABS.filter(s => s.media_name === row.media_name);
+        if (matchingSlabs.length > 0) {
+            const found = matchingSlabs.find(s => q >= s.min_qty && q <= s.max_qty);
+            if (found) {
+                rate = row.print_side === 'both' ? found.both : found.single;
+            } else {
+                const last = matchingSlabs[matchingSlabs.length - 1];
+                rate = row.print_side === 'both' ? last.both : last.single;
+            }
         } else {
-            // Pick highest slab
-            const last = matchingSlabs[matchingSlabs.length - 1];
-            rate = row.print_side === 'both' ? last.both : last.single;
+            const m = DIGITAL_MEDIAS.find(item => item.name === row.media_name);
+            rate = m ? m.rate : 15.0;
+            if (row.print_side === 'both') rate = rate * 1.6;
         }
-    } else {
-        const m = DIGITAL_MEDIAS.find(item => item.name === row.media_name);
-        rate = m ? m.rate : 15.0;
-        if (row.print_side === 'both') rate = rate * 1.6;
+        row.rate_per_unit = rate;
     }
 
-    row.rate_per_unit = rate;
-    row.total_amount = Math.round((q * rate) * 100) / 100;
+    const des = parseFloat(row.design_charges) || 0;
+    row.total_amount = Math.round((q * (parseFloat(row.rate_per_unit) || 0) + des) * 100) / 100;
 }
 
 function updateDigitalRow(id, field, value) {
@@ -396,16 +420,24 @@ function updateDigitalRow(id, field, value) {
 
     if (field === 'quantity') {
         row.quantity = parseInt(value) || 1;
+        row._manual_rate = false;
+    } else if (field === 'media_name' || field === 'print_side') {
+        row[field] = value;
+        row._manual_rate = false;
+    } else if (field === 'rate_per_unit') {
+        row.rate_per_unit = parseFloat(value) || 0;
+        row._manual_rate = true;
+    } else if (field === 'design_charges') {
+        row.design_charges = parseFloat(value) || 0;
     } else {
         row[field] = value;
     }
 
     calculateDigitalRow(row);
-    // Update computed cells in place (preserve active input cursor focus!)
     const clkEl = document.getElementById(`digital_clicks_${idx}`);
     if (clkEl) clkEl.innerText = row.machine_impressions;
     const rtEl = document.getElementById(`digital_rate_${idx}`);
-    if (rtEl) rtEl.innerText = '₹' + row.rate_per_unit.toFixed(2);
+    if (rtEl && field !== 'rate_per_unit') rtEl.value = row.rate_per_unit.toFixed(2);
     const totEl = document.getElementById(`digital_total_${idx}`);
     if (totEl) totEl.innerText = '₹' + row.total_amount.toLocaleString('en-IN', {minimumFractionDigits: 2});
     recalculateGrandTotal();
@@ -430,43 +462,45 @@ function renderDigitalRows() {
 
         html += `
         <tr class="hover:bg-slate-50/70 border-b border-slate-100">
-            <td class="p-2">
-                <select onchange="updateDigitalRow(${r.id}, 'media_name', this.value)" class="w-full text-xs p-1.5 bg-white border border-slate-200 rounded font-medium">
+            <td class="p-1.5">
+                <select onchange="updateDigitalRow(${r.id}, 'media_name', this.value)" class="w-full text-xs p-1 bg-white border border-slate-200 rounded font-medium">
                     ${mediaOptions}
                 </select>
             </td>
-            <td class="p-2">
-                <input type="text" placeholder="Title" value="${escAttr(r.job_name || '')}" oninput="updateDigitalRow(${r.id}, 'job_name', this.value)" class="w-full text-xs p-1.5 bg-white border border-slate-200 rounded">
+            <td class="p-1.5">
+                <input type="text" placeholder="Title" value="${escAttr(r.job_name || '')}" oninput="updateDigitalRow(${r.id}, 'job_name', this.value)" class="w-full text-xs p-1 bg-white border border-slate-200 rounded">
             </td>
-            <td class="p-2">
-                <select onchange="updateDigitalRow(${r.id}, 'paper_size', this.value)" class="w-full text-xs p-1.5 bg-white border border-slate-200 rounded font-medium">
+            <td class="p-1.5">
+                <select onchange="updateDigitalRow(${r.id}, 'paper_size', this.value)" class="w-full text-xs p-1 bg-white border border-slate-200 rounded font-medium">
                     <option value="18x23" ${r.paper_size === '18x23' ? 'selected' : ''}>18x23</option>
                     <option value="12x18" ${r.paper_size === '12x18' ? 'selected' : ''}>12x18</option>
                     <option value="13x19" ${r.paper_size === '13x19' ? 'selected' : ''}>13x19</option>
                     <option value="A4" ${r.paper_size === 'A4' ? 'selected' : ''}>A4</option>
                 </select>
             </td>
-            <td class="p-2">
-                <select onchange="updateDigitalRow(${r.id}, 'print_side', this.value)" class="w-full text-xs p-1.5 bg-white border border-slate-200 rounded font-semibold text-indigo-700">
+            <td class="p-1.5">
+                <select onchange="updateDigitalRow(${r.id}, 'print_side', this.value)" class="w-full text-xs p-1 bg-white border border-slate-200 rounded font-semibold text-indigo-700">
                     <option value="single" ${r.print_side === 'single' ? 'selected' : ''}>Single Side</option>
                     <option value="both" ${r.print_side === 'both' ? 'selected' : ''}>Both Sides (2x)</option>
                 </select>
             </td>
-            <td class="p-2">
-                <input type="number" min="1" value="${r.quantity}" oninput="updateDigitalRow(${r.id}, 'quantity', this.value)" class="w-full text-xs p-1.5 bg-white border border-slate-200 rounded text-center font-bold">
+            <td class="p-1.5">
+                <input type="number" min="1" value="${r.quantity}" oninput="updateDigitalRow(${r.id}, 'quantity', this.value)" class="w-full text-xs p-1 bg-white border border-slate-200 rounded text-center font-bold">
             </td>
-            <td class="p-2 text-center">
+            <td class="p-1.5 text-center">
                 <span id="digital_clicks_${idx}" class="font-bold text-indigo-700 text-xs">${r.machine_impressions}</span>
-                <span class="text-[10px] text-slate-400 block">clicks</span>
+                <span class="text-[9px] text-slate-400 block">clicks</span>
             </td>
-            <td class="p-2 text-center">
-                <span id="digital_rate_${idx}" class="font-bold text-slate-800 text-xs">₹${r.rate_per_unit.toFixed(2)}</span>
-                <span class="text-[9px] text-emerald-600 block font-semibold">Slab Active</span>
+            <td class="p-1.5">
+                <input id="digital_rate_${idx}" type="number" step="0.5" value="${(r.rate_per_unit || 0).toFixed(2)}" oninput="updateDigitalRow(${r.id}, 'rate_per_unit', this.value)" class="w-full text-xs p-1 bg-white border border-slate-200 rounded text-right font-bold text-indigo-600">
             </td>
-            <td id="digital_total_${idx}" class="p-2 text-right font-bold text-slate-900 text-xs">
+            <td class="p-1.5">
+                <input type="number" step="10" placeholder="Design" value="${r.design_charges || 0}" oninput="updateDigitalRow(${r.id}, 'design_charges', this.value)" class="w-full text-xs p-1 bg-white border border-slate-200 rounded text-right" data-field="design">
+            </td>
+            <td id="digital_total_${idx}" class="p-1.5 text-right font-bold text-slate-900 text-xs whitespace-nowrap">
                 ₹${r.total_amount.toLocaleString('en-IN', {minimumFractionDigits: 2})}
             </td>
-            <td class="p-2 text-center">
+            <td class="p-1.5 text-center">
                 <button type="button" onclick="removeDigitalRow(${r.id})" class="text-slate-400 hover:text-rose-600 transition"><i class="fa-solid fa-trash-can"></i></button>
             </td>
         </tr>
@@ -484,6 +518,8 @@ function addOffsetRow() {
         paper_gsm: "100 GSM Art",
         size: "A4",
         quantity: 1000,
+        base_amount: 1200.0,
+        design_charges: 0.0,
         total_amount: 1200.0
     };
     offsetRows.push(row);
@@ -501,23 +537,25 @@ function updateOffsetRow(id, field, value) {
     const idx = offsetRows.findIndex(r => r.id === id);
     if (idx === -1) return;
     const row = offsetRows[idx];
+    if (row.base_amount === undefined) {
+        row.base_amount = Math.max(0, (parseFloat(row.total_amount) || 0) - (parseFloat(row.design_charges) || 0));
+    }
 
     if (field === 'quantity') {
         row.quantity = parseInt(value) || 1000;
-        const found = OFFSET_BULK_DATA.find(o => o.item_name === row.item_name && o.quantity === row.quantity);
-        if (found) {
-            row.total_amount = found.price;
-        } else {
-            row.total_amount = (row.quantity / 1000) * 1100;
-        }
+        const found = OFFSET_BULK_DATA.find(o => o.item_name === row.item_name && (o.qty === row.quantity || o.quantity === row.quantity));
+        row.base_amount = found ? found.price : (row.quantity / 1000) * 1100;
     } else if (field === 'item_name') {
         row.item_name = value;
-        const found = OFFSET_BULK_DATA.find(o => o.item_name === row.item_name && o.quantity === row.quantity);
-        if (found) row.total_amount = found.price;
+        const found = OFFSET_BULK_DATA.find(o => o.item_name === row.item_name && (o.qty === row.quantity || o.quantity === row.quantity));
+        if (found) row.base_amount = found.price;
+    } else if (field === 'design_charges') {
+        row.design_charges = parseFloat(value) || 0;
     } else {
         row[field] = value;
     }
 
+    row.total_amount = Math.round(((parseFloat(row.base_amount) || 0) + (parseFloat(row.design_charges) || 0)) * 100) / 100;
     const totEl = document.getElementById(`offset_total_${idx}`);
     if (totEl) totEl.innerText = '₹' + row.total_amount.toLocaleString('en-IN', {minimumFractionDigits: 2});
     recalculateGrandTotal();
@@ -538,37 +576,43 @@ function renderOffsetRows() {
 
     let html = '';
     offsetRows.forEach((r, idx) => {
+        if (r.base_amount === undefined) {
+            r.base_amount = Math.max(0, (parseFloat(r.total_amount) || 0) - (parseFloat(r.design_charges) || 0));
+        }
         html += `
         <tr class="hover:bg-slate-50/70 border-b border-slate-100">
-            <td class="p-2">
-                <select onchange="updateOffsetRow(${r.id}, 'item_name', this.value)" class="w-full text-xs p-1.5 bg-white border border-slate-200 rounded font-medium">
+            <td class="p-1.5">
+                <select onchange="updateOffsetRow(${r.id}, 'item_name', this.value)" class="w-full text-xs p-1 bg-white border border-slate-200 rounded font-medium">
                     <option value="Leaflet / Pamphlet" ${r.item_name === 'Leaflet / Pamphlet' ? 'selected' : ''}>Leaflet / Pamphlet</option>
                     <option value="Brochure Tri-fold" ${r.item_name === 'Brochure Tri-fold' ? 'selected' : ''}>Brochure Tri-fold</option>
                     <option value="Visiting Card Premium" ${r.item_name === 'Visiting Card Premium' ? 'selected' : ''}>Visiting Card Box</option>
                     <option value="Bill Book" ${r.item_name === 'Bill Book' ? 'selected' : ''}>Bill Book</option>
                 </select>
             </td>
-            <td class="p-2">
-                <input type="text" placeholder="Title" value="${escAttr(r.job_name || '')}" oninput="updateOffsetRow(${r.id}, 'job_name', this.value)" class="w-full text-xs p-1.5 bg-white border border-slate-200 rounded">
+            <td class="p-1.5">
+                <input type="text" placeholder="Title" value="${escAttr(r.job_name || '')}" oninput="updateOffsetRow(${r.id}, 'job_name', this.value)" class="w-full text-xs p-1 bg-white border border-slate-200 rounded">
             </td>
-            <td class="p-2">
-                <input type="text" value="${escAttr(r.paper_gsm || '')}" oninput="updateOffsetRow(${r.id}, 'paper_gsm', this.value)" class="w-full text-xs p-1.5 bg-white border border-slate-200 rounded font-medium">
+            <td class="p-1.5">
+                <input type="text" value="${escAttr(r.paper_gsm || '')}" oninput="updateOffsetRow(${r.id}, 'paper_gsm', this.value)" class="w-full text-xs p-1 bg-white border border-slate-200 rounded font-medium">
             </td>
-            <td class="p-2">
-                <input type="text" value="${escAttr(r.size || '')}" oninput="updateOffsetRow(${r.id}, 'size', this.value)" class="w-full text-xs p-1.5 bg-white border border-slate-200 rounded text-center font-medium">
+            <td class="p-1.5">
+                <input type="text" value="${escAttr(r.size || '')}" oninput="updateOffsetRow(${r.id}, 'size', this.value)" class="w-full text-xs p-1 bg-white border border-slate-200 rounded text-center font-medium">
             </td>
-            <td class="p-2">
-                <select onchange="updateOffsetRow(${r.id}, 'quantity', this.value)" class="w-full text-xs p-1.5 bg-white border border-slate-200 rounded font-bold text-slate-800">
+            <td class="p-1.5">
+                <select onchange="updateOffsetRow(${r.id}, 'quantity', this.value)" class="w-full text-xs p-1 bg-white border border-slate-200 rounded font-bold text-slate-800">
                     <option value="1000" ${r.quantity === 1000 ? 'selected' : ''}>1,000 Pcs</option>
                     <option value="2000" ${r.quantity === 2000 ? 'selected' : ''}>2,000 Pcs</option>
                     <option value="4000" ${r.quantity === 4000 ? 'selected' : ''}>4,000 Pcs</option>
                     <option value="10000" ${r.quantity === 10000 ? 'selected' : ''}>10,000 Pcs</option>
                 </select>
             </td>
-            <td id="offset_total_${idx}" class="p-2 text-right font-bold text-slate-900 text-xs">
+            <td class="p-1.5">
+                <input type="number" step="10" placeholder="Design" value="${r.design_charges || 0}" oninput="updateOffsetRow(${r.id}, 'design_charges', this.value)" class="w-full text-xs p-1 bg-white border border-slate-200 rounded text-right" data-field="design">
+            </td>
+            <td id="offset_total_${idx}" class="p-1.5 text-right font-bold text-slate-900 text-xs whitespace-nowrap">
                 ₹${r.total_amount.toLocaleString('en-IN', {minimumFractionDigits: 2})}
             </td>
-            <td class="p-2 text-center">
+            <td class="p-1.5 text-center">
                 <button type="button" onclick="removeOffsetRow(${r.id})" class="text-slate-400 hover:text-rose-600 transition"><i class="fa-solid fa-trash-can"></i></button>
             </td>
         </tr>
@@ -586,6 +630,7 @@ function addOtherRow() {
         specification: "Standard Event Size",
         quantity: 10,
         rate_per_unit: 250.0,
+        design_charges: 0.0,
         total_amount: 2500.0
     };
     otherRows.push(row);
@@ -606,13 +651,13 @@ function updateOtherRow(id, field, value) {
 
     if (field === 'quantity') {
         row.quantity = parseInt(value) || 0;
-    } else if (field === 'rate_per_unit') {
-        row.rate_per_unit = parseFloat(value) || 0;
+    } else if (field === 'rate_per_unit' || field === 'design_charges') {
+        row[field] = parseFloat(value) || 0;
     } else {
         row[field] = value;
     }
 
-    row.total_amount = Math.round(((row.quantity || 0) * (row.rate_per_unit || 0)) * 100) / 100;
+    row.total_amount = Math.round(((row.quantity || 0) * (row.rate_per_unit || 0) + (parseFloat(row.design_charges) || 0)) * 100) / 100;
     const totEl = document.getElementById(`other_total_${idx}`);
     if (totEl) totEl.innerText = '₹' + row.total_amount.toLocaleString('en-IN', {minimumFractionDigits: 2});
     recalculateGrandTotal();
@@ -635,25 +680,28 @@ function renderOtherRows() {
     otherRows.forEach((r, idx) => {
         html += `
         <tr class="hover:bg-slate-50/70 border-b border-slate-100">
-            <td class="p-2">
-                <input type="text" placeholder="Item Name" value="${escAttr(r.item_name || '')}" oninput="updateOtherRow(${r.id}, 'item_name', this.value)" class="w-full text-xs p-1.5 bg-white border border-slate-200 rounded font-medium">
+            <td class="p-1.5">
+                <input type="text" placeholder="Item Name" value="${escAttr(r.item_name || '')}" oninput="updateOtherRow(${r.id}, 'item_name', this.value)" class="w-full text-xs p-1 bg-white border border-slate-200 rounded font-medium">
             </td>
-            <td class="p-2">
-                <input type="text" placeholder="Event / Client Ref" value="${escAttr(r.job_name || '')}" oninput="updateOtherRow(${r.id}, 'job_name', this.value)" class="w-full text-xs p-1.5 bg-white border border-slate-200 rounded">
+            <td class="p-1.5">
+                <input type="text" placeholder="Event / Client Ref" value="${escAttr(r.job_name || '')}" oninput="updateOtherRow(${r.id}, 'job_name', this.value)" class="w-full text-xs p-1 bg-white border border-slate-200 rounded">
             </td>
-            <td class="p-2">
-                <input type="text" placeholder="Specification" value="${escAttr(r.specification || '')}" oninput="updateOtherRow(${r.id}, 'specification', this.value)" class="w-full text-xs p-1.5 bg-white border border-slate-200 rounded font-medium">
+            <td class="p-1.5">
+                <input type="text" placeholder="Specification" value="${escAttr(r.specification || '')}" oninput="updateOtherRow(${r.id}, 'specification', this.value)" class="w-full text-xs p-1 bg-white border border-slate-200 rounded font-medium">
             </td>
-            <td class="p-2">
-                <input type="number" min="1" value="${r.quantity}" oninput="updateOtherRow(${r.id}, 'quantity', this.value)" class="w-full text-xs p-1.5 bg-white border border-slate-200 rounded text-center font-bold">
+            <td class="p-1.5">
+                <input type="number" min="1" value="${r.quantity}" oninput="updateOtherRow(${r.id}, 'quantity', this.value)" class="w-full text-xs p-1 bg-white border border-slate-200 rounded text-center font-bold">
             </td>
-            <td class="p-2">
-                <input type="number" step="10" value="${r.rate_per_unit}" oninput="updateOtherRow(${r.id}, 'rate_per_unit', this.value)" class="w-full text-xs p-1.5 bg-white border border-slate-200 rounded text-right font-bold text-indigo-700">
+            <td class="p-1.5">
+                <input type="number" step="10" value="${r.rate_per_unit}" oninput="updateOtherRow(${r.id}, 'rate_per_unit', this.value)" class="w-full text-xs p-1 bg-white border border-slate-200 rounded text-right font-bold text-indigo-700">
             </td>
-            <td id="other_total_${idx}" class="p-2 text-right font-bold text-slate-900 text-xs">
+            <td class="p-1.5">
+                <input type="number" step="10" placeholder="Design" value="${r.design_charges || 0}" oninput="updateOtherRow(${r.id}, 'design_charges', this.value)" class="w-full text-xs p-1 bg-white border border-slate-200 rounded text-right" data-field="design">
+            </td>
+            <td id="other_total_${idx}" class="p-1.5 text-right font-bold text-slate-900 text-xs whitespace-nowrap">
                 ₹${r.total_amount.toLocaleString('en-IN', {minimumFractionDigits: 2})}
             </td>
-            <td class="p-2 text-center">
+            <td class="p-1.5 text-center">
                 <button type="button" onclick="removeOtherRow(${r.id})" class="text-slate-400 hover:text-rose-600 transition"><i class="fa-solid fa-trash-can"></i></button>
             </td>
         </tr>
@@ -699,10 +747,12 @@ function recalculateGrandTotal() {
     const billDesignInp = document.getElementById('calc_bill_design');
     const billDesign = billDesignInp ? (parseFloat(billDesignInp.value) || 0.0) : 0.0;
 
-    const discount = parseFloat(document.getElementById('calc_discount').value) || 0.0;
+    const discInp = document.getElementById('calc_discount');
+    const discount = discInp ? (parseFloat(discInp.value) || 0.0) : 0.0;
     const netAmount = Math.max(0, subtotal + billDesign - discount);
 
-    const gstPercent = parseFloat(document.getElementById('calc_gst_percent').value) || 0.0;
+    const gstEl = document.getElementById('calc_gst_percent');
+    const gstPercent = gstEl ? (parseFloat(gstEl.value) || 0.0) : 0.0;
     const treatSel = document.getElementById('calc_gst_treatment');
     const treatment = treatSel ? treatSel.value : 'Exclusive';
     const kindSel = document.getElementById('calc_gst_kind');
@@ -741,14 +791,17 @@ function recalculateGrandTotal() {
         }
     }
 
-    document.getElementById('calc_gst_amount').value = gstAmount.toFixed(2);
-    document.getElementById('calc_grand_total').value = grandTotal.toFixed(2);
+    const gstAmtEl = document.getElementById('calc_gst_amount');
+    if (gstAmtEl) gstAmtEl.value = gstAmount.toFixed(2);
+    const grandEl = document.getElementById('calc_grand_total');
+    if (grandEl) grandEl.value = grandTotal.toFixed(2);
 
     recalculateBalance();
 }
 
 function recalculateBalance() {
-    const grandTotal = parseFloat(document.getElementById('calc_grand_total').value) || 0.0;
+    const grandEl = document.getElementById('calc_grand_total');
+    const grandTotal = grandEl ? (parseFloat(grandEl.value) || 0.0) : 0.0;
     const advInp = document.getElementById('calc_advance_paid');
     const depInp = document.getElementById('calc_deposit_adjusted');
     const balBadge = document.getElementById('calc_balance_badge');
@@ -831,29 +884,32 @@ function onPaymentModeChange(mode) {
 }
 
 // ----------------- FORM SUBMIT PACKER -----------------
-document.getElementById('orderForm').addEventListener('submit', function(e) {
-    const customerId = document.getElementById('customer_id').value;
-    if (!customerId) {
-        e.preventDefault();
-        alert("Please select a customer for this Order / Invoice.");
-        return;
-    }
+const mainOrderForm = document.getElementById('orderForm');
+if (mainOrderForm) {
+    mainOrderForm.addEventListener('submit', function(e) {
+        const customerId = document.getElementById('customer_id').value;
+        if (!customerId) {
+            e.preventDefault();
+            alert("Please select a customer first.");
+            return;
+        }
 
-    const totalItems = flexRows.length + digitalRows.length + offsetRows.length + otherRows.length;
-    if (totalItems === 0) {
-        e.preventDefault();
-        alert("Please add at least one item (Flex, Digital, Offset, or Other) to create the order.");
-        return;
-    }
+        const totalItems = flexRows.length + digitalRows.length + offsetRows.length + otherRows.length;
+        if (totalItems === 0) {
+            e.preventDefault();
+            alert("Please add at least one item (Flex, Digital, Offset, or Other).");
+            return;
+        }
 
-    // Pack into hidden inputs
-    document.getElementById('flex_items_json').value = JSON.stringify(flexRows);
-    document.getElementById('digital_items_json').value = JSON.stringify(digitalRows);
-    document.getElementById('offset_items_json').value = JSON.stringify(offsetRows);
-    document.getElementById('other_items_json').value = JSON.stringify(otherRows);
-    const srInp = document.getElementById('split_receipts_json');
-    if (srInp) srInp.value = JSON.stringify(splitReceipts);
-});
+        // Pack into hidden inputs
+        document.getElementById('flex_items_json').value = JSON.stringify(flexRows);
+        document.getElementById('digital_items_json').value = JSON.stringify(digitalRows);
+        document.getElementById('offset_items_json').value = JSON.stringify(offsetRows);
+        document.getElementById('other_items_json').value = JSON.stringify(otherRows);
+        const srInp = document.getElementById('split_receipts_json');
+        if (srInp) srInp.value = JSON.stringify(splitReceipts);
+    });
+}
 
 // Initialize on page load (handles Edit Order, Credit Work Preload, or Fresh Order)
 document.addEventListener('DOMContentLoaded', function() {
