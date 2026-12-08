@@ -1830,7 +1830,20 @@ class _PosBillingScreenState extends State<PosBillingScreen> {
                   }
                 } else if (val == 'pc_printer') {
                   final messenger = ScaffoldMessenger.of(context);
-                  final changed = await showPcPrinterSetupDialog(context);
+                  try {
+                    await _scannerController.stop();
+                  } catch (_) {}
+                  bool changed = false;
+                  try {
+                    if (!context.mounted) return;
+                    changed = await showPcPrinterSetupDialog(context);
+                  } finally {
+                    if (mounted && _isCameraActive) {
+                      try {
+                        await _scannerController.start();
+                      } catch (_) {}
+                    }
+                  }
                   if (changed && mounted) {
                     messenger.showSnackBar(
                       const SnackBar(

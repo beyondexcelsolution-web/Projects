@@ -26,7 +26,9 @@ class _PcPrinterSetupSheet extends StatefulWidget {
 class _PcPrinterSetupSheetState extends State<_PcPrinterSetupSheet> {
   final TextEditingController _ipCtrl = TextEditingController();
   final TextEditingController _portCtrl = TextEditingController(text: '9191');
+  MobileScannerController? _qrController;
   bool _isConnecting = false;
+  bool _isDiscovering = false;
   bool _isTesting = false;
   bool _showScanner = false;
   String? _statusMsg;
@@ -41,9 +43,31 @@ class _PcPrinterSetupSheetState extends State<_PcPrinterSetupSheet> {
 
   @override
   void dispose() {
+    _qrController?.dispose();
     _ipCtrl.dispose();
     _portCtrl.dispose();
     super.dispose();
+  }
+
+  void _openScanner() {
+    _qrController?.dispose();
+    _qrController = MobileScannerController(
+      detectionSpeed: DetectionSpeed.noDuplicates,
+      formats: const [BarcodeFormat.qrCode],
+    );
+    setState(() {
+      _showScanner = true;
+      _statusMsg = null;
+      _statusIsError = false;
+    });
+  }
+
+  void _closeScanner() {
+    _qrController?.dispose();
+    _qrController = null;
+    if (mounted) {
+      setState(() => _showScanner = false);
+    }
   }
 
   Future<void> _loadCurrent() async {
@@ -57,9 +81,18 @@ class _PcPrinterSetupSheetState extends State<_PcPrinterSetupSheet> {
   }
 
   Future<void> _connect(String rawInput, {int? overridePort}) async {
+    if (_isConnecting) return;
+    final parsed = PcPrintBridgeService.parseEndpoints(rawInput);
+    if (parsed != null && parsed.ips.isNotEmpty) {
+      _ipCtrl.text = parsed.ips.first;
+      _portCtrl.text = '${overridePort ?? parsed.port}';
+    }
+    _qrController?.dispose();
+    _qrController = null;
+
     setState(() {
       _isConnecting = true;
-      _statusMsg = null;
+      _statusMsg = 'Connecting to ${parsed?.ips.join(", ") ?? rawInput}...';
       _statusIsError = false;
       _showScanner = false;
     });
@@ -76,6 +109,30 @@ class _PcPrinterSetupSheetState extends State<_PcPrinterSetupSheet> {
       _isConnecting = false;
       _statusMsg = res.message;
       _statusIsError = !res.success;
+      if (res.ip.isNotEmpty) _ipCtrl.text = res.ip;
+    });
+  }
+
+  Future<void> _autoDiscover() async {
+    if (_isConnecting || _isDiscovering) return;
+    _closeScanner();
+    final port = int.tryParse(_portCtrl.text.trim()) ?? PcPrintBridgeService.defaultPort;
+    setState(() {
+      _isDiscovering = true;
+      _statusMsg = 'Wi-Fi / Hotspot par Computer search ho raha hai (2-3 sec)...';
+      _statusIsError = false;
+    });
+
+    final res = await PcPrintBridgeService.discoverBridgeOnLan(port: port);
+    if (!mounted) return;
+    await _loadCurrent();
+    if (!mounted) return;
+
+    setState(() {
+      _isDiscovering = false;
+      _statusMsg = res.message;
+      _statusIsError = !res.success;
+      if (res.ip.isNotEmpty) _ipCtrl.text = res.ip;
     });
   }
 
@@ -156,28 +213,32 @@ class _PcPrinterSetupSheetState extends State<_PcPrinterSetupSheet> {
                   border: Border.all(color: Colors.amber.shade200),
                 ),
                 child: const Text(
-                  '1. Computer me "KiranaPrintBridge.exe" open karein aur apne USB/Dongle printers select karein.\n'
+                  '1. Computer me "KiranaPrintBridge.exe" open karein aur printers select karein.\n'
                   '2. Phone aur Computer ko ek hi Wi-Fi (ya Phone Hotspot) se jodein.\n'
-                  '3. Neeche "Scan Computer QR" dabakar PC screen wala QR scan karein.',
+                  '3. Neeche "Scan PC QR" ya "Auto-Find PC" dabayein (ya IP daal kar Connect karein).',
                   style: TextStyle(fontSize: 11, color: Colors.black87, height: 1.35),
                 ),
               ),
               const SizedBox(height: 12),
 
-              // QR Scanner Toggle
-              if (_showScanner) ...[
+              // QR Scanner Toggle + Auto-Find on Wi-Fi
+              if (_showScanner && _qrController != null) ...[
                 ClipRRect(
                   borderRadius: BorderRadius.circular(12),
                   child: SizedBox(
-                    height: 210,
+                    height: 220,
                     width: double.infinity,
                     child: Stack(
                       children: [
                         MobileScanner(
+                          controller: _qrController,
                           onDetect: (capture) {
+                            if (_isConnecting || !_showScanner) return;
                             for (final b in capture.barcodes) {
-                              final raw = b.rawValue ?? '';
-                              if (raw.startsWith('KIRANA_PC:') || RegExp(r'^\d+\.\d+\.\d+\.\d+').hasMatch(raw)) {
+                              final raw = (b.rawValue ?? '').trim();
+                              if (raw.startsWith('KIRANA_PC:') ||
+                                  raw.startsWith('http://') ||
+                                  RegExp(r'^\d+\.\d+\.\d+\.\d+').hasMatch(raw)) {
                                 _connect(raw);
                                 break;
                               }
@@ -189,7 +250,7 @@ class _PcPrinterSetupSheetState extends State<_PcPrinterSetupSheet> {
                           top: 8,
                           child: IconButton.filled(
                             icon: const Icon(Icons.close),
-                            onPressed: () => setState(() => _showScanner = false),
+                            onPressed: _closeScanner,
                           ),
                         ),
                       ],
@@ -198,45 +259,69 @@ class _PcPrinterSetupSheetState extends State<_PcPrinterSetupSheet> {
                 ),
                 const SizedBox(height: 10),
               ] else ...[
-                SizedBox(
-                  width: double.infinity,
-                  child: FilledButton.icon(
-                    style: FilledButton.styleFrom(
-                      backgroundColor: Colors.deepPurple.shade700,
-                      padding: const EdgeInsets.symmetric(vertical: 12),
+                Row(
+                  children: [
+                    Expanded(
+                      child: FilledButton.icon(
+                        style: FilledButton.styleFrom(
+                          backgroundColor: Colors.deepPurple.shade700,
+                          padding: const EdgeInsets.symmetric(vertical: 12),
+                        ),
+                        icon: const Icon(Icons.qr_code_scanner, size: 18),
+                        label: const Text(
+                          'Scan PC QR',
+                          style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
+                        ),
+                        onPressed: (_isConnecting || _isDiscovering) ? null : _openScanner,
+                      ),
                     ),
-                    icon: const Icon(Icons.qr_code_scanner),
-                    label: const Text(
-                      '📷 Scan Computer QR Code',
-                      style: TextStyle(fontWeight: FontWeight.bold),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: FilledButton.icon(
+                        style: FilledButton.styleFrom(
+                          backgroundColor: Colors.teal.shade700,
+                          padding: const EdgeInsets.symmetric(vertical: 12),
+                        ),
+                        icon: _isDiscovering
+                            ? const SizedBox(
+                                width: 16,
+                                height: 16,
+                                child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2),
+                              )
+                            : const Icon(Icons.wifi_find, size: 18),
+                        label: Text(
+                          _isDiscovering ? 'Searching...' : 'Auto-Find PC',
+                          style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
+                        ),
+                        onPressed: (_isConnecting || _isDiscovering) ? null : _autoDiscover,
+                      ),
                     ),
-                    onPressed: _isConnecting ? null : () => setState(() => _showScanner = true),
-                  ),
+                  ],
                 ),
                 const SizedBox(height: 10),
               ],
 
-              // Manual IP + Port
+              // Manual IP + Port (Port has fixed 76px width so 9191 never clips!)
               Row(
                 children: [
                   Expanded(
-                    flex: 3,
                     child: TextField(
                       controller: _ipCtrl,
-                      keyboardType: TextInputType.number,
+                      keyboardType: const TextInputType.numberWithOptions(decimal: true),
                       decoration: const InputDecoration(
                         labelText: 'Computer IP',
-                        hintText: '192.168.1.36',
+                        hintText: 'e.g. 192.168.1.36',
                         isDense: true,
                       ),
                     ),
                   ),
                   const SizedBox(width: 8),
-                  Expanded(
-                    flex: 1,
+                  SizedBox(
+                    width: 74,
                     child: TextField(
                       controller: _portCtrl,
                       keyboardType: TextInputType.number,
+                      textAlign: TextAlign.center,
                       decoration: const InputDecoration(
                         labelText: 'Port',
                         isDense: true,
@@ -246,7 +331,7 @@ class _PcPrinterSetupSheetState extends State<_PcPrinterSetupSheet> {
                   const SizedBox(width: 8),
                   FilledButton(
                     style: FilledButton.styleFrom(backgroundColor: Colors.teal.shade800),
-                    onPressed: _isConnecting
+                    onPressed: (_isConnecting || _isDiscovering)
                         ? null
                         : () => _connect(
                               _ipCtrl.text.trim(),

@@ -120,31 +120,158 @@ class PcPrintBridgeService {
     await db.setSetting(keyBarcodePrintMode, 'BLUETOOTH');
   }
 
-  /// Parses QR payload ("KIRANA_PC:192.168.1.36:9191") or manual IP ("192.168.1.36" / "192.168.1.36:9191")
-  static ({String ip, int port})? parseEndpoint(String raw) {
+  /// Parses QR payload ("KIRANA_PC:192.168.1.36,192.168.137.1:9191") or manual IP ("192.168.1.36" / "192.168.1.36:9191").
+  static ({List<String> ips, int port})? parseEndpoints(String raw) {
     var clean = raw.trim();
     if (clean.isEmpty) return null;
     if (clean.startsWith('KIRANA_PC:')) {
       clean = clean.substring('KIRANA_PC:'.length).trim();
     } else if (clean.startsWith('http://')) {
       clean = clean.substring('http://'.length).trim();
+    } else if (clean.startsWith('https://')) {
+      clean = clean.substring('https://'.length).trim();
     }
     clean = clean.split('/').first.trim();
-    final parts = clean.split(':');
-    final ip = parts[0].trim();
-    if (ip.isEmpty) return null;
-    final port = (parts.length > 1 ? int.tryParse(parts[1].trim()) : null) ?? defaultPort;
-    return (ip: ip, port: port);
+    if (clean.isEmpty) return null;
+
+    int port = defaultPort;
+    String hostPart = clean;
+    final colonIdx = clean.lastIndexOf(':');
+    if (colonIdx > 0) {
+      final maybePort = int.tryParse(clean.substring(colonIdx + 1).trim());
+      if (maybePort != null && maybePort > 0 && maybePort <= 65535) {
+        port = maybePort;
+        hostPart = clean.substring(0, colonIdx).trim();
+      }
+    }
+
+    final ips = hostPart
+        .split(',')
+        .map((e) => e.trim())
+        .where((ip) => _isValidIpv4OrHost(ip))
+        .toList();
+    if (ips.isEmpty) return null;
+    return (ips: ips, port: port);
   }
 
-  /// Connects to KiranaPrintBridge running on Shop Computer and saves config if reachable.
+  static bool _isValidIpv4OrHost(String s) {
+    if (s.isEmpty) return false;
+    final ipv4 = RegExp(r'^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$');
+    final m = ipv4.firstMatch(s);
+    if (m != null) {
+      for (var i = 1; i <= 4; i++) {
+        final oct = int.tryParse(m.group(i) ?? '') ?? -1;
+        if (oct < 0 || oct > 255) return false;
+      }
+      return true;
+    }
+    // Allow hostname like DESKTOP-XYZ.local (must not end with dot or contain spaces)
+    return !s.endsWith('.') && !s.contains(' ') && !s.contains('..');
+  }
+
+  /// Backward-compatible single endpoint parser.
+  static ({String ip, int port})? parseEndpoint(String raw) {
+    final parsed = parseEndpoints(raw);
+    if (parsed == null || parsed.ips.isEmpty) return null;
+    return (ip: parsed.ips.first, port: parsed.port);
+  }
+
+  static Future<({bool ok, String ip, int port, String billPrinter, String barcodePrinter, List<String> printers, String error})>
+      _probeSingleHost(String ip, int port, {Duration timeout = const Duration(seconds: 4)}) async {
+    HttpClient? client;
+    try {
+      client = HttpClient()..connectionTimeout = timeout;
+      final uri = Uri.parse('http://$ip:$port/ping');
+      final req = await client.getUrl(uri).timeout(timeout);
+      final resp = await req.close().timeout(timeout);
+
+      if (resp.statusCode != HttpStatus.ok) {
+        return (
+          ok: false,
+          ip: ip,
+          port: port,
+          billPrinter: '',
+          barcodePrinter: '',
+          printers: const <String>[],
+          error: 'HTTP ${resp.statusCode}',
+        );
+      }
+
+      final body = await resp.transform(utf8.decoder).join();
+      final decoded = jsonDecode(body);
+      if (decoded is! Map<String, dynamic> || decoded['ok'] != true) {
+        return (
+          ok: false,
+          ip: ip,
+          port: port,
+          billPrinter: '',
+          barcodePrinter: '',
+          printers: const <String>[],
+          error: 'Not Kirana Print Bridge',
+        );
+      }
+
+      return (
+        ok: true,
+        ip: ip,
+        port: port,
+        billPrinter: (decoded['billPrinter']?.toString() ?? '').trim(),
+        barcodePrinter: (decoded['barcodePrinter']?.toString() ?? '').trim(),
+        printers: (decoded['printers'] is List)
+            ? (decoded['printers'] as List).map((e) => e.toString()).toList()
+            : <String>[],
+        error: '',
+      );
+    } catch (e) {
+      return (
+        ok: false,
+        ip: ip,
+        port: port,
+        billPrinter: '',
+        barcodePrinter: '',
+        printers: const <String>[],
+        error: e.toString(),
+      );
+    } finally {
+      client?.close(force: true);
+    }
+  }
+
+  static Future<PcPingResult> _saveProbeSuccess(
+    ({bool ok, String ip, int port, String billPrinter, String barcodePrinter, List<String> printers, String error}) hit, {
+    required bool activateBill,
+    required bool activateBarcode,
+  }) async {
+    final db = DatabaseHelper.instance;
+    await db.setSetting(keyPcIp, hit.ip);
+    await db.setSetting(keyPcPort, '${hit.port}');
+    await db.setSetting(keyPcBillPrinter, hit.billPrinter);
+    await db.setSetting(keyPcBarcodePrinter, hit.barcodePrinter);
+    if (activateBill) {
+      await db.setSetting(keyBillPrintMode, 'PC');
+    }
+    if (activateBarcode) {
+      await db.setSetting(keyBarcodePrintMode, 'PC');
+    }
+    return PcPingResult(
+      success: true,
+      ip: hit.ip,
+      port: hit.port,
+      billPrinter: hit.billPrinter,
+      barcodePrinter: hit.barcodePrinter,
+      printers: hit.printers,
+      message: 'Computer (${hit.ip}:${hit.port}) successfully connected!',
+    );
+  }
+
+  /// Connects to KiranaPrintBridge running on Shop Computer (tries multiple IPs if QR contains multiple).
   static Future<PcPingResult> pingAndSave(
     String rawIpOrQr, {
     int? overridePort,
     bool activateBill = true,
     bool activateBarcode = true,
   }) async {
-    final parsed = parseEndpoint(rawIpOrQr);
+    final parsed = parseEndpoints(rawIpOrQr);
     if (parsed == null) {
       return const PcPingResult(
         success: false,
@@ -157,83 +284,107 @@ class PcPrintBridgeService {
       );
     }
 
-    final ip = parsed.ip;
     final port = overridePort ?? parsed.port;
+    final results = await Future.wait(
+      parsed.ips.map((ip) => _probeSingleHost(ip, port)),
+    );
+    for (final r in results) {
+      if (r.ok) {
+        return await _saveProbeSuccess(
+          r,
+          activateBill: activateBill,
+          activateBarcode: activateBarcode,
+        );
+      }
+    }
 
-    HttpClient? client;
+    final primaryIp = parsed.ips.first;
+    final errDetail = results.first.error;
+    return PcPingResult(
+      success: false,
+      ip: primaryIp,
+      port: port,
+      billPrinter: '',
+      barcodePrinter: '',
+      printers: const [],
+      message:
+          'Computer (${parsed.ips.join(", ")}:$port) connect nahi hua.\nCheck karein:\n1) PC me KiranaPrintBridge.exe chalu hai\n2) Mobile aur PC ek hi Wi-Fi / Hotspot par hain\n3) PC me "Allow Windows Firewall" dabaya hai.\n(${errDetail.length > 90 ? "${errDetail.substring(0, 90)}..." : errDetail})',
+    );
+  }
+
+  /// Auto-discovers KiranaPrintBridge.exe on the phone's current Wi-Fi / Hotspot subnet!
+  static Future<PcPingResult> discoverBridgeOnLan({
+    int port = defaultPort,
+    bool activateBill = true,
+    bool activateBarcode = true,
+  }) async {
+    final candidateIps = <String>{};
     try {
-      client = HttpClient()..connectionTimeout = const Duration(seconds: 4);
-      final uri = Uri.parse('http://$ip:$port/ping');
-      final req = await client.getUrl(uri).timeout(const Duration(seconds: 4));
-      final resp = await req.close().timeout(const Duration(seconds: 4));
-
-      if (resp.statusCode != HttpStatus.ok) {
-        return PcPingResult(
-          success: false,
-          ip: ip,
-          port: port,
-          billPrinter: '',
-          barcodePrinter: '',
-          printers: const [],
-          message: 'Computer Bridge error: HTTP ${resp.statusCode}',
-        );
-      }
-
-      final body = await resp.transform(utf8.decoder).join();
-      final decoded = jsonDecode(body);
-      if (decoded is! Map<String, dynamic> || decoded['ok'] != true) {
-        return PcPingResult(
-          success: false,
-          ip: ip,
-          port: port,
-          billPrinter: '',
-          barcodePrinter: '',
-          printers: const [],
-          message: 'Invalid response from Computer Print Bridge.',
-        );
-      }
-
-      final billPrinter = (decoded['billPrinter']?.toString() ?? '').trim();
-      final barcodePrinter = (decoded['barcodePrinter']?.toString() ?? '').trim();
-      final printers = (decoded['printers'] is List)
-          ? (decoded['printers'] as List).map((e) => e.toString()).toList()
-          : <String>[];
-
-      final db = DatabaseHelper.instance;
-      await db.setSetting(keyPcIp, ip);
-      await db.setSetting(keyPcPort, '$port');
-      await db.setSetting(keyPcBillPrinter, billPrinter);
-      await db.setSetting(keyPcBarcodePrinter, barcodePrinter);
-      if (activateBill) {
-        await db.setSetting(keyBillPrintMode, 'PC');
-      }
-      if (activateBarcode) {
-        await db.setSetting(keyBarcodePrintMode, 'PC');
-      }
-
-      return PcPingResult(
-        success: true,
-        ip: ip,
-        port: port,
-        billPrinter: billPrinter,
-        barcodePrinter: barcodePrinter,
-        printers: printers,
-        message: 'Computer ($ip:$port) successfully connected!',
+      final ifaces = await NetworkInterface.list(
+        type: InternetAddressType.IPv4,
+        includeLoopback: false,
       );
-    } catch (e) {
-      return PcPingResult(
+      for (final iface in ifaces) {
+        for (final addr in iface.addresses) {
+          final ip = addr.address;
+          if (ip.startsWith('127.') || ip.startsWith('169.254.')) continue;
+          final parts = ip.split('.');
+          if (parts.length == 4) {
+            final prefix = '${parts[0]}.${parts[1]}.${parts[2]}';
+            // Prioritize router / hotspot gateway .1 and full /24 range
+            candidateIps.add('$prefix.1');
+            for (var host = 2; host <= 254; host++) {
+              final target = '$prefix.$host';
+              if (target != ip) candidateIps.add(target);
+            }
+          }
+        }
+      }
+    } catch (_) {}
+
+    // Common Windows Mobile Hotspot IP fallback
+    candidateIps.add('192.168.137.1');
+
+    if (candidateIps.isEmpty) {
+      return const PcPingResult(
         success: false,
-        ip: ip,
-        port: port,
+        ip: '',
+        port: defaultPort,
         billPrinter: '',
         barcodePrinter: '',
-        printers: const [],
-        message:
-            'Computer ($ip:$port) connect nahi hua. Check karein:\n1) PC me KiranaPrintBridge.exe chalu hai\n2) Mobile aur PC ek hi Wi-Fi / Hotspot par hain\n3) PC me "Allow Windows Firewall" dabaya hai.',
+        printers: [],
+        message: 'Phone Wi-Fi ya Hotspot se connected nahi hai. Pehle Wi-Fi / Hotspot on karein.',
       );
-    } finally {
-      client?.close(force: true);
     }
+
+    final list = candidateIps.toList();
+    const chunkSize = 64;
+    for (var i = 0; i < list.length; i += chunkSize) {
+      final chunk = list.sublist(i, i + chunkSize > list.length ? list.length : i + chunkSize);
+      final probes = await Future.wait(
+        chunk.map((ip) => _probeSingleHost(ip, port, timeout: const Duration(milliseconds: 850))),
+      );
+      for (final hit in probes) {
+        if (hit.ok) {
+          return await _saveProbeSuccess(
+            hit,
+            activateBill: activateBill,
+            activateBarcode: activateBarcode,
+          );
+        }
+      }
+    }
+
+    return PcPingResult(
+      success: false,
+      ip: '',
+      port: port,
+      billPrinter: '',
+      barcodePrinter: '',
+      printers: const [],
+      message:
+          'Wi-Fi par koi Computer Bridge nahi mila (Port $port).\nCheck karein ki PC me "KiranaPrintBridge.exe" open hai aur Firewall allowed hai.',
+    );
   }
 
   static Future<BtPrintResult> _postRawToPc({

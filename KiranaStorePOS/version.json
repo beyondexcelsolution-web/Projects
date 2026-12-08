@@ -1,16 +1,15 @@
 {
     "app_name": "Kirana Store POS",
-    "version": "1.4.0",
-    "version_code": 7,
-    "release_date": "07-Dec-2026",
+    "version": "1.4.1",
+    "version_code": 8,
+    "release_date": "08-Dec-2026",
     "changes": [
-        "Computer / PC Print Bridge (Wi-Fi / Hotspot se USB ya Bluetooth Dongle printers se seedha Mobile Billing & Barcode printing!)",
-        "QR Code Scan & 1-Click Connect setup for KiranaPrintBridge.exe on Windows PC",
-        "Automatic Windows GDI fallback & Firewall/Startup helper in KiranaPrintBridge.exe",
-        "Seamless mode switching between Computer Printer (PC), Direct Bluetooth Printer, and PDF Print",
-        "In-App Auto Update & exact compatible Android packaging (no parsing error)"
+        "Fixed Computer Printer (Wi-Fi / Hotspot) connection on Android 9-15 (enabled local HTTP traffic)",
+        "Added 1-tap 'Auto-Find PC' button to automatically discover KiranaPrintBridge.exe on shop Wi-Fi",
+        "Auto-refreshing PC IP & multi-IP QR code in KiranaPrintBridge.exe + Public/Private Windows Firewall fix",
+        "Fixed QR Scanner camera conflict from Billing screen & wider Port input box (no clipping)"
     ],
     "download_url": "https://raw.githubusercontent.com/beyondexcelsolution-web/Projects/main/KiranaStorePOS/installer_output/KiranaStore_Demo.apk",
-    "filesize_bytes": 53749667,
+    "filesize_bytes": 53772073,
     "filesize_mb": "51.3 MB"
 }

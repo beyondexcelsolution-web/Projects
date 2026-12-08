@@ -3,6 +3,7 @@ import ctypes
 import datetime
 import json
 import os
+import re
 import socket
 import subprocess
 import sys
@@ -90,24 +91,80 @@ def get_windows_printers() -> list:
     return printers
 
 
-def get_local_ip() -> str:
-    # 1. UDP route trick (works offline on LAN / Hotspot too)
+def _is_valid_lan_ip(ip: str) -> bool:
+    if not ip:
+        return False
+    if ip.startswith("127.") or ip.startswith("169.254.") or ip == "0.0.0.0":
+        return False
+    return bool(re.match(r"^\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}$", ip))
+
+
+def _ipconfig_ranked_ips() -> list[str]:
+    """Parses Windows ipconfig to rank real Wi-Fi/Hotspot/Ethernet IPs above VirtualBox/VMware/WSL."""
+    preferred, secondary, virtual = [], [], []
+    virtual_kw = ("virtual", "vmware", "vbox", "hyper-v", "vethernet", "wsl", "loopback", "bluetooth", "npcap", "vpn", "tap-", "tun")
+    primary_kw = ("wi-fi", "wifi", "wireless", "wlan", "local area connection*", "ethernet")
     try:
-        s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-        s.settimeout(0.5)
-        s.connect(("8.8.8.8", 80))
-        ip = s.getsockname()[0]
-        s.close()
-        if ip and not ip.startswith("127.") and not ip.startswith("169.254."):
-            return ip
+        out = subprocess.check_output(
+            ["ipconfig"],
+            text=True,
+            errors="ignore",
+            creationflags=0x08000000,
+            timeout=3,
+        )
+        current_adapter = ""
+        for raw_line in out.splitlines():
+            line = raw_line.rstrip()
+            if line and not line.startswith(" ") and line.endswith(":"):
+                current_adapter = line[:-1].lower()
+                continue
+            m = re.search(r"IPv4[^:]*:\s*(\d{1,3}(?:\.\d{1,3}){3})", line, re.IGNORECASE)
+            if not m:
+                continue
+            ip = m.group(1)
+            if not _is_valid_lan_ip(ip):
+                continue
+            if any(k in current_adapter for k in virtual_kw):
+                virtual.append(ip)
+            elif any(k in current_adapter for k in primary_kw):
+                preferred.append(ip)
+            else:
+                secondary.append(ip)
     except Exception:
         pass
 
-    # 2. Hostname interface fallback (works completely without internet)
+    ordered = []
+    for bucket in (preferred, secondary, virtual):
+        for ip in bucket:
+            if ip not in ordered:
+                ordered.append(ip)
+    return ordered
+
+
+def get_local_ip() -> str:
+    # 1. Active route probe (8.8.8.8 for Internet, 10.255.255.255 works offline on LAN/Hotspot!)
+    for target in ("8.8.8.8", "10.255.255.255"):
+        try:
+            s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+            s.settimeout(0.4)
+            s.connect((target, 80))
+            ip = s.getsockname()[0]
+            s.close()
+            if _is_valid_lan_ip(ip) and not ip.startswith("192.168.56."):
+                return ip
+        except Exception:
+            pass
+
+    # 2. Windows adapter-ranked IPs (Wi-Fi / Hotspot / Ethernet before Virtual adapters)
+    ranked = _ipconfig_ranked_ips()
+    if ranked:
+        return ranked[0]
+
+    # 3. Hostname interface fallback
     try:
         for info in socket.getaddrinfo(socket.gethostname(), None, socket.AF_INET):
             ip = info[4][0]
-            if ip and not ip.startswith("127.") and not ip.startswith("169.254."):
+            if _is_valid_lan_ip(ip):
                 return ip
     except Exception:
         pass
@@ -118,12 +175,15 @@ def get_local_ip() -> str:
 def get_all_local_ips() -> list:
     ips = []
     primary = get_local_ip()
-    if primary and primary != "127.0.0.1":
+    if _is_valid_lan_ip(primary):
         ips.append(primary)
+    for ip in _ipconfig_ranked_ips():
+        if ip not in ips and _is_valid_lan_ip(ip):
+            ips.append(ip)
     try:
         for info in socket.getaddrinfo(socket.gethostname(), None, socket.AF_INET):
             ip = info[4][0]
-            if ip and not ip.startswith("127.") and not ip.startswith("169.254.") and ip not in ips:
+            if _is_valid_lan_ip(ip) and ip not in ips:
                 ips.append(ip)
     except Exception:
         pass
@@ -228,9 +288,23 @@ def set_autostart(enabled: bool) -> None:
             os.remove(vbs_path)
 
 
+def has_firewall_rule() -> bool:
+    try:
+        res = subprocess.run(
+            ["netsh", "advfirewall", "firewall", "show", "rule", "name=KiranaPrintBridge"],
+            capture_output=True,
+            text=True,
+            creationflags=0x08000000,
+            timeout=3,
+        )
+        out = (res.stdout or "").lower()
+        return res.returncode == 0 and "kiranaprintbridge" in out and "allow" in out
+    except Exception:
+        return False
+
+
 def add_firewall_rule(port: int) -> tuple[bool, str]:
     try:
-        # Remove old rule silently then add clean inbound rule for TCP port
         subprocess.run(
             ["netsh", "advfirewall", "firewall", "delete", "rule", "name=KiranaPrintBridge"],
             capture_output=True,
@@ -249,13 +323,38 @@ def add_firewall_rule(port: int) -> tuple[bool, str]:
                 "action=allow",
                 "protocol=TCP",
                 f"localport={port}",
+                "profile=any",
             ],
             capture_output=True,
             text=True,
             creationflags=0x08000000,
         )
+        if getattr(sys, "frozen", False):
+            subprocess.run(
+                ["netsh", "advfirewall", "firewall", "delete", "rule", "name=KiranaPrintBridgeExe"],
+                capture_output=True,
+                text=True,
+                creationflags=0x08000000,
+            )
+            subprocess.run(
+                [
+                    "netsh",
+                    "advfirewall",
+                    "firewall",
+                    "add",
+                    "rule",
+                    "name=KiranaPrintBridgeExe",
+                    "dir=in",
+                    "action=allow",
+                    f"program={sys.executable}",
+                    "profile=any",
+                ],
+                capture_output=True,
+                text=True,
+                creationflags=0x08000000,
+            )
         if res.returncode == 0:
-            return True, f"Firewall rule added for TCP port {port}."
+            return True, f"Windows Firewall opened on Port {port} (Private + Public)."
         msg = (res.stderr or res.stdout or "").strip()
         return False, msg or "Admin rights needed for firewall rule."
     except Exception as e:
@@ -383,6 +482,7 @@ class KiranaBridgeApp:
         self.server: ThreadingHTTPServer | None = None
         self.tray_icon = None
         self.qr_photo = None
+        self._last_ip_sig = ""
 
         self.printers = get_windows_printers()
         if not self.config.get("bill_printer") and self.printers:
@@ -393,10 +493,11 @@ class KiranaBridgeApp:
 
         self._build_ui()
         self._start_server()
-        self._update_qr_and_ip()
+        self._update_qr_and_ip(force=True)
+        self.root.after(3000, self._auto_refresh_ip)
 
-        # Silently try adding firewall rule (succeeds if elevated, harmless otherwise)
-        threading.Thread(target=lambda: add_firewall_rule(int(self.config.get("port", DEFAULT_PORT))), daemon=True).start()
+        # Silently try adding firewall rule (succeeds if elevated, harmless otherwise) and update badge
+        threading.Thread(target=self._init_firewall_check, daemon=True).start()
 
         self.root.protocol("WM_DELETE_WINDOW", self._on_close)
 
@@ -515,7 +616,7 @@ class KiranaBridgeApp:
             pady=4,
         ).pack(side="left")
 
-        tk.Button(
+        self.fw_btn = tk.Button(
             btn_row,
             text="Allow Windows Firewall (Port 9191)",
             command=self._fix_firewall_clicked,
@@ -524,7 +625,8 @@ class KiranaBridgeApp:
             relief="flat",
             padx=10,
             pady=4,
-        ).pack(side="right")
+        )
+        self.fw_btn.pack(side="right")
 
         # --- LEFT: Windows Startup & Connection Guide ---
         card2 = tk.LabelFrame(
@@ -618,13 +720,15 @@ class KiranaBridgeApp:
             font=("Consolas", 8),
             bg="white",
             fg="#607D8B",
+            wraplength=245,
+            justify="center",
         )
         self.all_ips_label.pack(pady=(2, 8))
 
         tk.Button(
             right,
             text="Refresh IP / QR",
-            command=self._update_qr_and_ip,
+            command=lambda: self._update_qr_and_ip(force=True),
             bg="#ECEFF1",
             relief="flat",
             padx=10,
@@ -658,10 +762,29 @@ class KiranaBridgeApp:
         self.bar_combo["values"] = self.printers
         self._append_log(f"Found {len(self.printers)} Windows printers.")
 
-    def _update_qr_and_ip(self):
-        ip = get_local_ip()
+    def _auto_refresh_ip(self):
+        try:
+            self._update_qr_and_ip(force=False)
+        except Exception:
+            pass
+        try:
+            self.root.after(3000, self._auto_refresh_ip)
+        except Exception:
+            pass
+
+    def _update_qr_and_ip(self, force: bool = True):
+        ips = get_all_local_ips()
+        ip = ips[0] if ips else get_local_ip()
         port = int(self.config.get("port", DEFAULT_PORT))
-        payload = f"KIRANA_PC:{ip}:{port}"
+        sig = f"{','.join(ips)}:{port}"
+        if not force and sig == self._last_ip_sig:
+            return
+        changed = bool(self._last_ip_sig and sig != self._last_ip_sig)
+        self._last_ip_sig = sig
+
+        # Encode all active LAN/Hotspot IPs so mobile tries all of them automatically
+        host_part = ",".join(ips[:4]) if ips else ip
+        payload = f"KIRANA_PC:{host_part}:{port}"
         qr = qrcode.QRCode(border=2, box_size=6)
         qr.add_data(payload)
         qr.make(fit=True)
@@ -670,8 +793,10 @@ class KiranaBridgeApp:
         self.qr_photo = ImageTk.PhotoImage(img)
         self.qr_label.configure(image=self.qr_photo)
         self.ip_label.configure(text=f"{ip}:{port}")
-        all_ips = ", ".join(get_all_local_ips())
-        self.all_ips_label.configure(text=f"Available IPs: {all_ips}")
+        all_ips = ", ".join(ips)
+        self.all_ips_label.configure(text=f"IPs: {all_ips}")
+        if changed:
+            self._append_log(f"Network IP updated automatically -> {ip}:{port} (All: {all_ips})")
 
     def _start_server(self):
         port = int(self.config.get("port", DEFAULT_PORT))
@@ -764,18 +889,48 @@ class KiranaBridgeApp:
             self.autostart_var.set(not enabled)
             messagebox.showerror(APP_NAME, f"Auto-start update failed:\n{e}")
 
+    def _init_firewall_check(self):
+        port = int(self.config.get("port", DEFAULT_PORT))
+        ok, _ = add_firewall_rule(port)
+        if not ok:
+            ok = has_firewall_rule()
+        self.root.after(0, lambda: self._set_firewall_btn_state(ok))
+
+    def _set_firewall_btn_state(self, allowed: bool):
+        port = int(self.config.get("port", DEFAULT_PORT))
+        if allowed:
+            self.fw_btn.configure(
+                text=f"Firewall Allowed (Port {port})",
+                bg="#E8F5E9",
+                fg="#1B5E20",
+            )
+        else:
+            self.fw_btn.configure(
+                text=f"Allow Windows Firewall (Port {port})",
+                bg="#FFE0B2",
+                fg="#BF360C",
+            )
+
     def _fix_firewall_clicked(self):
         port = int(self.config.get("port", DEFAULT_PORT))
         ok, msg = add_firewall_rule(port)
         if ok:
+            self._set_firewall_btn_state(True)
             self._append_log(msg)
             messagebox.showinfo(APP_NAME, f"Firewall Ready!\n{msg}")
         else:
-            # Prompt UAC elevation via PowerShell to add the firewall rule cleanly
+            # Prompt UAC elevation via PowerShell to add inbound rule for ALL profiles + EXE
             try:
+                exe_rule = ""
+                if getattr(sys, "frozen", False):
+                    exe_escaped = sys.executable.replace('"', '`"')
+                    exe_rule = (
+                        f'; netsh advfirewall firewall delete rule name="KiranaPrintBridgeExe"; '
+                        f'netsh advfirewall firewall add rule name="KiranaPrintBridgeExe" dir=in action=allow program="{exe_escaped}" profile=any'
+                    )
                 ps_cmd = (
                     f'netsh advfirewall firewall delete rule name="KiranaPrintBridge"; '
-                    f'netsh advfirewall firewall add rule name="KiranaPrintBridge" dir=in action=allow protocol=TCP localport={port}'
+                    f'netsh advfirewall firewall add rule name="KiranaPrintBridge" dir=in action=allow protocol=TCP localport={port} profile=any{exe_rule}'
                 )
                 ctypes.windll.shell32.ShellExecuteW(
                     None,
@@ -785,7 +940,8 @@ class KiranaBridgeApp:
                     None,
                     0,
                 )
-                self._append_log(f"Requested Windows Firewall rule for port {port}.")
+                self._append_log(f"Requested Windows Firewall rule for port {port} (Private + Public).")
+                self.root.after(2200, lambda: self._set_firewall_btn_state(has_firewall_rule()))
             except Exception as ex:
                 messagebox.showerror(APP_NAME, f"Firewall error: {msg}\n{ex}")
 
