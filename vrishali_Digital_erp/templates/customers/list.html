@@ -1,138 +1,84 @@
 {% extends 'base.html' %}
-{% from '_table_tools.html' import export_buttons, bulk_bar %}
-
-{% block title %}Customers Master & Ledgers - vrishali_Digital_erp{% endblock %}
-
+{% from '_table_tools.html' import export_buttons %}
+{% block title %}Customers & Ledgers - vrishali_Digital_erp{% endblock %}
 {% block content %}
 <div class="space-y-6">
-
-    <!-- Header & Action -->
-    <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 p-5 aesthetic-card bg-gradient-to-r from-white via-indigo-50/20 to-pink-50/20">
+    <!-- Header -->
+    <div class="aesthetic-card p-5 bg-gradient-to-r from-white via-teal-50/25 to-indigo-50/20 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-            <h1 class="text-2xl font-black text-slate-900 tracking-tight">Customer Directory, Custom Rates &amp; Ledgers</h1>
-            <p class="text-xs text-slate-500 mt-1 font-medium">Manage client profiles, selective per-media Flex rates, opening balances, and full running ledgers.</p>
+            <span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold uppercase {{ 'bg-indigo-100 text-indigo-700' if active_company == 'GST' else 'bg-amber-100 text-amber-800' }}">
+                {{ 'GST Company Book' if active_company == 'GST' else 'Cash / Non-GST Book' }}
+            </span>
+            <h1 class="text-2xl font-black text-slate-900 mt-1">Customers &amp; Running Ledgers</h1>
+            <p class="text-xs text-slate-500 mt-0.5">All B2B, Agent &amp; Walk-in clients with Cash &amp; GST opening balances, pending receivables, advance credit &amp; statements.</p>
         </div>
         <div class="flex flex-wrap items-center gap-2">
             {{ export_buttons('customers') }}
-            <a href="{{ url_for('new_customer') }}" class="inline-flex items-center px-4 py-2.5 bg-gradient-to-r from-pink-600 to-indigo-600 hover:from-pink-700 hover:to-indigo-700 text-white font-bold text-xs rounded-xl shadow-md shadow-pink-500/20 transition">
-                <i class="fa-solid fa-user-plus mr-2"></i> Add New Customer
+            <a href="{{ url_for('new_customer') }}" class="px-4 py-2.5 bg-gradient-to-r from-pink-600 to-indigo-600 hover:from-pink-700 hover:to-indigo-700 text-white text-xs font-extrabold rounded-xl shadow-md transition">
+                <i class="fa-solid fa-user-plus mr-1.5"></i> Add Customer
             </a>
         </div>
     </div>
 
-    {{ bulk_bar('customers', allow_edit=True, allow_delete=(current_user.role == 'ADMIN')) }}
+    <!-- Search Bar -->
+    <form method="GET" class="aesthetic-card p-3.5 flex gap-2 text-xs">
+        <input type="text" name="q" value="{{ search or '' }}" placeholder="Search by customer name, firm or phone..." class="flex-1 px-3.5 py-2 bg-slate-50 border border-slate-200 rounded-xl font-medium outline-none focus:bg-white">
+        <button type="submit" class="px-4 py-2 bg-slate-900 text-white font-bold rounded-xl">Search</button>
+        {% if search %}<a href="{{ url_for('customers_list') }}" class="px-3 py-2 bg-slate-100 text-slate-600 font-bold rounded-xl">Clear</a>{% endif %}
+    </form>
 
-    <!-- Search Form -->
-    <div class="aesthetic-card p-4 flex items-center justify-between">
-        <form method="GET" action="{{ url_for('customers_list') }}" class="flex items-center space-x-2 w-full max-w-md">
-            <div class="relative w-full">
-                <i class="fa-solid fa-magnifying-glass absolute left-3 top-2.5 text-slate-400 text-xs"></i>
-                <input type="text" name="q" value="{{ search }}" placeholder="Search customer by name, company, or phone..." class="pl-8 pr-3 py-1.5 bg-slate-50/80 border border-slate-200 rounded-xl text-xs font-semibold focus:bg-white outline-none w-full">
-            </div>
-            <button type="submit" class="px-3.5 py-1.5 bg-slate-800 hover:bg-slate-900 text-white text-xs font-bold rounded-xl transition">Search</button>
-            {% if search %}
-            <a href="{{ url_for('customers_list') }}" class="px-2.5 py-1.5 bg-slate-100 text-slate-600 text-xs font-bold rounded-xl">Clear</a>
-            {% endif %}
-        </form>
-    </div>
-
-    <!-- Customers Table -->
+    <!-- Customers Table (Matched v0.8.9 Columns) -->
     <div class="aesthetic-card overflow-hidden">
         <div class="overflow-x-auto">
             <table class="w-full text-left border-collapse text-xs">
                 <thead>
-                    <tr class="bg-slate-100/60 border-b border-slate-200/80 text-slate-600 uppercase font-bold tracking-wider text-[10px]">
-                        <th class="py-3 px-3 w-10 text-center"><input type="checkbox" id="selectAllCb" onchange="toggleSelectAllRows(this)" class="w-4 h-4 rounded text-pink-600"></th>
-                        <th class="py-3 px-4">Customer / Company</th>
-                        <th class="py-3 px-4">Contact</th>
-                        <th class="py-3 px-4">Group / Rates</th>
-                        <th class="py-3 px-4 text-right">Pending Due</th>
-                        <th class="py-3 px-4 text-right">Advance Credit</th>
+                    <tr class="bg-slate-100/80 border-b border-slate-200 text-slate-600 uppercase font-bold text-[10px]">
+                        <th class="py-3 px-4">Customer / Shop</th>
+                        <th class="py-3 px-3">Type</th>
+                        <th class="py-3 px-4">Phone / GSTIN</th>
+                        <th class="py-3 px-3 text-right">Opening ({{ active_company }})</th>
+                        <th class="py-3 px-3 text-right">Order Due</th>
+                        <th class="py-3 px-3 text-right">Advance</th>
+                        <th class="py-3 px-4 text-right">Net Balance</th>
                         <th class="py-3 px-4 text-right">Actions</th>
                     </tr>
                 </thead>
                 <tbody class="divide-y divide-slate-100">
                     {% for c in customers %}
                     {% set s = summaries.get(c.id, {}) %}
-                    <tr class="hover:bg-indigo-50/30 transition-colors">
-                        <td class="py-3.5 px-3 text-center"><input type="checkbox" class="row-select-cb w-4 h-4 rounded text-pink-600" value="{{ c.id }}" onchange="onRowSelectChange(this)"></td>
-                        <td class="py-3.5 px-4 font-bold text-slate-900">
-                            {{ c.name }}
-                            {% if c.company_name %}<span class="block text-[11px] text-slate-400 font-normal">{{ c.company_name }}</span>{% endif %}
-                            {% if c.gstin %}<span class="block text-[10px] font-mono text-slate-400">GSTIN: {{ c.gstin }}</span>{% endif %}
+                    <tr class="hover:bg-indigo-50/30">
+                        <td class="py-3 px-4">
+                            <a href="{{ url_for('extra.customer_ledger', cust_id=c.id) }}" class="font-extrabold text-slate-900 hover:text-indigo-700">{{ c.name }}</a>
+                            {% if c.company_name %}<span class="block text-[10px] text-slate-500">{{ c.company_name }}</span>{% endif %}
                         </td>
-                        <td class="py-3.5 px-4 text-slate-600 text-xs">
-                            <span class="block font-mono text-slate-700 font-semibold"><i class="fa-solid fa-phone text-slate-400 mr-1 text-[10px]"></i>{{ c.phone }}</span>
-                            {% if c.email %}<span class="text-slate-400 text-[10px] block">{{ c.email }}</span>{% endif %}
+                        <td class="py-3 px-3">
+                            <span class="px-2 py-0.5 rounded-full text-[10px] font-bold {{ 'bg-indigo-50 text-indigo-700' if c.client_type == 'GST' else ('bg-purple-50 text-purple-700' if c.client_type == 'BOTH' else 'bg-slate-100 text-slate-700') }}">
+                                {{ c.client_type or 'CASH' }}
+                            </span>
                         </td>
-                        <td class="py-3.5 px-4 space-y-1">
-                            {% if c.group %}
-                                <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-indigo-50 text-indigo-700 border border-indigo-200">{{ c.group.name }}</span>
-                            {% endif %}
-                            {% if c.custom_flex_rate %}
-                                <span class="inline-flex items-center px-2 py-0.5 rounded-lg text-[10px] font-bold bg-amber-50 text-amber-800 border border-amber-200">Flex: ₹{{ "{:,.2f}".format(c.custom_flex_rate) }}</span>
-                            {% endif %}
-                            {% if c.media_rates|length > 0 %}
-                                <span class="inline-flex items-center px-2 py-0.5 rounded-lg text-[10px] font-bold bg-pink-50 text-pink-700 border border-pink-200">{{ c.media_rates|length }} Custom Media Rates</span>
-                            {% endif %}
+                        <td class="py-3 px-4 font-mono text-slate-600">
+                            {{ c.phone }}
+                            {% if c.gstin %}<span class="block text-[10px] text-indigo-600">{{ c.gstin }}</span>{% endif %}
                         </td>
-                        <td class="py-3.5 px-4 text-right font-black {% if s.get('total_pending', 0) > 0 %}text-rose-600{% else %}text-slate-400{% endif %}">
-                            ₹{{ "{:,.2f}".format(s.get('total_pending', c.current_balance)) }}
+                        <td class="py-3 px-3 text-right font-semibold text-slate-700">₹{{ "{:,.2f}".format(s.get('opening_remaining', 0)) }}</td>
+                        <td class="py-3 px-3 text-right font-semibold text-amber-700">₹{{ "{:,.2f}".format(s.get('order_due', 0)) }}</td>
+                        <td class="py-3 px-3 text-right font-bold text-emerald-600">₹{{ "{:,.2f}".format(s.get('advance_balance', 0)) }}</td>
+                        <td class="py-3 px-4 text-right font-black {% if s.get('net_balance', 0) > 0 %}text-rose-600{% elif s.get('net_balance', 0) < 0 %}text-emerald-700{% else %}text-slate-400{% endif %}">
+                            ₹{{ "{:,.2f}".format(s.get('net_balance', 0)) }}
                         </td>
-                        <td class="py-3.5 px-4 text-right font-bold {% if s.get('advance_balance', 0) > 0 %}text-emerald-600{% else %}text-slate-400{% endif %}">
-                            ₹{{ "{:,.2f}".format(s.get('advance_balance', 0)) }}
-                        </td>
-                        <td class="py-3.5 px-4 text-right whitespace-nowrap space-x-1">
-                            <a href="{{ url_for('extra.customer_ledger', cust_id=c.id) }}" class="px-2.5 py-1.5 bg-indigo-50 text-indigo-700 hover:bg-indigo-100 rounded-xl font-bold text-[11px]" title="View Customer Ledger">
-                                <i class="fa-solid fa-book-open mr-1"></i>Ledger
-                            </a>
-                            <a href="{{ url_for('extra.customer_media_rates', cust_id=c.id) }}" class="px-2.5 py-1.5 bg-amber-50 text-amber-800 hover:bg-amber-100 rounded-xl font-bold text-[11px]" title="Custom Media Rates">
-                                <i class="fa-solid fa-tags mr-1"></i>Rates
-                            </a>
-                            <a href="{{ url_for('edit_customer', id=c.id) }}" class="p-1.5 text-slate-500 hover:text-indigo-600 rounded-xl hover:bg-indigo-50" title="Edit Customer">
-                                <i class="fa-solid fa-pen-to-square"></i>
-                            </a>
+                        <td class="py-3 px-4 text-right space-x-1 whitespace-nowrap">
+                            <a href="{{ url_for('extra.customer_ledger', cust_id=c.id) }}" class="px-2.5 py-1 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 rounded-lg font-bold text-[11px]">Ledger</a>
+                            <a href="{{ url_for('new_order', customer_id=c.id) }}" class="px-2.5 py-1 bg-pink-50 hover:bg-pink-100 text-pink-700 rounded-lg font-bold text-[11px]">+ Bill</a>
+                            <a href="{{ url_for('extra.payments_page', customer_id=c.id) }}" class="px-2.5 py-1 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 rounded-lg font-bold text-[11px]">Pay</a>
+                            <a href="{{ url_for('edit_customer', id=c.id) }}" class="p-1.5 text-slate-400 hover:text-indigo-700" title="Edit Customer"><i class="fa-solid fa-pen"></i></a>
                         </td>
                     </tr>
                     {% else %}
-                    <tr><td colspan="7" class="py-12 text-center text-slate-400">No customers found.</td></tr>
+                    <tr><td colspan="8" class="py-10 text-center text-slate-400">No customers found.</td></tr>
                     {% endfor %}
                 </tbody>
             </table>
         </div>
-    </div>
-</div>
-
-<!-- Bulk Edit Customers Modal -->
-<div id="bulkEditModal" class="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-50 flex items-center justify-center hidden">
-    <div class="bg-white rounded-3xl border border-slate-200 shadow-2xl max-w-md w-full mx-4 overflow-hidden">
-        <div class="p-4 bg-gradient-to-r from-indigo-600 to-pink-600 text-white flex justify-between items-center">
-            <h3 class="font-extrabold text-sm"><i class="fa-solid fa-pen-to-square mr-1.5"></i> Bulk Edit <span id="bulkEditCount">0</span> Customer(s)</h3>
-            <button onclick="closeBulkEditModal()" class="text-white/80 hover:text-white"><i class="fa-solid fa-xmark"></i></button>
-        </div>
-        <form id="bulkEditForm" class="p-5 space-y-3 text-xs">
-            <p class="text-[11px] text-slate-500">Leave a field blank to keep its existing value.</p>
-            <div>
-                <label class="block font-bold text-slate-700 uppercase mb-1">Assign Pricing Group</label>
-                <select name="group_id" class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl font-bold">
-                    <option value="">-- No Change --</option>
-                    {% for g in groups %}<option value="{{ g.id }}">{{ g.name }}</option>{% endfor %}
-                </select>
-            </div>
-            <div>
-                <label class="block font-bold text-slate-700 uppercase mb-1">Set Custom Flex Rate (₹/sqft)</label>
-                <input type="number" step="0.5" name="custom_flex_rate" placeholder="e.g. 10.5" class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl font-bold">
-            </div>
-            <div>
-                <label class="block font-bold text-slate-700 uppercase mb-1">Set Credit Limit (₹)</label>
-                <input type="number" step="100" name="credit_limit" placeholder="e.g. 25000" class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl font-bold">
-            </div>
-            <div>
-                <label class="block font-bold text-slate-700 uppercase mb-1">State</label>
-                <input type="text" name="state" placeholder="e.g. Maharashtra" class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl">
-            </div>
-            <button type="button" onclick="submitBulkEdit('customers')" class="w-full py-2.5 bg-gradient-to-r from-indigo-600 to-pink-600 text-white font-extrabold rounded-xl shadow">Save Bulk Changes</button>
-        </form>
     </div>
 </div>
 {% endblock %}

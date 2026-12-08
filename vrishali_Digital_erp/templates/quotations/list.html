@@ -51,6 +51,9 @@
                         </td>
                         <td class="py-3 px-4 text-right space-x-1 whitespace-nowrap">
                             <a href="{{ url_for('extra.print_quotation', quote_id=q.id) }}" target="_blank" class="px-2.5 py-1.5 bg-slate-100 text-slate-700 hover:bg-slate-200 rounded-xl font-bold text-[11px]"><i class="fa-solid fa-print mr-1"></i>Print</a>
+                            {% if wa_links is defined and wa_links.get(q.id) %}
+                            <a href="{{ wa_links[q.id] }}" target="_blank" class="px-2.5 py-1.5 bg-emerald-50 text-emerald-700 hover:bg-emerald-100 rounded-xl font-bold text-[11px]"><i class="fa-brands fa-whatsapp mr-1"></i>WA</a>
+                            {% endif %}
                             {% if q.status != 'CONVERTED' %}
                             <form method="POST" action="{{ url_for('extra.convert_quotation', quote_id=q.id) }}" class="inline">
                                 <button type="submit" class="px-2.5 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl font-bold text-[11px]"><i class="fa-solid fa-wand-magic-sparkles mr-1"></i>Convert to Order</button>

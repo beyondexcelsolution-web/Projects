@@ -265,6 +265,12 @@
                     <span class="font-semibold">Subtotal:</span>
                     <span class="font-bold text-slate-900">₹{{ "{:,.2f}".format(order.subtotal) }}</span>
                 </div>
+                {% if (order.bill_design_charges or 0) > 0 %}
+                <div class="flex justify-between text-slate-600">
+                    <span class="font-semibold">Bill Design Charges:</span>
+                    <span class="font-bold text-slate-900">₹{{ "{:,.2f}".format(order.bill_design_charges) }}</span>
+                </div>
+                {% endif %}
                 {% if order.discount > 0 %}
                 <div class="flex justify-between text-emerald-600 font-bold">
                     <span>Discount:</span>
@@ -273,9 +279,20 @@
                 {% endif %}
                 {% if order.gst_amount > 0 %}
                 <div class="flex justify-between text-slate-600 font-medium">
-                    <span>GST ({{ order.gst_percent }}%):</span>
-                    <span class="font-bold text-slate-900">₹{{ "{:,.2f}".format(order.gst_amount) }}</span>
+                    <span>Taxable Value ({{ order.gst_treatment or 'Exclusive' }}):</span>
+                    <span class="font-bold text-slate-900">₹{{ "{:,.2f}".format(order.taxable_amount or (order.subtotal - order.discount)) }}</span>
                 </div>
+                {% if order.gst_kind == 'IGST' or (order.igst or 0) > 0 %}
+                <div class="flex justify-between text-indigo-700 font-medium">
+                    <span>IGST ({{ order.gst_percent }}%):</span>
+                    <span class="font-bold">₹{{ "{:,.2f}".format(order.igst or order.gst_amount) }}</span>
+                </div>
+                {% else %}
+                <div class="flex justify-between text-indigo-700 font-medium">
+                    <span>CGST ({{ (order.gst_percent or 0)/2 }}%) + SGST ({{ (order.gst_percent or 0)/2 }}%):</span>
+                    <span class="font-bold">₹{{ "{:,.2f}".format(order.cgst or (order.gst_amount/2)) }} + ₹{{ "{:,.2f}".format(order.sgst or (order.gst_amount/2)) }}</span>
+                </div>
+                {% endif %}
                 {% endif %}
                 <div class="flex justify-between text-base font-black text-slate-900 border-t border-slate-200 pt-2">
                     <span>Grand Total:</span>

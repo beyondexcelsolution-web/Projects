@@ -21,12 +21,31 @@ def _enable_sqlite_pragmas(dbapi_connection, connection_record):
 def _safe_add_columns():
     """Safely add newly introduced columns to existing SQLite tables without data loss."""
     migrations = [
+        ("users", "permissions_json", "TEXT DEFAULT '[]'"),
+        ("customers", "client_type", "VARCHAR(40) DEFAULT 'Customer'"),
         ("customers", "pan", "VARCHAR(20) DEFAULT ''"),
-        ("customers", "state", "VARCHAR(80) DEFAULT ''"),
+        ("customers", "state", "VARCHAR(80) DEFAULT 'Maharashtra'"),
+        ("customers", "state_code", "VARCHAR(10) DEFAULT '27'"),
         ("customers", "credit_limit", "FLOAT DEFAULT 0.0"),
         ("customers", "opening_balance_type", "VARCHAR(20) DEFAULT 'COLLECT'"),
         ("customers", "opening_advance_used", "FLOAT DEFAULT 0.0"),
+        ("customers", "opening_gst", "FLOAT DEFAULT 0.0"),
+        ("customers", "opening_gst_type", "VARCHAR(20) DEFAULT 'COLLECT'"),
+        ("customers", "opening_gst_advance_used", "FLOAT DEFAULT 0.0"),
+        ("customers", "legacy_ledger_balance_shown", "FLOAT"),
+        ("customers", "notes", "VARCHAR(255) DEFAULT ''"),
+        ("media_masters", "gst_rate", "FLOAT DEFAULT 18.0"),
+        ("media_masters", "hsn_sac", "VARCHAR(30) DEFAULT '4911'"),
+        ("orders", "company_id", "VARCHAR(10) DEFAULT 'CASH'"),
+        ("orders", "document_type", "VARCHAR(40) DEFAULT 'Non-GST Invoice'"),
+        ("orders", "job_name", "VARCHAR(150) DEFAULT ''"),
         ("orders", "bill_design_charges", "FLOAT DEFAULT 0.0"),
+        ("orders", "taxable_amount", "FLOAT DEFAULT 0.0"),
+        ("orders", "gst_treatment", "VARCHAR(20) DEFAULT 'Exclusive'"),
+        ("orders", "gst_kind", "VARCHAR(20) DEFAULT 'CGST-SGST'"),
+        ("orders", "cgst", "FLOAT DEFAULT 0.0"),
+        ("orders", "sgst", "FLOAT DEFAULT 0.0"),
+        ("orders", "igst", "FLOAT DEFAULT 0.0"),
         ("orders", "deposit_adjusted", "FLOAT DEFAULT 0.0"),
         ("orders", "direct_paid", "FLOAT DEFAULT 0.0"),
         ("orders", "allocated_paid", "FLOAT DEFAULT 0.0"),
@@ -35,11 +54,66 @@ def _safe_add_columns():
         ("orders", "printing_cost", "FLOAT DEFAULT 0.0"),
         ("orders", "total_cost", "FLOAT DEFAULT 0.0"),
         ("orders", "costing_complete", "BOOLEAN DEFAULT 1"),
-        ("company_profile", "invoice_prefix", "VARCHAR(20) DEFAULT 'JOB'"),
+        ("flex_order_items", "discount", "FLOAT DEFAULT 0.0"),
+        ("flex_order_items", "gst_rate", "FLOAT DEFAULT 0.0"),
+        ("flex_order_items", "gst_amount", "FLOAT DEFAULT 0.0"),
+        ("flex_order_items", "hsn_sac", "VARCHAR(30) DEFAULT '4911'"),
+        ("digital_order_items", "unit", "VARCHAR(20) DEFAULT 'Sheet'"),
+        ("digital_order_items", "discount", "FLOAT DEFAULT 0.0"),
+        ("digital_order_items", "gst_rate", "FLOAT DEFAULT 0.0"),
+        ("digital_order_items", "gst_amount", "FLOAT DEFAULT 0.0"),
+        ("digital_order_items", "hsn_sac", "VARCHAR(30) DEFAULT '4911'"),
+        ("offset_order_items", "unit", "VARCHAR(20) DEFAULT 'Set'"),
+        ("offset_order_items", "rate_per_unit", "FLOAT DEFAULT 0.0"),
+        ("offset_order_items", "discount", "FLOAT DEFAULT 0.0"),
+        ("offset_order_items", "gst_rate", "FLOAT DEFAULT 0.0"),
+        ("offset_order_items", "gst_amount", "FLOAT DEFAULT 0.0"),
+        ("offset_order_items", "hsn_sac", "VARCHAR(30) DEFAULT '4911'"),
+        ("other_order_items", "unit", "VARCHAR(20) DEFAULT 'Nos'"),
+        ("other_order_items", "discount", "FLOAT DEFAULT 0.0"),
+        ("other_order_items", "gst_rate", "FLOAT DEFAULT 0.0"),
+        ("other_order_items", "gst_amount", "FLOAT DEFAULT 0.0"),
+        ("other_order_items", "hsn_sac", "VARCHAR(30) DEFAULT '9983'"),
+        ("customer_payments", "company_id", "VARCHAR(10) DEFAULT 'CASH'"),
+        ("payment_allocations", "company_id", "VARCHAR(10) DEFAULT 'CASH'"),
+        ("credit_work_entries", "company_id", "VARCHAR(10) DEFAULT 'CASH'"),
+        ("credit_work_entries", "size_text", "VARCHAR(80) DEFAULT ''"),
+        ("credit_work_entries", "design_charge", "FLOAT DEFAULT 0.0"),
+        ("credit_work_entries", "discount", "FLOAT DEFAULT 0.0"),
+        ("quotations", "job_name", "VARCHAR(150) DEFAULT ''"),
+        ("quotations", "design_charges", "FLOAT DEFAULT 0.0"),
+        ("suppliers", "opening_gst_payable", "FLOAT DEFAULT 0.0"),
+        ("suppliers", "state", "VARCHAR(80) DEFAULT 'Maharashtra'"),
+        ("purchases", "company_id", "VARCHAR(10) DEFAULT 'CASH'"),
+        ("purchases", "gst_rate", "FLOAT DEFAULT 0.0"),
+        ("purchases", "cgst", "FLOAT DEFAULT 0.0"),
+        ("purchases", "sgst", "FLOAT DEFAULT 0.0"),
+        ("purchases", "igst", "FLOAT DEFAULT 0.0"),
+        ("purchases", "gst_amount", "FLOAT DEFAULT 0.0"),
+        ("supplier_payments", "company_id", "VARCHAR(10) DEFAULT 'CASH'"),
+        ("stock_items", "company_id", "VARCHAR(10) DEFAULT 'CASH'"),
+        ("stock_transactions", "company_id", "VARCHAR(10) DEFAULT 'CASH'"),
+        ("roll_media_mappings", "company_id", "VARCHAR(10) DEFAULT 'CASH'"),
+        ("expenses", "company_id", "VARCHAR(10) DEFAULT 'CASH'"),
+        ("company_profile", "state", "VARCHAR(80) DEFAULT 'Maharashtra'"),
+        ("company_profile", "bank_details", "TEXT DEFAULT ''"),
+        ("company_profile", "invoice_prefix", "VARCHAR(20) DEFAULT 'VD-C'"),
         ("company_profile", "printing_cost_per_sqft", "FLOAT DEFAULT 2.5"),
+        ("company_profile", "active_company", "VARCHAR(10) DEFAULT 'CASH'"),
+        ("company_profile", "default_gst_rate", "FLOAT DEFAULT 18.0"),
+        ("company_profile", "gst_company_name", "VARCHAR(150) DEFAULT 'Vrishali Digital (GST)'"),
+        ("company_profile", "gst_phone", "VARCHAR(50) DEFAULT ''"),
+        ("company_profile", "gst_address", "TEXT DEFAULT ''"),
+        ("company_profile", "gst_state", "VARCHAR(80) DEFAULT 'Maharashtra'"),
+        ("company_profile", "gst_invoice_prefix", "VARCHAR(20) DEFAULT 'VD-G'"),
+        ("company_profile", "gst_bank_details", "TEXT DEFAULT ''"),
+        ("company_profile", "gst_printing_cost_per_sqft", "FLOAT DEFAULT 2.5"),
+        ("company_profile", "quote_heading", "VARCHAR(150) DEFAULT 'QUOTATION / BUDGET ESTIMATE'"),
+        ("company_profile", "quote_validity_days", "INTEGER DEFAULT 15"),
+        ("company_profile", "quote_footer", "VARCHAR(255) DEFAULT 'Thank you for your enquiry.'"),
         ("company_profile", "require_login", "BOOLEAN DEFAULT 0"),
         ("company_profile", "external_backup_path", "VARCHAR(255) DEFAULT ''"),
-        ("company_profile", "github_repo", "VARCHAR(200) DEFAULT 'beyondexcelsolution-web/vrishali_Digital_erp'"),
+        ("company_profile", "github_repo", "VARCHAR(200) DEFAULT 'beyondexcelsolution-web/Projects'"),
         ("company_profile", "demo_data_cleared", "BOOLEAN DEFAULT 0"),
     ]
     for table_name, col_name, col_def in migrations:
@@ -63,6 +137,11 @@ def init_db(app):
 
 
 def seed_initial_data():
+    import json
+    default_op_perms = json.dumps([
+        "dashboard", "new-order", "invoices", "customers",
+        "pending-cash", "payments", "deposits", "credit-work", "quotations", "media", "stock"
+    ])
     # 0. Default Users (Admin & Operator) with PBKDF2-SHA256
     if not User.query.first():
         admin = User(
@@ -70,6 +149,7 @@ def seed_initial_data():
             full_name="Owner Admin",
             password_hash=generate_password_hash("admin123", method="pbkdf2:sha256"),
             role="ADMIN",
+            permissions_json='["ALL"]',
             is_active=True
         )
         operator = User(
@@ -77,6 +157,7 @@ def seed_initial_data():
             full_name="Counter Operator",
             password_hash=generate_password_hash("operator123", method="pbkdf2:sha256"),
             role="OPERATOR",
+            permissions_json=default_op_perms,
             is_active=True
         )
         db.session.add_all([admin, operator])

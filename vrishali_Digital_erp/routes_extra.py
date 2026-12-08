@@ -30,6 +30,24 @@ from version import APP_VERSION, APP_DISPLAY_NAME, DEFAULT_GITHUB_REPO, CURRENT_
 
 extra_bp = Blueprint('extra', __name__)
 
+ALL_PERMISSION_MODULES = [
+    ("dashboard", "Dashboard"),
+    ("new-order", "New Order / Invoice"),
+    ("invoices", "Invoice History"),
+    ("quotations", "Quotations / Estimates"),
+    ("credit-work", "Credit Work Register"),
+    ("customers", "Customers & Ledger"),
+    ("pending-cash", "Pending Cash"),
+    ("payments", "Payment Entry"),
+    ("deposits", "Advance Deposit"),
+    ("media", "Media & Rate Master"),
+    ("suppliers", "Suppliers & Purchase"),
+    ("stock", "Stock & Rolls"),
+    ("excel-import", "Excel Import / Export"),
+    ("machine", "Machine Tracker"),
+    ("whatsapp", "WhatsApp Templates"),
+]
+
 
 def admin_required(f):
     @wraps(f)
@@ -48,17 +66,31 @@ def _get_db_path():
     return ''
 
 
-def _generate_order_number():
-    profile = CompanyProfile.query.first()
-    prefix = (profile.invoice_prefix if profile and profile.invoice_prefix else "JOB").strip().upper()
+def _generate_order_number(company_id=None):
+    co = (company_id or services.get_active_company_id() or "CASH").upper()
+    book = services.get_book_profile(co)
+    prefix = (book.get("prefix") or ("VD-G" if co == "GST" else "VD-C")).strip().upper()
     year = datetime.now().year
-    last_order = Order.query.order_by(Order.id.desc()).first()
-    next_id = 1 if not last_order else last_order.id + 1
-    candidate = f"{prefix}-{year}-{next_id:04d}"
+    last_order = Order.query.filter_by(company_id=co).order_by(Order.id.desc()).first()
+    next_id = 1 if not last_order else (Order.query.filter_by(company_id=co).count() + 1)
+    candidate = f"{prefix}/{year}/{next_id:04d}"
     while Order.query.filter_by(job_number=candidate).first():
         next_id += 1
-        candidate = f"{prefix}-{year}-{next_id:04d}"
+        candidate = f"{prefix}/{year}/{next_id:04d}"
     return candidate
+
+
+@extra_bp.route('/switch-company/<co>')
+def switch_company(co):
+    target = 'GST' if str(co).upper() == 'GST' else 'CASH'
+    session['active_company'] = target
+    prof = CompanyProfile.query.first()
+    if prof:
+        prof.active_company = target
+        db.session.commit()
+    label = "GST Tax Book" if target == "GST" else "Cash / Non-GST Book"
+    flash(f"Switched active book to: {label}", "info")
+    return redirect(request.referrer or url_for('dashboard'))
 
 
 # =========================================================
@@ -83,16 +115,21 @@ def set_workspace_mode(mode):
 def billing_home():
     session['workspace_mode'] = 'billing'
     today = date.today()
+    co = services.get_active_company_id()
     today_sales = db.session.query(db.func.sum(Order.grand_total)).filter(
+        Order.company_id == co,
         Order.payment_status != 'CANCELLED',
         db.func.date(Order.order_date) == today
     ).scalar() or 0.0
     today_count = Order.query.filter(
+        Order.company_id == co,
         Order.payment_status != 'CANCELLED',
         db.func.date(Order.order_date) == today
     ).count()
-    unbilled_cw = CreditWorkEntry.query.filter_by(status='UNBILLED').count()
-    pending_orders = Order.query.filter(Order.payment_status.in_(['UNPAID', 'PARTIALLY_PAID'])).count()
+    unbilled_cw = CreditWorkEntry.query.filter_by(status='UNBILLED', company_id=co).count()
+    pending_orders = Order.query.filter(
+        Order.company_id == co, Order.payment_status.in_(['UNPAID', 'PARTIALLY_PAID'])
+    ).count()
     return render_template(
         'billing_home.html',
         today_sales=today_sales,
@@ -113,6 +150,15 @@ def login():
             session['username'] = user.username
             session['full_name'] = user.full_name
             session['user_role'] = user.role
+            try:
+                perms = json.loads(user.permissions_json or '[]')
+            except Exception:
+                perms = []
+            if user.role == 'ADMIN':
+                perms = ['ALL']
+            elif not perms:
+                perms = [k for k, _ in ALL_PERMISSION_MODULES]
+            session['user_permissions'] = perms
             services.log_audit("LOGIN", "User", user.username, f"Logged in ({user.role})", username=user.username)
             db.session.commit()
             flash(f"Welcome back, {user.full_name}!", "success")
@@ -135,7 +181,13 @@ def logout():
 @admin_required
 def users_list():
     users = User.query.order_by(User.id.asc()).all()
-    return render_template('users.html', users=users)
+    user_perms = {}
+    for u in users:
+        try:
+            user_perms[u.id] = json.loads(u.permissions_json or '[]')
+        except Exception:
+            user_perms[u.id] = []
+    return render_template('users.html', users=users, user_perms=user_perms, module_choices=ALL_PERMISSION_MODULES)
 
 
 @extra_bp.route('/users/add', methods=['POST'])
@@ -145,6 +197,13 @@ def add_user():
     full_name = request.form.get('full_name', '').strip()
     password = request.form.get('password', '').strip()
     role = request.form.get('role', 'OPERATOR').upper()
+    selected_perms = request.form.getlist('permissions')
+    if role == 'ADMIN':
+        perms_json = json.dumps(['ALL'])
+    else:
+        if not selected_perms:
+            selected_perms = ["dashboard", "new-order", "invoices", "customers", "pending-cash", "payments", "deposits", "credit-work", "quotations"]
+        perms_json = json.dumps(selected_perms)
 
     if not username or not full_name or len(password) < 4:
         flash("Username, Full Name, and Password (min 4 chars) are required.", "warning")
@@ -159,12 +218,25 @@ def add_user():
         full_name=full_name,
         password_hash=generate_password_hash(password, method="pbkdf2:sha256"),
         role=role if role in ('ADMIN', 'OPERATOR') else 'OPERATOR',
+        permissions_json=perms_json,
         is_active=True
     )
     db.session.add(u)
     services.log_audit("CREATE_USER", "User", username, f"Role: {u.role}")
     db.session.commit()
     flash(f"User '{username}' created successfully!", "success")
+    return redirect(url_for('extra.users_list'))
+
+
+@extra_bp.route('/users/<int:user_id>/permissions', methods=['POST'])
+@admin_required
+def update_user_permissions(user_id):
+    u = User.query.get_or_404(user_id)
+    perms = request.form.getlist('permissions')
+    u.permissions_json = json.dumps(['ALL'] if u.role == 'ADMIN' else perms)
+    services.log_audit("UPDATE_PERMISSIONS", "User", u.username, f"Modules: {len(perms)}")
+    db.session.commit()
+    flash(f"Module permissions updated for '{u.username}'.", "success")
     return redirect(url_for('extra.users_list'))
 
 
@@ -189,12 +261,17 @@ def toggle_user(user_id):
 def api_walkin_quick_bill():
     try:
         data = request.get_json() or {}
+        co = (data.get('company_id') or services.get_active_company_id() or 'CASH').upper()
+        if co not in ('CASH', 'GST'):
+            co = 'CASH'
         item_name = (data.get('item_name') or 'Counter Print Job').strip()
         qty = max(1, int(float(data.get('quantity') or 1)))
         rate = float(round2(data.get('rate') or 0))
         discount = float(round2(data.get('discount') or 0))
-        gst_percent = float(round2(data.get('gst_percent') or 0))
+        gst_percent = float(round2(data.get('gst_percent') or 0)) if co == 'GST' else float(round2(data.get('gst_percent') or 0))
+        gst_treatment = data.get('gst_treatment', 'Exclusive')
         payment_mode = (data.get('payment_mode') or 'Cash').strip()
+        ref_no = (data.get('reference_no') or '').strip()
         stock_item_id = data.get('stock_item_id')
         stock_qty = float(round2(data.get('stock_qty') or 0))
         notes = (data.get('notes') or 'Walk-in Quick Counter Sale').strip()
@@ -202,7 +279,6 @@ def api_walkin_quick_bill():
         if rate <= 0:
             return jsonify({'success': False, 'message': 'Rate must be greater than zero.'}), 400
 
-        # Optional stock availability check
         st_item = None
         if stock_item_id and stock_qty > 0:
             st_item = StockItem.query.get(int(stock_item_id))
@@ -214,7 +290,6 @@ def api_walkin_quick_bill():
                         'message': f"Insufficient stock for {st_item.name}. Available: {metrics['balance']} {st_item.unit}"
                     }), 400
 
-        # Auto-find or auto-create 'Walk-in Customer'
         walkin = Customer.query.filter(db.func.lower(Customer.name) == 'walk-in customer').first()
         if not walkin:
             walkin = Customer(
@@ -228,16 +303,25 @@ def api_walkin_quick_bill():
             db.session.flush()
 
         sub = float(round2(to_dec(qty) * to_dec(rate)))
-        totals = calc_order_totals(sub, discount, gst_percent)
+        totals = calc_order_totals(sub, discount, gst_percent, 0, company_id=co, gst_treatment=gst_treatment, gst_kind='CGST-SGST')
         grand = totals['grand_total']
 
-        job_no = _generate_order_number()
+        job_no = _generate_order_number(co)
         order = Order(
             job_number=job_no,
+            company_id=co,
+            document_type='Tax Invoice' if co == 'GST' else 'Non-GST Invoice',
             customer_id=walkin.id,
+            job_name='Walk-in Retail Sale',
             subtotal=totals['subtotal'],
             discount=totals['discount'],
+            taxable_amount=totals['taxable_amount'],
+            gst_treatment=gst_treatment,
+            gst_kind='CGST-SGST',
             gst_percent=totals['gst_percent'],
+            cgst=totals['cgst'],
+            sgst=totals['sgst'],
+            igst=totals['igst'],
             gst_amount=totals['gst_amount'],
             grand_total=grand,
             other_total=sub,
@@ -245,6 +329,7 @@ def api_walkin_quick_bill():
             advance_paid=grand,
             balance_amount=0.0,
             payment_mode=payment_mode,
+            transaction_ref=ref_no,
             payment_status='PAID',
             job_status='DELIVERED',
             source_type='WALKIN',
@@ -339,6 +424,10 @@ def edit_order(order_id):
             order.customer_id = int(request.form.get('customer_id'))
             d_id = request.form.get('designer_id')
             order.designer_id = int(d_id) if d_id else None
+            order.job_name = request.form.get('job_name', '').strip()
+            inv_date_str = request.form.get('order_date', '').strip()
+            if inv_date_str:
+                order.order_date = datetime.strptime(inv_date_str, '%Y-%m-%d')
             due_str = request.form.get('due_date')
             order.due_date = datetime.strptime(due_str, '%Y-%m-%d') if due_str else None
             order.notes = request.form.get('notes', '')
@@ -429,12 +518,23 @@ def edit_order(order_id):
             bill_design = float(round2(request.form.get('bill_design_charges', 0) or 0))
             discount = float(round2(request.form.get('discount', 0) or 0))
             gst_percent = float(round2(request.form.get('gst_percent', 0) or 0))
-            totals = calc_order_totals(subtotal, discount, gst_percent, bill_design)
+            gst_treatment = request.form.get('gst_treatment', order.gst_treatment or 'Exclusive')
+            gst_kind = request.form.get('gst_kind', order.gst_kind or 'CGST-SGST')
+            totals = calc_order_totals(
+                subtotal, discount, gst_percent, bill_design,
+                company_id=order.company_id or 'CASH', gst_treatment=gst_treatment, gst_kind=gst_kind
+            )
 
             order.subtotal = totals['subtotal']
             order.bill_design_charges = totals['bill_design_charges']
             order.discount = totals['discount']
+            order.taxable_amount = totals['taxable_amount']
+            order.gst_treatment = gst_treatment
+            order.gst_kind = gst_kind
             order.gst_percent = totals['gst_percent']
+            order.cgst = totals['cgst']
+            order.sgst = totals['sgst']
+            order.igst = totals['igst']
             order.gst_amount = totals['gst_amount']
             order.grand_total = totals['grand_total']
 
@@ -549,22 +649,26 @@ def export_orders_excel():
 # =========================================================
 @extra_bp.route('/customers/<int:cust_id>/ledger')
 def customer_ledger(cust_id):
-    summary = services.get_customer_ledger_summary(cust_id)
+    co = request.args.get('company_id') or services.get_active_company_id()
+    summary = services.get_customer_ledger_summary(cust_id, company_id=co)
     if not summary:
         flash("Customer not found.", "danger")
         return redirect(url_for('customers_list'))
     wa_reminder_url = services.render_whatsapp_url("PAYMENT_REMINDER", summary['customer'].phone, {
+        "company_id": co,
         "customer": summary['customer'].name,
         "due": f"{summary['total_pending']:,.2f}"
     })
-    return render_template('customers/ledger.html', summary=summary, wa_reminder_url=wa_reminder_url)
+    return render_template('customers/ledger.html', summary=summary, ledger_book=co, wa_reminder_url=wa_reminder_url)
 
 
 @extra_bp.route('/customers/<int:cust_id>/ledger/print')
 def customer_ledger_print(cust_id):
-    summary = services.get_customer_ledger_summary(cust_id)
+    co = request.args.get('company_id') or services.get_active_company_id()
+    summary = services.get_customer_ledger_summary(cust_id, company_id=co)
     company = CompanyProfile.query.first()
-    return render_template('customers/ledger_print.html', summary=summary, company=company, today=date.today())
+    book = services.get_book_profile('CASH' if co == 'ALL' else co)
+    return render_template('customers/ledger_print.html', summary=summary, company=company, book=book, ledger_book=co, today=date.today())
 
 
 @extra_bp.route('/customers/<int:cust_id>/media-rates', methods=['GET', 'POST'])
@@ -601,13 +705,15 @@ def customer_media_rates(cust_id):
 # =========================================================
 @extra_bp.route('/pending')
 def pending_receivables():
+    co = services.get_active_company_id()
     customers = Customer.query.order_by(Customer.name.asc()).all()
     rows = []
     tot_opening = tot_order_due = tot_pending = tot_advance = 0.0
     for c in customers:
-        s = services.get_customer_ledger_summary(c.id)
+        s = services.get_customer_ledger_summary(c.id, company_id=co)
         if s['total_pending'] > 0 or s['advance_balance'] > 0:
             wa_url = services.render_whatsapp_url("PAYMENT_REMINDER", c.phone, {
+                "company_id": co,
                 "customer": c.name,
                 "due": f"{s['total_pending']:,.2f}"
             })
@@ -630,11 +736,12 @@ def pending_receivables():
 
 @extra_bp.route('/payments')
 def payments_page():
+    co = services.get_active_company_id()
     preselect_cust = request.args.get('customer_id', type=int)
     preselect_type = request.args.get('type', 'PAYMENT')
     customers = Customer.query.order_by(Customer.name.asc()).all()
-    payments = CustomerPayment.query.order_by(CustomerPayment.id.desc()).limit(100).all()
-    cust_summaries = {c.id: services.get_customer_ledger_summary(c.id) for c in customers}
+    payments = CustomerPayment.query.filter_by(company_id=co).order_by(CustomerPayment.id.desc()).limit(100).all()
+    cust_summaries = {c.id: services.get_customer_ledger_summary(c.id, company_id=co) for c in customers}
     return render_template(
         'payments.html',
         customers=customers,
@@ -644,6 +751,11 @@ def payments_page():
         preselect_type=preselect_type,
         today=date.today().strftime('%Y-%m-%d')
     )
+
+
+@extra_bp.route('/deposits')
+def deposits_page():
+    return redirect(url_for('extra.payments_page', type='DEPOSIT'))
 
 
 @extra_bp.route('/payments/add', methods=['POST'])
@@ -667,7 +779,8 @@ def add_customer_payment():
             apply_to_pending=apply_fifo,
             reference_no=ref,
             notes=notes,
-            payment_date=p_date
+            payment_date=p_date,
+            company_id=services.get_active_company_id()
         )
         db.session.commit()
         flash(f"Receipt {cp.receipt_no} (Rs.{cp.amount:,.2f}) saved! Applied: Rs.{cp.applied_amount:,.2f}, Advance: Rs.{cp.remaining_advance:,.2f}", "success")
@@ -714,8 +827,9 @@ def reverse_payment(payment_id):
 def credit_work_list():
     status_filter = request.args.get('status', 'UNBILLED')
     cust_filter = request.args.get('customer_id', type=int)
+    co = services.get_active_company_id()
 
-    q = CreditWorkEntry.query
+    q = CreditWorkEntry.query.filter_by(company_id=co)
     if status_filter in ('UNBILLED', 'BILLED'):
         q = q.filter_by(status=status_filter)
     if cust_filter:
@@ -724,7 +838,7 @@ def credit_work_list():
     entries = q.order_by(CreditWorkEntry.work_date.desc(), CreditWorkEntry.id.desc()).all()
     customers = Customer.query.order_by(Customer.name.asc()).all()
     medias = MediaMaster.query.filter_by(is_active=True).all()
-    total_unbilled = db.session.query(db.func.sum(CreditWorkEntry.amount)).filter_by(status='UNBILLED').scalar() or 0.0
+    total_unbilled = db.session.query(db.func.sum(CreditWorkEntry.amount)).filter_by(status='UNBILLED', company_id=co).scalar() or 0.0
     return render_template(
         'credit_work.html',
         entries=entries,
@@ -740,37 +854,67 @@ def credit_work_list():
 @extra_bp.route('/credit-work/add', methods=['POST'])
 def add_credit_work():
     try:
+        co = services.get_active_company_id()
         cust_id = int(request.form.get('customer_id'))
         w_date_str = request.form.get('work_date', '')
         w_date = datetime.strptime(w_date_str, '%Y-%m-%d').date() if w_date_str else date.today()
         cat = request.form.get('category', 'flex')
-        media_name = request.form.get('media_name', '').strip()
-        desc = request.form.get('description', '').strip()
-        width = float(to_dec(request.form.get('width') or 0))
-        height = float(to_dec(request.form.get('height') or 0))
-        unit = request.form.get('unit', 'ft')
-        qty = max(1, int(float(to_dec(request.form.get('quantity') or 1))))
-        rate = float(round2(request.form.get('rate') or 0))
-        notes = request.form.get('notes', '').strip()
 
-        if cat == 'flex' and width > 0 and height > 0:
-            _, t_sqft = calc_sqft(width, height, unit, qty)
-            sqft_f = float(round2(t_sqft))
-            amt = float(round2(t_sqft * to_dec(rate)))
+        # Support BOTH v0.8.7 Multi-Row JSON batch submission AND single-row form fields
+        entries_json = request.form.get('entries_json', '').strip()
+        if entries_json:
+            raw_rows = json.loads(entries_json)
         else:
-            sqft_f = 0.0
-            amt = float(round2(to_dec(qty) * to_dec(rate)))
+            raw_rows = [{
+                "category": cat,
+                "media_name": request.form.get('media_name', '').strip(),
+                "description": request.form.get('description', '').strip(),
+                "size_text": request.form.get('size_text', '').strip(),
+                "width": request.form.get('width') or 0,
+                "height": request.form.get('height') or 0,
+                "unit": request.form.get('unit', 'ft'),
+                "quantity": request.form.get('quantity') or 1,
+                "rate": request.form.get('rate') or 0,
+                "notes": request.form.get('notes', '').strip()
+            }]
 
-        cw = CreditWorkEntry(
-            customer_id=cust_id, work_date=w_date, category=cat,
-            media_name=media_name or desc or 'Print Job', description=desc,
-            width=width, height=height, unit=unit, quantity=qty,
-            total_sqft=sqft_f, rate=rate, amount=amt, status='UNBILLED', notes=notes
-        )
-        db.session.add(cw)
-        services.log_audit("ADD_CREDIT_WORK", "CreditWork", cust_id, f"{cw.media_name} Rs.{amt}")
+        saved_count = 0
+        for row in raw_rows:
+            r_cat = row.get('category', cat) or 'flex'
+            media_name = str(row.get('media_name') or '').strip()
+            desc = str(row.get('description') or '').strip()
+            if not media_name and not desc:
+                continue
+            width = float(to_dec(row.get('width') or 0))
+            height = float(to_dec(row.get('height') or 0))
+            unit = str(row.get('unit') or 'ft')
+            qty = max(1, int(float(to_dec(row.get('quantity') or 1))))
+            rate = float(round2(row.get('rate') or 0))
+            size_text = str(row.get('size_text') or (f"{width:g} x {height:g}" if width > 0 and height > 0 else '')).strip()
+            notes = str(row.get('notes') or '').strip()
+
+            if r_cat == 'flex' and width > 0 and height > 0:
+                _, t_sqft = calc_sqft(width, height, unit, qty)
+                sqft_f = float(round2(t_sqft))
+                amt = float(round2(t_sqft * to_dec(rate)))
+            else:
+                sqft_f = 0.0
+                amt = float(round2(to_dec(qty) * to_dec(rate)))
+
+            cw = CreditWorkEntry(
+                company_id=co, customer_id=cust_id, work_date=w_date, category=r_cat,
+                media_name=media_name or desc or 'Print Job', description=desc,
+                size_text=size_text, width=width, height=height, unit=unit, quantity=qty,
+                total_sqft=sqft_f, rate=rate, amount=amt, status='UNBILLED', notes=notes
+            )
+            db.session.add(cw)
+            saved_count += 1
+
+        if saved_count == 0:
+            raise ValueError("Enter at least one credit work description or media item.")
+        services.log_audit("ADD_CREDIT_WORK", "CreditWork", cust_id, f"Book:{co}, {saved_count} entries")
         db.session.commit()
-        flash("Credit work entry logged successfully!", "success")
+        flash(f"{saved_count} credit work entr{'y' if saved_count == 1 else 'ies'} logged successfully!", "success")
     except Exception as e:
         db.session.rollback()
         flash(f"Error adding credit work: {str(e)}", "danger")
@@ -818,16 +962,29 @@ def bill_selected_credit_work():
 @extra_bp.route('/quotations')
 def quotations_list():
     quotes = Quotation.query.order_by(Quotation.id.desc()).all()
-    return render_template('quotations/list.html', quotes=quotes)
+    wa_links = {}
+    for q in quotes:
+        wa_links[q.id] = services.render_whatsapp_url("INVOICE", q.customer.phone if q.customer else "", {
+            "customer": q.customer.name if q.customer else "Customer",
+            "invoice_no": q.quote_number,
+            "date": q.quote_date.strftime('%d-%b-%Y') if q.quote_date else '',
+            "total": f"{q.grand_total:,.2f}",
+            "amount": "0.00",
+            "due": f"{q.grand_total:,.2f}",
+            "mode": "Estimate"
+        })
+    return render_template('quotations/list.html', quotes=quotes, wa_links=wa_links)
 
 
 @extra_bp.route('/quotations/new', methods=['GET', 'POST'])
 def new_quotation():
+    prof = CompanyProfile.query.first()
+    val_days = int(prof.quote_validity_days or 15) if prof else 15
     if request.method == 'POST':
         try:
             cust_id = int(request.form.get('customer_id'))
             valid_str = request.form.get('valid_until', '')
-            valid_until = datetime.strptime(valid_str, '%Y-%m-%d').date() if valid_str else (date.today() + timedelta(days=15))
+            valid_until = datetime.strptime(valid_str, '%Y-%m-%d').date() if valid_str else (date.today() + timedelta(days=val_days))
             items = json.loads(request.form.get('items_json', '[]'))
             if not items:
                 flash("Add at least one item to create a quotation.", "warning")
@@ -865,7 +1022,8 @@ def new_quotation():
             q_no = services.get_next_sequence("QT", Quotation, Quotation.quote_number)
             qt = Quotation(
                 quote_number=q_no, customer_id=cust_id, quote_date=date.today(),
-                valid_until=valid_until, subtotal=totals['subtotal'],
+                valid_until=valid_until, job_name=request.form.get('job_name', '').strip(),
+                subtotal=totals['subtotal'],
                 discount=totals['discount'], gst_percent=totals['gst_percent'],
                 gst_amount=totals['gst_amount'], grand_total=totals['grand_total'],
                 status='OPEN', notes=request.form.get('notes', '')
@@ -890,7 +1048,8 @@ def new_quotation():
         'quotations/create.html',
         customers=customers,
         medias=medias,
-        default_valid=(date.today() + timedelta(days=15)).strftime('%Y-%m-%d')
+        default_valid=(date.today() + timedelta(days=val_days)).strftime('%Y-%m-%d'),
+        today=date.today().strftime('%Y-%m-%d')
     )
 
 
@@ -909,16 +1068,26 @@ def convert_quotation(quote_id):
         return redirect(url_for('view_order', order_id=qt.converted_order_id))
 
     try:
-        job_no = _generate_order_number()
+        co = services.get_active_company_id()
+        job_no = _generate_order_number(co)
+        gst_pct = float(qt.gst_percent or 0) if co == 'GST' else float(qt.gst_percent or 0)
+        totals = calc_order_totals(qt.subtotal, qt.discount, gst_pct, 0, company_id=co)
         order = Order(
             job_number=job_no,
+            company_id=co,
+            document_type='Tax Invoice' if co == 'GST' else 'Non-GST Invoice',
             customer_id=qt.customer_id,
-            subtotal=qt.subtotal,
-            discount=qt.discount,
-            gst_percent=qt.gst_percent,
-            gst_amount=qt.gst_amount,
-            grand_total=qt.grand_total,
-            balance_amount=qt.grand_total,
+            job_name=qt.job_name or f"From {qt.quote_number}",
+            subtotal=totals['subtotal'],
+            discount=totals['discount'],
+            taxable_amount=totals['taxable_amount'],
+            gst_percent=totals['gst_percent'],
+            cgst=totals['cgst'],
+            sgst=totals['sgst'],
+            igst=totals['igst'],
+            gst_amount=totals['gst_amount'],
+            grand_total=totals['grand_total'],
+            balance_amount=totals['grand_total'],
             payment_status='UNPAID',
             job_status='PENDING',
             source_type='QUOTATION',
@@ -994,10 +1163,13 @@ def delete_quotation(quote_id):
 # =========================================================
 @extra_bp.route('/suppliers')
 def suppliers_list():
+    co = services.get_active_company_id()
     suppliers = Supplier.query.order_by(Supplier.name.asc()).all()
-    sup_data = [services.get_supplier_ledger(s.id) for s in suppliers]
-    purchases = Purchase.query.order_by(Purchase.id.desc()).limit(30).all()
-    stock_items = StockItem.query.filter_by(is_active=True).order_by(StockItem.name.asc()).all()
+    sup_data = [services.get_supplier_ledger(s.id, company_id=co) for s in suppliers]
+    purchases = Purchase.query.filter_by(company_id=co).order_by(Purchase.id.desc()).limit(30).all()
+    stock_items = StockItem.query.filter_by(is_active=True, company_id=co).order_by(StockItem.name.asc()).all()
+    if not stock_items:
+        stock_items = StockItem.query.filter_by(is_active=True).order_by(StockItem.name.asc()).all()
     total_payable = sum(d['payable_balance'] for d in sup_data)
     return render_template(
         'suppliers/list.html',
@@ -1018,12 +1190,14 @@ def add_supplier():
             company_name=request.form.get('company_name', '').strip(),
             phone=request.form.get('phone', '').strip(),
             email=request.form.get('email', '').strip(),
-            gstin=request.form.get('gstin', '').strip(),
+            gstin=request.form.get('gstin', '').strip().upper(),
+            state=request.form.get('state', 'Maharashtra').strip(),
             address=request.form.get('address', '').strip(),
-            opening_payable=float(round2(request.form.get('opening_payable', 0) or 0))
+            opening_payable=float(round2(request.form.get('opening_payable', 0) or 0)),
+            opening_gst_payable=float(round2(request.form.get('opening_gst_payable', 0) or 0))
         )
         db.session.add(s)
-        services.log_audit("ADD_SUPPLIER", "Supplier", s.name, f"Opening payable Rs.{s.opening_payable}")
+        services.log_audit("ADD_SUPPLIER", "Supplier", s.name, f"Cash Open Rs.{s.opening_payable} | GST Open Rs.{s.opening_gst_payable}")
         db.session.commit()
         flash(f"Supplier '{s.name}' added!", "success")
     except Exception as e:
@@ -1035,12 +1209,23 @@ def add_supplier():
 @extra_bp.route('/purchases/add', methods=['POST'])
 def add_purchase():
     try:
+        co = services.get_active_company_id()
         sup_id = int(request.form.get('supplier_id'))
         p_date_str = request.form.get('purchase_date', '')
         p_date = datetime.strptime(p_date_str, '%Y-%m-%d').date() if p_date_str else date.today()
         sub = float(round2(request.form.get('subtotal', 0) or 0))
+        gst_rate = float(round2(request.form.get('gst_rate', 0) or 0)) if co == 'GST' else 0.0
+        gst_kind = request.form.get('gst_kind', 'CGST-SGST')
+        gst_amt = float(round2(to_dec(sub) * to_dec(gst_rate) / to_dec(100))) if gst_rate > 0 else 0.0
+        if gst_amt > 0 and gst_kind == 'IGST':
+            cgst_v = sgst_v = 0.0
+            igst_v = gst_amt
+        else:
+            cgst_v = float(round2(to_dec(gst_amt) / to_dec(2)))
+            sgst_v = float(round2(to_dec(gst_amt) - to_dec(cgst_v)))
+            igst_v = 0.0
         other_c = float(round2(request.form.get('other_charges', 0) or 0))
-        grand = float(round2(to_dec(sub) + to_dec(other_c)))
+        grand = float(round2(to_dec(sub) + to_dec(gst_amt) + to_dec(other_c)))
         paid_now = float(round2(request.form.get('paid_amount', 0) or 0))
         due = float(round2(max(to_dec(0), to_dec(grand) - to_dec(paid_now))))
 
@@ -1048,12 +1233,13 @@ def add_purchase():
         stock_item_id = int(stock_item_id) if stock_item_id else None
         stock_qty = float(round2(request.form.get('stock_qty', 0) or 0))
 
-        p_no = services.get_next_sequence("PUR", Purchase, Purchase.purchase_no)
+        p_no = services.get_next_sequence(f"PUR-{co[0]}", Purchase, Purchase.purchase_no)
         pur = Purchase(
-            purchase_no=p_no, supplier_id=sup_id, purchase_date=p_date,
+            purchase_no=p_no, company_id=co, supplier_id=sup_id, purchase_date=p_date,
             bill_ref=request.form.get('bill_ref', '').strip(),
             description=request.form.get('description', '').strip(),
-            subtotal=sub, other_charges=other_c, grand_total=grand,
+            subtotal=sub, gst_rate=gst_rate, cgst=cgst_v, sgst=sgst_v, igst=igst_v,
+            gst_amount=gst_amt, other_charges=other_c, grand_total=grand,
             paid_amount=paid_now, due_amount=due,
             stock_item_id=stock_item_id, stock_qty=stock_qty,
             notes=request.form.get('notes', '').strip()
@@ -1061,22 +1247,23 @@ def add_purchase():
         db.session.add(pur)
         db.session.flush()
 
-        # Auto Stock-IN if linked to a Stock Item
         if stock_item_id and stock_qty > 0:
-            unit_cost = float(round2(to_dec(grand) / to_dec(stock_qty)))
+            cost_excl_gst = float(round2(to_dec(sub) + to_dec(other_c)))
+            unit_cost = float(round2(to_dec(cost_excl_gst) / to_dec(stock_qty)))
             db.session.add(StockTransaction(
+                company_id=co,
                 stock_item_id=stock_item_id,
                 txn_type='IN',
                 quantity=stock_qty,
                 unit_cost=unit_cost,
-                cost_amount=grand,
+                cost_amount=cost_excl_gst,
                 source='PURCHASE',
                 ref_id=pur.id,
                 notes=f"Auto Stock-IN from {p_no}",
                 txn_date=p_date
             ))
 
-        services.log_audit("ADD_PURCHASE", "Purchase", p_no, f"Total Rs.{grand}, StockQty: {stock_qty}")
+        services.log_audit("ADD_PURCHASE", "Purchase", p_no, f"Book:{co}, Total Rs.{grand}, StockQty: {stock_qty}")
         db.session.commit()
         flash(f"Purchase {p_no} recorded" + (" & Stock-IN updated!" if stock_item_id and stock_qty > 0 else "!"), "success")
     except Exception as e:
@@ -1088,6 +1275,7 @@ def add_purchase():
 @extra_bp.route('/supplier-payments/add', methods=['POST'])
 def add_supplier_payment():
     try:
+        co = services.get_active_company_id()
         sup_id = int(request.form.get('supplier_id'))
         amount = float(round2(request.form.get('amount', 0) or 0))
         if amount <= 0:
@@ -1095,6 +1283,7 @@ def add_supplier_payment():
         p_date_str = request.form.get('payment_date', '')
         p_date = datetime.strptime(p_date_str, '%Y-%m-%d').date() if p_date_str else date.today()
         sp = SupplierPayment(
+            company_id=co,
             supplier_id=sup_id,
             payment_date=p_date,
             amount=amount,
@@ -1103,7 +1292,7 @@ def add_supplier_payment():
             notes=request.form.get('notes', '').strip()
         )
         db.session.add(sp)
-        services.log_audit("SUPPLIER_PAYMENT", "Supplier", sup_id, f"Paid Rs.{amount}")
+        services.log_audit("SUPPLIER_PAYMENT", "Supplier", sup_id, f"Book:{co}, Paid Rs.{amount}")
         db.session.commit()
         flash(f"Supplier payment of Rs.{amount:,.2f} recorded!", "success")
     except Exception as e:
@@ -1114,11 +1303,12 @@ def add_supplier_payment():
 
 @extra_bp.route('/suppliers/<int:sup_id>/ledger')
 def supplier_ledger(sup_id):
-    data = services.get_supplier_ledger(sup_id)
+    co = request.args.get('company_id') or services.get_active_company_id()
+    data = services.get_supplier_ledger(sup_id, company_id=co)
     if not data:
         flash("Supplier not found.", "danger")
         return redirect(url_for('extra.suppliers_list'))
-    return render_template('suppliers/ledger.html', data=data)
+    return render_template('suppliers/ledger.html', data=data, ledger_book=co)
 
 
 # =========================================================
@@ -1126,7 +1316,8 @@ def supplier_ledger(sup_id):
 # =========================================================
 @extra_bp.route('/stock')
 def stock_page():
-    items = StockItem.query.order_by(StockItem.name.asc()).all()
+    co = services.get_active_company_id()
+    items = StockItem.query.filter_by(company_id=co).order_by(StockItem.name.asc()).all()
     stock_rows = []
     total_valuation = 0.0
     low_count = 0
@@ -1137,9 +1328,9 @@ def stock_page():
             low_count += 1
         stock_rows.append({"item": it, **m})
 
-    mappings = RollMediaMapping.query.all()
+    mappings = RollMediaMapping.query.filter_by(company_id=co).all()
     flex_medias = MediaMaster.query.filter_by(category='flex', is_active=True).all()
-    recent_txns = StockTransaction.query.order_by(StockTransaction.id.desc()).limit(30).all()
+    recent_txns = StockTransaction.query.filter_by(company_id=co).order_by(StockTransaction.id.desc()).limit(30).all()
     return render_template(
         'stock/list.html',
         stock_rows=stock_rows,
@@ -1156,7 +1347,9 @@ def stock_page():
 @extra_bp.route('/stock/item/add', methods=['POST'])
 def add_stock_item():
     try:
+        co = services.get_active_company_id()
         it = StockItem(
+            company_id=co,
             name=request.form.get('name', '').strip(),
             category=request.form.get('category', 'Flex Roll').strip(),
             unit=request.form.get('unit', 'sqft').strip(),
@@ -1166,7 +1359,7 @@ def add_stock_item():
             roll_gap_inches=float(round2(request.form.get('roll_gap_inches', 0) or 0))
         )
         db.session.add(it)
-        services.log_audit("ADD_STOCK_ITEM", "StockItem", it.name, f"Opening {it.opening_qty} {it.unit}")
+        services.log_audit("ADD_STOCK_ITEM", "StockItem", it.name, f"Book:{co}, Opening {it.opening_qty} {it.unit}")
         db.session.commit()
         flash(f"Stock item '{it.name}' added!", "success")
     except Exception as e:
@@ -1202,6 +1395,7 @@ def add_stock_txn():
 
         cost_amt = float(round2(abs(to_dec(qty)) * to_dec(unit_cost)))
         db.session.add(StockTransaction(
+            company_id=it.company_id or services.get_active_company_id(),
             stock_item_id=it.id, txn_type=txn_type, quantity=qty,
             unit_cost=unit_cost, cost_amount=cost_amt,
             source='MANUAL', notes=notes, txn_date=date.today()
@@ -1217,13 +1411,14 @@ def add_stock_txn():
 
 @extra_bp.route('/stock/mapping/add', methods=['POST'])
 def add_roll_mapping():
+    co = services.get_active_company_id()
     media_name = request.form.get('media_name', '').strip()
     stock_item_id = int(request.form.get('stock_item_id'))
-    existing = RollMediaMapping.query.filter_by(media_name=media_name).first()
+    existing = RollMediaMapping.query.filter_by(media_name=media_name, company_id=co).first()
     if existing:
         existing.stock_item_id = stock_item_id
     else:
-        db.session.add(RollMediaMapping(media_name=media_name, stock_item_id=stock_item_id))
+        db.session.add(RollMediaMapping(company_id=co, media_name=media_name, stock_item_id=stock_item_id))
     db.session.commit()
     flash(f"Mapped '{media_name}' to roll stock!", "success")
     return redirect(url_for('extra.stock_page'))
@@ -1244,11 +1439,12 @@ def delete_roll_mapping(map_id):
 @extra_bp.route('/expenses')
 @admin_required
 def expenses_page():
+    co = services.get_active_company_id()
     date_from = request.args.get('date_from', '').strip()
     date_to = request.args.get('date_to', '').strip()
     cat_filter = request.args.get('category', '').strip()
 
-    q = Expense.query
+    q = Expense.query.filter_by(company_id=co)
     if date_from:
         q = q.filter(Expense.expense_date >= date_from)
     if date_to:
@@ -1275,12 +1471,14 @@ def expenses_page():
 @admin_required
 def add_expense():
     try:
+        co = services.get_active_company_id()
         e_date_str = request.form.get('expense_date', '')
         e_date = datetime.strptime(e_date_str, '%Y-%m-%d').date() if e_date_str else date.today()
         amt = float(round2(request.form.get('amount', 0) or 0))
         if amt <= 0:
             raise ValueError("Amount must be greater than zero.")
         ex = Expense(
+            company_id=co,
             expense_date=e_date,
             category=request.form.get('category', 'Miscellaneous').strip(),
             description=request.form.get('description', '').strip(),
@@ -1289,7 +1487,7 @@ def add_expense():
             reference_no=request.form.get('reference_no', '').strip()
         )
         db.session.add(ex)
-        services.log_audit("ADD_EXPENSE", "Expense", ex.category, f"Rs.{amt} - {ex.description}")
+        services.log_audit("ADD_EXPENSE", "Expense", ex.category, f"Book:{co}, Rs.{amt} - {ex.description}")
         db.session.commit()
         flash("Expense recorded!", "success")
     except Exception as e:
@@ -1321,19 +1519,22 @@ def add_expense_category():
 
 
 # =========================================================
-# 11. REPORTS: OPERATIONAL P&L & AUDIT LOG (NO GST REGISTERS)
+# 11. REPORTS: OPERATIONAL P&L, OPTIONAL GST REGISTERS & AUDIT LOG
 # =========================================================
 @extra_bp.route('/reports')
 @admin_required
 def reports_page():
     date_from = request.args.get('date_from', '').strip()
     date_to = request.args.get('date_to', '').strip()
+    co = services.get_active_company_id()
 
-    pnl = services.compute_operational_pnl(date_from or None, date_to or None)
+    pnl = services.compute_operational_pnl(date_from or None, date_to or None, company_id=co)
+    gst_reg = services.compute_gst_registers(date_from or None, date_to or None)
     audit_logs = AuditLog.query.order_by(AuditLog.id.desc()).limit(100).all()
     return render_template(
         'reports.html',
         pnl=pnl,
+        gst_reg=gst_reg,
         audit_logs=audit_logs,
         date_from=date_from,
         date_to=date_to
@@ -1387,10 +1588,22 @@ def api_excel_commit():
     if not f or not f.filename.lower().endswith('.xlsx'):
         return jsonify({'success': False, 'message': 'Please upload a valid .xlsx Excel file.'}), 400
     options = {
+        'estimate_target': request.form.get('estimate_target', 'CASH_INVOICE'),
+        'ledger_balance_mode': request.form.get('ledger_balance_mode', 'REFERENCE_ONLY'),
         'duplicate_policy': request.form.get('duplicate_policy', 'SKIP'),
         'default_unpaid_status': request.form.get('default_unpaid_status', 'UNPAID'),
     }
     res = excel_io.commit_excel_import(f.read(), f.filename, _get_db_path(), options)
+    return jsonify(res)
+
+
+@extra_bp.route('/api/excel/legacy-json', methods=['POST'])
+@admin_required
+def api_legacy_json_import():
+    f = request.files.get('file')
+    if not f or not f.filename.lower().endswith('.json'):
+        return jsonify({'success': False, 'message': 'Please upload a valid .json backup file.'}), 400
+    res = excel_io.import_legacy_json_backup(f.read(), f.filename, _get_db_path())
     return jsonify(res)
 
 
@@ -1602,8 +1815,70 @@ def restore_backup():
 
 
 # =========================================================
-# 16. EDITABLE MASTERS IN SETTINGS (MEDIA, SLABS, OFFSET, GROUPS, DESIGNERS)
+# 16. SHARED MEDIA & RATE MASTER (/media) + SETTINGS MASTERS
 # =========================================================
+@extra_bp.route('/media')
+def media_master_page():
+    cat = request.args.get('category', 'all').lower()
+    medias = MediaMaster.query.order_by(MediaMaster.category.asc(), MediaMaster.name.asc()).all()
+    digital_slabs = DigitalSlabRate.query.all()
+    offset_bulk = OffsetBulkRate.query.all()
+    return render_template(
+        'media_master.html',
+        medias=medias,
+        digital_slabs=digital_slabs,
+        offset_bulk=offset_bulk,
+        active_tile=cat
+    )
+
+
+@extra_bp.route('/media/add', methods=['POST'])
+def media_add_item():
+    cat = request.form.get('category', 'flex').strip().lower()
+    name = request.form.get('name', '').strip()
+    if name:
+        existing = MediaMaster.query.filter(
+            MediaMaster.category == cat, db.func.lower(MediaMaster.name) == name.lower()
+        ).first()
+        rate = float(round2(request.form.get('default_rate', 0) or 0))
+        unit = request.form.get('unit', 'Sq.Ft.').strip()
+        gst_rate = float(round2(request.form.get('gst_rate', 18) or 0))
+        hsn_sac = request.form.get('hsn_sac', '4911').strip()
+        if existing:
+            existing.default_rate = rate
+            existing.unit = unit
+            existing.gst_rate = gst_rate
+            existing.hsn_sac = hsn_sac
+            existing.is_active = True
+            flash(f"Updated shared media '{name}'!", "success")
+        else:
+            db.session.add(MediaMaster(
+                category=cat, name=name, unit=unit, default_rate=rate,
+                gst_rate=gst_rate, hsn_sac=hsn_sac, is_active=True
+            ))
+            flash(f"Media '{name}' saved (shared across Cash & GST books)!", "success")
+        db.session.commit()
+    return redirect(url_for('extra.media_master_page', category=request.form.get('return_tile', cat)))
+
+
+@extra_bp.route('/media/<int:media_id>/toggle', methods=['POST'])
+def media_toggle_item(media_id):
+    m = MediaMaster.query.get_or_404(media_id)
+    m.is_active = not m.is_active
+    db.session.commit()
+    flash(f"Media '{m.name}' {'activated' if m.is_active else 'deactivated'}.", "info")
+    return redirect(request.referrer or url_for('extra.media_master_page'))
+
+
+@extra_bp.route('/media/<int:media_id>/delete', methods=['POST'])
+def media_delete_item(media_id):
+    m = MediaMaster.query.get_or_404(media_id)
+    db.session.delete(m)
+    db.session.commit()
+    flash(f"Media '{m.name}' deleted.", "info")
+    return redirect(request.referrer or url_for('extra.media_master_page'))
+
+
 @extra_bp.route('/settings/media/add', methods=['POST'])
 @admin_required
 def settings_add_media():
@@ -1612,6 +1887,8 @@ def settings_add_media():
         name=request.form.get('name', '').strip(),
         unit=request.form.get('unit', 'sqft').strip(),
         default_rate=float(round2(request.form.get('default_rate', 0) or 0)),
+        gst_rate=float(round2(request.form.get('gst_rate', 18) or 0)),
+        hsn_sac=request.form.get('hsn_sac', '4911').strip(),
         is_active=True
     )
     if m.name:

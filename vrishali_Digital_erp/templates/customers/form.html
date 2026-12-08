@@ -38,7 +38,15 @@
                 </div>
             </div>
 
-            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                <div>
+                    <label class="block font-bold text-slate-700 uppercase mb-1">Client Type</label>
+                    <select name="client_type" class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-medium outline-none focus:bg-white">
+                        <option value="CASH" {% if not customer or (customer.client_type or 'CASH') == 'CASH' %}selected{% endif %}>Regular / Cash Client</option>
+                        <option value="GST" {% if customer and customer.client_type == 'GST' %}selected{% endif %}>GST Registered B2B</option>
+                        <option value="BOTH" {% if customer and customer.client_type == 'BOTH' %}selected{% endif %}>Both (Cash &amp; GST)</option>
+                    </select>
+                </div>
                 <div>
                     <label class="block font-bold text-slate-700 uppercase mb-1">Customer Group (Pricing Tier)</label>
                     <select name="group_id" class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-medium outline-none focus:bg-white">
@@ -56,22 +64,37 @@
                 </div>
             </div>
 
-            <!-- Opening Balance & Credit Limit -->
-            <div class="p-4 rounded-2xl bg-indigo-50/40 border border-indigo-100 grid grid-cols-1 sm:grid-cols-3 gap-4">
-                <div>
-                    <label class="block font-bold text-slate-700 uppercase mb-1">Opening Balance (₹)</label>
-                    <input type="number" step="0.01" name="opening_balance" value="{{ customer.opening_balance if customer else 0 }}" class="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl font-bold outline-none">
+            <!-- Dual Book Opening Balances & Credit Limit -->
+            <div class="p-4 rounded-2xl bg-indigo-50/40 border border-indigo-100 space-y-3">
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                    <div>
+                        <label class="block font-bold text-slate-700 uppercase mb-1">Cash Book Opening (₹)</label>
+                        <input type="number" step="0.01" name="opening_balance" value="{{ customer.opening_balance if customer else 0 }}" class="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl font-bold outline-none">
+                    </div>
+                    <div>
+                        <label class="block font-bold text-slate-700 uppercase mb-1">Cash Opening Type</label>
+                        <select name="opening_balance_type" class="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl font-bold outline-none">
+                            <option value="COLLECT" {% if not customer or customer.opening_balance_type == 'COLLECT' %}selected{% endif %}>COLLECT (Receivable Due)</option>
+                            <option value="PAY" {% if customer and customer.opening_balance_type == 'PAY' %}selected{% endif %}>PAY (Advance Credit)</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block font-bold text-slate-700 uppercase mb-1">Credit Limit (₹)</label>
+                        <input type="number" step="100" name="credit_limit" value="{{ customer.credit_limit if customer else 0 }}" class="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl font-bold outline-none">
+                    </div>
                 </div>
-                <div>
-                    <label class="block font-bold text-slate-700 uppercase mb-1">Balance Type</label>
-                    <select name="opening_balance_type" class="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl font-bold outline-none">
-                        <option value="COLLECT" {% if not customer or customer.opening_balance_type == 'COLLECT' %}selected{% endif %}>COLLECT (Receivable Due)</option>
-                        <option value="PAY" {% if customer and customer.opening_balance_type == 'PAY' %}selected{% endif %}>PAY (Advance Credit)</option>
-                    </select>
-                </div>
-                <div>
-                    <label class="block font-bold text-slate-700 uppercase mb-1">Credit Limit (₹)</label>
-                    <input type="number" step="100" name="credit_limit" value="{{ customer.credit_limit if customer else 0 }}" class="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl font-bold outline-none">
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2 border-t border-indigo-100">
+                    <div>
+                        <label class="block font-bold text-indigo-700 uppercase mb-1">GST Book Opening (₹)</label>
+                        <input type="number" step="0.01" name="opening_gst" value="{{ customer.opening_gst if customer and customer.opening_gst else 0 }}" class="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl font-bold outline-none">
+                    </div>
+                    <div>
+                        <label class="block font-bold text-indigo-700 uppercase mb-1">GST Opening Type</label>
+                        <select name="opening_gst_type" class="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl font-bold outline-none">
+                            <option value="COLLECT" {% if not customer or (customer.opening_gst_type or 'COLLECT') == 'COLLECT' %}selected{% endif %}>COLLECT (Receivable Due)</option>
+                            <option value="PAY" {% if customer and customer.opening_gst_type == 'PAY' %}selected{% endif %}>PAY (Advance Credit)</option>
+                        </select>
+                    </div>
                 </div>
             </div>
 

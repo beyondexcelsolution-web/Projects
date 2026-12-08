@@ -13,7 +13,7 @@ from reportlab.platypus import SimpleDocTemplate, Table, TableStyle, Paragraph, 
 from models import (
     Order, Customer, CustomerPayment, CreditWorkEntry, Quotation,
     Supplier, Purchase, StockItem, Expense, Employee, SalaryPayout,
-    MachineCounterLog, AuditLog, User, CompanyProfile
+    MachineCounterLog, AuditLog, User, CompanyProfile, MediaMaster
 )
 import services
 from version import APP_DISPLAY_NAME
@@ -38,9 +38,10 @@ def get_entity_export_dataset(entity: str, args: dict = None) -> tuple[str, list
     args = args or {}
     id_set = _parse_id_set(args.get("ids"))
     ref_id = args.get("ref_id")
+    co = (args.get("company_id") or services.get_active_company_id() or "CASH").upper()
 
     if entity == "orders":
-        q = Order.query
+        q = Order.query.filter_by(company_id=co)
         if id_set:
             q = q.filter(Order.id.in_(id_set))
         else:
@@ -54,15 +55,28 @@ def get_entity_export_dataset(entity: str, args: dict = None) -> tuple[str, list
             if dt:
                 q = q.filter(Order.order_date <= dt + " 23:59:59")
         orders = q.order_by(Order.id.desc()).all()
-        headers = ["Job No", "Date", "Customer", "Phone", "Subtotal", "Discount", "GST Amt", "Grand Total", "Paid", "Balance", "Pay Status", "Stage"]
+        headers = ["Doc No", "Date", "Type", "Customer", "Job Name", "Taxable", "GST", "Grand Total", "Paid", "Due", "Status"]
         rows = [[
             o.job_number, o.order_date.strftime("%d-%b-%Y") if o.order_date else "",
-            o.customer.name if o.customer else "", o.customer.phone if o.customer else "",
-            f"{o.subtotal:,.2f}", f"{o.discount:,.2f}", f"{o.gst_amount:,.2f}",
+            o.document_type or ("Tax Invoice" if o.company_id == "GST" else "Non-GST Invoice"),
+            o.customer.name if o.customer else "", o.job_name or "-",
+            f"{(o.taxable_amount or o.subtotal):,.2f}", f"{o.gst_amount:,.2f}",
             f"{o.grand_total:,.2f}", f"{o.advance_paid:,.2f}", f"{o.balance_amount:,.2f}",
-            o.payment_status, o.job_status
+            o.payment_status
         ] for o in orders]
-        return "Job Cards & Orders Report", headers, rows, f"Total Records: {len(rows)}"
+        return f"Invoice History ({co} Book)", headers, rows, f"Total Records: {len(rows)}"
+
+    if entity == "media":
+        q = MediaMaster.query
+        if id_set:
+            q = q.filter(MediaMaster.id.in_(id_set))
+        medias = q.order_by(MediaMaster.category.asc(), MediaMaster.name.asc()).all()
+        headers = ["Category", "Name", "Rate", "Unit", "GST %", "HSN/SAC", "Status"]
+        rows = [[
+            m.category.upper(), m.name, f"{m.default_rate:,.2f}", m.unit,
+            f"{m.gst_rate}%", m.hsn_sac or "-", "Active" if m.is_active else "Inactive"
+        ] for m in medias]
+        return "Media & Rate Master (Shared GST & Non-GST)", headers, rows, f"Total Media Items: {len(rows)}"
 
     if entity == "customers":
         q = Customer.query

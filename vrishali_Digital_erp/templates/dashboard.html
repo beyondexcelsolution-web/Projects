@@ -27,9 +27,9 @@
     <!-- Welcome & Quick Actions Header -->
     <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-4 p-5 aesthetic-card bg-gradient-to-r from-white via-indigo-50/25 to-pink-50/25">
         <div>
-            <div class="inline-flex items-center space-x-2 px-2.5 py-1 rounded-full bg-indigo-50 border border-indigo-100 text-indigo-700 text-[11px] font-bold mb-1.5">
-                <span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
-                <span>Live Workshop &amp; Business Analytics</span>
+            <div class="inline-flex items-center space-x-2 px-2.5 py-1 rounded-full {{ 'bg-indigo-50 border-indigo-200 text-indigo-700' if active_company == 'GST' else 'bg-amber-50 border-amber-200 text-amber-800' }} border text-[11px] font-bold mb-1.5">
+                <span class="w-2 h-2 rounded-full {{ 'bg-indigo-500' if active_company == 'GST' else 'bg-amber-500' }} animate-pulse"></span>
+                <span>{{ book_profile.name }} • {{ 'GST Tax Book' if active_company == 'GST' else 'Cash / Non-GST Book' }}</span>
             </div>
             <h1 class="text-2xl font-extrabold text-slate-900 tracking-tight">Printing Operations Dashboard</h1>
             <p class="text-xs text-slate-500 mt-0.5 font-medium">Real-time overview of sales, collections, pending receivables, stock rolls, credit work, and workshop jobs.</p>
@@ -40,7 +40,10 @@
                 <i class="fa-solid fa-bolt mr-1.5"></i> Walk-in Quick Bill
             </button>
             <a href="{{ url_for('new_order') }}" class="inline-flex items-center px-4 py-2.5 bg-gradient-to-r from-pink-600 to-indigo-600 hover:from-pink-700 hover:to-indigo-700 text-white font-bold text-xs rounded-xl shadow-md shadow-pink-500/20 transition">
-                <i class="fa-solid fa-plus-circle mr-1.5"></i> New Job Card
+                <i class="fa-solid fa-plus-circle mr-1.5"></i> New Invoice
+            </a>
+            <a href="{{ url_for('extra.excel_page') }}" class="inline-flex items-center px-3 py-2.5 bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 font-bold text-xs rounded-xl shadow-sm transition">
+                <i class="fa-solid fa-file-excel mr-1.5 text-emerald-600"></i> Import Excel
             </a>
             <a href="{{ url_for('extra.payments_page') }}" class="inline-flex items-center px-3.5 py-2.5 bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 font-bold text-xs rounded-xl shadow-sm transition">
                 <i class="fa-solid fa-money-bill-transfer mr-1.5 text-emerald-600"></i> Receive Payment
@@ -163,8 +166,9 @@
                     <thead class="bg-slate-50 text-slate-500 uppercase text-[10px] font-bold">
                         <tr>
                             <th class="py-2.5 px-4">Customer</th>
-                            <th class="py-2.5 px-4 text-right">Pending Due</th>
-                            <th class="py-2.5 px-4 text-right">Actions</th>
+                            <th class="py-2.5 px-4 text-right">Pending</th>
+                            <th class="py-2.5 px-4 text-right">Advance</th>
+                            <th class="py-2.5 px-4 text-right">Ledger</th>
                         </tr>
                     </thead>
                     <tbody class="divide-y divide-slate-100">
@@ -175,13 +179,14 @@
                                 <span class="block text-[10px] text-slate-400 font-mono">{{ p.customer.phone }}</span>
                             </td>
                             <td class="py-2.5 px-4 text-right font-black text-rose-600">₹{{ "{:,.2f}".format(p.total_pending) }}</td>
+                            <td class="py-2.5 px-4 text-right font-bold text-emerald-600">₹{{ "{:,.2f}".format(p.advance_balance or 0) }}</td>
                             <td class="py-2.5 px-4 text-right space-x-1">
                                 <a href="{{ url_for('extra.customer_ledger', cust_id=p.customer.id) }}" class="px-2 py-1 bg-indigo-50 text-indigo-700 rounded-lg font-bold text-[11px] hover:bg-indigo-100">Ledger</a>
                                 <a href="{{ url_for('extra.payments_page', customer_id=p.customer.id) }}" class="px-2 py-1 bg-emerald-50 text-emerald-700 rounded-lg font-bold text-[11px] hover:bg-emerald-100">Pay</a>
                             </td>
                         </tr>
                         {% else %}
-                        <tr><td colspan="3" class="py-6 text-center text-slate-400">Zero pending balances!</td></tr>
+                        <tr><td colspan="4" class="py-6 text-center text-slate-400">Zero pending balances!</td></tr>
                         {% endfor %}
                     </tbody>
                 </table>
@@ -219,17 +224,17 @@
         </div>
     </div>
 
-    <!-- Recent Job Cards Table -->
+    <!-- Recent Invoices Table -->
     <div class="aesthetic-card overflow-hidden">
         <div class="p-4 border-b border-slate-100 flex items-center justify-between">
-            <h2 class="text-sm font-extrabold text-slate-900"><i class="fa-solid fa-clock-rotate-left text-pink-600 mr-1.5"></i> Recent Job Cards &amp; Invoices</h2>
+            <h2 class="text-sm font-extrabold text-slate-900"><i class="fa-solid fa-clock-rotate-left text-pink-600 mr-1.5"></i> Recent Invoices</h2>
             <a href="{{ url_for('orders_list') }}" class="px-3 py-1 rounded-xl bg-indigo-50 text-indigo-700 text-xs font-bold hover:bg-indigo-100">View All &rarr;</a>
         </div>
         <div class="overflow-x-auto">
             <table class="w-full text-left border-collapse text-xs">
                 <thead>
                     <tr class="bg-slate-100/60 border-b border-slate-200/80 text-slate-600 uppercase font-bold text-[10px]">
-                        <th class="py-3 px-4">Job No.</th>
+                        <th class="py-3 px-4">Invoice</th>
                         <th class="py-3 px-4">Date</th>
                         <th class="py-3 px-4">Customer</th>
                         <th class="py-3 px-4 text-right">Total</th>

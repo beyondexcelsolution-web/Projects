@@ -13,6 +13,76 @@ from calculations import (
 )
 
 
+def get_active_company_id() -> str:
+    """Returns client's chosen book ('CASH' for Cash/Non-GST, 'GST' for GST Tax Book)."""
+    co = session.get("active_company")
+    if co in ("CASH", "GST"):
+        return co
+    try:
+        prof = CompanyProfile.query.first()
+        if prof and prof.active_company in ("CASH", "GST"):
+            return prof.active_company
+    except Exception:
+        pass
+    return "CASH"
+
+
+def get_book_profile(company_id: str = None) -> dict:
+    """Returns normalized firm name, prefix, address, state, gstin, bank, printing cost for CASH or GST book."""
+    co = (company_id or get_active_company_id() or "CASH").upper()
+    prof = CompanyProfile.query.first()
+    if not prof:
+        return {
+            "company_id": co,
+            "name": "Vrishali Digital (GST)" if co == "GST" else "Vrishali Digital",
+            "tagline": "GST Tax Invoice Book" if co == "GST" else "Cash / Non-GST Book",
+            "phone": "",
+            "email": "",
+            "address": "",
+            "state": "Maharashtra",
+            "gstin": "",
+            "upi_id": "",
+            "bank_details": "",
+            "terms": "",
+            "prefix": "VD-G" if co == "GST" else "VD-C",
+            "printing_cost_per_sqft": 2.5,
+            "default_gst_rate": 18.0,
+        }
+    if co == "GST":
+        return {
+            "company_id": "GST",
+            "name": prof.gst_company_name or (f"{prof.company_name} (GST)" if prof.company_name else "Vrishali Digital (GST)"),
+            "tagline": "GST Tax Invoice Book",
+            "phone": prof.gst_phone or prof.phone or "",
+            "email": prof.email or "",
+            "address": prof.gst_address or prof.address or "",
+            "state": prof.gst_state or prof.state or "Maharashtra",
+            "gstin": prof.gstin or "",
+            "upi_id": prof.upi_id or "",
+            "bank_details": prof.gst_bank_details or prof.bank_details or "",
+            "terms": prof.terms or "",
+            "prefix": (prof.gst_invoice_prefix or "VD-G").strip().upper(),
+            "printing_cost_per_sqft": float(prof.gst_printing_cost_per_sqft or prof.printing_cost_per_sqft or 2.5),
+            "default_gst_rate": float(prof.default_gst_rate or 18.0),
+        }
+    return {
+        "company_id": "CASH",
+        "name": prof.company_name or "Vrishali Digital",
+        "tagline": prof.tagline or "Cash / Non-GST Book",
+        "phone": prof.phone or "",
+        "email": prof.email or "",
+        "address": prof.address or "",
+        "state": prof.state or "Maharashtra",
+        "gstin": prof.gstin or "",
+        "upi_id": prof.upi_id or "",
+        "bank_details": prof.bank_details or "",
+        "terms": prof.terms or "",
+        "prefix": (prof.invoice_prefix or "VD-C").strip().upper(),
+        "printing_cost_per_sqft": float(prof.printing_cost_per_sqft or 2.5),
+        "default_gst_rate": 0.0,
+    }
+
+
 def log_audit(action, entity_type="", entity_id="", details="", username=None):
     try:
         uname = username or session.get("username", "admin")
@@ -70,14 +140,14 @@ def get_stock_item_metrics(item: StockItem):
 
 def auto_consume_roll_stock(order: Order):
     """Auto-consumes mapped Flex media rolls on order save and computes media_cost & printing_cost."""
-    # Remove any prior auto transactions for this order (e.g. on edit)
     StockTransaction.query.filter(
         StockTransaction.ref_id == order.id,
         StockTransaction.source.in_(["ORDER_AUTO", "WALKIN_RETAIL"])
     ).delete(synchronize_session=False)
 
-    profile = CompanyProfile.query.first()
-    print_cost_per_sqft = to_dec(profile.printing_cost_per_sqft if profile else 2.5)
+    co = (order.company_id or "CASH").upper()
+    book = get_book_profile(co)
+    print_cost_per_sqft = to_dec(book["printing_cost_per_sqft"])
 
     total_media_cost = D_ZERO
     total_printed_sqft = D_ZERO
@@ -86,7 +156,9 @@ def auto_consume_roll_stock(order: Order):
     for fi in order.flex_items:
         sqft = to_dec(fi.total_sqft)
         total_printed_sqft += sqft
-        mapping = RollMediaMapping.query.filter_by(media_name=fi.media_name).first()
+        mapping = RollMediaMapping.query.filter_by(media_name=fi.media_name, company_id=co).first()
+        if not mapping:
+            mapping = RollMediaMapping.query.filter_by(media_name=fi.media_name).first()
         if mapping and mapping.stock_item:
             st = mapping.stock_item
             metrics = get_stock_item_metrics(st)
@@ -98,6 +170,7 @@ def auto_consume_roll_stock(order: Order):
             total_media_cost += cost_amt
 
             txn = StockTransaction(
+                company_id=st.company_id or co,
                 stock_item_id=st.id,
                 txn_type="OUT",
                 quantity=float(round2(consumed)),
@@ -122,102 +195,142 @@ def auto_consume_roll_stock(order: Order):
 
 
 # ----------------- CUSTOMER LEDGER & BALANCES -----------------
-def get_customer_ledger_summary(customer_id: int) -> dict:
-    cust = Customer.query.get(customer_id)
-    if not cust:
-        return {}
-
-    ob = round2(cust.opening_balance or 0)
-    ob_type = (cust.opening_balance_type or "COLLECT").upper()
+def _get_customer_book_summary(cust: Customer, co: str) -> dict:
+    if co == "GST":
+        ob = round2(cust.opening_gst or 0)
+        ob_type = (cust.opening_gst_type or "COLLECT").upper()
+        opening_adv_used = to_dec(cust.opening_gst_advance_used or 0)
+    else:
+        ob = round2(cust.opening_balance or 0)
+        ob_type = (cust.opening_balance_type or "COLLECT").upper()
+        opening_adv_used = to_dec(cust.opening_advance_used or 0)
 
     opening_due = ob if ob_type == "COLLECT" else D_ZERO
     opening_advance = ob if ob_type == "PAY" else D_ZERO
 
-    # Allocations against opening balance
     ob_allocs = PaymentAllocation.query.filter_by(
         customer_id=cust.id,
+        company_id=co,
         allocation_target="OPENING_BALANCE"
     ).all()
     ob_paid = sum((to_dec(a.amount) for a in ob_allocs), D_ZERO)
     opening_remaining = round2(max(D_ZERO, opening_due - ob_paid))
 
-    # Active orders (non-cancelled)
     active_orders = Order.query.filter(
         Order.customer_id == cust.id,
+        Order.company_id == co,
         Order.payment_status != "CANCELLED"
     ).order_by(Order.order_date.asc(), Order.id.asc()).all()
 
     order_due = sum((to_dec(o.balance_amount) for o in active_orders), D_ZERO)
     total_pending = round2(opening_remaining + order_due)
 
-    # Available Advance Balance
-    opening_adv_used = to_dec(cust.opening_advance_used or 0)
-    cust_payments = CustomerPayment.query.filter_by(customer_id=cust.id).all()
+    cust_payments = CustomerPayment.query.filter_by(customer_id=cust.id, company_id=co).all()
     rem_adv_from_payments = sum((to_dec(p.remaining_advance) for p in cust_payments), D_ZERO)
     advance_balance = round2(max(D_ZERO, opening_advance - opening_adv_used + rem_adv_from_payments))
-
     net_balance = round2(total_pending - advance_balance)
 
-    # Build chronological ledger rows
-    ledger_rows = []
-    if opening_due > D_ZERO:
-        ledger_rows.append({
-            "date": cust.created_at.date() if cust.created_at else date.today(),
-            "ref": "OPENING",
-            "particulars": "Opening Receivable Balance",
-            "debit": float(opening_due),
-            "credit": 0.0,
-            "type": "OPENING"
-        })
-    elif opening_advance > D_ZERO:
-        ledger_rows.append({
-            "date": cust.created_at.date() if cust.created_at else date.today(),
-            "ref": "OPENING",
-            "particulars": "Opening Advance Credit",
-            "debit": 0.0,
-            "credit": float(opening_advance),
-            "type": "OPENING"
-        })
+    return {
+        "opening_due": opening_due,
+        "opening_remaining": opening_remaining,
+        "opening_advance": opening_advance,
+        "order_due": round2(order_due),
+        "total_pending": total_pending,
+        "advance_balance": advance_balance,
+        "net_balance": net_balance,
+        "active_orders": active_orders,
+        "cust_payments": cust_payments,
+    }
 
-    for o in active_orders:
-        od = o.order_date.date() if o.order_date else date.today()
-        ledger_rows.append({
-            "date": od,
-            "ref": o.job_number,
-            "particulars": f"Job Card / Invoice ({o.source_type or 'ORDER'})",
-            "debit": float(round2(o.grand_total)),
-            "credit": 0.0,
-            "type": "ORDER",
-            "order_id": o.id
-        })
-        for r in o.payments:
-            rd = r.created_at.date() if r.created_at else od
+
+def get_customer_ledger_summary(customer_id: int, company_id: str = None) -> dict:
+    cust = Customer.query.get(customer_id)
+    if not cust:
+        return {}
+
+    co = (company_id or get_active_company_id() or "CASH").upper()
+    if co not in ("CASH", "GST", "ALL"):
+        co = "CASH"
+
+    books = ["CASH", "GST"] if co == "ALL" else [co]
+    agg = {
+        "opening_due": D_ZERO,
+        "opening_remaining": D_ZERO,
+        "opening_advance": D_ZERO,
+        "order_due": D_ZERO,
+        "total_pending": D_ZERO,
+        "advance_balance": D_ZERO,
+        "net_balance": D_ZERO,
+    }
+    ledger_rows = []
+
+    for b in books:
+        bs = _get_customer_book_summary(cust, b)
+        for k in agg:
+            agg[k] += bs[k]
+
+        if bs["opening_due"] > D_ZERO:
             ledger_rows.append({
-                "date": rd,
-                "ref": f"{o.job_number}-RCPT",
-                "particulars": f"Payment ({r.payment_mode})" + (f" - {r.reference_no}" if r.reference_no else ""),
+                "date": cust.created_at.date() if cust.created_at else date.today(),
+                "company_id": b,
+                "ref": f"OPEN-{b}",
+                "particulars": f"Opening Balance ({'GST' if b == 'GST' else 'Cash'} Book · Receivable)",
+                "debit": float(bs["opening_due"]),
+                "credit": 0.0,
+                "type": "OPENING"
+            })
+        elif bs["opening_advance"] > D_ZERO:
+            ledger_rows.append({
+                "date": cust.created_at.date() if cust.created_at else date.today(),
+                "company_id": b,
+                "ref": f"OPEN-{b}",
+                "particulars": f"Opening Balance ({'GST' if b == 'GST' else 'Cash'} Book · Advance)",
                 "debit": 0.0,
-                "credit": float(round2(r.amount)),
-                "type": "RECEIPT",
-                "order_id": o.id
+                "credit": float(bs["opening_advance"]),
+                "type": "OPENING"
             })
 
-    for p in cust_payments:
-        pd = p.payment_date or (p.created_at.date() if p.created_at else date.today())
-        label = "Advance Deposit" if p.payment_type == "DEPOSIT" else (
-            "Cancelled Order Refund -> Advance" if p.payment_type == "CANCEL_REFUND" else "Payment Received"
-        )
-        ledger_rows.append({
-            "date": pd,
-            "ref": p.receipt_no,
-            "particulars": f"{label} ({p.payment_mode})" + (f" - {p.reference_no}" if p.reference_no else ""),
-            "debit": 0.0,
-            "credit": float(round2(p.amount)),
-            "type": "PAYMENT",
-            "payment_id": p.id
-        })
+        for o in bs["active_orders"]:
+            od = o.order_date.date() if o.order_date else date.today()
+            ledger_rows.append({
+                "date": od,
+                "company_id": b,
+                "ref": o.job_number,
+                "particulars": f"{o.document_type or 'Invoice'} ({o.job_name or o.source_type or 'ORDER'})",
+                "debit": float(round2(o.grand_total)),
+                "credit": 0.0,
+                "type": "ORDER",
+                "order_id": o.id
+            })
+            for r in o.payments:
+                rd = r.created_at.date() if r.created_at else od
+                ledger_rows.append({
+                    "date": rd,
+                    "company_id": b,
+                    "ref": f"{o.job_number}-RCPT",
+                    "particulars": f"Invoice Receipt ({r.payment_mode})" + (f" - {r.reference_no}" if r.reference_no else ""),
+                    "debit": 0.0,
+                    "credit": float(round2(r.amount)),
+                    "type": "RECEIPT",
+                    "order_id": o.id
+                })
 
-    # Sort chronologically and compute running balance (Debit - Credit)
+        for p in bs["cust_payments"]:
+            pd = p.payment_date or (p.created_at.date() if p.created_at else date.today())
+            label = "Advance Deposit" if p.payment_type == "DEPOSIT" else (
+                "Cancelled Invoice Refund -> Advance" if p.payment_type == "CANCEL_REFUND" else "Payment Received"
+            )
+            ledger_rows.append({
+                "date": pd,
+                "company_id": b,
+                "ref": p.receipt_no,
+                "particulars": f"{label} ({p.payment_mode})" + (f" - {p.reference_no}" if p.reference_no else ""),
+                "debit": 0.0,
+                "credit": float(round2(p.amount)),
+                "type": "PAYMENT",
+                "payment_id": p.id
+            })
+
     ledger_rows.sort(key=lambda x: (x["date"], 0 if x["type"] == "OPENING" else (1 if x["type"] == "ORDER" else 2)))
     running = D_ZERO
     for row in ledger_rows:
@@ -226,19 +339,20 @@ def get_customer_ledger_summary(customer_id: int) -> dict:
 
     return {
         "customer": cust,
-        "opening_due": float(opening_due),
-        "opening_remaining": float(opening_remaining),
-        "opening_advance": float(opening_advance),
-        "order_due": float(round2(order_due)),
-        "total_pending": float(total_pending),
-        "advance_balance": float(advance_balance),
-        "net_balance": float(net_balance),
+        "company_id": co,
+        "opening_due": float(round2(agg["opening_due"])),
+        "opening_remaining": float(round2(agg["opening_remaining"])),
+        "opening_advance": float(round2(agg["opening_advance"])),
+        "order_due": float(round2(agg["order_due"])),
+        "total_pending": float(round2(agg["total_pending"])),
+        "advance_balance": float(round2(agg["advance_balance"])),
+        "net_balance": float(round2(agg["net_balance"])),
         "ledger_rows": ledger_rows
     }
 
 
 def sync_customer_balance(customer_id: int):
-    summary = get_customer_ledger_summary(customer_id)
+    summary = get_customer_ledger_summary(customer_id, company_id="ALL")
     if summary and summary.get("customer"):
         cust = summary["customer"]
         cust.current_balance = summary["total_pending"]
@@ -247,7 +361,8 @@ def sync_customer_balance(customer_id: int):
 
 # ----------------- FIFO PAYMENT & ADVANCE ADJUSTMENT -----------------
 def record_customer_payment(customer_id: int, amount, payment_mode="Cash", payment_type="PAYMENT",
-                            apply_to_pending=True, reference_no="", notes="", payment_date=None):
+                            apply_to_pending=True, reference_no="", notes="", payment_date=None,
+                            company_id=None):
     amt = round2(amount)
     if amt <= D_ZERO:
         raise ValueError("Payment amount must be greater than zero.")
@@ -256,9 +371,14 @@ def record_customer_payment(customer_id: int, amount, payment_mode="Cash", payme
     if not cust:
         raise ValueError("Customer not found.")
 
+    co = (company_id or get_active_company_id() or "CASH").upper()
+    if co not in ("CASH", "GST"):
+        co = "CASH"
+
     receipt_no = get_next_receipt_no(payment_type)
     cp = CustomerPayment(
         receipt_no=receipt_no,
+        company_id=co,
         customer_id=customer_id,
         payment_type=payment_type,
         amount=float(amt),
@@ -276,12 +396,13 @@ def record_customer_payment(customer_id: int, amount, payment_mode="Cash", payme
     applied_total = D_ZERO
 
     if apply_to_pending:
-        # 1. Settle opening_remaining first
-        summary = get_customer_ledger_summary(customer_id)
+        # 1. Settle opening_remaining in active book first
+        summary = get_customer_ledger_summary(customer_id, company_id=co)
         ob_rem = to_dec(summary.get("opening_remaining", 0))
         if ob_rem > D_ZERO and remaining > D_ZERO:
             take = min(ob_rem, remaining)
             alloc = PaymentAllocation(
+                company_id=co,
                 payment_id=cp.id,
                 order_id=None,
                 customer_id=customer_id,
@@ -293,9 +414,10 @@ def record_customer_payment(customer_id: int, amount, payment_mode="Cash", payme
             remaining = round2(remaining - take)
             applied_total = round2(applied_total + take)
 
-        # 2. Settle active unpaid/partial orders oldest first (order_date ASC, id ASC)
+        # 2. Settle active unpaid/partial invoices in this book oldest first
         unpaid_orders = Order.query.filter(
             Order.customer_id == customer_id,
+            Order.company_id == co,
             Order.payment_status.in_(["UNPAID", "PARTIALLY_PAID"]),
             Order.balance_amount > 0
         ).order_by(Order.order_date.asc(), Order.id.asc()).all()
@@ -308,6 +430,7 @@ def record_customer_payment(customer_id: int, amount, payment_mode="Cash", payme
                 continue
             take = min(due, remaining)
             alloc = PaymentAllocation(
+                company_id=co,
                 payment_id=cp.id,
                 order_id=order.id,
                 customer_id=customer_id,
@@ -330,7 +453,7 @@ def record_customer_payment(customer_id: int, amount, payment_mode="Cash", payme
     cp.remaining_advance = float(remaining)
     sync_customer_balance(customer_id)
     log_audit("RECORD_PAYMENT", "CustomerPayment", cp.receipt_no,
-              f"Customer #{customer_id}, Amt: Rs.{amt}, Applied: Rs.{applied_total}, RemAdv: Rs.{remaining}")
+              f"Book:{co}, Cust #{customer_id}, Amt: Rs.{amt}, Applied: Rs.{applied_total}, RemAdv: Rs.{remaining}")
     return cp
 
 
@@ -343,12 +466,10 @@ def reverse_customer_payment(payment_id: int):
     cust_id = cp.customer_id
     rno = cp.receipt_no
 
-    # Check if this payment was used as advance adjustment on an order
     order_adj_allocs = PaymentAllocation.query.filter_by(payment_id=cp.id, allocation_kind="ORDER_ADJUST").all()
     if order_adj_allocs:
-        raise ValueError("This deposit was already adjusted against an order. Cancel that order first to reverse.")
+        raise ValueError("This deposit was already adjusted against an invoice. Void/cancel that invoice first to reverse.")
 
-    # Restore dues on allocated orders
     for alloc in list(cp.allocations):
         if alloc.allocation_target == "ORDER" and alloc.order_id:
             order = Order.query.get(alloc.order_id)
@@ -373,7 +494,7 @@ def reverse_customer_payment(payment_id: int):
 
 
 def apply_order_advance_adjustment(order: Order, adjust_requested):
-    """Consumes opening_advance first, then oldest CustomerPayments with remaining_advance > 0."""
+    """Consumes opening_advance first, then oldest CustomerPayments in the order's book with remaining_advance > 0."""
     req = round2(adjust_requested)
     if req <= D_ZERO:
         return D_ZERO
@@ -382,7 +503,8 @@ def apply_order_advance_adjustment(order: Order, adjust_requested):
     if not cust:
         return D_ZERO
 
-    summary = get_customer_ledger_summary(cust.id)
+    co = (order.company_id or "CASH").upper()
+    summary = get_customer_ledger_summary(cust.id, company_id=co)
     avail = to_dec(summary.get("advance_balance", 0))
     to_consume = min(req, avail, to_dec(order.grand_total))
     if to_consume <= D_ZERO:
@@ -390,14 +512,27 @@ def apply_order_advance_adjustment(order: Order, adjust_requested):
 
     remaining = to_consume
 
-    # 1. Opening advance first
-    ob_type = (cust.opening_balance_type or "COLLECT").upper()
+    # 1. Opening advance first for that book
+    if co == "GST":
+        ob_type = (cust.opening_gst_type or "COLLECT").upper()
+        ob_bal = to_dec(cust.opening_gst or 0)
+        ob_used = to_dec(cust.opening_gst_advance_used or 0)
+    else:
+        ob_type = (cust.opening_balance_type or "COLLECT").upper()
+        ob_bal = to_dec(cust.opening_balance or 0)
+        ob_used = to_dec(cust.opening_advance_used or 0)
+
     if ob_type == "PAY":
-        ob_avail = round2(max(D_ZERO, to_dec(cust.opening_balance or 0) - to_dec(cust.opening_advance_used or 0)))
+        ob_avail = round2(max(D_ZERO, ob_bal - ob_used))
         if ob_avail > D_ZERO and remaining > D_ZERO:
             take = min(ob_avail, remaining)
-            cust.opening_advance_used = float(round2(to_dec(cust.opening_advance_used or 0) + take))
+            new_used = float(round2(ob_used + take))
+            if co == "GST":
+                cust.opening_gst_advance_used = new_used
+            else:
+                cust.opening_advance_used = new_used
             alloc = PaymentAllocation(
+                company_id=co,
                 payment_id=None,
                 order_id=order.id,
                 customer_id=cust.id,
@@ -408,9 +543,10 @@ def apply_order_advance_adjustment(order: Order, adjust_requested):
             db.session.add(alloc)
             remaining = round2(remaining - take)
 
-    # 2. Oldest CustomerPayment records with remaining_advance > 0
+    # 2. Oldest CustomerPayment records in that book
     adv_payments = CustomerPayment.query.filter(
         CustomerPayment.customer_id == cust.id,
+        CustomerPayment.company_id == co,
         CustomerPayment.remaining_advance > 0
     ).order_by(CustomerPayment.payment_date.asc(), CustomerPayment.id.asc()).all()
 
@@ -422,6 +558,7 @@ def apply_order_advance_adjustment(order: Order, adjust_requested):
         p.remaining_advance = float(round2(p_rem - take))
         p.applied_amount = float(round2(to_dec(p.applied_amount or 0) + take))
         alloc = PaymentAllocation(
+            company_id=co,
             payment_id=p.id,
             order_id=order.id,
             customer_id=cust.id,
@@ -439,28 +576,21 @@ def apply_order_advance_adjustment(order: Order, adjust_requested):
 
 # ----------------- VOID / CANCEL ORDER (ATOMIC REVERSAL) -----------------
 def void_cancel_order(order_id: int):
-    """
-    Atomically cancels/voids an order:
-    (1) converts direct order receipts into customer advance payment record (CANCEL_REFUND)
-    (2) deletes linked payment_allocations and restores payment remaining_advance / opening_advance_used
-    (3) deletes ORDER_AUTO / WALKIN_RETAIL stock-out transactions
-    (4) resets linked credit_work_entries back to UNBILLED
-    (5) sets order payment_status='CANCELLED', job_status='CANCELLED', balance_amount=0
-    """
     order = Order.query.get(order_id)
     if not order:
-        raise ValueError("Order not found.")
+        raise ValueError("Invoice not found.")
     if order.payment_status == "CANCELLED":
-        raise ValueError("Order is already cancelled.")
+        raise ValueError("Invoice is already cancelled.")
 
     cust = Customer.query.get(order.customer_id)
+    co = (order.company_id or "CASH").upper()
 
-    # 1. Convert direct receipts into CANCEL_REFUND advance credit
     direct_total = sum((to_dec(r.amount) for r in order.payments), D_ZERO)
     if direct_total > D_ZERO:
         rno = get_next_receipt_no("CANCEL_REFUND")
         refund_cp = CustomerPayment(
             receipt_no=rno,
+            company_id=co,
             customer_id=order.customer_id,
             payment_type="CANCEL_REFUND",
             amount=float(round2(direct_total)),
@@ -468,14 +598,13 @@ def void_cancel_order(order_id: int):
             remaining_advance=float(round2(direct_total)),
             payment_mode="Advance Credit",
             reference_no=order.job_number,
-            notes=f"Auto-converted receipt from cancelled order {order.job_number}",
+            notes=f"Auto-converted receipt from cancelled invoice {order.job_number}",
             payment_date=date.today()
         )
         db.session.add(refund_cp)
     for r in list(order.payments):
         db.session.delete(r)
 
-    # 2. Delete linked PaymentAllocations & restore remaining_advance
     allocs = PaymentAllocation.query.filter_by(order_id=order.id).all()
     for a in allocs:
         amt = to_dec(a.amount)
@@ -485,23 +614,22 @@ def void_cancel_order(order_id: int):
                 cp.remaining_advance = float(round2(to_dec(cp.remaining_advance or 0) + amt))
                 cp.applied_amount = float(round2(max(D_ZERO, to_dec(cp.applied_amount or 0) - amt)))
         elif a.allocation_kind == "ORDER_ADJUST" and cust:
-            # Restore opening_advance_used
-            cust.opening_advance_used = float(round2(max(D_ZERO, to_dec(cust.opening_advance_used or 0) - amt)))
+            if (a.company_id or co) == "GST":
+                cust.opening_gst_advance_used = float(round2(max(D_ZERO, to_dec(cust.opening_gst_advance_used or 0) - amt)))
+            else:
+                cust.opening_advance_used = float(round2(max(D_ZERO, to_dec(cust.opening_advance_used or 0) - amt)))
         db.session.delete(a)
 
-    # 3. Delete auto stock-out transactions
     StockTransaction.query.filter(
         StockTransaction.ref_id == order.id,
         StockTransaction.source.in_(["ORDER_AUTO", "WALKIN_RETAIL"])
     ).delete(synchronize_session=False)
 
-    # 4. Reset linked credit work entries back to UNBILLED
     cw_entries = CreditWorkEntry.query.filter_by(billed_order_id=order.id).all()
     for cw in cw_entries:
         cw.status = "UNBILLED"
         cw.billed_order_id = None
 
-    # 5. Mark order cancelled
     order.deposit_adjusted = 0.0
     order.direct_paid = 0.0
     order.allocated_paid = 0.0
@@ -512,19 +640,32 @@ def void_cancel_order(order_id: int):
 
     db.session.flush()
     sync_customer_balance(order.customer_id)
-    log_audit("VOID_ORDER", "Order", order.job_number, f"Cancelled order {order.job_number}; refunded Rs.{direct_total} to advance")
+    log_audit("VOID_ORDER", "Order", order.job_number, f"Cancelled invoice {order.job_number}; refunded Rs.{direct_total} to advance")
     return order
 
 
 # ----------------- SUPPLIER LEDGER -----------------
-def get_supplier_ledger(supplier_id: int) -> dict:
+def get_supplier_ledger(supplier_id: int, company_id: str = None) -> dict:
     sup = Supplier.query.get(supplier_id)
     if not sup:
         return {}
 
-    opening = round2(sup.opening_payable or 0)
-    purchases = Purchase.query.filter_by(supplier_id=sup.id).order_by(Purchase.purchase_date.asc(), Purchase.id.asc()).all()
-    payments = SupplierPayment.query.filter_by(supplier_id=sup.id).order_by(SupplierPayment.payment_date.asc(), SupplierPayment.id.asc()).all()
+    co = (company_id or get_active_company_id() or "CASH").upper()
+    if co not in ("CASH", "GST", "ALL"):
+        co = "CASH"
+
+    opening = round2(sup.opening_gst_payable or 0) if co == "GST" else (
+        round2(to_dec(sup.opening_payable or 0) + to_dec(sup.opening_gst_payable or 0)) if co == "ALL" else round2(sup.opening_payable or 0)
+    )
+
+    p_q = Purchase.query.filter_by(supplier_id=sup.id)
+    sp_q = SupplierPayment.query.filter_by(supplier_id=sup.id)
+    if co in ("CASH", "GST"):
+        p_q = p_q.filter_by(company_id=co)
+        sp_q = sp_q.filter_by(company_id=co)
+
+    purchases = p_q.order_by(Purchase.purchase_date.asc(), Purchase.id.asc()).all()
+    payments = sp_q.order_by(SupplierPayment.payment_date.asc(), SupplierPayment.id.asc()).all()
 
     total_purchases = sum((to_dec(p.grand_total) for p in purchases), D_ZERO)
     total_paid_on_pur = sum((to_dec(p.paid_amount) for p in purchases), D_ZERO)
@@ -533,7 +674,7 @@ def get_supplier_ledger(supplier_id: int) -> dict:
 
     rows = []
     if opening > D_ZERO:
-        rows.append({"date": sup.created_at.date() if sup.created_at else date.today(), "ref": "OPENING", "particulars": "Opening Payable", "credit": float(opening), "debit": 0.0})
+        rows.append({"date": sup.created_at.date() if sup.created_at else date.today(), "ref": f"OPEN-{co}", "particulars": f"Opening Payable ({co})", "credit": float(opening), "debit": 0.0})
     for p in purchases:
         rows.append({"date": p.purchase_date, "ref": p.purchase_no, "particulars": f"Purchase: {p.description or p.bill_ref or 'Material'}", "credit": float(round2(p.grand_total)), "debit": 0.0})
         if to_dec(p.paid_amount) > D_ZERO:
@@ -549,6 +690,7 @@ def get_supplier_ledger(supplier_id: int) -> dict:
 
     return {
         "supplier": sup,
+        "company_id": co,
         "opening_payable": float(opening),
         "total_purchases": float(round2(total_purchases)),
         "total_paid": float(round2(total_paid_on_pur + total_sup_payments)),
@@ -557,11 +699,17 @@ def get_supplier_ledger(supplier_id: int) -> dict:
     }
 
 
-# ----------------- OPERATIONAL PROFIT & LOSS (NO GST REGISTERS) -----------------
-def compute_operational_pnl(start_date=None, end_date=None) -> dict:
+# ----------------- OPERATIONAL P&L + OPTIONAL GST REGISTERS -----------------
+def compute_operational_pnl(start_date=None, end_date=None, company_id=None) -> dict:
+    co = (company_id or get_active_company_id() or "CASH").upper()
     o_q = Order.query.filter(Order.payment_status != "CANCELLED")
     e_q = Expense.query
     p_q = Purchase.query
+
+    if co in ("CASH", "GST"):
+        o_q = o_q.filter(Order.company_id == co)
+        e_q = e_q.filter(Expense.company_id == co)
+        p_q = p_q.filter(Purchase.company_id == co)
 
     if start_date:
         o_q = o_q.filter(db.func.date(Order.order_date) >= start_date)
@@ -577,13 +725,18 @@ def compute_operational_pnl(start_date=None, end_date=None) -> dict:
     purchases = p_q.all()
 
     net_sales = D_ZERO
+    output_gst = D_ZERO
     consumed_media_cost = D_ZERO
     printing_cost = D_ZERO
     incomplete_orders = []
 
     for o in orders:
-        taxable = round2(max(D_ZERO, to_dec(o.subtotal) + to_dec(o.bill_design_charges or 0) - to_dec(o.discount)))
+        if o.taxable_amount and to_dec(o.taxable_amount) > D_ZERO:
+            taxable = to_dec(o.taxable_amount)
+        else:
+            taxable = round2(max(D_ZERO, to_dec(o.subtotal) + to_dec(o.bill_design_charges or 0) - to_dec(o.discount)))
         net_sales += taxable
+        output_gst += to_dec(o.gst_amount or 0)
         consumed_media_cost += to_dec(o.media_cost or 0)
         printing_cost += to_dec(o.printing_cost or 0)
         if not o.costing_complete and len(o.flex_items) > 0:
@@ -598,14 +751,18 @@ def compute_operational_pnl(start_date=None, end_date=None) -> dict:
         total_expenses += amt
         expense_breakdown[ex.category] = float(round2(to_dec(expense_breakdown.get(ex.category, 0)) + amt))
 
-    # Non-inventory purchases (purchases NOT linked to stock_item_id, avoiding double-counting!)
-    non_inv_purchases = sum((to_dec(p.grand_total) for p in purchases if not p.stock_item_id), D_ZERO)
+    non_inv_purchases = sum((to_dec(p.subtotal) + to_dec(p.other_charges or 0) for p in purchases if not p.stock_item_id), D_ZERO)
+    input_gst = sum((to_dec(p.gst_amount or 0) for p in purchases), D_ZERO)
 
     net_profit = round2(gross_profit - total_expenses - non_inv_purchases)
 
     return {
+        "company_id": co,
         "order_count": len(orders),
         "net_sales": float(round2(net_sales)),
+        "output_gst": float(round2(output_gst)),
+        "input_gst": float(round2(input_gst)),
+        "net_gst_payable": float(round2(output_gst - input_gst)),
         "consumed_media_cost": float(round2(consumed_media_cost)),
         "printing_cost": float(round2(printing_cost)),
         "gross_profit": float(gross_profit),
@@ -617,32 +774,63 @@ def compute_operational_pnl(start_date=None, end_date=None) -> dict:
     }
 
 
+def compute_gst_registers(start_date=None, end_date=None) -> dict:
+    """Computes GST Sales Register & GST Purchase Register (Input ITC) cleanly for optional GST reporting."""
+    sq = Order.query.filter(Order.payment_status != "CANCELLED", db.or_(Order.company_id == "GST", Order.gst_amount > 0))
+    pq = Purchase.query.filter(db.or_(Purchase.company_id == "GST", Purchase.gst_amount > 0))
+    if start_date:
+        sq = sq.filter(db.func.date(Order.order_date) >= start_date)
+        pq = pq.filter(Purchase.purchase_date >= start_date)
+    if end_date:
+        sq = sq.filter(db.func.date(Order.order_date) <= end_date)
+        pq = pq.filter(Purchase.purchase_date <= end_date)
+
+    sales_rows = sq.order_by(Order.order_date.asc(), Order.id.asc()).all()
+    purchase_rows = pq.order_by(Purchase.purchase_date.asc(), Purchase.id.asc()).all()
+
+    s_tot = {
+        "count": len(sales_rows),
+        "taxable": float(round2(sum((to_dec(o.taxable_amount or o.subtotal) for o in sales_rows), D_ZERO))),
+        "cgst": float(round2(sum((to_dec(o.cgst or 0) for o in sales_rows), D_ZERO))),
+        "sgst": float(round2(sum((to_dec(o.sgst or 0) for o in sales_rows), D_ZERO))),
+        "igst": float(round2(sum((to_dec(o.igst or 0) for o in sales_rows), D_ZERO))),
+        "total_gst": float(round2(sum((to_dec(o.gst_amount or 0) for o in sales_rows), D_ZERO))),
+        "grand_total": float(round2(sum((to_dec(o.grand_total or 0) for o in sales_rows), D_ZERO))),
+    }
+    p_tot = {
+        "count": len(purchase_rows),
+        "subtotal": float(round2(sum((to_dec(p.subtotal or 0) for p in purchase_rows), D_ZERO))),
+        "cgst": float(round2(sum((to_dec(p.cgst or 0) for p in purchase_rows), D_ZERO))),
+        "sgst": float(round2(sum((to_dec(p.sgst or 0) for p in purchase_rows), D_ZERO))),
+        "igst": float(round2(sum((to_dec(p.igst or 0) for p in purchase_rows), D_ZERO))),
+        "total_gst": float(round2(sum((to_dec(p.gst_amount or 0) for p in purchase_rows), D_ZERO))),
+        "total_amount": float(round2(sum((to_dec(p.grand_total or 0) for p in purchase_rows), D_ZERO))),
+    }
+    return {"sales": sales_rows, "sales_totals": s_tot, "purchases": purchase_rows, "purchase_totals": p_tot}
+
+
 # ----------------- WHATSAPP TEMPLATES -----------------
 def render_whatsapp_url(template_key: str, phone: str, context: dict) -> str:
     tpl = WhatsAppTemplate.query.filter_by(template_key=template_key).first()
-    profile = CompanyProfile.query.first()
-    company_name = profile.company_name if profile else "PRINTER FLEX ERP"
-
-    default_body = "Namaste {customer}! Update from {company}."
-    body = tpl.body if tpl else default_body
-
-    safe_ctx = {
-        "customer": context.get("customer", "Customer"),
-        "invoice_no": context.get("invoice_no", ""),
-        "receipt_no": context.get("receipt_no", ""),
-        "date": context.get("date", date.today().strftime("%d-%b-%Y")),
-        "total": context.get("total", "0.00"),
-        "amount": context.get("amount", "0.00"),
-        "due": context.get("due", "0.00"),
-        "mode": context.get("mode", "Cash"),
-        "company": company_name
+    body = tpl.body if tpl else "Hello {customer}, update from {company}."
+    book = get_book_profile(context.get("company_id"))
+    data = {
+        "company": book["name"],
+        "customer": "",
+        "invoice_no": "",
+        "receipt_no": "",
+        "date": date.today().strftime("%d-%b-%Y"),
+        "amount": "0.00",
+        "total": "0.00",
+        "due": "0.00",
+        "mode": "Cash",
+        **{k: str(v) for k, v in context.items()}
     }
-    try:
-        text = body.format(**safe_ctx)
-    except Exception:
-        text = body
+    text = body
+    for k, v in data.items():
+        text = text.replace(f"{{{k}}}", v)
 
-    clean_phone = "".join(ch for ch in (phone or "") if ch.isdigit())
-    if len(clean_phone) == 10:
-        clean_phone = "91" + clean_phone
-    return f"https://wa.me/{clean_phone}?text={quote(text)}"
+    digits = "".join(ch for ch in (phone or "") if ch.isdigit())
+    if len(digits) == 10:
+        digits = "91" + digits
+    return f"https://wa.me/{digits}?text={quote(text)}" if digits else f"https://wa.me/?text={quote(text)}"

@@ -47,6 +47,16 @@ function onCustomerSelected(customerId) {
             document.getElementById('cust_balance_badge').innerText = `₹${(cust.balance || 0).toLocaleString('en-IN', {minimumFractionDigits: 2})}`;
             document.getElementById('cust_gst_badge').innerText = cust.gstin || 'Not Provided';
 
+            // Auto-suggest GST kind (CGST-SGST vs IGST) based on customer state vs active book state
+            const gstKindSel = document.getElementById('calc_gst_kind');
+            if (gstKindSel && typeof COMPANY_BOOK_STATE !== 'undefined' && COMPANY_BOOK_STATE && cust.state) {
+                if (cust.state.trim().toLowerCase() !== COMPANY_BOOK_STATE.trim().toLowerCase()) {
+                    gstKindSel.value = 'IGST';
+                } else {
+                    gstKindSel.value = 'CGST-SGST';
+                }
+            }
+
             currentCustomerMediaRates = cust.media_rates || {};
             currentCustomerAdvance = cust.advance_balance || 0.0;
 
@@ -587,6 +597,24 @@ function renderOtherRows() {
 }
 
 // ----------------- GRAND TOTAL & SETTLEMENT ENGINE -----------------
+function addMultipleFlexRows(n) {
+    for (let i = 0; i < (n || 5); i++) addFlexRow();
+}
+function addMultipleDigitalRows(n) {
+    for (let i = 0; i < (n || 5); i++) addDigitalRow();
+}
+function onOrderBookChange(co) {
+    const gstSel = document.getElementById('calc_gst_percent');
+    if (gstSel) {
+        if (co === 'CASH') {
+            gstSel.value = '0';
+        } else if (parseFloat(gstSel.value || 0) === 0) {
+            gstSel.value = String(typeof DEFAULT_GST_RATE !== 'undefined' ? DEFAULT_GST_RATE : 18);
+        }
+    }
+    recalculateGrandTotal();
+}
+
 function recalculateGrandTotal() {
     const flexSum = flexRows.reduce((acc, r) => acc + (r.total_amount || 0), 0);
     const digitalSum = digitalRows.reduce((acc, r) => acc + (r.total_amount || 0), 0);
@@ -606,13 +634,48 @@ function recalculateGrandTotal() {
     const billDesign = billDesignInp ? (parseFloat(billDesignInp.value) || 0.0) : 0.0;
 
     const discount = parseFloat(document.getElementById('calc_discount').value) || 0.0;
-    const taxableAmount = Math.max(0, subtotal + billDesign - discount);
+    const netAmount = Math.max(0, subtotal + billDesign - discount);
 
     const gstPercent = parseFloat(document.getElementById('calc_gst_percent').value) || 0.0;
-    const gstAmount = Math.round((taxableAmount * (gstPercent / 100.0)) * 100) / 100;
-    document.getElementById('calc_gst_amount').value = gstAmount.toFixed(2);
+    const treatSel = document.getElementById('calc_gst_treatment');
+    const treatment = treatSel ? treatSel.value : 'Exclusive';
+    const kindSel = document.getElementById('calc_gst_kind');
+    const gstKind = kindSel ? kindSel.value : 'CGST-SGST';
 
-    const grandTotal = Math.round((taxableAmount + gstAmount) * 100) / 100;
+    let taxableAmount = netAmount;
+    let gstAmount = 0.0;
+    let grandTotal = netAmount;
+
+    if (gstPercent > 0) {
+        if (treatment === 'Inclusive') {
+            taxableAmount = Math.round((netAmount / (1.0 + gstPercent / 100.0)) * 100) / 100;
+            gstAmount = Math.round((netAmount - taxableAmount) * 100) / 100;
+            grandTotal = Math.round(netAmount * 100) / 100;
+        } else {
+            taxableAmount = Math.round(netAmount * 100) / 100;
+            gstAmount = Math.round((taxableAmount * (gstPercent / 100.0)) * 100) / 100;
+            grandTotal = Math.round((taxableAmount + gstAmount) * 100) / 100;
+        }
+    }
+
+    const taxInp = document.getElementById('calc_taxable_amount');
+    if (taxInp) taxInp.value = taxableAmount.toFixed(2);
+
+    const splitPreview = document.getElementById('gst_split_preview');
+    if (splitPreview) {
+        if (gstAmount > 0) {
+            if (gstKind === 'IGST') {
+                splitPreview.innerText = `IGST (${gstPercent}%): ₹${gstAmount.toFixed(2)}`;
+            } else {
+                const half = (gstAmount / 2.0).toFixed(2);
+                splitPreview.innerText = `CGST (${gstPercent/2}%): ₹${half} + SGST (${gstPercent/2}%): ₹${half}`;
+            }
+        } else {
+            splitPreview.innerText = 'Non-GST / 0% Tax';
+        }
+    }
+
+    document.getElementById('calc_gst_amount').value = gstAmount.toFixed(2);
     document.getElementById('calc_grand_total').value = grandTotal.toFixed(2);
 
     recalculateBalance();
@@ -706,7 +769,7 @@ document.getElementById('orderForm').addEventListener('submit', function(e) {
     const customerId = document.getElementById('customer_id').value;
     if (!customerId) {
         e.preventDefault();
-        alert("Please select a customer for this Job Card.");
+        alert("Please select a customer for this Order / Invoice.");
         return;
     }
 

@@ -312,3 +312,77 @@ def test_06_universal_excel_pdf_exports_bulk_actions_and_updater(client):
         prof = erp_app.CompanyProfile.query.first()
         assert prof.demo_data_cleared is True
 
+
+def test_07_dual_book_gst_media_and_batch_workflows(client):
+    from calculations import calc_order_totals
+    from models import User
+    # 1. Shared Media & Rate Master 4 tiles + add media + exports
+    for cat in ["flex", "digital", "offset", "all"]:
+        assert client.get(f"/media?category={cat}").status_code == 200
+    assert client.post("/media/add", data={
+        "category": "flex", "name": "Frontlit 380 GSM", "default_rate": "16",
+        "unit": "sqft", "gst_rate": "18", "hsn_sac": "4911"
+    }, follow_redirects=True).status_code == 200
+    assert client.get("/export/media/excel").status_code == 200
+    assert client.get("/export/media/pdf").status_code == 200
+
+    # Ensure a test customer exists after demo clear
+    with erp_app.app.app_context():
+        c = Customer.query.first()
+        if not c:
+            c = Customer(name="GST Test Client", phone="9876501234", state="Maharashtra", gstin="27ABCDE1234F1Z5")
+            erp_app.db.session.add(c)
+            erp_app.db.session.commit()
+        cid = c.id
+
+    # 2. Switch to GST Book, verify Exclusive CGST+SGST & Inclusive IGST math + create GST order
+    assert client.get("/switch-company/GST", follow_redirects=True).status_code == 200
+
+    ex_tot = calc_order_totals(1000, discount=0, gst_percent=18, company_id="GST", gst_treatment="Exclusive", gst_kind="CGST-SGST")
+    assert ex_tot["taxable_amount"] == 1000.0
+    assert ex_tot["cgst"] == 90.0 and ex_tot["sgst"] == 90.0 and ex_tot["igst"] == 0.0
+    assert ex_tot["grand_total"] == 1180.0
+
+    inc_tot = calc_order_totals(1180, discount=0, gst_percent=18, company_id="GST", gst_treatment="Inclusive", gst_kind="IGST")
+    assert inc_tot["taxable_amount"] == 1000.0
+    assert inc_tot["igst"] == 180.0 and inc_tot["cgst"] == 0.0
+    assert inc_tot["grand_total"] == 1180.0
+
+    other_items = json.dumps([{"item_name": "GST Signage Board", "job_name": "GST Test", "specification": "ACP", "quantity": 1, "rate_per_unit": 1000.0, "total_amount": 1000.0}])
+    r = client.post("/orders/new", data={
+        "customer_id": cid, "company_id": "GST", "job_name": "GST Test Job",
+        "flex_items_json": "[]", "digital_items_json": "[]",
+        "offset_items_json": "[]", "other_items_json": other_items,
+        "bill_design_charges": "0", "discount": "0",
+        "gst_percent": "18", "gst_treatment": "Exclusive", "gst_kind": "CGST-SGST",
+        "advance_paid": "180", "payment_mode": "UPI"
+    }, follow_redirects=True)
+    assert r.status_code == 200
+
+    # 3. Verify GST Registers & Reports page & Ledger book tabs & Deposits
+    assert client.get("/reports").status_code == 200
+    assert client.get(f"/customers/{cid}/ledger?book=GST").status_code == 200
+    assert client.get(f"/customers/{cid}/ledger?book=ALL").status_code == 200
+    assert client.get("/deposits", follow_redirects=True).status_code == 200
+
+    # 4. Multi-row Credit Work batch entry in GST book + Switch back to CASH
+    cw_rows = json.dumps([
+        {"category": "flex", "media_name": "Normal Flex (240 GSM)", "description": "Board A", "width": 5, "height": 4, "unit": "ft", "quantity": 1, "rate": 10},
+        {"category": "other", "media_name": "", "description": "Designing", "width": 0, "height": 0, "unit": "job", "quantity": 1, "rate": 250}
+    ])
+    assert client.post("/credit-work/add", data={
+        "customer_id": cid, "work_date": "2026-12-08", "category": "flex", "entries_json": cw_rows
+    }, follow_redirects=True).status_code == 200
+
+    assert client.get("/switch-company/CASH", follow_redirects=True).status_code == 200
+
+    # 5. Operator module permissions update route
+    with erp_app.app.app_context():
+        op = User.query.filter_by(role="OPERATOR").first()
+        op_id = op.id if op else None
+    if op_id:
+        assert client.post(f"/users/{op_id}/permissions", data={
+            "permissions": ["dashboard", "new-order", "invoices", "media"]
+        }, follow_redirects=True).status_code == 200
+
+

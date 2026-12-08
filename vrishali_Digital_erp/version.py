@@ -1,17 +1,15 @@
 APP_NAME = "vrishali_Digital_erp"
 APP_DISPLAY_NAME = "vrishali_Digital_erp"
-APP_VERSION = "2.1.2"
+APP_VERSION = "2.2.0"
 DEFAULT_GITHUB_REPO = "beyondexcelsolution-web/Projects"
 RELEASE_TAG_PREFIX = "vderp-v"
 INSTALLER_ASSET_KEYWORD = "vrishali_Digital_erp"
 
 CURRENT_VERSION_CHANGES = [
-    "In-place silent app overwrite: updates replace only existing app files with zero new-install wizard and zero database changes.",
-    "Update alert kept cleanly on Software Updates page only (no banners on other pages).",
-    "Rebranded desktop app, icons, and reports to vrishali_Digital_erp with Vrishali Digital (VD) logo.",
-    "Added 1-Click Excel (.xlsx) and PDF (.pdf) export across every page and ledger.",
-    "Added Select All / Multiple Select with Bulk Edit & Save and Bulk Delete across all tables.",
-    "Added 1-Click Clear Dummy Data & Fresh Clean Start utility in Settings & Dashboard.",
-    "Added 2-Mode Workspace (Billing Counter Mode vs Full Admin ERP), Walk-in Quick Bill, Quotations, Credit Work Register, FIFO Payments, Stock Roll Auto-Consumption, Suppliers, Expenses, Operational P&L, HR Salary & SQLite Backup/Restore.",
-    "Built-in automatic update alerts with 1-click download and automatic installer wizard launch."
+    "Aligned all module columns, workflows & terminology with Vrishali Digital reference (New Order / Invoice, Invoice History, Pending Receivables, Payment Entry, Advance Deposit, Media & Rate Master, Multi-row Credit Work).",
+    "Added optional Client-Controlled Dual Books switcher (Cash / Non-GST Book vs GST Tax Book) across Billing, Walk-in Bill, Payments, Suppliers, Credit Work, Ledgers & P&L.",
+    "Added full GST options: Exclusive vs Inclusive calculation, CGST+SGST vs IGST auto-suggested by state, HSN/SAC codes, and GST Sales & Purchase Input ITC Registers.",
+    "Added dedicated Shared Media & Rate Master (4 category tiles: Flex, Digital, Offset, All) shared cleanly across Cash & GST books.",
+    "Added Batch Multi-Row Credit Work Entry (+ Add Row / + Add 5 Rows), Operator Module Permissions, Legacy v0.x JSON Backup Importer & Excel Estimate Target / Ledger Balance Modes.",
+    "Preserved light frosted-glass VD design, universal Excel/PDF exports, Select All Bulk Actions, Clear Dummy Data & 1-click Silent Overwrite Updater (data stays untouched)."
 ]

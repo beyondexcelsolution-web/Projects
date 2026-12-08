@@ -28,7 +28,11 @@
                 <input type="text" name="company_name" placeholder="Firm / Company Name" class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl outline-none">
                 <div class="grid grid-cols-2 gap-2">
                     <input type="text" name="phone" placeholder="Phone (Dummy)" class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl outline-none">
-                    <input type="number" step="0.01" name="opening_payable" placeholder="Opening Payable ₹" class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl font-bold outline-none">
+                    <input type="text" name="state" placeholder="State (e.g. Maharashtra)" class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl outline-none">
+                </div>
+                <div class="grid grid-cols-2 gap-2">
+                    <input type="number" step="0.01" name="opening_payable" placeholder="Cash Opening ₹" class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl font-bold outline-none">
+                    <input type="number" step="0.01" name="opening_gst_payable" placeholder="GST Opening ₹" class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl font-bold outline-none">
                 </div>
                 <input type="text" name="gstin" placeholder="GSTIN (Optional)" class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl font-mono outline-none">
                 <button type="submit" class="w-full py-2.5 bg-sky-600 hover:bg-sky-700 text-white font-extrabold rounded-xl shadow-sm">Save Supplier</button>
@@ -49,9 +53,22 @@
                 </div>
                 <input type="text" name="description" required placeholder="Material / Roll Description *" class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl outline-none">
                 <div class="grid grid-cols-3 gap-2">
-                    <input type="number" step="0.01" name="subtotal" required placeholder="Bill Amt ₹" class="w-full px-2.5 py-2 bg-slate-50 border border-slate-200 rounded-xl font-bold outline-none">
+                    <input type="number" step="0.01" name="subtotal" required placeholder="Taxable ₹" class="w-full px-2.5 py-2 bg-slate-50 border border-slate-200 rounded-xl font-bold outline-none">
                     <input type="number" step="0.01" name="other_charges" value="0" placeholder="Transport ₹" class="w-full px-2.5 py-2 bg-slate-50 border border-slate-200 rounded-xl outline-none">
                     <input type="number" step="0.01" name="paid_amount" value="0" placeholder="Paid Now ₹" class="w-full px-2.5 py-2 bg-slate-50 border border-slate-200 rounded-xl font-bold text-emerald-700 outline-none">
+                </div>
+                <div class="grid grid-cols-2 gap-2">
+                    <select name="gst_rate" class="w-full px-2.5 py-1.5 bg-indigo-50/60 border border-indigo-200 rounded-xl font-bold outline-none">
+                        <option value="0" {% if active_company != 'GST' %}selected{% endif %}>GST 0% (Non-GST Purchase)</option>
+                        <option value="5">GST 5% (Input ITC)</option>
+                        <option value="12">GST 12% (Input ITC)</option>
+                        <option value="18" {% if active_company == 'GST' %}selected{% endif %}>GST 18% (Input ITC)</option>
+                        <option value="28">GST 28% (Input ITC)</option>
+                    </select>
+                    <select name="gst_kind" class="w-full px-2.5 py-1.5 bg-indigo-50/60 border border-indigo-200 rounded-xl font-bold outline-none">
+                        <option value="CGST-SGST">CGST + SGST</option>
+                        <option value="IGST">IGST</option>
+                    </select>
                 </div>
                 <div class="grid grid-cols-3 gap-2 pt-1 border-t border-slate-100">
                     <select name="stock_item_id" class="col-span-2 px-2 py-1.5 bg-teal-50 border border-teal-200 rounded-xl text-[11px] font-semibold outline-none">

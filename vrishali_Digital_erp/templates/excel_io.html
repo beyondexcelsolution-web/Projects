@@ -1,103 +1,121 @@
 {% extends 'base.html' %}
-{% block title %}Excel Import & Export - PRINTER FLEX ERP{% endblock %}
+{% block title %}Excel Import / Export & Legacy Migration - vrishali_Digital_erp{% endblock %}
 {% block content %}
 <div class="space-y-6">
+    <!-- Header -->
     <div class="aesthetic-card p-5 bg-gradient-to-r from-white via-emerald-50/30 to-indigo-50/20 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-            <h1 class="text-2xl font-black text-slate-900">Excel (.xlsx) Data Migration &amp; Export</h1>
-            <p class="text-xs text-slate-500 mt-0.5">Safe 2-step Preview &amp; Atomic Commit Excel importer with automatic pre-import SQLite backup, template download, and full ERP export.</p>
+            <h1 class="text-2xl font-black text-slate-900">Excel Import / Export &amp; Migration</h1>
+            <p class="text-xs text-slate-500 mt-0.5">Download the formatted `.xlsx` template, export complete business books, or import historical Invoices, Quotations &amp; Ledger balances atomically.</p>
         </div>
-        <div class="flex flex-wrap gap-2">
-            <a href="{{ url_for('extra.download_excel_template') }}" class="px-4 py-2.5 bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 text-indigo-800 text-xs font-bold rounded-xl"><i class="fa-solid fa-download mr-1.5"></i> Download Blank Template</a>
-            <a href="{{ url_for('extra.export_all_excel') }}" class="px-4 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-xl shadow"><i class="fa-solid fa-file-excel mr-1.5"></i> Export All ERP Data</a>
+        <div class="flex flex-wrap gap-2 text-xs">
+            <a href="{{ url_for('extra.download_excel_template') }}" class="px-4 py-2.5 bg-white border border-slate-200 hover:bg-slate-50 text-slate-800 font-bold rounded-xl shadow-sm transition">
+                <i class="fa-solid fa-file-arrow-down mr-1.5 text-indigo-600"></i> Download Blank Template
+            </a>
+            <a href="{{ url_for('extra.export_all_excel') }}" class="px-4 py-2.5 bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 text-white font-extrabold rounded-xl shadow-md transition">
+                <i class="fa-solid fa-file-excel mr-1.5"></i> Export Complete Database (.xlsx)
+            </a>
         </div>
     </div>
 
-    <!-- 2-Step Importer Card -->
-    <div class="aesthetic-card p-6 space-y-5 text-xs">
-        <h2 class="text-sm font-extrabold text-slate-900 border-b pb-2"><i class="fa-solid fa-cloud-arrow-up text-emerald-600 mr-1.5"></i> Step 1: Upload &amp; Preview Workbook (.xlsx)</h2>
-        <div class="grid grid-cols-1 md:grid-cols-3 gap-4 items-end">
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 text-xs">
+        <!-- Excel Importer Card -->
+        <div class="lg:col-span-7 aesthetic-card p-5 space-y-4">
+            <h2 class="text-sm font-extrabold text-slate-900 border-b border-slate-100 pb-2">
+                <i class="fa-solid fa-file-import text-indigo-600 mr-1.5"></i> Atomic Excel Workbook Importer (.xlsx)
+            </h2>
+
             <div>
-                <label class="block font-bold text-slate-600 uppercase mb-1">Select Excel File (.xlsx)</label>
-                <input type="file" id="excelFileInput" accept=".xlsx" class="w-full p-2 bg-slate-50 border border-slate-200 rounded-xl font-semibold">
+                <label class="block font-bold text-slate-700 uppercase mb-1.5">Select Excel Workbook (.xlsx)</label>
+                <input type="file" id="excelFileInput" accept=".xlsx" class="w-full px-3 py-2.5 bg-slate-50 border border-dashed border-indigo-300 rounded-xl font-semibold">
             </div>
-            <div>
-                <label class="block font-bold text-slate-600 uppercase mb-1">Duplicate Policy</label>
-                <select id="optDuplicate" class="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl font-bold">
-                    <option value="SKIP" selected>SKIP existing Document_No</option>
-                    <option value="OVERWRITE">OVERWRITE existing Document_No</option>
-                </select>
+
+            <!-- 4 Client Reference Options (v0.8.9) -->
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 p-3.5 rounded-2xl bg-slate-50 border border-slate-200">
+                <div>
+                    <label class="block text-[10px] font-bold text-slate-600 uppercase mb-1">Duplicate Policy</label>
+                    <select id="optDuplicate" class="w-full px-2.5 py-2 bg-white border border-slate-200 rounded-xl font-bold outline-none">
+                        <option value="SKIP" selected>Skip Existing Doc Numbers</option>
+                        <option value="OVERWRITE">Overwrite Matching Invoices</option>
+                    </select>
+                </div>
+                <div>
+                    <label class="block text-[10px] font-bold text-slate-600 uppercase mb-1">Default Status (If Blank)</label>
+                    <select id="optUnpaid" class="w-full px-2.5 py-2 bg-white border border-slate-200 rounded-xl font-bold outline-none">
+                        <option value="UNPAID" selected>Unpaid (Receivable Due)</option>
+                        <option value="PAID">Mark Paid</option>
+                    </select>
+                </div>
+                <div>
+                    <label class="block text-[10px] font-bold text-slate-600 uppercase mb-1">Estimate Sheet Target</label>
+                    <select id="optEstimateTarget" class="w-full px-2.5 py-2 bg-white border border-slate-200 rounded-xl font-bold outline-none">
+                        <option value="CASH_INVOICE" selected>Import Estimates as Cash Invoices</option>
+                        <option value="QUOTATION">Import Estimates as Quotations</option>
+                    </select>
+                </div>
+                <div>
+                    <label class="block text-[10px] font-bold text-slate-600 uppercase mb-1">Ledger Opening Balance Mode</label>
+                    <select id="optLedgerMode" class="w-full px-2.5 py-2 bg-white border border-slate-200 rounded-xl font-bold outline-none">
+                        <option value="REFERENCE_ONLY" selected>Reference Only (Don't Change Opening)</option>
+                        <option value="SET_OPENING_BALANCE_DIFF">Adjust Opening to Match Net Closing Balance</option>
+                        <option value="SET_OPENING_BALANCE_EXACT">Set Opening Balance Directly from Sheet</option>
+                    </select>
+                </div>
             </div>
-            <div>
-                <label class="block font-bold text-slate-600 uppercase mb-1">Default Unspecified Status</label>
-                <select id="optUnpaid" class="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl font-bold">
-                    <option value="UNPAID" selected>UNPAID (Credit minus Deposit)</option>
-                    <option value="PAID">PAID (Full Settled)</option>
-                </select>
+
+            <div class="flex flex-wrap gap-3">
+                <button type="button" onclick="runExcelPreview()" class="px-5 py-2.5 bg-slate-900 hover:bg-slate-800 text-white font-bold rounded-xl shadow transition">
+                    <i class="fa-solid fa-magnifying-glass mr-1.5"></i> Preview Workbook
+                </button>
+                <button type="button" onclick="runExcelCommit()" class="px-5 py-2.5 bg-gradient-to-r from-pink-600 to-indigo-600 hover:from-pink-700 hover:to-indigo-700 text-white font-extrabold rounded-xl shadow transition">
+                    <i class="fa-solid fa-database mr-1.5"></i> Commit Atomic Import
+                </button>
             </div>
-        </div>
-        <div class="flex gap-3">
-            <button type="button" onclick="runExcelPreview()" class="px-5 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white font-extrabold rounded-xl shadow">
-                <i class="fa-solid fa-magnifying-glass mr-1.5"></i> Step 1: Preview &amp; Validate
-            </button>
-            <button type="button" id="btnCommitExcel" onclick="runExcelCommit()" class="hidden px-5 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold rounded-xl shadow">
-                <i class="fa-solid fa-check-double mr-1.5"></i> Step 2: Commit Import (Auto-Backup First)
-            </button>
+
+            <div id="excelPreviewBox" class="hidden space-y-3 pt-2 border-t border-slate-100"></div>
         </div>
 
-        <div id="excelPreviewResult" class="hidden space-y-3 pt-4 border-t border-slate-200"></div>
-    </div>
-
-    <!-- Import History Log -->
-    <div class="aesthetic-card overflow-hidden">
-        <div class="p-4 border-b border-slate-100 font-extrabold text-sm text-slate-900">Import History Log</div>
-        <table class="w-full text-left text-xs border-collapse">
-            <thead class="bg-slate-100/70 text-slate-600 uppercase text-[10px] font-bold">
-                <tr><th class="py-2.5 px-4">Date</th><th class="py-2.5 px-4">Filename</th><th class="py-2.5 px-4 text-center">Imported</th><th class="py-2.5 px-4 text-center">Skipped</th></tr>
-            </thead>
-            <tbody class="divide-y divide-slate-100">
-                {% for l in logs %}
-                <tr>
-                    <td class="py-2.5 px-4 text-slate-500">{{ l.created_at.strftime('%d-%b-%Y %H:%M') if l.created_at else '' }}</td>
-                    <td class="py-2.5 px-4 font-bold text-slate-800">{{ l.filename }}</td>
-                    <td class="py-2.5 px-4 text-center font-black text-emerald-600">{{ l.rows_imported }}</td>
-                    <td class="py-2.5 px-4 text-center font-bold text-amber-600">{{ l.rows_skipped }}</td>
-                </tr>
-                {% else %}
-                <tr><td colspan="4" class="py-6 text-center text-slate-400">No Excel imports performed yet.</td></tr>
-                {% endfor %}
-            </tbody>
-        </table>
+        <!-- Legacy JSON Migration Card (v0.x Support) -->
+        <div class="lg:col-span-5 aesthetic-card p-5 space-y-4 h-fit">
+            <h2 class="text-sm font-extrabold text-slate-900 border-b border-slate-100 pb-2">
+                <i class="fa-solid fa-code-branch text-pink-600 mr-1.5"></i> Legacy v0.x JSON Backup Migration
+            </h2>
+            <p class="text-[11px] text-slate-500 leading-relaxed">
+                Migrating from an older Vrishali Digital browser/JSON backup file? Upload the `.json` backup here — an automatic SQLite safety backup is taken before importing Customers, Invoices, Quotes &amp; Payments.
+            </p>
+            <div>
+                <label class="block font-bold text-slate-700 uppercase mb-1.5">Select Legacy Backup (.json)</label>
+                <input type="file" id="legacyJsonInput" accept=".json" class="w-full px-3 py-2.5 bg-slate-50 border border-dashed border-pink-300 rounded-xl font-semibold">
+            </div>
+            <button type="button" onclick="runLegacyJsonImport()" class="w-full py-2.5 bg-gradient-to-r from-rose-600 to-pink-600 hover:from-rose-700 hover:to-pink-700 text-white font-extrabold rounded-xl shadow transition">
+                <i class="fa-solid fa-upload mr-1.5"></i> Import Legacy JSON Backup
+            </button>
+            <div id="legacyJsonResult" class="hidden p-3 rounded-xl bg-slate-50 border text-[11px]"></div>
+        </div>
     </div>
 </div>
-{% endblock %}
 
-{% block extra_js %}
 <script>
 function runExcelPreview() {
     const inp = document.getElementById('excelFileInput');
-    if (!inp.files.length) { alert('Please select an .xlsx file first.'); return; }
+    if (!inp.files.length) { alert('Select an .xlsx file first.'); return; }
     const fd = new FormData();
     fd.append('file', inp.files[0]);
     fetch('/api/excel/preview', { method: 'POST', body: fd })
         .then(r => r.json())
         .then(res => {
-            const box = document.getElementById('excelPreviewResult');
+            const box = document.getElementById('excelPreviewBox');
             box.classList.remove('hidden');
             if (!res.success) {
-                box.innerHTML = `<div class="p-3 bg-rose-50 border border-rose-200 rounded-xl text-rose-800 font-bold">${res.message}</div>`;
-                document.getElementById('btnCommitExcel').classList.add('hidden');
+                box.innerHTML = `<div class="p-3 bg-rose-50 text-rose-700 rounded-xl font-bold">${res.error || res.message}</div>`;
                 return;
             }
-            document.getElementById('btnCommitExcel').classList.remove('hidden');
-            let warnHtml = (res.warnings || []).length ? `<div class="p-3 bg-amber-50 border border-amber-200 rounded-xl text-amber-900"><strong>Warnings:</strong><ul class="list-disc pl-5 mt-1">${res.warnings.map(w => `<li>${w}</li>`).join('')}</ul></div>` : '';
-            let rowsHtml = (res.preview_rows || []).map(r => `
-                <tr>
-                    <td class="p-2 font-bold">${r.document_no} ${r.is_duplicate ? '<span class="text-amber-600">(DUP)</span>' : ''}</td>
-                    <td class="p-2">${r.customer_name}</td>
-                    <td class="p-2 text-center">${r.items_count}</td>
-                    <td class="p-2 text-right font-bold">₹${r.grand_total.toFixed(2)}</td>
-                </tr>`).join('');
+            const warnHtml = (res.warnings && res.warnings.length)
+                ? `<div class="p-3 bg-amber-50 border border-amber-200 rounded-xl text-amber-800">${res.warnings.slice(0,8).join('<br>')}</div>`
+                : '';
+            const rowsHtml = (res.preview_rows || []).map(r =>
+                `<tr><td class="p-2 font-bold">${r.doc_no}</td><td class="p-2">${r.customer}</td><td class="p-2 text-center">${r.items}</td><td class="p-2 text-right font-bold">₹${Number(r.total||0).toFixed(2)}</td></tr>`
+            ).join('');
             box.innerHTML = `
                 <div class="grid grid-cols-4 gap-3 text-center">
                     <div class="p-3 bg-indigo-50 rounded-xl"><strong class="text-lg block">${res.invoices_count}</strong>Orders Found</div>
@@ -114,12 +132,14 @@ function runExcelPreview() {
 }
 function runExcelCommit() {
     const inp = document.getElementById('excelFileInput');
-    if (!inp.files.length) return;
+    if (!inp.files.length) { alert('Select an .xlsx file first.'); return; }
     if (!confirm('Proceed with atomic import? An automatic SQLite safety backup will be created first.')) return;
     const fd = new FormData();
     fd.append('file', inp.files[0]);
     fd.append('duplicate_policy', document.getElementById('optDuplicate').value);
     fd.append('default_unpaid_status', document.getElementById('optUnpaid').value);
+    fd.append('estimate_target', document.getElementById('optEstimateTarget').value);
+    fd.append('ledger_balance_mode', document.getElementById('optLedgerMode').value);
     fetch('/api/excel/commit', { method: 'POST', body: fd })
         .then(r => r.json())
         .then(res => {
@@ -128,6 +148,26 @@ function runExcelCommit() {
                 window.location.reload();
             } else {
                 alert('Import Failed: ' + (res.error || res.message));
+            }
+        });
+}
+function runLegacyJsonImport() {
+    const inp = document.getElementById('legacyJsonInput');
+    if (!inp.files.length) { alert('Select a .json backup file first.'); return; }
+    if (!confirm('Import legacy JSON backup? A safety SQLite backup will be created first.')) return;
+    const fd = new FormData();
+    fd.append('file', inp.files[0]);
+    fetch('/api/excel/legacy-json', { method: 'POST', body: fd })
+        .then(r => r.json())
+        .then(res => {
+            const box = document.getElementById('legacyJsonResult');
+            box.classList.remove('hidden');
+            if (res.success) {
+                box.className = 'p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-[11px] font-bold';
+                box.innerText = res.message || `Imported Customers: ${res.customers || 0}, Orders: ${res.orders || 0}`;
+            } else {
+                box.className = 'p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-[11px] font-bold';
+                box.innerText = res.message || res.error || 'Legacy import failed.';
             }
         });
 }

@@ -1,6 +1,6 @@
 {% extends 'base.html' %}
 
-{% block title %}Create New Job Card - PRINTER FLEX ERP{% endblock %}
+{% block title %}{% if edit_order %}Edit Invoice {{ edit_order.job_number }}{% else %}New Order / Invoice{% endif %} - vrishali_Digital_erp{% endblock %}
 
 {% block extra_css %}
 <style>
@@ -24,11 +24,11 @@
         <div class="flex items-center justify-between">
         <div>
             <div class="flex items-center space-x-2 text-xs text-slate-500 mb-1 font-medium">
-                <a href="{{ url_for('orders_list') }}" class="hover:text-indigo-600 transition">Orders</a>
+                <a href="{{ url_for('orders_list') }}" class="hover:text-indigo-600 transition">Invoices</a>
                 <span>/</span>
-                <span class="text-slate-800 font-bold">{% if edit_order %}Edit {{ edit_order.job_number }}{% else %}New Job Card{% endif %}</span>
+                <span class="text-slate-800 font-bold">{% if edit_order %}Edit {{ edit_order.job_number }}{% else %}New Order / Invoice{% endif %}</span>
             </div>
-            <h1 class="text-2xl font-black text-slate-900 tracking-tight">{% if edit_order %}Edit Job Card {{ edit_order.job_number }}{% else %}Create Order &amp; Job Card{% endif %}</h1>
+            <h1 class="text-2xl font-black text-slate-900 tracking-tight">{% if edit_order %}Edit Invoice {{ edit_order.job_number }}{% else %}Create New Order / Invoice{% endif %}</h1>
         </div>
         <a href="{{ url_for('orders_list') }}" class="px-4 py-2 text-xs font-bold text-slate-700 bg-white/90 border border-slate-200/90 rounded-xl hover:bg-slate-50 shadow-sm transition flex items-center">
             <i class="fa-solid fa-arrow-left mr-1.5"></i> Back to Orders
@@ -129,9 +129,14 @@
                         <h3 class="font-extrabold text-slate-800 text-xs uppercase tracking-wider">Flex, Banners & Signage (Area Based Billing)</h3>
                         <p class="text-[11px] text-slate-500 font-medium">Automatic square feet conversion for Feet, Inches, or Centimeters.</p>
                     </div>
-                    <button type="button" onclick="addFlexRow()" class="px-3 py-1.5 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-xs font-bold rounded-xl border border-indigo-200 transition">
-                        <i class="fa-solid fa-plus mr-1"></i> Add Flex Item
-                    </button>
+                    <div class="flex items-center space-x-2">
+                        <button type="button" onclick="addFlexRow()" class="px-3 py-1.5 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-xs font-bold rounded-xl border border-indigo-200 transition">
+                            <i class="fa-solid fa-plus mr-1"></i> Add Flex Item
+                        </button>
+                        <button type="button" onclick="addMultipleFlexRows(5)" class="px-3 py-1.5 bg-pink-50 hover:bg-pink-100 text-pink-700 text-xs font-bold rounded-xl border border-pink-200 transition">
+                            <i class="fa-solid fa-layer-group mr-1"></i> + Add 5 Rows
+                        </button>
+                    </div>
                 </div>
 
                 <div class="overflow-x-auto">
@@ -169,9 +174,14 @@
                         <h3 class="font-extrabold text-slate-800 text-xs uppercase tracking-wider">Digital Print Items (Automatic Slab-Rates & Machine Counter)</h3>
                         <p class="text-[11px] text-slate-500 font-medium">Rate auto-decreases as quantity increases. Both-side printing logs 2x machine impressions.</p>
                     </div>
-                    <button type="button" onclick="addDigitalRow()" class="px-3 py-1.5 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-xs font-bold rounded-xl border border-indigo-200 transition">
-                        <i class="fa-solid fa-plus mr-1"></i> Add Digital Item
-                    </button>
+                    <div class="flex items-center space-x-2">
+                        <button type="button" onclick="addDigitalRow()" class="px-3 py-1.5 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-xs font-bold rounded-xl border border-indigo-200 transition">
+                            <i class="fa-solid fa-plus mr-1"></i> Add Digital Item
+                        </button>
+                        <button type="button" onclick="addMultipleDigitalRows(5)" class="px-3 py-1.5 bg-pink-50 hover:bg-pink-100 text-pink-700 text-xs font-bold rounded-xl border border-pink-200 transition">
+                            <i class="fa-solid fa-layer-group mr-1"></i> + Add 5 Rows
+                        </button>
+                    </div>
                 </div>
 
                 <div class="overflow-x-auto">
@@ -346,6 +356,25 @@
                 </div>
 
                 <div class="space-y-3">
+                    <!-- Book / Invoice Meta Controls -->
+                    <div class="p-3 rounded-2xl bg-slate-50 border border-slate-200 grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-xs">
+                        <div>
+                            <label class="block text-[10px] font-bold text-slate-500 uppercase mb-1">Accounting Book</label>
+                            <select name="company_id" id="order_company_id" onchange="onOrderBookChange(this.value)" class="w-full px-2.5 py-1.5 bg-white border border-slate-200 rounded-xl font-extrabold outline-none">
+                                <option value="CASH" {% if (edit_order.company_id if edit_order else active_company) != 'GST' %}selected{% endif %}>Cash / Non-GST Book</option>
+                                <option value="GST" {% if (edit_order.company_id if edit_order else active_company) == 'GST' %}selected{% endif %}>GST Company Book</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label class="block text-[10px] font-bold text-slate-500 uppercase mb-1">Invoice Date</label>
+                            <input type="date" name="order_date" value="{{ edit_order.order_date.strftime('%Y-%m-%d') if edit_order and edit_order.order_date else today_date }}" class="w-full px-2.5 py-1.5 bg-white border border-slate-200 rounded-xl font-bold outline-none">
+                        </div>
+                        <div>
+                            <label class="block text-[10px] font-bold text-slate-500 uppercase mb-1">Job Name / Ref</label>
+                            <input type="text" name="job_name" value="{{ edit_order.job_name if edit_order else '' }}" placeholder="e.g. Opening Banner" class="w-full px-2.5 py-1.5 bg-white border border-slate-200 rounded-xl font-medium outline-none">
+                        </div>
+                    </div>
+
                     <!-- Combined Subtotal -->
                     <div class="flex justify-between items-center text-xs">
                         <span class="text-slate-600 font-bold">Subtotal (All 4 Sections):</span>
@@ -364,18 +393,47 @@
                         <input type="number" step="0.01" name="discount" id="calc_discount" value="{{ edit_order.discount if edit_order else '0.00' }}" oninput="recalculateGrandTotal()" class="w-32 text-right px-2.5 py-1.5 bg-slate-50/80 border border-slate-200 rounded-xl text-xs font-bold outline-none focus:bg-white">
                     </div>
 
-                    <!-- GST Selector (Preserved exact existing GST logic) -->
+                    <!-- Taxable Value -->
                     <div class="flex justify-between items-center text-xs">
-                        <div class="flex items-center space-x-2">
-                            <span class="text-slate-600 font-bold">GST Tax:</span>
-                            <select name="gst_percent" id="calc_gst_percent" onchange="recalculateGrandTotal()" class="text-xs px-2.5 py-1.5 bg-slate-50/80 border border-slate-200 rounded-xl font-bold outline-none">
-                                <option value="0" {% if edit_order and edit_order.gst_percent == 0 %}selected{% endif %}>0% (Exempt / None)</option>
-                                <option value="5" {% if edit_order and edit_order.gst_percent == 5 %}selected{% endif %}>5% GST</option>
-                                <option value="12" {% if edit_order and edit_order.gst_percent == 12 %}selected{% endif %}>12% GST</option>
-                                <option value="18" {% if not edit_order or edit_order.gst_percent == 18 %}selected{% endif %}>18% GST (Standard)</option>
-                            </select>
+                        <span class="text-slate-600 font-bold">Taxable Amount:</span>
+                        <input type="number" step="0.01" name="taxable_amount" id="calc_taxable_amount" value="{{ edit_order.taxable_amount if edit_order and edit_order.taxable_amount else '0.00' }}" readonly class="w-32 text-right font-bold text-slate-800 bg-transparent border-none outline-none">
+                    </div>
+
+                    <!-- GST Options (Client Choice: Tax Rate, Treatment, CGST/SGST vs IGST) -->
+                    <div class="p-3 rounded-2xl bg-indigo-50/50 border border-indigo-100 space-y-2 text-xs">
+                        <div class="grid grid-cols-3 gap-2">
+                            <div>
+                                <label class="block text-[10px] font-bold text-slate-600 uppercase mb-1">GST Tax %</label>
+                                {% set cur_gst = edit_order.gst_percent if edit_order else (book_profile.default_gst_rate if active_company == 'GST' else 0) %}
+                                <select name="gst_percent" id="calc_gst_percent" onchange="recalculateGrandTotal()" class="w-full text-xs px-2 py-1.5 bg-white border border-slate-200 rounded-xl font-bold outline-none">
+                                    <option value="0" {% if cur_gst == 0 %}selected{% endif %}>0% (Non-GST)</option>
+                                    <option value="5" {% if cur_gst == 5 %}selected{% endif %}>5% GST</option>
+                                    <option value="12" {% if cur_gst == 12 %}selected{% endif %}>12% GST</option>
+                                    <option value="18" {% if cur_gst == 18 %}selected{% endif %}>18% GST</option>
+                                    <option value="28" {% if cur_gst == 28 %}selected{% endif %}>28% GST</option>
+                                </select>
+                            </div>
+                            <div>
+                                <label class="block text-[10px] font-bold text-slate-600 uppercase mb-1">Treatment</label>
+                                {% set cur_treat = edit_order.gst_treatment if edit_order and edit_order.gst_treatment else 'Exclusive' %}
+                                <select name="gst_treatment" id="calc_gst_treatment" onchange="recalculateGrandTotal()" class="w-full text-xs px-2 py-1.5 bg-white border border-slate-200 rounded-xl font-bold outline-none">
+                                    <option value="Exclusive" {% if cur_treat == 'Exclusive' %}selected{% endif %}>Exclusive (+ GST)</option>
+                                    <option value="Inclusive" {% if cur_treat == 'Inclusive' %}selected{% endif %}>Inclusive (Incl. GST)</option>
+                                </select>
+                            </div>
+                            <div>
+                                <label class="block text-[10px] font-bold text-slate-600 uppercase mb-1">GST Type</label>
+                                {% set cur_kind = edit_order.gst_kind if edit_order and edit_order.gst_kind else 'CGST-SGST' %}
+                                <select name="gst_kind" id="calc_gst_kind" onchange="recalculateGrandTotal()" class="w-full text-xs px-2 py-1.5 bg-white border border-slate-200 rounded-xl font-bold outline-none">
+                                    <option value="CGST-SGST" {% if cur_kind != 'IGST' %}selected{% endif %}>CGST + SGST</option>
+                                    <option value="IGST" {% if cur_kind == 'IGST' %}selected{% endif %}>IGST</option>
+                                </select>
+                            </div>
                         </div>
-                        <input type="number" step="0.01" name="gst_amount" id="calc_gst_amount" value="{{ edit_order.gst_amount if edit_order else '0.00' }}" readonly class="w-32 text-right font-bold text-slate-700 bg-transparent border-none outline-none">
+                        <div class="flex justify-between items-center pt-1">
+                            <span id="gst_split_preview" class="text-[11px] font-semibold text-indigo-700">Non-GST / 0% Tax</span>
+                            <input type="number" step="0.01" name="gst_amount" id="calc_gst_amount" value="{{ edit_order.gst_amount if edit_order else '0.00' }}" readonly class="w-28 text-right font-black text-slate-800 bg-transparent border-none outline-none">
+                        </div>
                     </div>
 
                     <!-- Grand Total Banner (Luxury Gradient) -->
@@ -451,7 +509,7 @@
                 <div class="pt-4 border-t border-slate-100 grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <button type="submit" onclick="document.getElementById('save_and_print').value='0'" class="w-full py-3.5 bg-gradient-to-r from-pink-600 via-rose-600 to-indigo-600 hover:from-pink-700 hover:to-indigo-700 text-white font-extrabold text-xs rounded-xl shadow-lg shadow-pink-500/25 active:scale-[0.99] transition flex items-center justify-center space-x-2">
                         <i class="fa-solid fa-cloud-arrow-up text-sm"></i>
-                        <span>{% if edit_order %}Update Job Card{% else %}Save Job Card{% endif %}</span>
+                        <span>{% if edit_order %}Update Invoice{% else %}Save Order / Invoice{% endif %}</span>
                     </button>
                     {% if not edit_order %}
                     <button type="submit" onclick="document.getElementById('save_and_print').value='1'" class="w-full py-3.5 bg-slate-900 hover:bg-slate-800 text-white font-extrabold text-xs rounded-xl shadow-md active:scale-[0.99] transition flex items-center justify-center space-x-2">
@@ -539,6 +597,8 @@
     let currentCustomerCustomRate = null;
     let currentCustomerMediaRates = {};
     let currentCustomerAdvance = 0.0;
+    const COMPANY_BOOK_STATE = "{{ (book_profile.state or '') | e }}";
+    const DEFAULT_GST_RATE = {{ book_profile.default_gst_rate or 18 }};
     const PRELOAD_DATA = {{ preload_json | safe if preload_json else 'null' }};
     const PRELOAD_CUSTOMER_ID = {{ (edit_order.customer_id if edit_order else preload_customer_id) or 'null' }};
 </script>

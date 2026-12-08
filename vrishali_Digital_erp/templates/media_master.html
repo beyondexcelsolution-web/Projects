@@ -1,0 +1,183 @@
+{% extends 'base.html' %}
+{% from '_table_tools.html' import export_buttons %}
+{% block title %}Media & Rate Master - vrishali_Digital_erp{% endblock %}
+{% block content %}
+<div class="space-y-6">
+    <!-- Header Banner -->
+    <div class="aesthetic-card p-5 bg-gradient-to-r from-white via-pink-50/30 to-indigo-50/30 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div>
+            <div class="inline-flex items-center space-x-2 px-2.5 py-0.5 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-700 text-[10px] font-extrabold uppercase mb-1">
+                <i class="fa-solid fa-share-nodes"></i>
+                <span>Shared Master Across Cash &amp; GST Books</span>
+            </div>
+            <h1 class="text-2xl font-black text-slate-900">Media &amp; Rate Master</h1>
+            <p class="text-xs text-slate-500 mt-0.5">All item rates, HSN/SAC codes, Digital quantity slabs, and Offset tiers configured here apply across both Cash / Non-GST and GST Books.</p>
+        </div>
+        <div class="flex flex-wrap items-center gap-2">
+            {{ export_buttons('media') }}
+        </div>
+    </div>
+
+    <!-- 4 Category Switch Tiles (Matched Reference Layout) -->
+    <div class="grid grid-cols-2 lg:grid-cols-4 gap-4 text-xs">
+        <a href="{{ url_for('extra.media_master_page', category='flex') }}" class="aesthetic-card p-4 border-2 transition {% if active_tile == 'flex' %}border-pink-500 bg-pink-50/40 shadow-md{% else %}border-transparent hover:border-pink-200{% endif %}">
+            <span class="text-[10px] font-extrabold uppercase text-pink-600 block">Tile 1 • Sq.Ft Billing</span>
+            <h3 class="text-base font-black text-slate-900 mt-0.5">Flex Items</h3>
+            <p class="text-[11px] text-slate-500 mt-0.5">Banners, Star Flex, Vinyl, Backlit, One-Way</p>
+        </a>
+        <a href="{{ url_for('extra.media_master_page', category='digital') }}" class="aesthetic-card p-4 border-2 transition {% if active_tile == 'digital' %}border-indigo-500 bg-indigo-50/40 shadow-md{% else %}border-transparent hover:border-indigo-200{% endif %}">
+            <span class="text-[10px] font-extrabold uppercase text-indigo-600 block">Tile 2 • Slab Pricing</span>
+            <h3 class="text-base font-black text-slate-900 mt-0.5">Digital Items</h3>
+            <p class="text-[11px] text-slate-500 mt-0.5">Papers, Art Cards, Stickers &amp; Qty Slabs</p>
+        </a>
+        <a href="{{ url_for('extra.media_master_page', category='offset') }}" class="aesthetic-card p-4 border-2 transition {% if active_tile == 'offset' %}border-teal-500 bg-teal-50/40 shadow-md{% else %}border-transparent hover:border-teal-200{% endif %}">
+            <span class="text-[10px] font-extrabold uppercase text-teal-600 block">Tile 3 • Bulk Tiers</span>
+            <h3 class="text-base font-black text-slate-900 mt-0.5">Offset Items</h3>
+            <p class="text-[11px] text-slate-500 mt-0.5">1000 / 2000 / 5000 Bulk Pack Pricing</p>
+        </a>
+        <a href="{{ url_for('extra.media_master_page', category='all') }}" class="aesthetic-card p-4 border-2 transition {% if active_tile in ['all', 'other'] %}border-slate-800 bg-slate-50/70 shadow-md{% else %}border-transparent hover:border-slate-300{% endif %}">
+            <span class="text-[10px] font-extrabold uppercase text-slate-600 block">Tile 4 • Complete Catalog</span>
+            <h3 class="text-base font-black text-slate-900 mt-0.5">All / Category-wise</h3>
+            <p class="text-[11px] text-slate-500 mt-0.5">All Medias, Custom Items, HSN &amp; GST%</p>
+        </a>
+    </div>
+
+    <!-- Add Media / Rate Form + Master Table -->
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 text-xs">
+        <div class="lg:col-span-4 aesthetic-card p-5 space-y-3 h-fit">
+            <h2 class="text-sm font-extrabold text-slate-900 border-b border-slate-100 pb-2">
+                <i class="fa-solid fa-plus-circle text-pink-600 mr-1.5"></i> Add New Media / Service Item
+            </h2>
+            <form method="POST" action="{{ url_for('extra.media_add_item') }}" class="space-y-3">
+                <div>
+                    <label class="block font-bold text-slate-700 uppercase mb-1">Category *</label>
+                    <select name="category" class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl font-bold outline-none">
+                        <option value="flex" {% if active_tile == 'flex' %}selected{% endif %}>Flex &amp; Banner (Sq.Ft)</option>
+                        <option value="digital" {% if active_tile == 'digital' %}selected{% endif %}>Digital Print Sheet</option>
+                        <option value="offset" {% if active_tile == 'offset' %}selected{% endif %}>Offset Item</option>
+                        <option value="other" {% if active_tile in ['other', 'all'] %}selected{% endif %}>Other / Custom Job</option>
+                    </select>
+                </div>
+                <div>
+                    <label class="block font-bold text-slate-700 uppercase mb-1">Media / Item Name *</label>
+                    <input type="text" name="name" required placeholder="e.g. Eco Vinyl with Lamination" class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl font-bold outline-none focus:bg-white">
+                </div>
+                <div class="grid grid-cols-2 gap-2.5">
+                    <div>
+                        <label class="block font-bold text-slate-700 uppercase mb-1">Default Rate (₹) *</label>
+                        <input type="number" step="0.5" name="default_rate" required placeholder="15.0" class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl font-black text-indigo-700 outline-none focus:bg-white">
+                    </div>
+                    <div>
+                        <label class="block font-bold text-slate-700 uppercase mb-1">Unit</label>
+                        <select name="unit" class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl font-bold outline-none">
+                            <option value="sqft">sqft</option>
+                            <option value="sheet">sheet</option>
+                            <option value="pcs">pcs</option>
+                            <option value="job">job</option>
+                        </select>
+                    </div>
+                </div>
+                <div class="grid grid-cols-2 gap-2.5">
+                    <div>
+                        <label class="block font-bold text-slate-700 uppercase mb-1">GST Rate %</label>
+                        <select name="gst_rate" class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl font-bold outline-none">
+                            <option value="0">0%</option>
+                            <option value="5">5%</option>
+                            <option value="12">12%</option>
+                            <option value="18" selected>18%</option>
+                            <option value="28">28%</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block font-bold text-slate-700 uppercase mb-1">HSN / SAC Code</label>
+                        <input type="text" name="hsn_sac" value="4911" placeholder="e.g. 4911 / 9989" class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl font-mono outline-none focus:bg-white">
+                    </div>
+                </div>
+                <button type="submit" class="w-full py-2.5 bg-gradient-to-r from-pink-600 to-indigo-600 hover:from-pink-700 hover:to-indigo-700 text-white font-extrabold rounded-xl shadow transition">
+                    Save Media Item
+                </button>
+            </form>
+        </div>
+
+        <!-- Media Catalog Table -->
+        <div class="lg:col-span-8 aesthetic-card overflow-hidden">
+            <div class="p-4 border-b border-slate-100 flex justify-between items-center">
+                <span class="font-extrabold text-sm text-slate-900">
+                    Media Catalog ({{ medias|length }} items){% if active_tile != 'all' %} — Filtered: {{ active_tile|upper }}{% endif %}
+                </span>
+                <a href="{{ url_for('settings') }}" class="text-xs font-bold text-indigo-600 hover:underline">Manage Slabs &amp; Tiers in Settings &rarr;</a>
+            </div>
+            <div class="overflow-x-auto">
+                <table class="w-full text-left border-collapse">
+                    <thead class="bg-slate-100/70 text-slate-600 uppercase text-[10px] font-bold">
+                        <tr>
+                            <th class="py-3 px-4">Category</th>
+                            <th class="py-3 px-4">Item Name</th>
+                            <th class="py-3 px-4">Unit</th>
+                            <th class="py-3 px-4 text-right">Base Rate (₹)</th>
+                            <th class="py-3 px-4 text-center">GST %</th>
+                            <th class="py-3 px-4">HSN / SAC</th>
+                            <th class="py-3 px-4 text-center">Status</th>
+                            <th class="py-3 px-4 text-right">Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y divide-slate-100">
+                        {% for m in medias %}
+                        <tr class="hover:bg-slate-50/70 {% if not m.is_active %}opacity-50{% endif %}">
+                            <td class="py-2.5 px-4"><span class="px-2 py-0.5 rounded-lg bg-indigo-50 text-indigo-700 font-bold uppercase text-[10px]">{{ m.category }}</span></td>
+                            <td class="py-2.5 px-4 font-bold text-slate-900">{{ m.name }}</td>
+                            <td class="py-2.5 px-4 text-slate-500">{{ m.unit }}</td>
+                            <td class="py-2.5 px-4 text-right font-black text-indigo-700">₹{{ "{:,.2f}".format(m.default_rate) }}</td>
+                            <td class="py-2.5 px-4 text-center font-bold">{{ m.gst_rate or 0 }}%</td>
+                            <td class="py-2.5 px-4 font-mono text-slate-500">{{ m.hsn_sac or '-' }}</td>
+                            <td class="py-2.5 px-4 text-center">
+                                <form method="POST" action="{{ url_for('extra.media_toggle_item', media_id=m.id) }}">
+                                    <button type="submit" class="px-2 py-0.5 rounded-full text-[10px] font-bold {{ 'bg-emerald-50 text-emerald-700 border border-emerald-200' if m.is_active else 'bg-slate-100 text-slate-500 border border-slate-200' }}">
+                                        {{ 'Active' if m.is_active else 'Disabled' }}
+                                    </button>
+                                </form>
+                            </td>
+                            <td class="py-2.5 px-4 text-right">
+                                <form method="POST" action="{{ url_for('extra.media_delete_item', media_id=m.id) }}" onsubmit="return confirm('Delete media {{ m.name }}?');">
+                                    <button type="submit" class="p-1 text-slate-400 hover:text-rose-600"><i class="fa-solid fa-trash-can"></i></button>
+                                </form>
+                            </td>
+                        </tr>
+                        {% else %}
+                        <tr><td colspan="8" class="py-8 text-center text-slate-400">No media items in this category.</td></tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    {% if active_tile == 'digital' and digital_slabs %}
+    <div class="aesthetic-card p-5 space-y-3">
+        <h3 class="font-extrabold text-sm text-indigo-800">Digital Quantity Slab Rates (Shared Across Cash &amp; GST Books)</h3>
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
+            {% for s in digital_slabs %}
+            <div class="p-3 rounded-xl bg-indigo-50/40 border border-indigo-100">
+                <span class="font-extrabold text-slate-900 block">{{ s.media_name }}</span>
+                <span class="text-slate-600">Qty {{ s.min_qty }}–{{ s.max_qty }}: Single ₹{{ s.single_side_rate }} | Both ₹{{ s.both_side_rate }}</span>
+            </div>
+            {% endfor %}
+        </div>
+    </div>
+    {% endif %}
+
+    {% if active_tile == 'offset' and offset_bulk %}
+    <div class="aesthetic-card p-5 space-y-3">
+        <h3 class="font-extrabold text-sm text-teal-800">Offset Bulk Price Tiers (Shared Across Cash &amp; GST Books)</h3>
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
+            {% for o in offset_bulk %}
+            <div class="p-3 rounded-xl bg-teal-50/40 border border-teal-100">
+                <span class="font-extrabold text-slate-900 block">{{ o.item_name }}</span>
+                <span class="text-slate-600">{{ o.paper_gsm }}, {{ o.size }} • {{ o.quantity }} pcs = <strong>₹{{ o.total_price }}</strong></span>
+            </div>
+            {% endfor %}
+        </div>
+    </div>
+    {% endif %}
+</div>
+{% endblock %}

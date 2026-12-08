@@ -97,13 +97,13 @@ def calc_roll_consumption_sqft(width, height, unit, quantity, roll_gap_inches=0)
     return round4(effective_w * h_ft * q)
 
 
-def calc_order_totals(subtotal, discount=0, gst_percent=0, bill_design_charges=0) -> dict:
+def calc_order_totals(subtotal, discount=0, gst_percent=0, bill_design_charges=0,
+                      company_id="CASH", gst_treatment="Exclusive", gst_kind="CGST-SGST") -> dict:
     """
-    Preserves exact existing GST behavior of Printer Flex ERP with Decimal ROUND_HALF_UP precision:
-    gross = subtotal + bill_design_charges
-    taxable = max(0, gross - clamped_discount)
-    gst_amount = round2(taxable * gst_percent / 100)
-    grand_total = round2(taxable + gst_amount)
+    Exact Decimal invoice calculation supporting BOTH:
+    - Simple Cash / Non-GST Book (or explicit 0% GST)
+    - Optional GST Book with Exclusive / Inclusive treatment & CGST+SGST vs IGST split.
+    Preserves backward compatibility when called with just (subtotal, discount, gst_percent, bill_design_charges).
     """
     sub = round2(subtotal)
     design = round2(bill_design_charges)
@@ -114,17 +114,58 @@ def calc_order_totals(subtotal, discount=0, gst_percent=0, bill_design_charges=0
     if disc > gross:
         disc = gross
 
-    taxable = round2(max(D_ZERO, gross - disc))
-    gst_pct = to_dec(gst_percent)
-    gst_amt = round2(taxable * gst_pct / D_100)
-    grand = round2(taxable + gst_amt)
+    net = round2(max(D_ZERO, gross - disc))
+    co = str(company_id or "CASH").upper()
+    gst_pct = max(D_ZERO, to_dec(gst_percent))
+    if co == "CASH" and gst_pct == D_ZERO:
+        effective_pct = D_ZERO
+    elif co == "CASH" and gst_pct > D_ZERO:
+        # Backward compatible: if caller explicitly passes gst_percent on legacy/Cash call, honor it!
+        effective_pct = gst_pct
+    else:
+        effective_pct = gst_pct
+
+    inclusive = str(gst_treatment or "Exclusive").strip().lower() == "inclusive"
+    igst_mode = str(gst_kind or "CGST-SGST").strip().upper() == "IGST"
+
+    if effective_pct > D_ZERO:
+        if inclusive:
+            divisor = Decimal("1") + (effective_pct / D_100)
+            taxable = round2(net / divisor)
+            gst_amt = round2(net - taxable)
+            grand = net
+        else:
+            taxable = net
+            gst_amt = round2(taxable * effective_pct / D_100)
+            grand = round2(taxable + gst_amt)
+    else:
+        taxable = net
+        gst_amt = D_ZERO
+        grand = net
+
+    if gst_amt > D_ZERO:
+        if igst_mode:
+            cgst = D_ZERO
+            sgst = D_ZERO
+            igst = gst_amt
+        else:
+            cgst = round2(gst_amt / Decimal("2"))
+            sgst = round2(gst_amt - cgst)
+            igst = D_ZERO
+    else:
+        cgst = D_ZERO
+        sgst = D_ZERO
+        igst = D_ZERO
 
     return {
         "subtotal": float(sub),
         "bill_design_charges": float(design),
         "discount": float(disc),
         "taxable_amount": float(taxable),
-        "gst_percent": float(gst_pct),
+        "gst_percent": float(effective_pct),
+        "cgst": float(cgst),
+        "sgst": float(sgst),
+        "igst": float(igst),
         "gst_amount": float(gst_amt),
         "grand_total": float(grand),
     }

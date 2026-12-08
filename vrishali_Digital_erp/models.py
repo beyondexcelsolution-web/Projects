@@ -12,6 +12,7 @@ class User(db.Model):
     full_name = db.Column(db.String(150), nullable=False)
     password_hash = db.Column(db.String(255), nullable=False)
     role = db.Column(db.String(20), default='OPERATOR')  # ADMIN, OPERATOR
+    permissions_json = db.Column(db.Text, default='[]')  # Module-level operator permissions
     is_active = db.Column(db.Boolean, default=True)
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
 
@@ -33,19 +34,31 @@ class Customer(db.Model):
     id = db.Column(db.Integer, primary_key=True)
     name = db.Column(db.String(150), nullable=False)
     company_name = db.Column(db.String(150), default='')
+    client_type = db.Column(db.String(40), default='Customer')
     phone = db.Column(db.String(20), nullable=False, index=True)
     email = db.Column(db.String(120), default='')
     gstin = db.Column(db.String(30), default='')
     pan = db.Column(db.String(20), default='')
-    state = db.Column(db.String(80), default='')
+    state = db.Column(db.String(80), default='Maharashtra')
+    state_code = db.Column(db.String(10), default='27')
     address = db.Column(db.Text, default='')
     group_id = db.Column(db.Integer, db.ForeignKey('customer_groups.id'), nullable=True)
 
     custom_flex_rate = db.Column(db.Float, nullable=True)
     credit_limit = db.Column(db.Float, default=0.0)
+
+    # Cash / Non-GST Book opening balance
     opening_balance = db.Column(db.Float, default=0.0)
     opening_balance_type = db.Column(db.String(20), default='COLLECT')  # COLLECT (Due) or PAY (Advance)
     opening_advance_used = db.Column(db.Float, default=0.0)
+
+    # Optional GST Book opening balance
+    opening_gst = db.Column(db.Float, default=0.0)
+    opening_gst_type = db.Column(db.String(20), default='COLLECT')  # COLLECT or PAY
+    opening_gst_advance_used = db.Column(db.Float, default=0.0)
+
+    legacy_ledger_balance_shown = db.Column(db.Float, nullable=True)
+    notes = db.Column(db.String(255), default='')
     current_balance = db.Column(db.Float, default=0.0)
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
 
@@ -62,7 +75,7 @@ class CustomerMediaRate(db.Model):
     custom_rate = db.Column(db.Float, nullable=False)
 
 
-# ----------------- DESIGNERS & MEDIA MASTERS -----------------
+# ----------------- DESIGNERS & SHARED MEDIA MASTERS -----------------
 class Designer(db.Model):
     __tablename__ = 'designers'
     id = db.Column(db.Integer, primary_key=True)
@@ -72,12 +85,15 @@ class Designer(db.Model):
 
 
 class MediaMaster(db.Model):
+    """Shared Media & Rate Master across both Cash / Non-GST and GST books."""
     __tablename__ = 'media_masters'
     id = db.Column(db.Integer, primary_key=True)
     category = db.Column(db.String(50), nullable=False)  # flex, digital, offset, other
     name = db.Column(db.String(150), nullable=False)
-    unit = db.Column(db.String(30), default='sqft')
+    unit = db.Column(db.String(30), default='Sq.Ft.')
     default_rate = db.Column(db.Float, default=0.0)
+    gst_rate = db.Column(db.Float, default=18.0)
+    hsn_sac = db.Column(db.String(30), default='4911')
     is_active = db.Column(db.Boolean, default=True)
 
 
@@ -101,13 +117,16 @@ class OffsetBulkRate(db.Model):
     total_price = db.Column(db.Float, nullable=False)
 
 
-# ----------------- ORDERS / JOB CARDS -----------------
+# ----------------- ORDERS / INVOICES -----------------
 class Order(db.Model):
     __tablename__ = 'orders'
     id = db.Column(db.Integer, primary_key=True)
-    job_number = db.Column(db.String(50), unique=True, nullable=False, index=True)
+    job_number = db.Column(db.String(50), unique=True, nullable=False, index=True)  # Invoice No
+    company_id = db.Column(db.String(10), default='CASH', index=True)  # CASH or GST
+    document_type = db.Column(db.String(40), default='Non-GST Invoice')  # Non-GST Invoice or Tax Invoice
     customer_id = db.Column(db.Integer, db.ForeignKey('customers.id'), nullable=False)
     designer_id = db.Column(db.Integer, db.ForeignKey('designers.id'), nullable=True)
+    job_name = db.Column(db.String(150), default='')
 
     order_date = db.Column(db.DateTime, default=datetime.utcnow)
     due_date = db.Column(db.DateTime, nullable=True)
@@ -120,7 +139,14 @@ class Order(db.Model):
     subtotal = db.Column(db.Float, default=0.0)
     bill_design_charges = db.Column(db.Float, default=0.0)
     discount = db.Column(db.Float, default=0.0)
+    taxable_amount = db.Column(db.Float, default=0.0)
+
+    gst_treatment = db.Column(db.String(20), default='Exclusive')  # Exclusive or Inclusive
+    gst_kind = db.Column(db.String(20), default='CGST-SGST')       # CGST-SGST or IGST
     gst_percent = db.Column(db.Float, default=0.0)
+    cgst = db.Column(db.Float, default=0.0)
+    sgst = db.Column(db.Float, default=0.0)
+    igst = db.Column(db.Float, default=0.0)
     gst_amount = db.Column(db.Float, default=0.0)
     grand_total = db.Column(db.Float, default=0.0)
 
@@ -175,6 +201,10 @@ class FlexOrderItem(db.Model):
     rivet_charges = db.Column(db.Float, default=0.0)
     framing_charges = db.Column(db.Float, default=0.0)
     other_charges = db.Column(db.Float, default=0.0)
+    discount = db.Column(db.Float, default=0.0)
+    gst_rate = db.Column(db.Float, default=0.0)
+    gst_amount = db.Column(db.Float, default=0.0)
+    hsn_sac = db.Column(db.String(30), default='4911')
 
     total_amount = db.Column(db.Float, default=0.0)
 
@@ -189,11 +219,16 @@ class DigitalOrderItem(db.Model):
     paper_size = db.Column(db.String(50), default='18x23')
     print_side = db.Column(db.String(20), default='single')
     color_type = db.Column(db.String(20), default='color')
+    unit = db.Column(db.String(20), default='Sheet')
 
     quantity = db.Column(db.Integer, default=1)
     machine_impressions = db.Column(db.Integer, default=1)
 
     rate_per_unit = db.Column(db.Float, default=0.0)
+    discount = db.Column(db.Float, default=0.0)
+    gst_rate = db.Column(db.Float, default=0.0)
+    gst_amount = db.Column(db.Float, default=0.0)
+    hsn_sac = db.Column(db.String(30), default='4911')
     total_amount = db.Column(db.Float, default=0.0)
 
 
@@ -205,8 +240,14 @@ class OffsetOrderItem(db.Model):
     job_name = db.Column(db.String(150), default='')
     paper_gsm = db.Column(db.String(50), default='100 GSM')
     size = db.Column(db.String(50), default='A4')
+    unit = db.Column(db.String(20), default='Set')
 
     quantity = db.Column(db.Integer, nullable=False)
+    rate_per_unit = db.Column(db.Float, default=0.0)
+    discount = db.Column(db.Float, default=0.0)
+    gst_rate = db.Column(db.Float, default=0.0)
+    gst_amount = db.Column(db.Float, default=0.0)
+    hsn_sac = db.Column(db.String(30), default='4911')
     total_amount = db.Column(db.Float, default=0.0)
 
 
@@ -217,9 +258,14 @@ class OtherOrderItem(db.Model):
     item_name = db.Column(db.String(150), nullable=False)
     job_name = db.Column(db.String(150), default='')
     specification = db.Column(db.String(150), default='')
+    unit = db.Column(db.String(20), default='Nos')
 
     quantity = db.Column(db.Integer, default=1)
     rate_per_unit = db.Column(db.Float, default=0.0)
+    discount = db.Column(db.Float, default=0.0)
+    gst_rate = db.Column(db.Float, default=0.0)
+    gst_amount = db.Column(db.Float, default=0.0)
+    hsn_sac = db.Column(db.String(30), default='9983')
     total_amount = db.Column(db.Float, default=0.0)
 
 
@@ -240,6 +286,7 @@ class CustomerPayment(db.Model):
     __tablename__ = 'customer_payments'
     id = db.Column(db.Integer, primary_key=True)
     receipt_no = db.Column(db.String(50), unique=True, nullable=False, index=True)
+    company_id = db.Column(db.String(10), default='CASH', index=True)
     customer_id = db.Column(db.Integer, db.ForeignKey('customers.id'), nullable=False)
     payment_type = db.Column(db.String(30), default='PAYMENT')  # PAYMENT, DEPOSIT, CANCEL_REFUND
     amount = db.Column(db.Float, nullable=False)
@@ -257,6 +304,7 @@ class CustomerPayment(db.Model):
 class PaymentAllocation(db.Model):
     __tablename__ = 'payment_allocations'
     id = db.Column(db.Integer, primary_key=True)
+    company_id = db.Column(db.String(10), default='CASH', index=True)
     payment_id = db.Column(db.Integer, db.ForeignKey('customer_payments.id'), nullable=True)
     order_id = db.Column(db.Integer, db.ForeignKey('orders.id'), nullable=True)
     customer_id = db.Column(db.Integer, db.ForeignKey('customers.id'), nullable=False)
@@ -272,17 +320,21 @@ class PaymentAllocation(db.Model):
 class CreditWorkEntry(db.Model):
     __tablename__ = 'credit_work_entries'
     id = db.Column(db.Integer, primary_key=True)
+    company_id = db.Column(db.String(10), default='CASH', index=True)
     customer_id = db.Column(db.Integer, db.ForeignKey('customers.id'), nullable=False)
     work_date = db.Column(db.Date, default=date.today)
     category = db.Column(db.String(30), default='flex')  # flex, digital, offset, other
     media_name = db.Column(db.String(150), default='')
     description = db.Column(db.String(255), default='')
+    size_text = db.Column(db.String(80), default='')
     width = db.Column(db.Float, default=0.0)
     height = db.Column(db.Float, default=0.0)
     unit = db.Column(db.String(15), default='ft')
     quantity = db.Column(db.Integer, default=1)
     total_sqft = db.Column(db.Float, default=0.0)
     rate = db.Column(db.Float, default=0.0)
+    design_charge = db.Column(db.Float, default=0.0)
+    discount = db.Column(db.Float, default=0.0)
     amount = db.Column(db.Float, default=0.0)
     status = db.Column(db.String(20), default='UNBILLED')  # UNBILLED, BILLED
     billed_order_id = db.Column(db.Integer, db.ForeignKey('orders.id'), nullable=True)
@@ -301,7 +353,9 @@ class Quotation(db.Model):
     customer_id = db.Column(db.Integer, db.ForeignKey('customers.id'), nullable=False)
     quote_date = db.Column(db.Date, default=date.today)
     valid_until = db.Column(db.Date, nullable=True)
+    job_name = db.Column(db.String(150), default='')
     subtotal = db.Column(db.Float, default=0.0)
+    design_charges = db.Column(db.Float, default=0.0)
     discount = db.Column(db.Float, default=0.0)
     gst_percent = db.Column(db.Float, default=0.0)
     gst_amount = db.Column(db.Float, default=0.0)
@@ -342,8 +396,10 @@ class Supplier(db.Model):
     phone = db.Column(db.String(20), default='')
     email = db.Column(db.String(120), default='')
     gstin = db.Column(db.String(30), default='')
+    state = db.Column(db.String(80), default='Maharashtra')
     address = db.Column(db.Text, default='')
-    opening_payable = db.Column(db.Float, default=0.0)
+    opening_payable = db.Column(db.Float, default=0.0)       # Cash / Non-GST Book Opening Payable
+    opening_gst_payable = db.Column(db.Float, default=0.0)   # GST Book Opening Payable
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
 
     purchases = db.relationship('Purchase', backref='supplier', lazy=True)
@@ -354,11 +410,17 @@ class Purchase(db.Model):
     __tablename__ = 'purchases'
     id = db.Column(db.Integer, primary_key=True)
     purchase_no = db.Column(db.String(50), unique=True, nullable=False, index=True)
+    company_id = db.Column(db.String(10), default='CASH', index=True)
     supplier_id = db.Column(db.Integer, db.ForeignKey('suppliers.id'), nullable=False)
     purchase_date = db.Column(db.Date, default=date.today)
     bill_ref = db.Column(db.String(100), default='')
     description = db.Column(db.String(255), default='')
     subtotal = db.Column(db.Float, default=0.0)
+    gst_rate = db.Column(db.Float, default=0.0)
+    cgst = db.Column(db.Float, default=0.0)
+    sgst = db.Column(db.Float, default=0.0)
+    igst = db.Column(db.Float, default=0.0)
+    gst_amount = db.Column(db.Float, default=0.0)
     other_charges = db.Column(db.Float, default=0.0)
     grand_total = db.Column(db.Float, default=0.0)
     paid_amount = db.Column(db.Float, default=0.0)
@@ -372,6 +434,7 @@ class Purchase(db.Model):
 class SupplierPayment(db.Model):
     __tablename__ = 'supplier_payments'
     id = db.Column(db.Integer, primary_key=True)
+    company_id = db.Column(db.String(10), default='CASH', index=True)
     supplier_id = db.Column(db.Integer, db.ForeignKey('suppliers.id'), nullable=False)
     purchase_id = db.Column(db.Integer, db.ForeignKey('purchases.id'), nullable=True)
     payment_date = db.Column(db.Date, default=date.today)
@@ -386,7 +449,8 @@ class SupplierPayment(db.Model):
 class StockItem(db.Model):
     __tablename__ = 'stock_items'
     id = db.Column(db.Integer, primary_key=True)
-    name = db.Column(db.String(150), nullable=False, unique=True)
+    company_id = db.Column(db.String(10), default='CASH', index=True)
+    name = db.Column(db.String(150), nullable=False)
     category = db.Column(db.String(80), default='Flex Roll')
     unit = db.Column(db.String(30), default='sqft')
     opening_qty = db.Column(db.Float, default=0.0)
@@ -403,6 +467,7 @@ class StockItem(db.Model):
 class StockTransaction(db.Model):
     __tablename__ = 'stock_transactions'
     id = db.Column(db.Integer, primary_key=True)
+    company_id = db.Column(db.String(10), default='CASH', index=True)
     stock_item_id = db.Column(db.Integer, db.ForeignKey('stock_items.id'), nullable=False)
     txn_type = db.Column(db.String(20), nullable=False)  # IN, OUT, ADJUST
     quantity = db.Column(db.Float, nullable=False)
@@ -418,7 +483,8 @@ class StockTransaction(db.Model):
 class RollMediaMapping(db.Model):
     __tablename__ = 'roll_media_mappings'
     id = db.Column(db.Integer, primary_key=True)
-    media_name = db.Column(db.String(150), nullable=False, unique=True)
+    company_id = db.Column(db.String(10), default='CASH', index=True)
+    media_name = db.Column(db.String(150), nullable=False)
     stock_item_id = db.Column(db.Integer, db.ForeignKey('stock_items.id'), nullable=False)
 
 
@@ -432,6 +498,7 @@ class ExpenseCategory(db.Model):
 class Expense(db.Model):
     __tablename__ = 'expenses'
     id = db.Column(db.Integer, primary_key=True)
+    company_id = db.Column(db.String(10), default='CASH', index=True)
     expense_date = db.Column(db.Date, default=date.today)
     category = db.Column(db.String(100), nullable=False)
     description = db.Column(db.String(255), default='')
@@ -534,17 +601,36 @@ class MachineCounterLog(db.Model):
 class CompanyProfile(db.Model):
     __tablename__ = 'company_profile'
     id = db.Column(db.Integer, primary_key=True)
-    company_name = db.Column(db.String(150), default='vrishali_Digital_erp')
-    tagline = db.Column(db.String(255), default='Digital, Flex & Offset Printing Management System')
+    # Cash / Non-GST Book Profile
+    company_name = db.Column(db.String(150), default='Vrishali Digital')
+    tagline = db.Column(db.String(255), default='Cash / Non-GST Book · Smart Printing ERP')
     phone = db.Column(db.String(50), default='+91 00000 00000')
     email = db.Column(db.String(100), default='contact@demoprinter.example')
     address = db.Column(db.Text, default='Plot No. 000, Industrial Phase-0, Demo City - 000000')
+    state = db.Column(db.String(80), default='Maharashtra')
     gstin = db.Column(db.String(50), default='27XXXXX0000X1Z0')
     upi_id = db.Column(db.String(100), default='demoprinter@upi')
+    bank_details = db.Column(db.Text, default='')
     terms = db.Column(db.Text, default='1. 50% Advance with order confirmation.\n2. Design proof approval is customer responsibility.\n3. Goods delivery subject to full balance clearance.')
-    invoice_prefix = db.Column(db.String(20), default='VD')
+    invoice_prefix = db.Column(db.String(20), default='VD-C')
     printing_cost_per_sqft = db.Column(db.Float, default=2.5)
+
+    # Optional GST Book Profile & Controls
+    active_company = db.Column(db.String(10), default='CASH')  # Default book, client switches freely
+    default_gst_rate = db.Column(db.Float, default=18.0)
+    gst_company_name = db.Column(db.String(150), default='Vrishali Digital (GST)')
+    gst_phone = db.Column(db.String(50), default='')
+    gst_address = db.Column(db.Text, default='')
+    gst_state = db.Column(db.String(80), default='Maharashtra')
+    gst_invoice_prefix = db.Column(db.String(20), default='VD-G')
+    gst_bank_details = db.Column(db.Text, default='')
+    gst_printing_cost_per_sqft = db.Column(db.Float, default=2.5)
+
+    # Quotation & System Settings
+    quote_heading = db.Column(db.String(150), default='QUOTATION / BUDGET ESTIMATE')
+    quote_validity_days = db.Column(db.Integer, default=15)
+    quote_footer = db.Column(db.String(255), default='Thank you for your enquiry.')
     require_login = db.Column(db.Boolean, default=False)
     external_backup_path = db.Column(db.String(255), default='')
-    github_repo = db.Column(db.String(200), default='beyondexcelsolution-web/vrishali_Digital_erp')
+    github_repo = db.Column(db.String(200), default='beyondexcelsolution-web/Projects')
     demo_data_cleared = db.Column(db.Boolean, default=False)

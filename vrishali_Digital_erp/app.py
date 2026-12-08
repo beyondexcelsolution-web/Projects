@@ -9,14 +9,14 @@ from models import (
     DigitalSlabRate, OffsetBulkRate, Order, FlexOrderItem,
     DigitalOrderItem, OffsetOrderItem, OtherOrderItem,
     PaymentReceipt, CustomerPayment, CreditWorkEntry,
-    StockItem, Supplier, Expense, MachineCounterLog, CompanyProfile
+    StockItem, Supplier, Expense, MachineCounterLog, CompanyProfile, Quotation
 )
 from database import init_db
 from calculations import to_dec, round2, calc_flex_item, calc_order_totals
 import services
 import trial_manager
 from version import APP_NAME, APP_DISPLAY_NAME, APP_VERSION, DEFAULT_GITHUB_REPO
-from routes_extra import extra_bp, admin_required, _generate_order_number
+from routes_extra import extra_bp, admin_required, _generate_order_number, ALL_PERMISSION_MODULES
 
 
 def get_resource_path(relative_path):
@@ -60,20 +60,37 @@ app.register_blueprint(extra_bp)
 # ----------------- GLOBAL CONTEXT & MIDDLEWARE -----------------
 @app.context_processor
 def inject_globals():
+    active_company = services.get_active_company_id()
+    book_profile = services.get_book_profile(active_company)
     try:
-        quick_stocks = StockItem.query.filter_by(is_active=True).order_by(StockItem.name.asc()).all()
+        quick_stocks = StockItem.query.filter_by(is_active=True, company_id=active_company).order_by(StockItem.name.asc()).all()
+        if not quick_stocks:
+            quick_stocks = StockItem.query.filter_by(is_active=True).order_by(StockItem.name.asc()).all()
     except Exception:
         quick_stocks = []
+    role = session.get('user_role', 'ADMIN')
+    perms = session.get('user_permissions') or (['ALL'] if role == 'ADMIN' else ALL_PERMISSION_MODULES)
+
+    def has_perm(mod_key):
+        if role == 'ADMIN' or 'ALL' in perms:
+            return True
+        return mod_key in perms
+
     return dict(
         trial=trial_manager.get_trial_status(),
         app_name=APP_DISPLAY_NAME,
         app_version=APP_VERSION,
+        active_company=active_company,
+        book_profile=book_profile,
         workspace_mode=session.get('workspace_mode', 'admin'),
+        has_perm=has_perm,
+        all_permission_modules=ALL_PERMISSION_MODULES,
         current_user={
             'id': session.get('user_id'),
             'username': session.get('username', 'admin'),
             'full_name': session.get('full_name', 'Owner Admin'),
-            'role': session.get('user_role', 'ADMIN')
+            'role': role,
+            'permissions': perms
         },
         quick_stocks=quick_stocks
     )
@@ -105,6 +122,7 @@ def enforce_trial_and_auth():
                 session['username'] = admin.username
                 session['full_name'] = admin.full_name
                 session['user_role'] = admin.role
+                session['user_permissions'] = ['ALL']
 
 
 @app.route('/favicon.ico')
@@ -154,8 +172,9 @@ def dashboard():
     session['workspace_mode'] = 'admin'
     today = date.today()
     month_start = today.replace(day=1)
+    co = services.get_active_company_id()
 
-    active_orders = Order.query.filter(Order.payment_status != 'CANCELLED').all()
+    active_orders = Order.query.filter(Order.payment_status != 'CANCELLED', Order.company_id == co).all()
     today_orders = [o for o in active_orders if o.order_date and o.order_date.date() == today]
     month_orders = [o for o in active_orders if o.order_date and o.order_date.date() >= month_start]
 
@@ -168,13 +187,13 @@ def dashboard():
     total_revenue = sum(o.grand_total for o in active_orders)
     total_received = sum(o.advance_paid for o in active_orders)
 
-    # Pending Receivables & Advance Held + Top Pending Customers
+    # Pending Receivables & Advance Held + Top Pending Customers for Active Book
     customers = Customer.query.all()
     total_outstanding = 0.0
     total_advance_held = 0.0
     pending_custs = []
     for c in customers:
-        s = services.get_customer_ledger_summary(c.id)
+        s = services.get_customer_ledger_summary(c.id, company_id=co)
         total_outstanding += s['total_pending']
         total_advance_held += s['advance_balance']
         if s['total_pending'] > 0:
@@ -182,13 +201,15 @@ def dashboard():
     pending_custs.sort(key=lambda x: x['total_pending'], reverse=True)
     top_pending = pending_custs[:6]
 
-    # Supplier Payable & Month Expenses
+    # Supplier Payable & Month Expenses for Active Book
     suppliers = Supplier.query.all()
-    supplier_payable = sum(services.get_supplier_ledger(s.id)['payable_balance'] for s in suppliers)
-    month_expenses = db.session.query(db.func.sum(Expense.amount)).filter(Expense.expense_date >= month_start).scalar() or 0.0
+    supplier_payable = sum(services.get_supplier_ledger(s.id, company_id=co)['payable_balance'] for s in suppliers)
+    month_expenses = db.session.query(db.func.sum(Expense.amount)).filter(
+        Expense.company_id == co, Expense.expense_date >= month_start
+    ).scalar() or 0.0
 
-    # Stock Valuation & Low Stock Alerts
-    stock_items = StockItem.query.filter_by(is_active=True).all()
+    # Stock Valuation & Low Stock Alerts for Active Book
+    stock_items = StockItem.query.filter_by(is_active=True, company_id=co).all()
     stock_valuation = 0.0
     low_stock_items = []
     for si in stock_items:
@@ -197,21 +218,20 @@ def dashboard():
         if m['is_low']:
             low_stock_items.append({"item": si, **m})
 
-    # Unbilled Credit Work
-    unbilled_cw_amount = db.session.query(db.func.sum(CreditWorkEntry.amount)).filter_by(status='UNBILLED').scalar() or 0.0
-    unbilled_cw_count = CreditWorkEntry.query.filter_by(status='UNBILLED').count()
+    # Unbilled Credit Work for Active Book
+    unbilled_cw_amount = db.session.query(db.func.sum(CreditWorkEntry.amount)).filter_by(status='UNBILLED', company_id=co).scalar() or 0.0
+    unbilled_cw_count = CreditWorkEntry.query.filter_by(status='UNBILLED', company_id=co).count()
 
     # Digital prints today
     today_digital_prints = db.session.query(db.func.sum(DigitalOrderItem.machine_impressions))\
         .join(Order)\
-        .filter(Order.payment_status != 'CANCELLED', db.func.date(Order.order_date) == today).scalar() or 0
+        .filter(Order.payment_status != 'CANCELLED', Order.company_id == co, db.func.date(Order.order_date) == today).scalar() or 0
 
     # 6-Month Sales vs Collections Chart Data
     chart_labels = []
     chart_sales = []
     chart_collections = []
     for m_offset in range(5, -1, -1):
-        # Compute month start roughly
         yr = today.year
         mo = today.month - m_offset
         while mo <= 0:
@@ -221,10 +241,13 @@ def dashboard():
         chart_labels.append(datetime(yr, mo, 1).strftime('%b %Y'))
 
         m_sales = sum(o.grand_total for o in active_orders if o.order_date and o.order_date.strftime('%Y-%m') == ym_key)
-        m_rcpts = db.session.query(db.func.sum(PaymentReceipt.amount)).filter(
+        m_rcpts = db.session.query(db.func.sum(PaymentReceipt.amount)).join(Order).filter(
+            Order.company_id == co,
+            Order.payment_status != 'CANCELLED',
             db.func.strftime('%Y-%m', PaymentReceipt.created_at) == ym_key
         ).scalar() or 0.0
         m_cpays = db.session.query(db.func.sum(CustomerPayment.amount)).filter(
+            CustomerPayment.company_id == co,
             CustomerPayment.payment_type != 'CANCEL_REFUND',
             db.func.strftime('%Y-%m', CustomerPayment.payment_date) == ym_key
         ).scalar() or 0.0
@@ -239,7 +262,7 @@ def dashboard():
         round(sum(o.other_total or 0 for o in active_orders), 2),
     ]
 
-    recent_orders = Order.query.order_by(Order.created_at.desc()).limit(8).all()
+    recent_orders = Order.query.filter_by(company_id=co).order_by(Order.created_at.desc()).limit(8).all()
     has_demo_data = Customer.query.filter(
         db.or_(Customer.name.ilike('%(Demo)%'), Customer.email.ilike('%@example.com'))
     ).count() > 0
@@ -247,6 +270,7 @@ def dashboard():
     return render_template(
         'dashboard.html',
         has_demo_data=has_demo_data,
+        today_date_str=today.strftime('%Y-%m-%d'),
         today_sales=today_sales,
         today_count=today_count,
         month_sales=month_sales,
@@ -272,15 +296,16 @@ def dashboard():
     )
 
 
-# ----------------- ORDERS / JOB CARDS -----------------
+# ----------------- ORDERS / INVOICES -----------------
 @app.route('/orders')
 def orders_list():
     status_filter = request.args.get('status', 'ALL')
     search_query = request.args.get('q', '').strip()
     date_from = request.args.get('date_from', '').strip()
     date_to = request.args.get('date_to', '').strip()
+    co = services.get_active_company_id()
 
-    query = Order.query
+    query = Order.query.filter_by(company_id=co)
 
     if status_filter in ('PAID', 'PARTIALLY_PAID', 'UNPAID', 'CANCELLED'):
         query = query.filter(Order.payment_status == status_filter)
@@ -289,6 +314,7 @@ def orders_list():
         query = query.join(Customer).filter(
             db.or_(
                 Order.job_number.ilike(f"%{search_query}%"),
+                Order.job_name.ilike(f"%{search_query}%"),
                 Customer.name.ilike(f"%{search_query}%"),
                 Customer.phone.ilike(f"%{search_query}%")
             )
@@ -300,12 +326,25 @@ def orders_list():
         query = query.filter(db.func.date(Order.order_date) <= date_to)
 
     orders = query.order_by(Order.created_at.desc()).all()
+    wa_links = {}
+    for o in orders:
+        wa_links[o.id] = services.render_whatsapp_url("INVOICE", o.customer.phone if o.customer else "", {
+            "company_id": o.company_id or co,
+            "customer": o.customer.name if o.customer else "Customer",
+            "invoice_no": o.job_number,
+            "date": o.order_date.strftime('%d-%b-%Y') if o.order_date else '',
+            "total": f"{o.grand_total:,.2f}",
+            "amount": f"{o.advance_paid:,.2f}",
+            "due": f"{o.balance_amount:,.2f}",
+            "mode": o.payment_mode
+        })
     company = CompanyProfile.query.first()
     designers = Designer.query.filter_by(is_active=True).all()
 
     return render_template(
         'orders/list.html',
         orders=orders,
+        wa_links=wa_links,
         designers=designers,
         current_filter=status_filter,
         search_query=search_query,
@@ -323,9 +362,16 @@ def new_order():
             designer_id = request.form.get('designer_id')
             designer_id = int(designer_id) if designer_id else None
 
-            job_number = generate_job_number()
+            co = (request.form.get('company_id') or services.get_active_company_id() or 'CASH').upper()
+            if co not in ('CASH', 'GST'):
+                co = 'CASH'
+            doc_type = 'Tax Invoice' if co == 'GST' else 'Non-GST Invoice'
+            job_number = _generate_order_number(co)
+            inv_date_str = request.form.get('order_date', '').strip()
+            inv_dt = datetime.strptime(inv_date_str, '%Y-%m-%d') if inv_date_str else datetime.utcnow()
             due_date_str = request.form.get('due_date')
             due_date = datetime.strptime(due_date_str, '%Y-%m-%d') if due_date_str else None
+            job_name = request.form.get('job_name', '').strip()
             credit_work_ids_str = request.form.get('credit_work_ids', '').strip()
 
             # Parse 4 Item Categories using exact Decimal math
@@ -376,9 +422,13 @@ def new_order():
             bill_design = float(round2(request.form.get('bill_design_charges', 0) or 0))
             discount = float(round2(request.form.get('discount', 0) or 0))
             gst_percent = float(round2(request.form.get('gst_percent', 0) or 0))
+            gst_treatment = request.form.get('gst_treatment', 'Exclusive')
+            gst_kind = request.form.get('gst_kind', 'CGST-SGST')
 
-            # Preserves exact existing GST formula with Decimal precision
-            totals = calc_order_totals(subtotal, discount, gst_percent, bill_design)
+            totals = calc_order_totals(
+                subtotal, discount, gst_percent, bill_design,
+                company_id=co, gst_treatment=gst_treatment, gst_kind=gst_kind
+            )
             grand_total = to_dec(totals['grand_total'])
 
             # Split Receipts + Fallback to single Advance Paid input
@@ -416,8 +466,12 @@ def new_order():
 
             order = Order(
                 job_number=job_number,
+                company_id=co,
+                document_type=doc_type,
                 customer_id=customer_id,
                 designer_id=designer_id,
+                job_name=job_name,
+                order_date=inv_dt,
                 due_date=due_date,
                 flex_total=float(round2(flex_total)),
                 digital_total=float(round2(digital_total)),
@@ -426,7 +480,13 @@ def new_order():
                 subtotal=totals['subtotal'],
                 bill_design_charges=totals['bill_design_charges'],
                 discount=totals['discount'],
+                taxable_amount=totals['taxable_amount'],
+                gst_treatment=gst_treatment,
+                gst_kind=gst_kind,
                 gst_percent=totals['gst_percent'],
+                cgst=totals['cgst'],
+                sgst=totals['sgst'],
+                igst=totals['igst'],
                 gst_amount=totals['gst_amount'],
                 grand_total=totals['grand_total'],
                 direct_paid=float(round2(direct_paid)),
@@ -537,7 +597,7 @@ def new_order():
             services.log_audit("CREATE_ORDER", "Order", order.job_number, f"Grand Total: Rs.{order.grand_total}, Paid: Rs.{order.advance_paid}")
 
             db.session.commit()
-            flash(f"Job Card #{order.job_number} created successfully!", "success")
+            flash(f"Invoice {order.job_number} saved successfully!", "success")
             if request.form.get('save_and_print') == '1':
                 return redirect(url_for('print_invoice', order_id=order.id))
             return redirect(url_for('view_order', order_id=order.id))
@@ -648,7 +708,9 @@ def view_order(order_id):
 def print_invoice(order_id):
     order = Order.query.get_or_404(order_id)
     company = CompanyProfile.query.first()
-    return render_template('orders/invoice_print.html', order=order, company=company)
+    book = services.get_book_profile(order.company_id or 'CASH')
+    cust_summary = services.get_customer_ledger_summary(order.customer_id, company_id=order.company_id or 'CASH')
+    return render_template('orders/invoice_print.html', order=order, company=company, book=book, cust_summary=cust_summary)
 
 
 @app.route('/orders/<int:order_id>/jobcard')
@@ -725,7 +787,8 @@ def customers_list():
             )
         )
     customers = query.order_by(Customer.name.asc()).all()
-    summaries = {c.id: services.get_customer_ledger_summary(c.id) for c in customers}
+    co = services.get_active_company_id()
+    summaries = {c.id: services.get_customer_ledger_summary(c.id, company_id=co) for c in customers}
     groups = CustomerGroup.query.all()
     return render_template('customers/list.html', customers=customers, summaries=summaries, groups=groups, search=search)
 
@@ -737,22 +800,29 @@ def new_customer():
         custom_flex_rate = request.form.get('custom_flex_rate')
         ob = float(round2(request.form.get('opening_balance', 0) or 0))
         ob_type = request.form.get('opening_balance_type', 'COLLECT')
+        ob_gst = float(round2(request.form.get('opening_gst', 0) or 0))
+        ob_gst_type = request.form.get('opening_gst_type', 'COLLECT')
 
         cust = Customer(
             name=request.form.get('name', '').strip(),
             company_name=request.form.get('company_name', '').strip(),
+            client_type=request.form.get('client_type', 'Customer').strip(),
             phone=request.form.get('phone', '').strip(),
             email=request.form.get('email', '').strip(),
-            gstin=request.form.get('gstin', '').strip(),
-            pan=request.form.get('pan', '').strip(),
-            state=request.form.get('state', '').strip(),
+            gstin=request.form.get('gstin', '').strip().upper(),
+            pan=request.form.get('pan', '').strip().upper(),
+            state=request.form.get('state', 'Maharashtra').strip(),
+            state_code=request.form.get('state_code', '27').strip(),
             address=request.form.get('address', '').strip(),
             group_id=int(group_id) if group_id else None,
             custom_flex_rate=float(custom_flex_rate) if custom_flex_rate else None,
             credit_limit=float(round2(request.form.get('credit_limit', 0) or 0)),
             opening_balance=ob,
             opening_balance_type=ob_type,
-            current_balance=ob if ob_type == 'COLLECT' else 0.0
+            opening_gst=ob_gst,
+            opening_gst_type=ob_gst_type,
+            notes=request.form.get('notes', '').strip(),
+            current_balance=(ob if ob_type == 'COLLECT' else 0.0) + (ob_gst if ob_gst_type == 'COLLECT' else 0.0)
         )
         db.session.add(cust)
         services.log_audit("CREATE_CUSTOMER", "Customer", cust.name, f"Phone: {cust.phone}")
@@ -770,11 +840,13 @@ def edit_customer(id):
     if request.method == 'POST':
         cust.name = request.form.get('name', '').strip()
         cust.company_name = request.form.get('company_name', '').strip()
+        cust.client_type = request.form.get('client_type', cust.client_type or 'Customer').strip()
         cust.phone = request.form.get('phone', '').strip()
         cust.email = request.form.get('email', '').strip()
-        cust.gstin = request.form.get('gstin', '').strip()
-        cust.pan = request.form.get('pan', '').strip()
-        cust.state = request.form.get('state', '').strip()
+        cust.gstin = request.form.get('gstin', '').strip().upper()
+        cust.pan = request.form.get('pan', '').strip().upper()
+        cust.state = request.form.get('state', 'Maharashtra').strip()
+        cust.state_code = request.form.get('state_code', '27').strip()
         cust.address = request.form.get('address', '').strip()
         group_id = request.form.get('group_id')
         cust.group_id = int(group_id) if group_id else None
@@ -783,6 +855,9 @@ def edit_customer(id):
         cust.credit_limit = float(round2(request.form.get('credit_limit', 0) or 0))
         cust.opening_balance = float(round2(request.form.get('opening_balance', 0) or 0))
         cust.opening_balance_type = request.form.get('opening_balance_type', 'COLLECT')
+        cust.opening_gst = float(round2(request.form.get('opening_gst', 0) or 0))
+        cust.opening_gst_type = request.form.get('opening_gst_type', 'COLLECT')
+        cust.notes = request.form.get('notes', '').strip()
 
         db.session.flush()
         services.sync_customer_balance(cust.id)
@@ -851,16 +926,37 @@ def settings():
         profile.phone = request.form.get('phone', '').strip()
         profile.email = request.form.get('email', '').strip()
         profile.address = request.form.get('address', '').strip()
-        profile.gstin = request.form.get('gstin', '').strip()
+        profile.state = request.form.get('state', 'Maharashtra').strip()
+        profile.gstin = request.form.get('gstin', '').strip().upper()
         profile.upi_id = request.form.get('upi_id', '').strip()
+        profile.bank_details = request.form.get('bank_details', '').strip()
         profile.terms = request.form.get('terms', '').strip()
-        profile.invoice_prefix = (request.form.get('invoice_prefix', 'JOB') or 'JOB').strip().upper()
+        profile.invoice_prefix = (request.form.get('invoice_prefix', 'VD-C') or 'VD-C').strip().upper()
         profile.printing_cost_per_sqft = float(round2(request.form.get('printing_cost_per_sqft', 2.5) or 0))
+        # Optional GST Book profile & quote settings
+        profile.default_gst_rate = float(round2(request.form.get('default_gst_rate', 18.0) or 18.0))
+        if 'gst_company_name' in request.form:
+            profile.gst_company_name = request.form.get('gst_company_name', '').strip()
+        if 'gst_phone' in request.form:
+            profile.gst_phone = request.form.get('gst_phone', '').strip()
+        if 'gst_address' in request.form:
+            profile.gst_address = request.form.get('gst_address', '').strip()
+        if 'gst_state' in request.form:
+            profile.gst_state = request.form.get('gst_state', 'Maharashtra').strip()
+        if 'gst_invoice_prefix' in request.form:
+            profile.gst_invoice_prefix = (request.form.get('gst_invoice_prefix', 'VD-G') or 'VD-G').strip().upper()
+        if 'gst_bank_details' in request.form:
+            profile.gst_bank_details = request.form.get('gst_bank_details', '').strip()
+        if 'gst_printing_cost_per_sqft' in request.form:
+            profile.gst_printing_cost_per_sqft = float(round2(request.form.get('gst_printing_cost_per_sqft', 2.5) or 0))
+        if 'quote_heading' in request.form:
+            profile.quote_heading = request.form.get('quote_heading', 'QUOTATION / BUDGET ESTIMATE').strip()
+        if 'quote_validity_days' in request.form:
+            profile.quote_validity_days = max(1, int(request.form.get('quote_validity_days', 15) or 15))
+        if 'quote_footer' in request.form:
+            profile.quote_footer = request.form.get('quote_footer', '').strip()
         profile.require_login = request.form.get('require_login') == 'on'
         profile.external_backup_path = request.form.get('external_backup_path', '').strip()
-        gh_repo = request.form.get('github_repo', '').strip().replace('https://github.com/', '').replace('.git', '').strip('/')
-        if gh_repo:
-            profile.github_repo = gh_repo
         services.log_audit("UPDATE_SETTINGS", "CompanyProfile", profile.company_name, f"RequireLogin={profile.require_login}")
         db.session.commit()
         flash("Company Profile & System Settings saved successfully!", "success")
@@ -886,7 +982,8 @@ def settings():
 @app.route('/api/customers/<int:id>')
 def api_customer_details(id):
     cust = Customer.query.get_or_404(id)
-    summary = services.get_customer_ledger_summary(cust.id)
+    co = services.get_active_company_id()
+    summary = services.get_customer_ledger_summary(cust.id, company_id=co)
     group_modifier = cust.group.flex_rate_modifier if cust.group else 0.0
     group_name = cust.group.name if cust.group else "Standard"
     media_rates = {r.media_name: r.custom_rate for r in cust.media_rates}
@@ -898,6 +995,8 @@ def api_customer_details(id):
         'phone': cust.phone,
         'email': cust.email,
         'gstin': cust.gstin,
+        'state': cust.state or 'Maharashtra',
+        'credit_limit': cust.credit_limit or 0.0,
         'balance': summary.get('total_pending', cust.current_balance),
         'advance_balance': summary.get('advance_balance', 0.0),
         'custom_flex_rate': cust.custom_flex_rate,

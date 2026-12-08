@@ -3,193 +3,259 @@
 {% block title %}Credit Work Register - vrishali_Digital_erp{% endblock %}
 {% block content %}
 <div class="space-y-6">
-    <div class="aesthetic-card p-5 bg-gradient-to-r from-white via-amber-50/30 to-indigo-50/20 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+    <!-- Header -->
+    <div class="aesthetic-card p-5 bg-gradient-to-r from-white via-amber-50/30 to-pink-50/20 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-            <h1 class="text-2xl font-black text-slate-900">Credit Work Register</h1>
-            <p class="text-xs text-slate-500 mt-0.5">Log daily jobs for regular credit clients. Select multiple unbilled entries for a customer and convert into 1 consolidated Job Card in 1 click!</p>
+            <span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold uppercase {{ 'bg-indigo-100 text-indigo-700' if active_company == 'GST' else 'bg-amber-100 text-amber-800' }}">
+                {{ 'GST Company Book' if active_company == 'GST' else 'Cash / Non-GST Book' }}
+            </span>
+            <h1 class="text-2xl font-black text-slate-900 mt-1">Credit Work Entry &amp; Unbilled Jobs</h1>
+            <p class="text-xs text-slate-500 mt-0.5">Invoice-style multi-row entry for regular B2B/Agency jobs. Select unbilled entries below to convert into 1 consolidated Invoice.</p>
         </div>
         <div class="flex flex-wrap items-center gap-3">
             {{ export_buttons('credit_work') }}
             <div class="px-4 py-2 bg-amber-50 border border-amber-200 rounded-2xl text-right">
-                <span class="text-[10px] font-extrabold uppercase text-amber-700 block">Total Unbilled Work</span>
+                <span class="text-[10px] font-extrabold uppercase text-amber-700 block">Unbilled Total ({{ active_company }})</span>
                 <span class="text-lg font-black text-amber-900">₹{{ "{:,.2f}".format(total_unbilled) }}</span>
             </div>
         </div>
     </div>
-    {{ bulk_bar('credit_work', allow_edit=True, allow_delete=True) }}
+    {{ bulk_bar('credit_work', allow_edit=False, allow_delete=(current_user.role == 'ADMIN')) }}
 
-    <!-- Quick Log Form -->
-    <div class="aesthetic-card p-5">
-        <h2 class="text-sm font-extrabold text-slate-900 mb-3"><i class="fa-solid fa-plus-circle text-amber-500 mr-1.5"></i> Log Daily Credit Job</h2>
-        <form method="POST" action="{{ url_for('extra.add_credit_work') }}" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3 text-xs items-end">
-            <div class="lg:col-span-2">
-                <label class="block font-bold text-slate-600 uppercase mb-1">Customer *</label>
-                <select name="customer_id" required class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl font-bold outline-none">
-                    <option value="">-- Select Customer --</option>
-                    {% for c in customers %}<option value="{{ c.id }}">{{ c.name }} ({{ c.phone }})</option>{% endfor %}
-                </select>
+    <!-- Invoice-Style Multi-Row Batch Entry Form (v0.8.7 / v0.8.9) -->
+    <div class="aesthetic-card p-5 space-y-4 text-xs">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-100 pb-3">
+            <h2 class="text-sm font-extrabold text-slate-900"><i class="fa-solid fa-layer-group text-amber-500 mr-1.5"></i> Batch Credit Work Entry</h2>
+            <div class="flex items-center space-x-2">
+                <button type="button" onclick="addCwRow()" class="px-3 py-1.5 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 font-bold rounded-xl border border-indigo-200 transition">
+                    <i class="fa-solid fa-plus mr-1"></i> + Add Row
+                </button>
+                <button type="button" onclick="addCwRows(5)" class="px-3 py-1.5 bg-pink-50 hover:bg-pink-100 text-pink-700 font-bold rounded-xl border border-pink-200 transition">
+                    <i class="fa-solid fa-list-ol mr-1"></i> + Add 5 Rows
+                </button>
             </div>
-            <div>
-                <label class="block font-bold text-slate-600 uppercase mb-1">Date</label>
-                <input type="date" name="work_date" value="{{ today }}" class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl font-bold outline-none">
-            </div>
-            <div>
-                <label class="block font-bold text-slate-600 uppercase mb-1">Category</label>
-                <select name="category" class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl font-bold outline-none">
-                    <option value="flex">Flex / Banner</option>
-                    <option value="digital">Digital Print</option>
-                    <option value="offset">Offset</option>
-                    <option value="other">Other</option>
-                </select>
-            </div>
-            <div class="lg:col-span-2">
-                <label class="block font-bold text-slate-600 uppercase mb-1">Media / Item Name *</label>
-                <input type="text" name="media_name" list="media_datalist" required placeholder="e.g. Star Flex (340 GSM)" class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl font-semibold outline-none">
-                <datalist id="media_datalist">{% for m in medias %}<option value="{{ m.name }}">{% endfor %}</datalist>
-            </div>
+        </div>
 
-            <div class="lg:col-span-2">
-                <label class="block font-bold text-slate-600 uppercase mb-1">Job Title / Description</label>
-                <input type="text" name="description" placeholder="e.g. Shop Front Board" class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl outline-none">
-            </div>
-            <div class="grid grid-cols-2 gap-1.5">
+        <form method="POST" action="{{ url_for('extra.add_credit_work') }}" id="cwBatchForm" class="space-y-4">
+            <input type="hidden" name="entries_json" id="cw_entries_json">
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div>
-                    <label class="block font-bold text-slate-600 uppercase mb-1">Width</label>
-                    <input type="number" step="0.1" name="width" value="0" class="w-full px-2 py-2 bg-slate-50 border border-slate-200 rounded-xl font-bold text-center outline-none">
-                </div>
-                <div>
-                    <label class="block font-bold text-slate-600 uppercase mb-1">Height</label>
-                    <input type="number" step="0.1" name="height" value="0" class="w-full px-2 py-2 bg-slate-50 border border-slate-200 rounded-xl font-bold text-center outline-none">
-                </div>
-            </div>
-            <div class="grid grid-cols-2 gap-1.5">
-                <div>
-                    <label class="block font-bold text-slate-600 uppercase mb-1">Unit</label>
-                    <select name="unit" class="w-full px-2 py-2 bg-slate-50 border border-slate-200 rounded-xl font-bold outline-none">
-                        <option value="ft">ft</option><option value="in">in</option><option value="cm">cm</option>
+                    <label class="block font-bold text-slate-700 uppercase mb-1">Customer *</label>
+                    <select name="customer_id" required class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl font-bold outline-none focus:bg-white">
+                        <option value="">-- Choose Customer --</option>
+                        {% for c in customers %}<option value="{{ c.id }}">{{ c.name }} ({{ c.phone }})</option>{% endfor %}
                     </select>
                 </div>
                 <div>
-                    <label class="block font-bold text-slate-600 uppercase mb-1">Qty</label>
-                    <input type="number" min="1" name="quantity" value="1" class="w-full px-2 py-2 bg-slate-50 border border-slate-200 rounded-xl font-bold text-center outline-none">
+                    <label class="block font-bold text-slate-700 uppercase mb-1">Work Date</label>
+                    <input type="date" name="work_date" value="{{ today }}" class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl font-bold outline-none focus:bg-white">
+                </div>
+                <div>
+                    <label class="block font-bold text-slate-700 uppercase mb-1">Default Category</label>
+                    <select name="category" id="cw_default_cat" class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl font-bold outline-none focus:bg-white">
+                        <option value="flex">Flex</option>
+                        <option value="digital">Digital</option>
+                        <option value="offset">Offset</option>
+                        <option value="other">Other / Design</option>
+                    </select>
                 </div>
             </div>
-            <div>
-                <label class="block font-bold text-slate-600 uppercase mb-1">Rate (₹) *</label>
-                <input type="number" step="0.5" name="rate" required placeholder="12.0" class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl font-black text-indigo-700 outline-none">
-            </div>
-            <div>
-                <button type="submit" class="w-full py-2.5 bg-gradient-to-r from-amber-500 to-pink-600 text-white font-extrabold rounded-xl shadow transition">
-                    <i class="fa-solid fa-plus mr-1"></i> Log Work
-                </button>
-            </div>
-        </form>
-    </div>
 
-    <!-- Filter & Entries Table with Batch Convert to Invoice -->
-    <div class="aesthetic-card overflow-hidden">
-        <div class="p-4 border-b border-slate-100 flex flex-wrap items-center justify-between gap-3">
-            <div class="flex gap-1.5 text-xs font-bold">
-                <a href="{{ url_for('extra.credit_work_list', status='UNBILLED') }}" class="px-3.5 py-1.5 rounded-xl {% if status_filter=='UNBILLED' %}bg-amber-600 text-white{% else %}bg-slate-100 text-slate-600{% endif %}">Unbilled</a>
-                <a href="{{ url_for('extra.credit_work_list', status='BILLED') }}" class="px-3.5 py-1.5 rounded-xl {% if status_filter=='BILLED' %}bg-emerald-600 text-white{% else %}bg-slate-100 text-slate-600{% endif %}">Billed</a>
-                <a href="{{ url_for('extra.credit_work_list', status='ALL') }}" class="px-3.5 py-1.5 rounded-xl {% if status_filter=='ALL' %}bg-slate-900 text-white{% else %}bg-slate-100 text-slate-600{% endif %}">All</a>
-            </div>
-            <form method="GET" class="flex items-center gap-2 text-xs">
-                <input type="hidden" name="status" value="{{ status_filter }}">
-                <select name="customer_id" onchange="this.form.submit()" class="px-3 py-1.5 bg-slate-50 border border-slate-200 rounded-xl font-bold outline-none">
-                    <option value="">All Customers</option>
-                    {% for c in customers %}<option value="{{ c.id }}" {% if cust_filter == c.id %}selected{% endif %}>{{ c.name }}</option>{% endfor %}
-                </select>
-            </form>
-        </div>
-
-        <form method="POST" action="{{ url_for('extra.bill_selected_credit_work') }}">
             <div class="overflow-x-auto">
                 <table class="w-full text-left border-collapse text-xs">
                     <thead>
-                        <tr class="bg-slate-100/70 text-slate-600 uppercase font-bold text-[10px]">
-                            <th class="py-3 px-3 w-10 text-center"><input type="checkbox" id="selectAllCb" onchange="toggleSelectAllRows(this)" class="w-4 h-4 text-pink-600 rounded"></th>
-                            <th class="py-3 px-3">Date</th>
-                            <th class="py-3 px-3">Customer</th>
-                            <th class="py-3 px-3">Media / Job</th>
-                            <th class="py-3 px-3 text-center">Size / Qty</th>
-                            <th class="py-3 px-3 text-right">Rate</th>
-                            <th class="py-3 px-3 text-right">Amount</th>
-                            <th class="py-3 px-3 text-center">Status</th>
-                            <th class="py-3 px-3 text-right">Action</th>
+                        <tr class="bg-slate-100/70 text-slate-600 uppercase font-bold text-[10px] border-y border-slate-200">
+                            <th class="py-2 px-2.5 min-w-[160px]">Description / Job *</th>
+                            <th class="py-2 px-2.5 min-w-[120px]">Media / Material</th>
+                            <th class="py-2 px-2 w-16 text-center">W (ft)</th>
+                            <th class="py-2 px-2 w-16 text-center">H (ft)</th>
+                            <th class="py-2 px-2 w-24">Size Note</th>
+                            <th class="py-2 px-2 w-16 text-center">Qty</th>
+                            <th class="py-2 px-2 w-20 text-right">Rate (₹)</th>
+                            <th class="py-2 px-2.5 w-24 text-right">Est. Amt (₹)</th>
+                            <th class="py-2 px-2 w-10 text-center">×</th>
                         </tr>
                     </thead>
-                    <tbody class="divide-y divide-slate-100">
-                        {% for e in entries %}
-                        <tr class="hover:bg-amber-50/20">
-                            <td class="py-3 px-3 text-center">
-                                {% if e.status == 'UNBILLED' %}
-                                <input type="checkbox" name="entry_ids" value="{{ e.id }}" onchange="onRowSelectChange(this)" class="row-select-cb w-4 h-4 text-pink-600 rounded">
-                                {% endif %}
-                            </td>
-                            <td class="py-3 px-3 text-slate-500">{{ e.work_date.strftime('%d-%b-%Y') if e.work_date else '' }}</td>
-                            <td class="py-3 px-3 font-bold text-slate-900">{{ e.customer.name }}</td>
-                            <td class="py-3 px-3">
-                                <span class="font-bold text-slate-800">{{ e.media_name }}</span>
-                                <span class="block text-[10px] text-slate-400">{{ e.description or e.category|upper }}</span>
-                            </td>
-                            <td class="py-3 px-3 text-center font-semibold">
-                                {% if e.total_sqft > 0 %}{{ e.width }}x{{ e.height }} {{ e.unit }} ({{ e.total_sqft }} sqft) × {{ e.quantity }}{% else %}Qty: {{ e.quantity }}{% endif %}
-                            </td>
-                            <td class="py-3 px-3 text-right text-slate-600">₹{{ "{:,.2f}".format(e.rate) }}</td>
-                            <td class="py-3 px-3 text-right font-black text-slate-900">₹{{ "{:,.2f}".format(e.amount) }}</td>
-                            <td class="py-3 px-3 text-center">
-                                {% if e.status == 'BILLED' %}
-                                <a href="{{ url_for('view_order', order_id=e.billed_order_id) }}" class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200 hover:underline">Billed</a>
-                                {% else %}
-                                <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-50 text-amber-700 border border-amber-200">Unbilled</span>
-                                {% endif %}
-                            </td>
-                            <td class="py-3 px-3 text-right">
-                                {% if e.status == 'UNBILLED' %}
-                                <button type="submit" formaction="{{ url_for('extra.delete_credit_work', entry_id=e.id) }}" onclick="return confirm('Delete this entry?')" class="p-1.5 text-slate-400 hover:text-rose-600"><i class="fa-solid fa-trash-can"></i></button>
-                                {% endif %}
-                            </td>
-                        </tr>
-                        {% else %}
-                        <tr><td colspan="9" class="py-8 text-center text-slate-400">No credit work entries found.</td></tr>
-                        {% endfor %}
-                    </tbody>
+                    <tbody id="cw_draft_tbody" class="divide-y divide-slate-100"></tbody>
                 </table>
             </div>
-            {% if entries %}
-            <div class="p-4 bg-slate-50 border-t border-slate-100 flex justify-between items-center">
-                <span class="text-[11px] text-slate-500 font-semibold">Select unbilled entries of a single customer to consolidate into one Job Card / Invoice.</span>
-                <button type="submit" class="px-5 py-2.5 bg-gradient-to-r from-pink-600 to-indigo-600 text-white text-xs font-extrabold rounded-xl shadow-md">
-                    <i class="fa-solid fa-file-invoice mr-1.5"></i> Create Job Card from Selected
+
+            <div class="flex flex-col sm:flex-row justify-between items-center gap-3 pt-2 border-t border-slate-100">
+                <div class="text-sm font-black text-slate-800">
+                    Draft Batch Total: <span id="cw_batch_total" class="text-amber-700">₹0.00</span>
+                </div>
+                <button type="submit" class="px-6 py-2.5 bg-gradient-to-r from-amber-500 to-orange-600 hover:from-amber-600 hover:to-orange-700 text-white font-extrabold rounded-xl shadow transition">
+                    <i class="fa-solid fa-save mr-1.5"></i> Save All Work Entries
                 </button>
             </div>
-            {% endif %}
         </form>
     </div>
-</div>
 
-<!-- Bulk Edit Credit Work Modal -->
-<div id="bulkEditModal" class="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-50 flex items-center justify-center hidden">
-    <div class="bg-white rounded-3xl border border-slate-200 shadow-2xl max-w-md w-full mx-4 overflow-hidden">
-        <div class="p-4 bg-gradient-to-r from-amber-500 to-pink-600 text-white flex justify-between items-center">
-            <h3 class="font-extrabold text-sm">Bulk Edit <span id="bulkEditCount">0</span> Credit Work Entry(s)</h3>
-            <button onclick="closeBulkEditModal()" class="text-white/80 hover:text-white"><i class="fa-solid fa-xmark"></i></button>
-        </div>
-        <form id="bulkEditForm" class="p-5 space-y-3 text-xs">
-            <div>
-                <label class="block font-bold text-slate-700 uppercase mb-1">Category</label>
-                <select name="category" class="w-full px-3 py-2 bg-slate-50 border rounded-xl font-bold">
-                    <option value="">-- No Change --</option>
-                    <option value="flex">Flex</option><option value="digital">Digital</option><option value="offset">Offset</option><option value="other">Other</option>
+    <!-- Filter & Unbilled Entries List -->
+    <div class="aesthetic-card overflow-hidden">
+        <div class="p-4 border-b border-slate-100 flex flex-wrap justify-between items-center gap-3 text-xs">
+            <form method="GET" class="flex flex-wrap gap-2 items-center">
+                <select name="status" class="px-3 py-1.5 bg-slate-50 border border-slate-200 rounded-xl font-bold">
+                    <option value="UNBILLED" {% if status_filter == 'UNBILLED' %}selected{% endif %}>Unbilled Only</option>
+                    <option value="BILLED" {% if status_filter == 'BILLED' %}selected{% endif %}>Already Billed</option>
+                    <option value="ALL" {% if status_filter == 'ALL' %}selected{% endif %}>All Entries</option>
                 </select>
-            </div>
-            <div>
-                <label class="block font-bold text-slate-700 uppercase mb-1">Update Rate (₹) &amp; Recalculate Amount</label>
-                <input type="number" step="0.5" name="rate" placeholder="e.g. 11.0" class="w-full px-3 py-2 bg-slate-50 border rounded-xl font-bold">
-            </div>
-            <button type="button" onclick="submitBulkEdit('credit_work')" class="w-full py-2.5 bg-gradient-to-r from-amber-500 to-pink-600 text-white font-extrabold rounded-xl shadow">Save Bulk Changes</button>
-        </form>
+                <select name="customer_id" class="px-3 py-1.5 bg-slate-50 border border-slate-200 rounded-xl font-bold">
+                    <option value="">All Customers</option>
+                    {% for c in customers %}<option value="{{ c.id }}" {% if cust_filter == c.id %}selected{% endif %}>{{ c.name }}</option>{% endfor %}
+                </select>
+                <button type="submit" class="px-3.5 py-1.5 bg-slate-900 text-white font-bold rounded-xl">Filter</button>
+            </form>
+
+            <form method="POST" action="{{ url_for('extra.bill_selected_credit_work') }}" id="convertCwForm" class="flex items-center gap-2">
+                <div id="convert_entry_inputs"></div>
+                <button type="button" onclick="submitConvertCreditWork()" class="px-4 py-2 bg-gradient-to-r from-pink-600 to-indigo-600 text-white font-extrabold rounded-xl shadow">
+                    <i class="fa-solid fa-file-invoice mr-1.5"></i> Create Invoice from Selected
+                </button>
+            </form>
+        </div>
+
+        <div class="overflow-x-auto">
+            <table class="w-full text-left border-collapse text-xs">
+                <thead>
+                    <tr class="bg-slate-100/70 text-slate-600 uppercase font-bold text-[10px]">
+                        <th class="py-3 px-2 w-8 text-center"><input type="checkbox" id="selectAllCb" onchange="toggleSelectAllRows(this)" class="w-4 h-4 rounded text-pink-600"></th>
+                        <th class="py-3 px-3">Date</th>
+                        <th class="py-3 px-3">Customer</th>
+                        <th class="py-3 px-3">Category</th>
+                        <th class="py-3 px-3">Description</th>
+                        <th class="py-3 px-3">Size / Qty</th>
+                        <th class="py-3 px-3 text-right">Amount</th>
+                        <th class="py-3 px-3 text-center">Status</th>
+                        <th class="py-3 px-3 text-right">Del</th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-100">
+                    {% for e in entries %}
+                    <tr class="hover:bg-amber-50/20">
+                        <td class="py-3 px-2 text-center">
+                            {% if e.status == 'UNBILLED' %}
+                            <input type="checkbox" class="row-select-cb cw-select-cb w-4 h-4 rounded text-pink-600" value="{{ e.id }}" data-cust="{{ e.customer_id }}" onchange="onRowSelectChange(this)">
+                            {% endif %}
+                        </td>
+                        <td class="py-3 px-3 text-slate-500 whitespace-nowrap">{{ e.work_date.strftime('%d-%b-%Y') if e.work_date else '' }}</td>
+                        <td class="py-3 px-3 font-bold text-slate-900">{{ e.customer.name }}</td>
+                        <td class="py-3 px-3"><span class="px-2 py-0.5 rounded bg-indigo-50 text-indigo-700 font-bold uppercase text-[10px]">{{ e.category }}</span></td>
+                        <td class="py-3 px-3 font-medium text-slate-800">{{ e.description }} {% if e.media_name %}<span class="text-slate-400">({{ e.media_name }})</span>{% endif %}</td>
+                        <td class="py-3 px-3 text-slate-600">
+                            {% if e.width and e.height %}{{ e.width }}×{{ e.height }} {{ e.unit }}{% elif e.size_text %}{{ e.size_text }}{% endif %} × {{ e.quantity }}
+                        </td>
+                        <td class="py-3 px-3 text-right font-black text-slate-900">₹{{ "{:,.2f}".format(e.amount) }}</td>
+                        <td class="py-3 px-3 text-center">
+                            {% if e.status == 'BILLED' %}
+                            <a href="{{ url_for('view_order', order_id=e.billed_order_id) }}" class="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 font-bold text-[10px] hover:underline">Billed</a>
+                            {% else %}
+                            <span class="px-2 py-0.5 rounded-full bg-amber-50 text-amber-800 font-bold text-[10px]">Unbilled</span>
+                            {% endif %}
+                        </td>
+                        <td class="py-3 px-3 text-right">
+                            {% if e.status == 'UNBILLED' %}
+                            <form method="POST" action="{{ url_for('extra.delete_credit_work', entry_id=e.id) }}" onsubmit="return confirm('Delete credit work entry?')">
+                                <button type="submit" class="text-slate-400 hover:text-rose-600"><i class="fa-solid fa-trash-can"></i></button>
+                            </form>
+                            {% endif %}
+                        </td>
+                    </tr>
+                    {% else %}
+                    <tr><td colspan="9" class="py-10 text-center text-slate-400">No credit work entries found in {{ active_company }} Book.</td></tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
     </div>
 </div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+const CW_MEDIAS = [
+    {% for m in medias %}
+    { name: "{{ m.name | e }}", category: "{{ m.category | e }}", rate: {{ m.default_rate or 0 }} },
+    {% endfor %}
+];
+let cwDraftRows = [];
+
+function addCwRow() {
+    cwDraftRows.push({
+        id: Date.now() + Math.random(),
+        category: document.getElementById('cw_default_cat')?.value || 'flex',
+        media_name: CW_MEDIAS.length ? CW_MEDIAS[0].name : '',
+        description: '',
+        width: 0,
+        height: 0,
+        unit: 'ft',
+        size_text: '',
+        quantity: 1,
+        rate: CW_MEDIAS.length ? CW_MEDIAS[0].rate : 0,
+        amount: 0
+    });
+    renderCwRows();
+}
+function addCwRows(n) { for (let i=0; i<(n||5); i++) addCwRow(); }
+function removeCwRow(id) { cwDraftRows = cwDraftRows.filter(r => r.id !== id); renderCwRows(); }
+function updateCwRow(id, field, val) {
+    const r = cwDraftRows.find(x => x.id === id);
+    if (!r) return;
+    if (field === 'media_name') {
+        r.media_name = val;
+        const found = CW_MEDIAS.find(m => m.name === val);
+        if (found) { r.rate = found.rate; r.category = found.category; }
+    } else if (['width','height','quantity','rate'].includes(field)) {
+        r[field] = parseFloat(val) || 0;
+    } else {
+        r[field] = val;
+    }
+    const area = (r.width > 0 && r.height > 0) ? (r.width * r.height) : 1;
+    r.amount = Math.round((area * (r.quantity || 1) * (r.rate || 0)) * 100) / 100;
+    renderCwRows();
+}
+function renderCwRows() {
+    const tb = document.getElementById('cw_draft_tbody');
+    if (!tb) return;
+    let total = 0;
+    tb.innerHTML = cwDraftRows.map(r => {
+        total += r.amount || 0;
+        const mOpts = '<option value="">-- Optional --</option>' + CW_MEDIAS.map(m => `<option value="${m.name}" ${m.name===r.media_name?'selected':''}>${m.name} (₹${m.rate})</option>`).join('');
+        return `<tr class="hover:bg-slate-50/70">
+            <td class="p-1.5"><input type="text" value="${r.description}" placeholder="e.g. Shop Banner / Cards" oninput="updateCwRow(${r.id}, 'description', this.value)" class="w-full px-2 py-1.5 bg-white border border-slate-200 rounded-lg"></td>
+            <td class="p-1.5"><select onchange="updateCwRow(${r.id}, 'media_name', this.value)" class="w-full px-2 py-1.5 bg-white border border-slate-200 rounded-lg font-medium">${mOpts}</select></td>
+            <td class="p-1.5"><input type="number" step="0.1" value="${r.width}" oninput="updateCwRow(${r.id}, 'width', this.value)" class="w-full px-1.5 py-1.5 bg-white border border-slate-200 rounded-lg text-center font-bold"></td>
+            <td class="p-1.5"><input type="number" step="0.1" value="${r.height}" oninput="updateCwRow(${r.id}, 'height', this.value)" class="w-full px-1.5 py-1.5 bg-white border border-slate-200 rounded-lg text-center font-bold"></td>
+            <td class="p-1.5"><input type="text" value="${r.size_text}" placeholder="12x18" oninput="updateCwRow(${r.id}, 'size_text', this.value)" class="w-full px-2 py-1.5 bg-white border border-slate-200 rounded-lg"></td>
+            <td class="p-1.5"><input type="number" min="1" value="${r.quantity}" oninput="updateCwRow(${r.id}, 'quantity', this.value)" class="w-full px-1.5 py-1.5 bg-white border border-slate-200 rounded-lg text-center font-bold"></td>
+            <td class="p-1.5"><input type="number" step="0.5" value="${r.rate}" oninput="updateCwRow(${r.id}, 'rate', this.value)" class="w-full px-2 py-1.5 bg-white border border-slate-200 rounded-lg text-right font-bold text-indigo-700"></td>
+            <td class="p-1.5 text-right font-black text-slate-900">₹${(r.amount||0).toFixed(2)}</td>
+            <td class="p-1.5 text-center"><button type="button" onclick="removeCwRow(${r.id})" class="text-slate-400 hover:text-rose-600"><i class="fa-solid fa-xmark"></i></button></td>
+        </tr>`;
+    }).join('');
+    document.getElementById('cw_batch_total').innerText = '₹' + total.toLocaleString('en-IN', {minimumFractionDigits: 2});
+}
+
+document.getElementById('cwBatchForm').addEventListener('submit', function(e) {
+    const valid = cwDraftRows.filter(r => (r.description || '').trim() || (r.media_name || '').trim());
+    if (!valid.length) {
+        e.preventDefault();
+        alert('Please fill at least one credit work row.');
+        return;
+    }
+    document.getElementById('cw_entries_json').value = JSON.stringify(valid);
+});
+
+function submitConvertCreditWork() {
+    const cbs = Array.from(document.querySelectorAll('.cw-select-cb:checked'));
+    if (!cbs.length) { alert('Select at least one unbilled entry to create an invoice.'); return; }
+    const custIds = new Set(cbs.map(cb => cb.dataset.cust));
+    if (custIds.size > 1) { alert('Please select entries for a single customer only.'); return; }
+    const box = document.getElementById('convert_entry_inputs');
+    box.innerHTML = cbs.map(cb => `<input type="hidden" name="entry_ids" value="${cb.value}">`).join('');
+    document.getElementById('convertCwForm').submit();
+}
+
+document.addEventListener('DOMContentLoaded', () => { addCwRow(); });
+</script>
 {% endblock %}

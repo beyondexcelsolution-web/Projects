@@ -1,69 +1,91 @@
 {% extends 'base.html' %}
-{% from '_table_tools.html' import export_buttons %}
-{% block title %}Users & Role Access Control - vrishali_Digital_erp{% endblock %}
+{% block title %}Users & Role Permissions - vrishali_Digital_erp{% endblock %}
 {% block content %}
-<div class="max-w-4xl mx-auto space-y-6">
-    <div class="aesthetic-card p-5 bg-gradient-to-r from-white via-indigo-50/30 to-pink-50/20 flex flex-wrap items-center justify-between gap-4">
-        <div>
-            <h1 class="text-2xl font-black text-slate-900">User Management &amp; Role Permissions (RBAC)</h1>
-            <p class="text-xs text-slate-500 mt-0.5">Create Admin &amp; Counter Operator accounts with PBKDF2-SHA256 password security. Enable "Require Login on Startup" in Settings to enforce sign-in.</p>
-        </div>
-        {{ export_buttons('users') }}
+<div class="space-y-6">
+    <div class="aesthetic-card p-5 bg-gradient-to-r from-white via-slate-50 to-indigo-50/30">
+        <h1 class="text-2xl font-black text-slate-900">User Accounts &amp; Module Permissions</h1>
+        <p class="text-xs text-slate-500 mt-0.5">Manage Admin &amp; Operator logins and restrict exactly which modules each Operator can access.</p>
     </div>
 
-    <div class="grid grid-cols-1 md:grid-cols-12 gap-6 text-xs">
-        <div class="md:col-span-5 aesthetic-card p-5 space-y-3">
-            <h2 class="font-extrabold text-sm text-slate-900 border-b pb-2">Add New User Account</h2>
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 text-xs">
+        <!-- Create User -->
+        <div class="lg:col-span-5 aesthetic-card p-5 space-y-3 h-fit">
+            <h2 class="font-extrabold text-sm text-slate-900 border-b pb-2"><i class="fa-solid fa-user-plus text-indigo-600 mr-1.5"></i> Add New User Account</h2>
             <form method="POST" action="{{ url_for('extra.add_user') }}" class="space-y-3">
-                <div>
-                    <label class="block font-bold text-slate-600 uppercase mb-1">Username *</label>
-                    <input type="text" name="username" required placeholder="e.g. desk1" class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl font-bold outline-none">
+                <div class="grid grid-cols-2 gap-2.5">
+                    <input type="text" name="username" required placeholder="Username (e.g. counter1) *" class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl font-bold outline-none">
+                    <input type="text" name="full_name" required placeholder="Full Name *" class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl outline-none">
                 </div>
-                <div>
-                    <label class="block font-bold text-slate-600 uppercase mb-1">Full Name *</label>
-                    <input type="text" name="full_name" required placeholder="e.g. Front Desk Staff" class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl outline-none">
-                </div>
-                <div>
-                    <label class="block font-bold text-slate-600 uppercase mb-1">Password *</label>
-                    <input type="password" name="password" required minlength="4" placeholder="Min 4 characters" class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl outline-none">
-                </div>
-                <div>
-                    <label class="block font-bold text-slate-600 uppercase mb-1">Access Role</label>
-                    <select name="role" class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl font-bold outline-none">
-                        <option value="OPERATOR">OPERATOR (Billing, Customers, Stock, Quotes)</option>
-                        <option value="ADMIN">ADMIN (Full Access + P&amp;L, Expenses, HR, Backup, Settings)</option>
+                <div class="grid grid-cols-2 gap-2.5">
+                    <input type="password" name="password" required minlength="4" placeholder="Password (min 4 chars) *" class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl outline-none">
+                    <select name="role" id="new_user_role" onchange="document.getElementById('new_user_perms_box').classList.toggle('hidden', this.value==='ADMIN')" class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl font-bold outline-none">
+                        <option value="OPERATOR">OPERATOR (Counter Staff)</option>
+                        <option value="ADMIN">ADMIN (Full Owner Access)</option>
                     </select>
                 </div>
+
+                <div id="new_user_perms_box" class="p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-2">
+                    <span class="text-[10px] font-extrabold uppercase text-slate-600 block">Allowed Modules (Operator)</span>
+                    <div class="grid grid-cols-2 gap-1.5 max-h-48 overflow-y-auto">
+                        {% for mod_key, mod_label in module_choices %}
+                        <label class="flex items-center space-x-1.5 text-[11px] font-medium text-slate-700 cursor-pointer">
+                            <input type="checkbox" name="permissions" value="{{ mod_key }}" checked class="rounded text-indigo-600">
+                            <span>{{ mod_label }}</span>
+                        </label>
+                        {% endfor %}
+                    </div>
+                </div>
+
                 <button type="submit" class="w-full py-2.5 bg-gradient-to-r from-indigo-600 to-pink-600 text-white font-extrabold rounded-xl shadow">Create User</button>
             </form>
         </div>
 
-        <div class="md:col-span-7 aesthetic-card overflow-hidden">
+        <!-- Users List + Module Permissions -->
+        <div class="lg:col-span-7 aesthetic-card overflow-hidden">
             <div class="p-4 border-b border-slate-100 font-extrabold text-sm text-slate-900">Registered Accounts</div>
-            <table class="w-full text-left border-collapse">
-                <thead class="bg-slate-100/70 text-slate-600 uppercase text-[10px] font-bold">
-                    <tr><th class="py-2.5 px-4">User</th><th class="py-2.5 px-4">Role</th><th class="py-2.5 px-4 text-center">Status</th><th class="py-2.5 px-4 text-right">Action</th></tr>
-                </thead>
-                <tbody class="divide-y divide-slate-100">
-                    {% for u in users %}
-                    <tr>
-                        <td class="py-3 px-4 font-bold text-slate-900">{{ u.full_name }} <span class="block text-[10px] font-mono text-slate-400">@{{ u.username }}</span></td>
-                        <td class="py-3 px-4"><span class="px-2 py-0.5 rounded-lg font-extrabold text-[10px] {% if u.role=='ADMIN' %}bg-indigo-100 text-indigo-800{% else %}bg-teal-100 text-teal-800{% endif %}">{{ u.role }}</span></td>
-                        <td class="py-3 px-4 text-center">
-                            {% if u.is_active %}<span class="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 font-bold text-[10px]">Active</span>
-                            {% else %}<span class="px-2 py-0.5 rounded-full bg-rose-50 text-rose-700 font-bold text-[10px]">Disabled</span>{% endif %}
-                        </td>
-                        <td class="py-3 px-4 text-right">
+            <div class="divide-y divide-slate-100">
+                {% for u in users %}
+                <div class="p-4 space-y-2 hover:bg-slate-50/60">
+                    <div class="flex flex-wrap justify-between items-center gap-2">
+                        <div>
+                            <span class="font-extrabold text-sm text-slate-900">{{ u.full_name }}</span>
+                            <span class="font-mono text-xs text-slate-500 ml-1.5">@{{ u.username }}</span>
+                            <span class="ml-2 px-2 py-0.5 rounded-full text-[10px] font-bold {{ 'bg-indigo-100 text-indigo-700' if u.role == 'ADMIN' else 'bg-amber-100 text-amber-800' }}">{{ u.role }}</span>
+                            <span class="ml-1 px-2 py-0.5 rounded-full text-[10px] font-bold {{ 'bg-emerald-50 text-emerald-700' if u.is_active else 'bg-rose-50 text-rose-600' }}">{{ 'Active' if u.is_active else 'Disabled' }}</span>
+                        </div>
+                        <div class="flex items-center gap-2">
+                            {% if u.role != 'ADMIN' %}
+                            <button type="button" onclick="document.getElementById('perms_form_{{ u.id }}').classList.toggle('hidden')" class="px-3 py-1 bg-indigo-50 text-indigo-700 rounded-lg font-bold text-[11px] hover:bg-indigo-100">
+                                <i class="fa-solid fa-key mr-1"></i> Permissions
+                            </button>
+                            {% endif %}
                             {% if u.username != 'admin' %}
                             <form method="POST" action="{{ url_for('extra.toggle_user', user_id=u.id) }}">
-                                <button class="px-2.5 py-1 bg-slate-100 hover:bg-slate-200 rounded-lg font-bold text-[11px]">{{ 'Disable' if u.is_active else 'Enable' }}</button>
+                                <button type="submit" class="px-3 py-1 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg font-bold text-[11px]">
+                                    {{ 'Disable' if u.is_active else 'Enable' }}
+                                </button>
                             </form>
-                            {% else %}<span class="text-[10px] text-slate-400">Owner</span>{% endif %}
-                        </td>
-                    </tr>
-                    {% endfor %}
-                </tbody>
-            </table>
+                            {% endif %}
+                        </div>
+                    </div>
+
+                    {% if u.role != 'ADMIN' %}
+                    {% set u_perms = user_perms.get(u.id, []) %}
+                    <form id="perms_form_{{ u.id }}" method="POST" action="{{ url_for('extra.update_user_permissions', user_id=u.id) }}" class="hidden p-3 bg-indigo-50/40 border border-indigo-100 rounded-xl space-y-2 mt-2">
+                        <div class="grid grid-cols-2 sm:grid-cols-3 gap-1.5">
+                            {% for mod_key, mod_label in module_choices %}
+                            <label class="flex items-center space-x-1.5 text-[11px] font-medium text-slate-700 cursor-pointer">
+                                <input type="checkbox" name="permissions" value="{{ mod_key }}" {% if 'ALL' in u_perms or mod_key in u_perms %}checked{% endif %} class="rounded text-indigo-600">
+                                <span>{{ mod_label }}</span>
+                            </label>
+                            {% endfor %}
+                        </div>
+                        <button type="submit" class="px-4 py-1.5 bg-indigo-600 text-white font-bold rounded-lg text-[11px]">Save Permissions</button>
+                    </form>
+                    {% endif %}
+                </div>
+                {% endfor %}
+            </div>
         </div>
     </div>
 </div>

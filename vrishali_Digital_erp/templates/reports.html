@@ -1,96 +1,183 @@
 {% extends 'base.html' %}
 {% from '_table_tools.html' import export_buttons %}
-{% block title %}Operational Profit & Loss & Audit Log - vrishali_Digital_erp{% endblock %}
+{% block title %}Operational P&L & GST Registers - vrishali_Digital_erp{% endblock %}
 {% block content %}
 <div class="space-y-6">
-    <div class="aesthetic-card p-5 bg-gradient-to-r from-white via-indigo-50/30 to-emerald-50/20 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+    <!-- Header & Date Filter -->
+    <div class="aesthetic-card p-5 bg-gradient-to-r from-white via-indigo-50/30 to-emerald-50/20 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
         <div>
-            <h1 class="text-2xl font-black text-slate-900">Operational Profit &amp; Loss &amp; Audit Log</h1>
-            <p class="text-xs text-slate-500 mt-0.5">Exact operational profitability using consumed roll media cost, per-sq.ft printing cost, operating expenses &amp; non-inventory purchases.</p>
+            <span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold uppercase {{ 'bg-indigo-100 text-indigo-700' if active_company == 'GST' else 'bg-amber-100 text-amber-800' }}">
+                P&amp;L Scope: {{ 'GST Company Book' if active_company == 'GST' else 'Cash / Non-GST Book' }}
+            </span>
+            <h1 class="text-2xl font-black text-slate-900 mt-1">Operational P&amp;L &amp; GST Tax Registers</h1>
+            <p class="text-xs text-slate-500 mt-0.5">Live Operational Profit &amp; Loss, Expense breakdown, Audit Trail, plus GST Output Sales &amp; Input Purchase ITC Registers.</p>
         </div>
-        <div class="flex flex-wrap items-center gap-2">
-            {{ export_buttons('reports', "{date_from: '" + date_from + "', date_to: '" + date_to + "'}") }}
-            <a href="{{ url_for('extra.export_all_excel') }}" class="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-xl shadow-sm"><i class="fa-solid fa-file-excel mr-1.5"></i> Full ERP Workbook</a>
-        </div>
-    </div>
-
-    <!-- Date Range Filter -->
-    <div class="aesthetic-card p-4">
-        <form method="GET" class="flex flex-wrap items-center gap-3 text-xs">
-            <span class="font-bold text-slate-600">Date Range:</span>
-            <input type="date" name="date_from" value="{{ date_from }}" class="px-3 py-1.5 bg-slate-50 border border-slate-200 rounded-xl font-semibold">
-            <span class="text-slate-400">to</span>
-            <input type="date" name="date_to" value="{{ date_to }}" class="px-3 py-1.5 bg-slate-50 border border-slate-200 rounded-xl font-semibold">
-            <button type="submit" class="px-4 py-1.5 bg-slate-900 text-white font-bold rounded-xl">Generate P&amp;L</button>
-            {% if date_from or date_to %}<a href="{{ url_for('extra.reports_page') }}" class="px-3 py-1.5 bg-slate-100 text-slate-600 font-bold rounded-xl">Reset</a>{% endif %}
-        </form>
-    </div>
-
-    <!-- P&L Summary Cards -->
-    <div class="grid grid-cols-1 md:grid-cols-2 gap-6 text-xs">
-        <div class="aesthetic-card p-6 space-y-3">
-            <h2 class="text-sm font-extrabold text-slate-900 border-b pb-2">Operational P&amp;L Statement ({{ pnl.order_count }} Orders)</h2>
-            <div class="flex justify-between py-1"><span>Net Sales (Excl. Tax):</span><strong class="text-slate-900 text-sm">₹{{ "{:,.2f}".format(pnl.net_sales) }}</strong></div>
-            <div class="flex justify-between py-1 text-rose-700"><span>(-) Consumed Media / Roll Cost:</span><strong>₹{{ "{:,.2f}".format(pnl.consumed_media_cost) }}</strong></div>
-            <div class="flex justify-between py-1 text-rose-700"><span>(-) Printing Cost (Ink/Power per Sq.Ft):</span><strong>₹{{ "{:,.2f}".format(pnl.printing_cost) }}</strong></div>
-            <div class="flex justify-between py-2 border-y border-slate-200 bg-indigo-50/50 px-3 rounded-lg font-extrabold text-indigo-900">
-                <span>Gross Operational Profit:</span><span>₹{{ "{:,.2f}".format(pnl.gross_profit) }}</span>
-            </div>
-            <div class="flex justify-between py-1 text-rose-700"><span>(-) Operating Business Expenses:</span><strong>₹{{ "{:,.2f}".format(pnl.total_expenses) }}</strong></div>
-            <div class="flex justify-between py-1 text-rose-700"><span>(-) Non-Inventory Purchases:</span><strong>₹{{ "{:,.2f}".format(pnl.non_inv_purchases) }}</strong></div>
-            <div class="p-4 rounded-2xl {% if pnl.net_profit >= 0 %}bg-emerald-600{% else %}bg-rose-600{% endif %} text-white flex justify-between items-center">
-                <span class="font-extrabold uppercase">Net Operational Profit / Loss</span>
-                <span class="text-xl font-black">₹{{ "{:,.2f}".format(pnl.net_profit) }}</span>
-            </div>
-
-            {% if pnl.incomplete_orders %}
-            <div class="p-3 bg-amber-50 border border-amber-200 rounded-xl text-amber-900">
-                <i class="fa-solid fa-triangle-exclamation text-amber-600 mr-1"></i>
-                <strong>Note:</strong> {{ pnl.incomplete_orders|length }} order(s) contain unmapped Flex media (incomplete media costing). Map all Flex medias to Stock Rolls for 100% exact media costing.
-            </div>
-            {% endif %}
-        </div>
-
-        <!-- Expense Breakdown -->
-        <div class="aesthetic-card p-6 space-y-3">
-            <h2 class="text-sm font-extrabold text-slate-900 border-b pb-2">Operating Expense Breakdown</h2>
-            {% if pnl.expense_breakdown %}
-            <div class="space-y-2">
-                {% for cat, amt in pnl.expense_breakdown.items() %}
-                <div class="flex justify-between items-center p-2.5 bg-slate-50 rounded-xl border border-slate-100">
-                    <span class="font-bold text-slate-700">{{ cat }}</span>
-                    <span class="font-black text-rose-600">₹{{ "{:,.2f}".format(amt) }}</span>
-                </div>
-                {% endfor %}
-            </div>
-            {% else %}
-            <p class="text-slate-400 py-8 text-center">No operating expenses recorded in this period.</p>
-            {% endif %}
+        <div class="flex flex-wrap items-center gap-2 text-xs">
+            {{ export_buttons('reports') }}
+            <form method="GET" class="flex flex-wrap items-center gap-2">
+                <input type="date" name="date_from" value="{{ date_from }}" class="px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-xl font-bold">
+                <span class="text-slate-400">to</span>
+                <input type="date" name="date_to" value="{{ date_to }}" class="px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-xl font-bold">
+                <button type="submit" class="px-4 py-2 bg-slate-900 text-white font-bold rounded-xl">Apply Range</button>
+            </form>
         </div>
     </div>
 
-    <!-- Append-Only Audit Log -->
+    <!-- P&L Summary KPIs -->
+    <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
+        <div class="aesthetic-card p-4 border-l-4 border-indigo-600">
+            <span class="text-[10px] font-bold uppercase text-indigo-600">Net Sales ({{ pnl.order_count }} Bills)</span>
+            <h3 class="text-2xl font-black text-slate-900 mt-0.5">₹{{ "{:,.2f}".format(pnl.net_sales) }}</h3>
+        </div>
+        <div class="aesthetic-card p-4 border-l-4 border-amber-500">
+            <span class="text-[10px] font-bold uppercase text-amber-700">Media + Printing Cost</span>
+            <h3 class="text-2xl font-black text-slate-900 mt-0.5">₹{{ "{:,.2f}".format((pnl.consumed_media_cost or 0) + (pnl.printing_cost or 0)) }}</h3>
+        </div>
+        <div class="aesthetic-card p-4 border-l-4 border-rose-500">
+            <span class="text-[10px] font-bold uppercase text-rose-600">Expenses + Non-Inv Purch</span>
+            <h3 class="text-2xl font-black text-rose-600 mt-0.5">₹{{ "{:,.2f}".format((pnl.total_expenses or 0) + (pnl.non_inv_purchases or 0)) }}</h3>
+        </div>
+        <div class="aesthetic-card p-4 border-l-4 border-emerald-600">
+            <span class="text-[10px] font-bold uppercase text-emerald-700">Net Operational Profit</span>
+            <h3 class="text-2xl font-black {% if pnl.net_profit >= 0 %}text-emerald-700{% else %}text-rose-600{% endif %} mt-0.5">₹{{ "{:,.2f}".format(pnl.net_profit) }}</h3>
+        </div>
+    </div>
+
+    <!-- Net GST Liability Summary Strip -->
+    {% set out_gst = gst_reg.sales_totals.total_gst if gst_reg else (pnl.output_gst or 0) %}
+    {% set in_gst = gst_reg.purchase_totals.total_gst if gst_reg else (pnl.input_gst or 0) %}
+    {% set net_gst = out_gst - in_gst %}
+    <div class="aesthetic-card p-5 bg-gradient-to-r from-indigo-950 via-slate-900 to-purple-950 text-white grid grid-cols-1 sm:grid-cols-3 gap-4">
+        <div>
+            <span class="text-[10px] font-extrabold uppercase tracking-wider text-indigo-300 block">Output GST (Taxable Sales)</span>
+            <span class="text-xl font-black text-white">₹{{ "{:,.2f}".format(out_gst) }}</span>
+        </div>
+        <div>
+            <span class="text-[10px] font-extrabold uppercase tracking-wider text-emerald-300 block">Input GST / ITC (Taxable Purchases)</span>
+            <span class="text-xl font-black text-emerald-300">₹{{ "{:,.2f}".format(in_gst) }}</span>
+        </div>
+        <div>
+            <span class="text-[10px] font-extrabold uppercase tracking-wider text-pink-300 block">Net GST Payable (Output - Input ITC)</span>
+            <span class="text-xl font-black text-pink-300">₹{{ "{:,.2f}".format(net_gst) }}</span>
+        </div>
+    </div>
+
+    <!-- GST Sales Register (Client v0.8.9 Matched) -->
     <div class="aesthetic-card overflow-hidden">
-        <div class="p-4 border-b border-slate-100 font-extrabold text-sm text-slate-900"><i class="fa-solid fa-shield-halved text-indigo-600 mr-1.5"></i> System Audit Trail (Recent 100 Actions)</div>
-        <div class="overflow-x-auto max-h-96 overflow-y-auto">
-            <table class="w-full text-left text-xs border-collapse">
-                <thead class="bg-slate-100/70 text-slate-600 uppercase text-[10px] font-bold sticky top-0">
-                    <tr><th class="py-2.5 px-4">Timestamp</th><th class="py-2.5 px-4">User</th><th class="py-2.5 px-4">Action</th><th class="py-2.5 px-4">Entity</th><th class="py-2.5 px-4">Details</th></tr>
+        <div class="p-4 border-b border-slate-100 flex justify-between items-center">
+            <h2 class="text-sm font-extrabold text-slate-900"><i class="fa-solid fa-file-invoice-dollar text-indigo-600 mr-1.5"></i> GST Sales Register (Output Tax)</h2>
+            <span class="text-xs font-bold text-indigo-700">{{ gst_reg.sales|length if gst_reg else 0 }} GST Invoices</span>
+        </div>
+        <div class="overflow-x-auto">
+            <table class="w-full text-left border-collapse text-xs">
+                <thead class="bg-slate-100/70 text-slate-600 uppercase font-bold text-[10px]">
+                    <tr>
+                        <th class="py-2.5 px-3">Date</th>
+                        <th class="py-2.5 px-3">Invoice No</th>
+                        <th class="py-2.5 px-3">Customer</th>
+                        <th class="py-2.5 px-3">GSTIN</th>
+                        <th class="py-2.5 px-3 text-right">Taxable</th>
+                        <th class="py-2.5 px-3 text-right">CGST</th>
+                        <th class="py-2.5 px-3 text-right">SGST</th>
+                        <th class="py-2.5 px-3 text-right">IGST</th>
+                        <th class="py-2.5 px-3 text-right">Grand Total</th>
+                    </tr>
                 </thead>
                 <tbody class="divide-y divide-slate-100">
-                    {% for log in audit_logs %}
-                    <tr>
-                        <td class="py-2 px-4 text-slate-400 font-mono text-[11px]">{{ log.created_at.strftime('%d-%b-%Y %H:%M') if log.created_at else '' }}</td>
-                        <td class="py-2 px-4 font-bold text-slate-700">{{ log.username }}</td>
-                        <td class="py-2 px-4"><span class="px-2 py-0.5 rounded bg-indigo-50 text-indigo-700 font-bold text-[10px]">{{ log.action }}</span></td>
-                        <td class="py-2 px-4 font-semibold text-slate-600">{{ log.entity_type }} #{{ log.entity_id }}</td>
-                        <td class="py-2 px-4 text-slate-600">{{ log.details }}</td>
+                    {% for s in (gst_reg.sales if gst_reg else []) %}
+                    <tr class="hover:bg-indigo-50/20">
+                        <td class="py-2.5 px-3 text-slate-500">{{ s.order_date.strftime('%d-%b-%Y') if s.order_date else '' }}</td>
+                        <td class="py-2.5 px-3 font-bold text-indigo-700">{{ s.job_number }}</td>
+                        <td class="py-2.5 px-3 font-bold text-slate-800">{{ s.customer.name if s.customer else '-' }}</td>
+                        <td class="py-2.5 px-3 font-mono text-slate-500">{{ s.customer.gstin if s.customer and s.customer.gstin else '-' }}</td>
+                        <td class="py-2.5 px-3 text-right">₹{{ "{:,.2f}".format(s.taxable_amount or s.subtotal or 0) }}</td>
+                        <td class="py-2.5 px-3 text-right">₹{{ "{:,.2f}".format(s.cgst or 0) }}</td>
+                        <td class="py-2.5 px-3 text-right">₹{{ "{:,.2f}".format(s.sgst or 0) }}</td>
+                        <td class="py-2.5 px-3 text-right">₹{{ "{:,.2f}".format(s.igst or 0) }}</td>
+                        <td class="py-2.5 px-3 text-right font-black">₹{{ "{:,.2f}".format(s.grand_total or 0) }}</td>
                     </tr>
                     {% else %}
-                    <tr><td colspan="5" class="py-6 text-center text-slate-400">Audit log is empty.</td></tr>
+                    <tr><td colspan="9" class="py-6 text-center text-slate-400">No GST sales invoices recorded in selected range.</td></tr>
                     {% endfor %}
                 </tbody>
             </table>
+        </div>
+    </div>
+
+    <!-- GST Purchase Register (Input ITC) -->
+    <div class="aesthetic-card overflow-hidden">
+        <div class="p-4 border-b border-slate-100 flex justify-between items-center">
+            <h2 class="text-sm font-extrabold text-slate-900"><i class="fa-solid fa-cart-arrow-down text-emerald-600 mr-1.5"></i> GST Purchase Register (Input ITC)</h2>
+            <span class="text-xs font-bold text-emerald-700">{{ gst_reg.purchases|length if gst_reg else 0 }} GST Purchases</span>
+        </div>
+        <div class="overflow-x-auto">
+            <table class="w-full text-left border-collapse text-xs">
+                <thead class="bg-slate-100/70 text-slate-600 uppercase font-bold text-[10px]">
+                    <tr>
+                        <th class="py-2.5 px-3">Date</th>
+                        <th class="py-2.5 px-3">Vendor Bill No</th>
+                        <th class="py-2.5 px-3">Supplier</th>
+                        <th class="py-2.5 px-3">GSTIN</th>
+                        <th class="py-2.5 px-3 text-right">Taxable</th>
+                        <th class="py-2.5 px-3 text-right">CGST</th>
+                        <th class="py-2.5 px-3 text-right">SGST</th>
+                        <th class="py-2.5 px-3 text-right">IGST</th>
+                        <th class="py-2.5 px-3 text-right">Bill Total</th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-100">
+                    {% for p in (gst_reg.purchases if gst_reg else []) %}
+                    <tr class="hover:bg-emerald-50/20">
+                        <td class="py-2.5 px-3 text-slate-500">{{ p.purchase_date.strftime('%d-%b-%Y') if p.purchase_date else '' }}</td>
+                        <td class="py-2.5 px-3 font-bold text-indigo-700">{{ p.bill_ref or '-' }}</td>
+                        <td class="py-2.5 px-3 font-bold text-slate-800">{{ p.supplier.name if p.supplier else '-' }}</td>
+                        <td class="py-2.5 px-3 font-mono text-slate-500">{{ p.supplier.gstin if p.supplier and p.supplier.gstin else '-' }}</td>
+                        <td class="py-2.5 px-3 text-right">₹{{ "{:,.2f}".format(p.subtotal or 0) }}</td>
+                        <td class="py-2.5 px-3 text-right">₹{{ "{:,.2f}".format(p.cgst or 0) }}</td>
+                        <td class="py-2.5 px-3 text-right">₹{{ "{:,.2f}".format(p.sgst or 0) }}</td>
+                        <td class="py-2.5 px-3 text-right">₹{{ "{:,.2f}".format(p.igst or 0) }}</td>
+                        <td class="py-2.5 px-3 text-right font-black">₹{{ "{:,.2f}".format(p.grand_total or 0) }}</td>
+                    </tr>
+                    {% else %}
+                    <tr><td colspan="9" class="py-6 text-center text-slate-400">No GST purchase bills recorded in selected range.</td></tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <!-- Expense Breakdown & Recent Audit Log -->
+    <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <div class="aesthetic-card p-5 space-y-3">
+            <h2 class="text-sm font-extrabold text-slate-900 border-b pb-2">Expense Breakdown by Category</h2>
+            <div class="space-y-2 text-xs">
+                {% for cat, amt in pnl.expense_breakdown.items() %}
+                <div class="flex justify-between items-center p-2.5 bg-slate-50 rounded-xl">
+                    <span class="font-bold text-slate-700">{{ cat }}</span>
+                    <span class="font-black text-rose-600">₹{{ "{:,.2f}".format(amt) }}</span>
+                </div>
+                {% else %}
+                <p class="text-slate-400 py-4 text-center">No expenses in selected range.</p>
+                {% endfor %}
+            </div>
+        </div>
+
+        <div class="aesthetic-card p-5 space-y-3">
+            <h2 class="text-sm font-extrabold text-slate-900 border-b pb-2">System Audit Trail (Latest Actions)</h2>
+            <div class="max-h-72 overflow-y-auto divide-y divide-slate-100 text-xs">
+                {% for log in audit_logs %}
+                <div class="py-2 flex justify-between items-start gap-2">
+                    <div>
+                        <span class="px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700 font-bold text-[10px]">{{ log.action }}</span>
+                        <span class="font-bold text-slate-800 ml-1">{{ log.entity_type }} {{ log.entity_id }}</span>
+                        <p class="text-[11px] text-slate-500 mt-0.5">{{ log.details }}</p>
+                    </div>
+                    <span class="text-[10px] text-slate-400 whitespace-nowrap">{{ log.username }}</span>
+                </div>
+                {% else %}
+                <p class="text-slate-400 py-4 text-center">No audit entries yet.</p>
+                {% endfor %}
+            </div>
         </div>
     </div>
 </div>

@@ -50,12 +50,81 @@
                     <input type="text" name="gstin" value="{{ profile.gstin }}" class="w-full px-3.5 py-2 bg-slate-50 border border-slate-200 rounded-xl font-bold font-mono outline-none focus:bg-white">
                 </div>
                 <div>
-                    <label class="block font-bold text-slate-700 uppercase mb-1">Job Card / Invoice Prefix</label>
-                    <input type="text" name="invoice_prefix" value="{{ profile.invoice_prefix or 'JOB' }}" class="w-full px-3.5 py-2 bg-slate-50 border border-slate-200 rounded-xl font-bold uppercase outline-none focus:bg-white">
+                    <label class="block font-bold text-slate-700 uppercase mb-1">Cash Book Invoice Prefix</label>
+                    <input type="text" name="invoice_prefix" value="{{ profile.invoice_prefix or 'VD-C' }}" class="w-full px-3.5 py-2 bg-slate-50 border border-slate-200 rounded-xl font-bold uppercase outline-none focus:bg-white">
                 </div>
                 <div>
                     <label class="block font-bold text-slate-700 uppercase mb-1">Printing Cost / Sq.Ft (for P&amp;L ₹)</label>
                     <input type="number" step="0.1" name="printing_cost_per_sqft" value="{{ profile.printing_cost_per_sqft or 2.5 }}" class="w-full px-3.5 py-2 bg-slate-50 border border-slate-200 rounded-xl font-bold text-indigo-700 outline-none focus:bg-white">
+                </div>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                <div>
+                    <label class="block font-bold text-slate-700 uppercase mb-1">Cash Book State</label>
+                    <input type="text" name="state" value="{{ profile.state or 'Maharashtra' }}" class="w-full px-3.5 py-2 bg-slate-50 border border-slate-200 rounded-xl outline-none focus:bg-white">
+                </div>
+                <div>
+                    <label class="block font-bold text-slate-700 uppercase mb-1">Default GST Rate %</label>
+                    <select name="default_gst_rate" class="w-full px-3.5 py-2 bg-slate-50 border border-slate-200 rounded-xl font-bold outline-none focus:bg-white">
+                        {% for r in [0, 5, 12, 18, 28] %}
+                        <option value="{{ r }}" {% if (profile.default_gst_rate or 18)|int == r %}selected{% endif %}>{{ r }}%</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div>
+                    <label class="block font-bold text-slate-700 uppercase mb-1">Bank Details (Cash Book)</label>
+                    <input type="text" name="bank_details" value="{{ profile.bank_details or '' }}" placeholder="Bank Name, A/c, IFSC" class="w-full px-3.5 py-2 bg-slate-50 border border-slate-200 rounded-xl outline-none focus:bg-white">
+                </div>
+            </div>
+
+            <!-- Dual Book: Optional GST Company Profile -->
+            <div class="p-4 rounded-2xl bg-indigo-50/40 border border-indigo-100 space-y-3">
+                <p class="text-[11px] font-extrabold uppercase tracking-wider text-indigo-700">GST Company Book Profile (Optional Separate Tax Billing Details)</p>
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                    <div>
+                        <label class="block font-bold text-slate-600 uppercase mb-1">GST Firm Name</label>
+                        <input type="text" name="gst_company_name" value="{{ profile.gst_company_name or '' }}" placeholder="Leave blank to use Cash firm name" class="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl font-bold outline-none">
+                    </div>
+                    <div>
+                        <label class="block font-bold text-slate-600 uppercase mb-1">GST Invoice Prefix</label>
+                        <input type="text" name="gst_invoice_prefix" value="{{ profile.gst_invoice_prefix or 'VD-G' }}" class="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl font-bold uppercase outline-none">
+                    </div>
+                    <div>
+                        <label class="block font-bold text-slate-600 uppercase mb-1">GST Book State</label>
+                        <input type="text" name="gst_state" value="{{ profile.gst_state or 'Maharashtra' }}" class="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl outline-none">
+                    </div>
+                    <div>
+                        <label class="block font-bold text-slate-600 uppercase mb-1">GST Book Phone</label>
+                        <input type="text" name="gst_phone" value="{{ profile.gst_phone or '' }}" class="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl outline-none">
+                    </div>
+                    <div>
+                        <label class="block font-bold text-slate-600 uppercase mb-1">GST Book Address</label>
+                        <input type="text" name="gst_address" value="{{ profile.gst_address or '' }}" class="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl outline-none">
+                    </div>
+                    <div>
+                        <label class="block font-bold text-slate-600 uppercase mb-1">GST Book Bank Details</label>
+                        <input type="text" name="gst_bank_details" value="{{ profile.gst_bank_details or '' }}" class="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl outline-none">
+                    </div>
+                </div>
+            </div>
+
+            <!-- Quotation Settings -->
+            <div class="p-4 rounded-2xl bg-violet-50/40 border border-violet-100 space-y-3">
+                <p class="text-[11px] font-extrabold uppercase tracking-wider text-violet-700">Quotation Print Settings</p>
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                    <div>
+                        <label class="block font-bold text-slate-600 uppercase mb-1">Quotation Heading</label>
+                        <input type="text" name="quote_heading" value="{{ profile.quote_heading or 'Budget Quotation' }}" class="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl font-bold outline-none">
+                    </div>
+                    <div>
+                        <label class="block font-bold text-slate-600 uppercase mb-1">Default Validity (Days)</label>
+                        <input type="number" name="quote_validity_days" value="{{ profile.quote_validity_days or 15 }}" class="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl font-bold outline-none">
+                    </div>
+                    <div>
+                        <label class="block font-bold text-slate-600 uppercase mb-1">Quotation Footer Note</label>
+                        <input type="text" name="quote_footer" value="{{ profile.quote_footer or '' }}" placeholder="Thank you for your business!" class="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl outline-none">
+                    </div>
                 </div>
             </div>
 

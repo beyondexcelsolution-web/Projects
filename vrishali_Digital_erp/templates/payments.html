@@ -6,7 +6,7 @@
     <div class="aesthetic-card p-5 bg-gradient-to-r from-white via-emerald-50/30 to-indigo-50/20 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
             <h1 class="text-2xl font-black text-slate-900">Payment Entry &amp; Advance Deposit (FIFO)</h1>
-            <p class="text-xs text-slate-500 mt-0.5">Record customer receipts or advance deposits. FIFO automatically clears Opening Due first, then oldest unpaid Job Cards, and keeps any excess as Advance Credit.</p>
+            <p class="text-xs text-slate-500 mt-0.5">Book: <strong>{{ 'GST Company Book' if active_company == 'GST' else 'Cash / Non-GST Book' }}</strong> · FIFO automatically clears Opening Due first, then oldest unpaid Invoices, and keeps any excess as Advance Credit.</p>
         </div>
         {{ export_buttons('payments') }}
     </div>
@@ -75,7 +75,7 @@
                     <input type="checkbox" name="apply_fifo" {% if preselect_type != 'DEPOSIT' %}checked{% endif %} class="w-4 h-4 text-indigo-600 rounded">
                     <div>
                         <span class="font-extrabold text-indigo-900 block">Auto-adjust oldest pending dues (FIFO)</span>
-                        <span class="text-[10px] text-indigo-700">Clears Opening Due first, then oldest unpaid Job Cards; leftover stays as Advance</span>
+                        <span class="text-[10px] text-indigo-700">Clears Opening Due first, then oldest unpaid Invoices; leftover stays as Advance</span>
                     </div>
                 </label>
 
