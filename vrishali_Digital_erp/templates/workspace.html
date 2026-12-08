@@ -18,29 +18,29 @@
 
     <div class="grid grid-cols-1 md:grid-cols-2 gap-6 max-w-4xl w-full">
         <!-- Counter Billing Mode -->
-        <a href="{{ url_for('extra.set_workspace_mode', mode='billing') }}" class="aesthetic-card p-8 group hover:border-pink-400 transition-all hover:-translate-y-1 relative overflow-hidden">
+        <a href="{{ url_for('extra.set_workspace_mode', mode='billing') }}" class="rounded-2xl p-8 group bg-gradient-to-br from-pink-50 via-rose-50 to-amber-50 border-2 border-pink-300 shadow-lg hover:border-pink-500 hover:shadow-xl transition-all hover:-translate-y-1 relative overflow-hidden">
             <div class="w-14 h-14 rounded-2xl bg-gradient-to-br from-pink-500 to-rose-600 text-white flex items-center justify-center text-2xl shadow-lg shadow-pink-500/25 mb-5 group-hover:scale-105 transition-transform">
                 <i class="fa-solid fa-cash-register"></i>
             </div>
-            <h2 class="text-xl font-black text-slate-900">Counter Billing Mode</h2>
-            <p class="text-xs text-slate-500 mt-1.5 leading-relaxed">
+            <h2 class="text-xl font-black text-rose-950">Counter Billing Mode</h2>
+            <p class="text-xs text-rose-900/75 mt-1.5 leading-relaxed">
                 Clean, fast 6-tile billing counter for operators — create Invoices, Walk-in Bills, Quotations, Payments, Credit Work &amp; Ledgers.
             </p>
-            <div class="mt-6 inline-flex items-center text-xs font-extrabold text-pink-600 group-hover:translate-x-1 transition-transform">
+            <div class="mt-6 inline-flex items-center text-xs font-extrabold text-pink-700 group-hover:translate-x-1 transition-transform">
                 Open Billing Counter <i class="fa-solid fa-arrow-right ml-2"></i>
             </div>
         </a>
 
         <!-- Full Admin ERP Mode -->
-        <a href="{{ url_for('extra.set_workspace_mode', mode='admin') }}" class="aesthetic-card p-8 group hover:border-indigo-400 transition-all hover:-translate-y-1 relative overflow-hidden">
-            <div class="w-14 h-14 rounded-2xl bg-gradient-to-br from-indigo-600 to-violet-600 text-white flex items-center justify-center text-2xl shadow-lg shadow-indigo-500/25 mb-5 group-hover:scale-105 transition-transform">
+        <a href="{{ url_for('extra.set_workspace_mode', mode='admin') }}" class="rounded-2xl p-8 group bg-gradient-to-br from-blue-50 via-indigo-50 to-purple-50 border-2 border-indigo-300 shadow-lg hover:border-indigo-500 hover:shadow-xl transition-all hover:-translate-y-1 relative overflow-hidden">
+            <div class="w-14 h-14 rounded-2xl bg-gradient-to-br from-blue-600 via-indigo-600 to-violet-600 text-white flex items-center justify-center text-2xl shadow-lg shadow-indigo-500/25 mb-5 group-hover:scale-105 transition-transform">
                 <i class="fa-solid fa-chart-line"></i>
             </div>
-            <h2 class="text-xl font-black text-slate-900">Full ERP &amp; Admin Mode</h2>
-            <p class="text-xs text-slate-500 mt-1.5 leading-relaxed">
+            <h2 class="text-xl font-black text-indigo-950">Full ERP &amp; Admin Mode</h2>
+            <p class="text-xs text-indigo-900/75 mt-1.5 leading-relaxed">
                 Complete sidebar ERP: Dashboard KPIs, Dual Books (Cash &amp; GST), Media &amp; Rate Master, Stock, Suppliers, Expenses, P&amp;L, GST Registers &amp; Settings.
             </p>
-            <div class="mt-6 inline-flex items-center text-xs font-extrabold text-indigo-600 group-hover:translate-x-1 transition-transform">
+            <div class="mt-6 inline-flex items-center text-xs font-extrabold text-indigo-700 group-hover:translate-x-1 transition-transform">
                 Open Full ERP <i class="fa-solid fa-arrow-right ml-2"></i>
             </div>
         </a>

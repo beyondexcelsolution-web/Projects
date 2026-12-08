@@ -144,6 +144,7 @@
                         <thead>
                             <tr class="bg-slate-100/70 border-b border-slate-200 text-slate-600 uppercase font-bold tracking-wider text-[11px]">
                                 <th class="py-2.5 px-3 min-w-[140px]">Media</th>
+                                <th class="py-2.5 px-3 min-w-[140px]">Roll Deduct</th>
                                 <th class="py-2.5 px-3 min-w-[120px]">Job Title</th>
                                 <th class="py-2.5 px-3 w-20">Width</th>
                                 <th class="py-2.5 px-3 w-20">Height</th>
@@ -587,6 +588,8 @@
 
     const DIGITAL_SLABS = {{ slabs_json | safe }};
     const OFFSET_BULK_DATA = {{ offset_bulk_json | safe }};
+    const STOCK_ROLLS = {{ stock_rolls_json | safe if stock_rolls_json is defined else '[]' }};
+    const ROLL_MAPPINGS = {{ roll_map_json | safe if roll_map_json is defined else '{}' }};
 
     const OTHER_MEDIAS = [
         {% for m in other_medias %}

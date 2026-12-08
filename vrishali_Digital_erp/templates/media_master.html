@@ -18,27 +18,27 @@
         </div>
     </div>
 
-    <!-- 4 Category Switch Tiles (Matched Reference Layout) -->
+    <!-- 4 Colorful Category Switch Tiles -->
     <div class="grid grid-cols-2 lg:grid-cols-4 gap-4 text-xs">
-        <a href="{{ url_for('extra.media_master_page', category='flex') }}" class="aesthetic-card p-4 border-2 transition {% if active_tile == 'flex' %}border-pink-500 bg-pink-50/40 shadow-md{% else %}border-transparent hover:border-pink-200{% endif %}">
-            <span class="text-[10px] font-extrabold uppercase text-pink-600 block">Tile 1 • Sq.Ft Billing</span>
-            <h3 class="text-base font-black text-slate-900 mt-0.5">Flex Items</h3>
-            <p class="text-[11px] text-slate-500 mt-0.5">Banners, Star Flex, Vinyl, Backlit, One-Way</p>
+        <a href="{{ url_for('extra.media_master_page', category='flex') }}" class="rounded-2xl p-4 border-2 transition shadow-md {% if active_tile == 'flex' %}bg-gradient-to-br from-pink-500 to-rose-600 text-white border-pink-600 scale-[1.02]{% else %}bg-gradient-to-br from-pink-50 to-rose-100/80 border-pink-200 hover:border-pink-400{% endif %}">
+            <span class="text-[10px] font-extrabold uppercase {{ 'text-pink-100' if active_tile == 'flex' else 'text-pink-600' }} block">Tile 1 • Sq.Ft Billing</span>
+            <h3 class="text-base font-black {{ 'text-white' if active_tile == 'flex' else 'text-pink-950' }} mt-0.5">Flex Items</h3>
+            <p class="text-[11px] {{ 'text-pink-100' if active_tile == 'flex' else 'text-pink-900/70' }} mt-0.5">Banners, Star Flex, Vinyl, Backlit, One-Way</p>
         </a>
-        <a href="{{ url_for('extra.media_master_page', category='digital') }}" class="aesthetic-card p-4 border-2 transition {% if active_tile == 'digital' %}border-indigo-500 bg-indigo-50/40 shadow-md{% else %}border-transparent hover:border-indigo-200{% endif %}">
-            <span class="text-[10px] font-extrabold uppercase text-indigo-600 block">Tile 2 • Slab Pricing</span>
-            <h3 class="text-base font-black text-slate-900 mt-0.5">Digital Items</h3>
-            <p class="text-[11px] text-slate-500 mt-0.5">Papers, Art Cards, Stickers &amp; Qty Slabs</p>
+        <a href="{{ url_for('extra.media_master_page', category='digital') }}" class="rounded-2xl p-4 border-2 transition shadow-md {% if active_tile == 'digital' %}bg-gradient-to-br from-blue-600 to-indigo-600 text-white border-indigo-700 scale-[1.02]{% else %}bg-gradient-to-br from-blue-50 to-indigo-100/80 border-indigo-200 hover:border-indigo-400{% endif %}">
+            <span class="text-[10px] font-extrabold uppercase {{ 'text-blue-100' if active_tile == 'digital' else 'text-indigo-600' }} block">Tile 2 • Slab Pricing</span>
+            <h3 class="text-base font-black {{ 'text-white' if active_tile == 'digital' else 'text-indigo-950' }} mt-0.5">Digital Items</h3>
+            <p class="text-[11px] {{ 'text-blue-100' if active_tile == 'digital' else 'text-indigo-900/70' }} mt-0.5">Papers, Art Cards, Stickers &amp; Qty Slabs</p>
         </a>
-        <a href="{{ url_for('extra.media_master_page', category='offset') }}" class="aesthetic-card p-4 border-2 transition {% if active_tile == 'offset' %}border-teal-500 bg-teal-50/40 shadow-md{% else %}border-transparent hover:border-teal-200{% endif %}">
-            <span class="text-[10px] font-extrabold uppercase text-teal-600 block">Tile 3 • Bulk Tiers</span>
-            <h3 class="text-base font-black text-slate-900 mt-0.5">Offset Items</h3>
-            <p class="text-[11px] text-slate-500 mt-0.5">1000 / 2000 / 5000 Bulk Pack Pricing</p>
+        <a href="{{ url_for('extra.media_master_page', category='offset') }}" class="rounded-2xl p-4 border-2 transition shadow-md {% if active_tile == 'offset' %}bg-gradient-to-br from-emerald-500 to-teal-600 text-white border-teal-700 scale-[1.02]{% else %}bg-gradient-to-br from-emerald-50 to-teal-100/80 border-teal-200 hover:border-teal-400{% endif %}">
+            <span class="text-[10px] font-extrabold uppercase {{ 'text-emerald-100' if active_tile == 'offset' else 'text-teal-700' }} block">Tile 3 • Bulk Tiers</span>
+            <h3 class="text-base font-black {{ 'text-white' if active_tile == 'offset' else 'text-teal-950' }} mt-0.5">Offset Items</h3>
+            <p class="text-[11px] {{ 'text-emerald-100' if active_tile == 'offset' else 'text-teal-900/70' }} mt-0.5">1000 / 2000 / 5000 Bulk Pack Pricing</p>
         </a>
-        <a href="{{ url_for('extra.media_master_page', category='all') }}" class="aesthetic-card p-4 border-2 transition {% if active_tile in ['all', 'other'] %}border-slate-800 bg-slate-50/70 shadow-md{% else %}border-transparent hover:border-slate-300{% endif %}">
-            <span class="text-[10px] font-extrabold uppercase text-slate-600 block">Tile 4 • Complete Catalog</span>
-            <h3 class="text-base font-black text-slate-900 mt-0.5">All / Category-wise</h3>
-            <p class="text-[11px] text-slate-500 mt-0.5">All Medias, Custom Items, HSN &amp; GST%</p>
+        <a href="{{ url_for('extra.media_master_page', category='all') }}" class="rounded-2xl p-4 border-2 transition shadow-md {% if active_tile in ['all', 'other'] %}bg-gradient-to-br from-purple-600 to-violet-700 text-white border-purple-700 scale-[1.02]{% else %}bg-gradient-to-br from-purple-50 to-violet-100/80 border-purple-200 hover:border-purple-400{% endif %}">
+            <span class="text-[10px] font-extrabold uppercase {{ 'text-purple-100' if active_tile in ['all', 'other'] else 'text-purple-700' }} block">Tile 4 • Complete Catalog</span>
+            <h3 class="text-base font-black {{ 'text-white' if active_tile in ['all', 'other'] else 'text-purple-950' }} mt-0.5">All / Category-wise</h3>
+            <p class="text-[11px] {{ 'text-purple-100' if active_tile in ['all', 'other'] else 'text-purple-900/70' }} mt-0.5">All Medias, Custom Items, HSN &amp; GST%</p>
         </a>
     </div>
 

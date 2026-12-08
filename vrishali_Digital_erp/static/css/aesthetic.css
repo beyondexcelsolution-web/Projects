@@ -1,61 +1,86 @@
-/* aesthetic.css - Premium Modern Light Theme for PRINTER FLEX ERP */
+/* aesthetic.css - Vibrant Colourful Multi-Accent SaaS Theme for vrishali_Digital_erp */
 
 :root {
-    --bg-base: #f8fafc;
-    --card-bg: rgba(255, 255, 255, 0.95);
-    --accent-primary: #6366f1;
+    --bg-base: #e6eefb;
+    --card-bg: rgba(255, 255, 255, 0.90);
+    --accent-primary: #4f46e5;
     --accent-secondary: #ec4899;
 }
 
 body {
-    background-color: #f8fafc;
-    background-image: 
-        radial-gradient(at 0% 0%, rgba(236, 72, 153, 0.05) 0px, transparent 50%),
-        radial-gradient(at 100% 0%, rgba(99, 102, 241, 0.06) 0px, transparent 50%),
-        radial-gradient(at 50% 100%, rgba(20, 184, 166, 0.04) 0px, transparent 50%);
+    background-color: #e4ecf9;
+    background-image:
+        radial-gradient(at 6% 10%, rgba(56, 189, 248, 0.36) 0px, transparent 46%),
+        radial-gradient(at 90% 8%, rgba(244, 114, 182, 0.34) 0px, transparent 46%),
+        radial-gradient(at 48% 48%, rgba(52, 211, 153, 0.24) 0px, transparent 54%),
+        radial-gradient(at 92% 86%, rgba(168, 85, 247, 0.30) 0px, transparent 48%),
+        radial-gradient(at 12% 88%, rgba(251, 191, 36, 0.26) 0px, transparent 50%);
     background-attachment: fixed;
     color: #1e293b;
     font-feature-settings: "cv02", "cv03", "cv04", "cv11";
 }
 
-/* Glassmorphism Cards */
+/* Vibrant Tinted Glassmorphism Cards across the ENTIRE Project */
 .aesthetic-card {
-    background: rgba(255, 255, 255, 0.95);
-    backdrop-filter: blur(8px);
-    border: 1px solid rgba(226, 232, 240, 0.9);
-    box-shadow: 0 10px 25px -5px rgba(15, 23, 42, 0.04), 0 8px 10px -6px rgba(15, 23, 42, 0.02);
+    background: linear-gradient(145deg, rgba(255, 255, 255, 0.94) 0%, rgba(238, 244, 255, 0.90) 55%, rgba(253, 242, 248, 0.90) 100%);
+    backdrop-filter: blur(10px);
+    border: 1px solid rgba(165, 180, 252, 0.55);
+    border-top: 3px solid #6366f1;
+    box-shadow: 0 12px 28px -6px rgba(59, 130, 246, 0.10), 0 6px 14px -6px rgba(236, 72, 153, 0.08);
     border-radius: 1rem;
     transition: all 0.2s ease-in-out;
 }
 
 .aesthetic-card:hover {
-    box-shadow: 0 15px 30px -5px rgba(15, 23, 42, 0.07), 0 10px 12px -6px rgba(15, 23, 42, 0.03);
+    box-shadow: 0 18px 34px -6px rgba(79, 70, 229, 0.16), 0 10px 18px -6px rgba(236, 72, 153, 0.12);
+    border-color: rgba(129, 140, 248, 0.75);
+}
+
+/* Colorful Global Data Table Headers & Row Hover across ALL Modules */
+main table thead tr {
+    background: linear-gradient(90deg, #e0e7ff 0%, #ede9fe 52%, #fce7f3 100%) !important;
+    color: #312e81 !important;
+    border-bottom: 2px solid #c7d2fe !important;
+}
+
+main table thead th {
+    color: #312e81 !important;
+    font-weight: 800 !important;
+}
+
+main table tbody tr:hover {
+    background-color: rgba(224, 231, 255, 0.42) !important;
 }
 
 /* Metric Cards with Dual-tone Gradients */
 .metric-card-1 {
-    background: linear-gradient(135deg, rgba(255, 255, 255, 0.95) 0%, rgba(238, 242, 255, 0.6) 100%);
-    border-left: 4px solid #6366f1;
+    background: linear-gradient(135deg, rgba(239, 246, 255, 0.96) 0%, rgba(219, 234, 254, 0.90) 100%);
+    border-left: 4px solid #3b82f6;
+    border-top-color: #3b82f6;
 }
 
 .metric-card-2 {
-    background: linear-gradient(135deg, rgba(255, 255, 255, 0.95) 0%, rgba(236, 253, 245, 0.6) 100%);
+    background: linear-gradient(135deg, rgba(236, 253, 245, 0.96) 0%, rgba(209, 250, 229, 0.90) 100%);
     border-left: 4px solid #10b981;
+    border-top-color: #10b981;
 }
 
 .metric-card-3 {
-    background: linear-gradient(135deg, rgba(255, 255, 255, 0.95) 0%, rgba(240, 253, 250, 0.6) 100%);
+    background: linear-gradient(135deg, rgba(240, 253, 250, 0.96) 0%, rgba(204, 251, 241, 0.90) 100%);
     border-left: 4px solid #14b8a6;
+    border-top-color: #14b8a6;
 }
 
 .metric-card-4 {
-    background: linear-gradient(135deg, rgba(255, 255, 255, 0.95) 0%, rgba(255, 241, 242, 0.6) 100%);
+    background: linear-gradient(135deg, rgba(255, 241, 242, 0.96) 0%, rgba(254, 226, 226, 0.90) 100%);
     border-left: 4px solid #f43f5e;
+    border-top-color: #f43f5e;
 }
 
 .metric-card-5 {
-    background: linear-gradient(135deg, rgba(255, 255, 255, 0.95) 0%, rgba(250, 245, 255, 0.6) 100%);
+    background: linear-gradient(135deg, rgba(250, 245, 255, 0.96) 0%, rgba(243, 232, 255, 0.90) 100%);
     border-left: 4px solid #a855f7;
+    border-top-color: #a855f7;
 }
 
 /* Polished Form Inputs */
@@ -71,7 +96,7 @@ textarea {
 input:focus,
 select:focus,
 textarea:focus {
-    box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.15) !important;
+    box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.18) !important;
     border-color: #6366f1 !important;
 }
 
@@ -82,7 +107,7 @@ textarea:focus {
 }
 
 .tab-btn.active {
-    background: linear-gradient(to right, rgba(253, 242, 248, 0.9), rgba(245, 243, 255, 0.9)) !important;
+    background: linear-gradient(to right, rgba(253, 242, 248, 0.95), rgba(238, 242, 255, 0.95)) !important;
     color: #db2777 !important;
     border-bottom: 2.5px solid #db2777 !important;
     font-weight: 700 !important;
@@ -94,12 +119,12 @@ textarea:focus {
     height: 6px;
 }
 ::-webkit-scrollbar-track {
-    background: #f1f5f9;
+    background: #e2e8f0;
 }
 ::-webkit-scrollbar-thumb {
-    background: #cbd5e1;
+    background: linear-gradient(180deg, #6366f1, #ec4899);
     border-radius: 4px;
 }
 ::-webkit-scrollbar-thumb:hover {
-    background: #94a3b8;
+    background: #4f46e5;
 }

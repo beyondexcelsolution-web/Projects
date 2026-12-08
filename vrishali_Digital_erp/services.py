@@ -63,6 +63,7 @@ def get_book_profile(company_id: str = None) -> dict:
             "terms": prof.terms or "",
             "prefix": (prof.gst_invoice_prefix or "VD-G").strip().upper(),
             "printing_cost_per_sqft": float(prof.gst_printing_cost_per_sqft or prof.printing_cost_per_sqft or 2.5),
+            "ink_cost_per_sqft": float(getattr(prof, "ink_cost_per_sqft", 1.5) or 0.0),
             "default_gst_rate": float(prof.default_gst_rate or 18.0),
         }
     return {
@@ -79,6 +80,7 @@ def get_book_profile(company_id: str = None) -> dict:
         "terms": prof.terms or "",
         "prefix": (prof.invoice_prefix or "VD-C").strip().upper(),
         "printing_cost_per_sqft": float(prof.printing_cost_per_sqft or 2.5),
+        "ink_cost_per_sqft": float(getattr(prof, "ink_cost_per_sqft", 1.5) or 0.0),
         "default_gst_rate": 0.0,
     }
 
@@ -138,8 +140,50 @@ def get_stock_item_metrics(item: StockItem):
     }
 
 
+def _resolve_stock_item_for_flex(fi: FlexOrderItem, co: str):
+    """Finds the physical Roll StockItem for a Flex order line (explicit selection -> mapping -> smart keyword match)."""
+    if getattr(fi, "stock_item_id", None):
+        st = db.session.get(StockItem, fi.stock_item_id)
+        if st and st.is_active:
+            return st
+
+    m_name = (fi.media_name or "").strip().lower()
+    if m_name:
+        mapping = RollMediaMapping.query.filter(
+            db.func.lower(RollMediaMapping.media_name) == m_name,
+            RollMediaMapping.company_id == co
+        ).first()
+        if not mapping:
+            mapping = RollMediaMapping.query.filter(
+                db.func.lower(RollMediaMapping.media_name) == m_name
+            ).first()
+        if mapping and mapping.stock_item and mapping.stock_item.is_active:
+            return mapping.stock_item
+
+        # Fallback: match active StockItem by token overlap (e.g. "Star Flex (340 GSM)" <-> "Star Flex Roll 340 GSM")
+        active_rolls = StockItem.query.filter_by(is_active=True).all()
+        tokens = [t for t in m_name.replace("(", " ").replace(")", " ").split() if len(t) >= 3 and t not in ("gsm", "flex", "roll", "print")]
+        best_roll = None
+        best_score = 0
+        for st in active_rolls:
+            st_lower = (st.name or "").lower()
+            if m_name in st_lower or st_lower in m_name:
+                return st
+            score = sum(1 for t in tokens if t in st_lower)
+            if score > best_score:
+                best_score = score
+                best_roll = st
+        if best_roll and best_score > 0:
+            return best_roll
+        # Single sqft flex roll fallback
+        sqft_rolls = [st for st in active_rolls if (st.unit or "").lower() == "sqft" and "flex" in (st.category or st.name or "").lower()]
+        if len(sqft_rolls) == 1:
+            return sqft_rolls[0]
+    return None
+
+
 def auto_consume_roll_stock(order: Order):
-    """Auto-consumes mapped Flex media rolls on order save and computes media_cost & printing_cost."""
+    """Auto-consumes mapped Flex media rolls (+ roll cutting gap) on order save and computes media_cost & printing_cost."""
     StockTransaction.query.filter(
         StockTransaction.ref_id == order.id,
         StockTransaction.source.in_(["ORDER_AUTO", "WALKIN_RETAIL"])
@@ -148,19 +192,19 @@ def auto_consume_roll_stock(order: Order):
     co = (order.company_id or "CASH").upper()
     book = get_book_profile(co)
     print_cost_per_sqft = to_dec(book["printing_cost_per_sqft"])
+    ink_cost_per_sqft = to_dec(book.get("ink_cost_per_sqft", 0))
 
     total_media_cost = D_ZERO
     total_printed_sqft = D_ZERO
     costing_complete = True
 
-    for fi in order.flex_items:
+    flex_items = FlexOrderItem.query.filter_by(order_id=order.id).all()
+    for fi in flex_items:
         sqft = to_dec(fi.total_sqft)
         total_printed_sqft += sqft
-        mapping = RollMediaMapping.query.filter_by(media_name=fi.media_name, company_id=co).first()
-        if not mapping:
-            mapping = RollMediaMapping.query.filter_by(media_name=fi.media_name).first()
-        if mapping and mapping.stock_item:
-            st = mapping.stock_item
+        st = _resolve_stock_item_for_flex(fi, co)
+        if st:
+            fi.stock_item_id = st.id
             metrics = get_stock_item_metrics(st)
             unit_cost = to_dec(metrics["weighted_avg_cost"])
             consumed = calc_roll_consumption_sqft(
@@ -178,7 +222,7 @@ def auto_consume_roll_stock(order: Order):
                 cost_amount=float(cost_amt),
                 source="ORDER_AUTO",
                 ref_id=order.id,
-                notes=f"Auto roll usage for {order.job_number} ({fi.media_name})",
+                notes=f"Auto roll usage for {order.job_number} ({fi.media_name}, gap {st.roll_gap_inches or 0}in)",
                 txn_date=order.order_date.date() if order.order_date else date.today()
             )
             db.session.add(txn)
@@ -186,7 +230,8 @@ def auto_consume_roll_stock(order: Order):
             costing_complete = False
 
     printing_cost = round2(total_printed_sqft * print_cost_per_sqft)
-    total_cost = round2(total_media_cost + printing_cost)
+    ink_cost = round2(total_printed_sqft * ink_cost_per_sqft)
+    total_cost = round2(total_media_cost + printing_cost + ink_cost)
 
     order.media_cost = float(round2(total_media_cost))
     order.printing_cost = float(printing_cost)

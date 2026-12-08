@@ -185,6 +185,7 @@ class FlexOrderItem(db.Model):
     __tablename__ = 'flex_order_items'
     id = db.Column(db.Integer, primary_key=True)
     order_id = db.Column(db.Integer, db.ForeignKey('orders.id'), nullable=False)
+    stock_item_id = db.Column(db.Integer, db.ForeignKey('stock_items.id'), nullable=True)
     media_name = db.Column(db.String(100), nullable=False)
     job_name = db.Column(db.String(150), default='')
 
@@ -614,6 +615,7 @@ class CompanyProfile(db.Model):
     terms = db.Column(db.Text, default='1. 50% Advance with order confirmation.\n2. Design proof approval is customer responsibility.\n3. Goods delivery subject to full balance clearance.')
     invoice_prefix = db.Column(db.String(20), default='VD-C')
     printing_cost_per_sqft = db.Column(db.Float, default=2.5)
+    ink_cost_per_sqft = db.Column(db.Float, default=1.5)
 
     # Optional GST Book Profile & Controls
     active_company = db.Column(db.String(10), default='CASH')  # Default book, client switches freely
@@ -634,3 +636,18 @@ class CompanyProfile(db.Model):
     external_backup_path = db.Column(db.String(255), default='')
     github_repo = db.Column(db.String(200), default='beyondexcelsolution-web/Projects')
     demo_data_cleared = db.Column(db.Boolean, default=False)
+
+
+class ProductPriceItem(db.Model):
+    """Operator quick-reference Product Price List (Visiting Cards, Pamphlets, Fixed Banners, etc.)."""
+    __tablename__ = 'product_price_items'
+    id = db.Column(db.Integer, primary_key=True)
+    category = db.Column(db.String(60), default='Other')
+    product_name = db.Column(db.String(150), nullable=False)
+    size_or_spec = db.Column(db.String(120), default='')
+    quantity_label = db.Column(db.String(80), default='1')
+    price = db.Column(db.Float, default=0.0)
+    notes = db.Column(db.String(255), default='')
+    is_active = db.Column(db.Boolean, default=True)
+    created_at = db.Column(db.DateTime, default=datetime.utcnow)
+

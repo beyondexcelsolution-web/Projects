@@ -38,8 +38,8 @@
 </head>
 <body class="antialiased min-h-screen flex flex-col">
 
-    <!-- Top Navigation Bar (Aesthetic Glassmorphism) -->
-    <header class="bg-white/90 backdrop-blur-md border-b border-slate-200/80 sticky top-0 z-40 no-print shadow-[0_2px_15px_-3px_rgba(0,0,0,0.04)]">
+    <!-- Top Navigation Bar (Vibrant Pastel Frosted Header) -->
+    <header class="bg-gradient-to-r from-sky-100/95 via-indigo-50/95 to-pink-100/95 backdrop-blur-md border-b border-indigo-200/80 sticky top-0 z-40 no-print shadow-[0_4px_20px_-4px_rgba(79,70,229,0.14)]">
         <div class="px-4 sm:px-6">
             <div class="flex justify-between h-16 items-center gap-3">
                 <!-- Left: Mobile Sidebar Toggle + Brand -->
@@ -125,139 +125,144 @@
     <div class="flex-1 flex min-h-0">
 
         {% if workspace_mode == 'admin' and request.endpoint not in ['extra.workspace_chooser', 'extra.login'] %}
-        <!-- Sleek Aesthetic Light Sidebar (Admin ERP Mode) -->
-        <aside id="adminSidebar" class="hidden lg:flex flex-col w-60 bg-white/85 backdrop-blur-md border-r border-slate-200/80 p-3 space-y-4 overflow-y-auto no-print shrink-0">
+        <!-- Rich Navy Aesthetic Sidebar (Admin ERP Mode - Matching Reference Screenshot) -->
+        <aside id="adminSidebar" class="hidden lg:flex flex-col w-60 bg-gradient-to-b from-[#0b1f3d] via-[#0f274c] to-[#091a34] border-r border-slate-800 p-3 space-y-4 overflow-y-auto no-print shrink-0 text-slate-200 shadow-xl">
             {% set ep = request.endpoint or '' %}
 
             <div>
-                <p class="px-3 text-[10px] font-extrabold uppercase tracking-widest text-slate-400 mb-1.5">Operations & Billing</p>
+                <p class="px-3 text-[10px] font-extrabold uppercase tracking-widest text-sky-300/70 mb-1.5">Operations & Billing</p>
                 <div class="space-y-0.5 text-xs font-semibold">
                     {% if has_perm('dashboard') %}
-                    <a href="{{ url_for('dashboard') }}" class="flex items-center px-3 py-2 rounded-xl transition {% if ep == 'dashboard' %}bg-gradient-to-r from-pink-50 to-indigo-50 text-indigo-700 font-extrabold shadow-sm border border-indigo-100{% else %}text-slate-600 hover:bg-slate-100/80{% endif %}">
-                        <i class="fa-solid fa-chart-pie w-5 text-indigo-500"></i> Dashboard
+                    <a href="{{ url_for('dashboard') }}" class="flex items-center px-3 py-2 rounded-xl transition {% if ep == 'dashboard' %}bg-gradient-to-r from-blue-600 to-indigo-600 text-white font-extrabold shadow-md shadow-blue-900/50{% else %}text-slate-200 hover:bg-white/10 hover:text-white{% endif %}">
+                        <i class="fa-solid fa-chart-pie w-5 text-sky-400"></i> Dashboard
                     </a>
                     {% endif %}
                     {% if has_perm('new-order') %}
-                    <a href="{{ url_for('new_order') }}" class="flex items-center px-3 py-2 rounded-xl transition {% if ep == 'new_order' %}bg-gradient-to-r from-pink-50 to-indigo-50 text-pink-700 font-extrabold shadow-sm border border-pink-100{% else %}text-slate-600 hover:bg-slate-100/80{% endif %}">
-                        <i class="fa-solid fa-file-circle-plus w-5 text-pink-500"></i> New Invoice
+                    <a href="{{ url_for('new_order') }}" class="flex items-center px-3 py-2 rounded-xl transition {% if ep == 'new_order' %}bg-gradient-to-r from-pink-600 to-rose-600 text-white font-extrabold shadow-md{% else %}text-slate-200 hover:bg-white/10 hover:text-white{% endif %}">
+                        <i class="fa-solid fa-file-circle-plus w-5 text-pink-400"></i> New Invoice
                     </a>
                     {% endif %}
                     {% if has_perm('invoices') %}
-                    <a href="{{ url_for('orders_list') }}" class="flex items-center px-3 py-2 rounded-xl transition {% if ep in ['orders_list', 'view_order', 'extra.edit_order'] %}bg-gradient-to-r from-pink-50 to-indigo-50 text-indigo-700 font-extrabold shadow-sm border border-indigo-100{% else %}text-slate-600 hover:bg-slate-100/80{% endif %}">
-                        <i class="fa-solid fa-receipt w-5 text-rose-500"></i> Invoice History
+                    <a href="{{ url_for('orders_list') }}" class="flex items-center px-3 py-2 rounded-xl transition {% if ep in ['orders_list', 'view_order', 'extra.edit_order'] %}bg-gradient-to-r from-blue-600 to-indigo-600 text-white font-extrabold shadow-md{% else %}text-slate-200 hover:bg-white/10 hover:text-white{% endif %}">
+                        <i class="fa-solid fa-receipt w-5 text-rose-400"></i> Invoice History
                     </a>
                     {% endif %}
                     {% if has_perm('quotations') %}
-                    <a href="{{ url_for('extra.quotations_list') }}" class="flex items-center px-3 py-2 rounded-xl transition {% if 'quotation' in ep %}bg-gradient-to-r from-pink-50 to-indigo-50 text-indigo-700 font-extrabold shadow-sm border border-indigo-100{% else %}text-slate-600 hover:bg-slate-100/80{% endif %}">
-                        <i class="fa-solid fa-file-signature w-5 text-violet-500"></i> Quotations / Estimates
+                    <a href="{{ url_for('extra.quotations_list') }}" class="flex items-center px-3 py-2 rounded-xl transition {% if 'quotation' in ep %}bg-gradient-to-r from-blue-600 to-indigo-600 text-white font-extrabold shadow-md{% else %}text-slate-200 hover:bg-white/10 hover:text-white{% endif %}">
+                        <i class="fa-solid fa-file-signature w-5 text-violet-400"></i> Quotations / Estimates
+                    </a>
+                    {% endif %}
+                    {% if has_perm('price-list') %}
+                    <a href="{{ url_for('extra.price_list_page') }}" class="flex items-center px-3 py-2 rounded-xl transition {% if 'price_list' in ep %}bg-gradient-to-r from-pink-600 to-purple-600 text-white font-extrabold shadow-md{% else %}text-slate-200 hover:bg-white/10 hover:text-white{% endif %}">
+                        <i class="fa-solid fa-tags w-5 text-emerald-400"></i> Product Price List
                     </a>
                     {% endif %}
                     {% if has_perm('credit-work') %}
-                    <a href="{{ url_for('extra.credit_work_list') }}" class="flex items-center px-3 py-2 rounded-xl transition {% if 'credit_work' in ep %}bg-gradient-to-r from-pink-50 to-indigo-50 text-indigo-700 font-extrabold shadow-sm border border-indigo-100{% else %}text-slate-600 hover:bg-slate-100/80{% endif %}">
-                        <i class="fa-solid fa-clipboard-list w-5 text-amber-500"></i> Credit Work Entry
+                    <a href="{{ url_for('extra.credit_work_list') }}" class="flex items-center px-3 py-2 rounded-xl transition {% if 'credit_work' in ep %}bg-gradient-to-r from-blue-600 to-indigo-600 text-white font-extrabold shadow-md{% else %}text-slate-200 hover:bg-white/10 hover:text-white{% endif %}">
+                        <i class="fa-solid fa-clipboard-list w-5 text-amber-400"></i> Credit Work Entry
                     </a>
                     {% endif %}
                 </div>
             </div>
 
             <div>
-                <p class="px-3 text-[10px] font-extrabold uppercase tracking-widest text-slate-400 mb-1.5">Customers & Accounts</p>
+                <p class="px-3 text-[10px] font-extrabold uppercase tracking-widest text-sky-300/70 mb-1.5">Customers & Accounts</p>
                 <div class="space-y-0.5 text-xs font-semibold">
                     {% if has_perm('customers') %}
-                    <a href="{{ url_for('customers_list') }}" class="flex items-center px-3 py-2 rounded-xl transition {% if 'customer' in ep %}bg-gradient-to-r from-pink-50 to-indigo-50 text-indigo-700 font-extrabold shadow-sm border border-indigo-100{% else %}text-slate-600 hover:bg-slate-100/80{% endif %}">
-                        <i class="fa-solid fa-users w-5 text-teal-500"></i> Customers & Ledgers
+                    <a href="{{ url_for('customers_list') }}" class="flex items-center px-3 py-2 rounded-xl transition {% if 'customer' in ep %}bg-gradient-to-r from-blue-600 to-indigo-600 text-white font-extrabold shadow-md{% else %}text-slate-200 hover:bg-white/10 hover:text-white{% endif %}">
+                        <i class="fa-solid fa-users w-5 text-teal-400"></i> Customers & Ledgers
                     </a>
                     {% endif %}
                     {% if has_perm('pending-cash') %}
-                    <a href="{{ url_for('extra.pending_receivables') }}" class="flex items-center px-3 py-2 rounded-xl transition {% if ep == 'extra.pending_receivables' %}bg-gradient-to-r from-pink-50 to-indigo-50 text-indigo-700 font-extrabold shadow-sm border border-indigo-100{% else %}text-slate-600 hover:bg-slate-100/80{% endif %}">
-                        <i class="fa-solid fa-hand-holding-dollar w-5 text-rose-500"></i> Pending Receivables
+                    <a href="{{ url_for('extra.pending_receivables') }}" class="flex items-center px-3 py-2 rounded-xl transition {% if ep == 'extra.pending_receivables' %}bg-gradient-to-r from-blue-600 to-indigo-600 text-white font-extrabold shadow-md{% else %}text-slate-200 hover:bg-white/10 hover:text-white{% endif %}">
+                        <i class="fa-solid fa-hand-holding-dollar w-5 text-orange-400"></i> Pending Receivables
                     </a>
                     {% endif %}
                     {% if has_perm('payments') %}
-                    <a href="{{ url_for('extra.payments_page') }}" class="flex items-center px-3 py-2 rounded-xl transition {% if ep == 'extra.payments_page' %}bg-gradient-to-r from-pink-50 to-indigo-50 text-indigo-700 font-extrabold shadow-sm border border-indigo-100{% else %}text-slate-600 hover:bg-slate-100/80{% endif %}">
-                        <i class="fa-solid fa-money-bill-transfer w-5 text-emerald-500"></i> Payment Entry
+                    <a href="{{ url_for('extra.payments_page') }}" class="flex items-center px-3 py-2 rounded-xl transition {% if ep == 'extra.payments_page' %}bg-gradient-to-r from-blue-600 to-indigo-600 text-white font-extrabold shadow-md{% else %}text-slate-200 hover:bg-white/10 hover:text-white{% endif %}">
+                        <i class="fa-solid fa-money-bill-transfer w-5 text-emerald-400"></i> Payment Entry
                     </a>
                     {% endif %}
                     {% if has_perm('deposits') %}
-                    <a href="{{ url_for('extra.deposits_page') }}" class="flex items-center px-3 py-2 rounded-xl transition {% if ep == 'extra.deposits_page' %}bg-gradient-to-r from-pink-50 to-indigo-50 text-indigo-700 font-extrabold shadow-sm border border-indigo-100{% else %}text-slate-600 hover:bg-slate-100/80{% endif %}">
-                        <i class="fa-solid fa-piggy-bank w-5 text-teal-600"></i> Advance Deposit
+                    <a href="{{ url_for('extra.deposits_page') }}" class="flex items-center px-3 py-2 rounded-xl transition {% if ep == 'extra.deposits_page' %}bg-gradient-to-r from-blue-600 to-indigo-600 text-white font-extrabold shadow-md{% else %}text-slate-200 hover:bg-white/10 hover:text-white{% endif %}">
+                        <i class="fa-solid fa-piggy-bank w-5 text-cyan-400"></i> Advance Deposit
                     </a>
                     {% endif %}
                     {% if has_perm('suppliers') %}
-                    <a href="{{ url_for('extra.suppliers_list') }}" class="flex items-center px-3 py-2 rounded-xl transition {% if 'supplier' in ep %}bg-gradient-to-r from-pink-50 to-indigo-50 text-indigo-700 font-extrabold shadow-sm border border-indigo-100{% else %}text-slate-600 hover:bg-slate-100/80{% endif %}">
-                        <i class="fa-solid fa-truck-field w-5 text-sky-500"></i> Suppliers & Purchases
+                    <a href="{{ url_for('extra.suppliers_list') }}" class="flex items-center px-3 py-2 rounded-xl transition {% if 'supplier' in ep %}bg-gradient-to-r from-blue-600 to-indigo-600 text-white font-extrabold shadow-md{% else %}text-slate-200 hover:bg-white/10 hover:text-white{% endif %}">
+                        <i class="fa-solid fa-truck-field w-5 text-sky-400"></i> Suppliers & Purchases
                     </a>
                     {% endif %}
                 </div>
             </div>
 
             <div>
-                <p class="px-3 text-[10px] font-extrabold uppercase tracking-widest text-slate-400 mb-1.5">Masters & Workshop</p>
+                <p class="px-3 text-[10px] font-extrabold uppercase tracking-widest text-sky-300/70 mb-1.5">Masters & Workshop</p>
                 <div class="space-y-0.5 text-xs font-semibold">
                     {% if has_perm('media') %}
-                    <a href="{{ url_for('extra.media_master_page') }}" class="flex items-center px-3 py-2 rounded-xl transition {% if 'media' in ep %}bg-gradient-to-r from-pink-50 to-indigo-50 text-indigo-700 font-extrabold shadow-sm border border-indigo-100{% else %}text-slate-600 hover:bg-slate-100/80{% endif %}">
-                        <i class="fa-solid fa-layer-group w-5 text-pink-500"></i> Media & Rate Master
+                    <a href="{{ url_for('extra.media_master_page') }}" class="flex items-center px-3 py-2 rounded-xl transition {% if 'media' in ep %}bg-gradient-to-r from-blue-600 to-indigo-600 text-white font-extrabold shadow-md{% else %}text-slate-200 hover:bg-white/10 hover:text-white{% endif %}">
+                        <i class="fa-solid fa-layer-group w-5 text-pink-400"></i> Media & Rate Master
                     </a>
                     {% endif %}
                     {% if has_perm('stock') %}
-                    <a href="{{ url_for('extra.stock_page') }}" class="flex items-center px-3 py-2 rounded-xl transition {% if 'stock' in ep %}bg-gradient-to-r from-pink-50 to-indigo-50 text-indigo-700 font-extrabold shadow-sm border border-indigo-100{% else %}text-slate-600 hover:bg-slate-100/80{% endif %}">
-                        <i class="fa-solid fa-boxes-stacked w-5 text-orange-500"></i> Stock & Roll Master
+                    <a href="{{ url_for('extra.stock_page') }}" class="flex items-center px-3 py-2 rounded-xl transition {% if 'stock' in ep %}bg-gradient-to-r from-blue-600 to-indigo-600 text-white font-extrabold shadow-md{% else %}text-slate-200 hover:bg-white/10 hover:text-white{% endif %}">
+                        <i class="fa-solid fa-boxes-stacked w-5 text-orange-400"></i> Stock & Roll Master
                     </a>
                     {% endif %}
                     {% if has_perm('machine') %}
-                    <a href="{{ url_for('machine_counter') }}" class="flex items-center px-3 py-2 rounded-xl transition {% if ep == 'machine_counter' %}bg-gradient-to-r from-pink-50 to-indigo-50 text-indigo-700 font-extrabold shadow-sm border border-indigo-100{% else %}text-slate-600 hover:bg-slate-100/80{% endif %}">
-                        <i class="fa-solid fa-gauge-high w-5 text-purple-500"></i> Machine Tracker
+                    <a href="{{ url_for('machine_counter') }}" class="flex items-center px-3 py-2 rounded-xl transition {% if ep == 'machine_counter' %}bg-gradient-to-r from-blue-600 to-indigo-600 text-white font-extrabold shadow-md{% else %}text-slate-200 hover:bg-white/10 hover:text-white{% endif %}">
+                        <i class="fa-solid fa-gauge-high w-5 text-purple-400"></i> Machine Tracker
                     </a>
                     {% endif %}
                     {% if has_perm('whatsapp') %}
-                    <a href="{{ url_for('extra.whatsapp_templates_page') }}" class="flex items-center px-3 py-2 rounded-xl transition {% if 'whatsapp' in ep %}bg-gradient-to-r from-pink-50 to-indigo-50 text-indigo-700 font-extrabold shadow-sm border border-indigo-100{% else %}text-slate-600 hover:bg-slate-100/80{% endif %}">
-                        <i class="fa-brands fa-whatsapp w-5 text-emerald-600"></i> WhatsApp Templates
+                    <a href="{{ url_for('extra.whatsapp_templates_page') }}" class="flex items-center px-3 py-2 rounded-xl transition {% if 'whatsapp' in ep %}bg-gradient-to-r from-blue-600 to-indigo-600 text-white font-extrabold shadow-md{% else %}text-slate-200 hover:bg-white/10 hover:text-white{% endif %}">
+                        <i class="fa-brands fa-whatsapp w-5 text-emerald-400"></i> WhatsApp Templates
                     </a>
                     {% endif %}
                     {% if has_perm('excel-import') %}
-                    <a href="{{ url_for('extra.excel_page') }}" class="flex items-center px-3 py-2 rounded-xl transition {% if 'excel' in ep %}bg-gradient-to-r from-pink-50 to-indigo-50 text-indigo-700 font-extrabold shadow-sm border border-indigo-100{% else %}text-slate-600 hover:bg-slate-100/80{% endif %}">
-                        <i class="fa-solid fa-file-excel w-5 text-green-600"></i> Excel Import / Export
+                    <a href="{{ url_for('extra.excel_page') }}" class="flex items-center px-3 py-2 rounded-xl transition {% if 'excel' in ep %}bg-gradient-to-r from-blue-600 to-indigo-600 text-white font-extrabold shadow-md{% else %}text-slate-200 hover:bg-white/10 hover:text-white{% endif %}">
+                        <i class="fa-solid fa-file-excel w-5 text-green-400"></i> Excel Import / Export
                     </a>
                     {% endif %}
                 </div>
             </div>
 
             <div>
-                <p class="px-3 text-[10px] font-extrabold uppercase tracking-widest text-slate-400 mb-1.5">Admin & Management</p>
+                <p class="px-3 text-[10px] font-extrabold uppercase tracking-widest text-sky-300/70 mb-1.5">Admin & Management</p>
                 <div class="space-y-0.5 text-xs font-semibold">
                     {% if has_perm('expenses') %}
-                    <a href="{{ url_for('extra.expenses_page') }}" class="flex items-center px-3 py-2 rounded-xl transition {% if 'expense' in ep %}bg-gradient-to-r from-pink-50 to-indigo-50 text-indigo-700 font-extrabold shadow-sm border border-indigo-100{% else %}text-slate-600 hover:bg-slate-100/80{% endif %}">
-                        <i class="fa-solid fa-wallet w-5 text-rose-500"></i> Business Expenses
+                    <a href="{{ url_for('extra.expenses_page') }}" class="flex items-center px-3 py-2 rounded-xl transition {% if 'expense' in ep %}bg-gradient-to-r from-blue-600 to-indigo-600 text-white font-extrabold shadow-md{% else %}text-slate-200 hover:bg-white/10 hover:text-white{% endif %}">
+                        <i class="fa-solid fa-wallet w-5 text-rose-400"></i> Business Expenses
                     </a>
                     {% endif %}
                     {% if has_perm('reports') %}
-                    <a href="{{ url_for('extra.reports_page') }}" class="flex items-center px-3 py-2 rounded-xl transition {% if 'report' in ep %}bg-gradient-to-r from-pink-50 to-indigo-50 text-indigo-700 font-extrabold shadow-sm border border-indigo-100{% else %}text-slate-600 hover:bg-slate-100/80{% endif %}">
-                        <i class="fa-solid fa-chart-line w-5 text-indigo-600"></i> P&amp;L &amp; GST Registers
+                    <a href="{{ url_for('extra.reports_page') }}" class="flex items-center px-3 py-2 rounded-xl transition {% if 'report' in ep %}bg-gradient-to-r from-blue-600 to-indigo-600 text-white font-extrabold shadow-md{% else %}text-slate-200 hover:bg-white/10 hover:text-white{% endif %}">
+                        <i class="fa-solid fa-chart-line w-5 text-sky-400"></i> P&amp;L &amp; GST Registers
                     </a>
                     {% endif %}
                     {% if has_perm('hr') %}
-                    <a href="{{ url_for('extra.hr_page') }}" class="flex items-center px-3 py-2 rounded-xl transition {% if 'hr' in ep %}bg-gradient-to-r from-pink-50 to-indigo-50 text-indigo-700 font-extrabold shadow-sm border border-indigo-100{% else %}text-slate-600 hover:bg-slate-100/80{% endif %}">
-                        <i class="fa-solid fa-id-badge w-5 text-cyan-600"></i> HR: Staff &amp; Salary
+                    <a href="{{ url_for('extra.hr_page') }}" class="flex items-center px-3 py-2 rounded-xl transition {% if 'hr' in ep %}bg-gradient-to-r from-blue-600 to-indigo-600 text-white font-extrabold shadow-md{% else %}text-slate-200 hover:bg-white/10 hover:text-white{% endif %}">
+                        <i class="fa-solid fa-id-badge w-5 text-cyan-400"></i> HR: Staff &amp; Salary
                     </a>
                     {% endif %}
                     {% if has_perm('users') %}
-                    <a href="{{ url_for('extra.users_list') }}" class="flex items-center px-3 py-2 rounded-xl transition {% if 'user' in ep %}bg-gradient-to-r from-pink-50 to-indigo-50 text-indigo-700 font-extrabold shadow-sm border border-indigo-100{% else %}text-slate-600 hover:bg-slate-100/80{% endif %}">
-                        <i class="fa-solid fa-user-lock w-5 text-slate-600"></i> Users &amp; Roles
+                    <a href="{{ url_for('extra.users_list') }}" class="flex items-center px-3 py-2 rounded-xl transition {% if 'user' in ep %}bg-gradient-to-r from-blue-600 to-indigo-600 text-white font-extrabold shadow-md{% else %}text-slate-200 hover:bg-white/10 hover:text-white{% endif %}">
+                        <i class="fa-solid fa-user-lock w-5 text-violet-400"></i> Users &amp; Roles
                     </a>
                     {% endif %}
                     {% if has_perm('backup') %}
-                    <a href="{{ url_for('extra.backup_page') }}" class="flex items-center px-3 py-2 rounded-xl transition {% if 'backup' in ep %}bg-gradient-to-r from-pink-50 to-indigo-50 text-indigo-700 font-extrabold shadow-sm border border-indigo-100{% else %}text-slate-600 hover:bg-slate-100/80{% endif %}">
-                        <i class="fa-solid fa-database w-5 text-indigo-500"></i> SQLite Backup &amp; Restore
+                    <a href="{{ url_for('extra.backup_page') }}" class="flex items-center px-3 py-2 rounded-xl transition {% if 'backup' in ep %}bg-gradient-to-r from-blue-600 to-indigo-600 text-white font-extrabold shadow-md{% else %}text-slate-200 hover:bg-white/10 hover:text-white{% endif %}">
+                        <i class="fa-solid fa-database w-5 text-indigo-400"></i> SQLite Backup &amp; Restore
                     </a>
                     {% endif %}
                     {% if has_perm('settings') %}
-                    <a href="{{ url_for('settings') }}" class="flex items-center px-3 py-2 rounded-xl transition {% if ep == 'settings' %}bg-gradient-to-r from-pink-50 to-indigo-50 text-indigo-700 font-extrabold shadow-sm border border-indigo-100{% else %}text-slate-600 hover:bg-slate-100/80{% endif %}">
-                        <i class="fa-solid fa-sliders w-5 text-slate-500"></i> Settings &amp; Profile
+                    <a href="{{ url_for('settings') }}" class="flex items-center px-3 py-2 rounded-xl transition {% if ep == 'settings' %}bg-gradient-to-r from-blue-600 to-indigo-600 text-white font-extrabold shadow-md{% else %}text-slate-200 hover:bg-white/10 hover:text-white{% endif %}">
+                        <i class="fa-solid fa-sliders w-5 text-amber-400"></i> Settings &amp; Profile
                     </a>
                     {% endif %}
                     {% if current_user.role == 'ADMIN' %}
-                    <a href="{{ url_for('extra.updates_page') }}" class="flex items-center px-3 py-2 rounded-xl transition {% if 'update' in ep %}bg-gradient-to-r from-pink-50 to-indigo-50 text-indigo-700 font-extrabold shadow-sm border border-indigo-100{% else %}text-slate-600 hover:bg-slate-100/80{% endif %}">
-                        <i class="fa-solid fa-arrows-rotate w-5 text-indigo-600"></i> Software Updates (v{{ app_version }})
+                    <a href="{{ url_for('extra.updates_page') }}" class="flex items-center px-3 py-2 rounded-xl transition {% if 'update' in ep %}bg-gradient-to-r from-blue-600 to-indigo-600 text-white font-extrabold shadow-md{% else %}text-slate-200 hover:bg-white/10 hover:text-white{% endif %}">
+                        <i class="fa-solid fa-arrows-rotate w-5 text-emerald-400"></i> Software Updates (v{{ app_version }})
                     </a>
                     {% endif %}
                 </div>
@@ -292,7 +297,7 @@
             </main>
 
             <!-- Footer -->
-            <footer class="bg-white/80 backdrop-blur-sm border-t border-slate-200/80 py-3.5 text-center text-[11px] text-slate-500 no-print mt-auto">
+            <footer class="bg-gradient-to-r from-sky-50/90 via-indigo-50/90 to-pink-50/90 backdrop-blur-sm border-t border-indigo-200/70 py-3.5 text-center text-[11px] text-indigo-900/70 no-print mt-auto">
                 <p class="font-medium">&copy; 2026 <strong>vrishali_Digital_erp</strong> v{{ app_version }} • Offline-First Printing Business Management</p>
             </footer>
         </div>

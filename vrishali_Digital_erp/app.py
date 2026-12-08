@@ -9,7 +9,7 @@ from models import (
     DigitalSlabRate, OffsetBulkRate, Order, FlexOrderItem,
     DigitalOrderItem, OffsetOrderItem, OtherOrderItem,
     PaymentReceipt, CustomerPayment, CreditWorkEntry,
-    StockItem, Supplier, Expense, MachineCounterLog, CompanyProfile, Quotation
+    StockItem, RollMediaMapping, Supplier, Expense, MachineCounterLog, CompanyProfile, Quotation, ProductPriceItem
 )
 from database import init_db
 from calculations import to_dec, round2, calc_flex_item, calc_order_totals
@@ -201,15 +201,93 @@ def dashboard():
     pending_custs.sort(key=lambda x: x['total_pending'], reverse=True)
     top_pending = pending_custs[:6]
 
-    # Supplier Payable & Month Expenses for Active Book
+    # Supplier Payable & Month / Today Expenses for Active Book
     suppliers = Supplier.query.all()
     supplier_payable = sum(services.get_supplier_ledger(s.id, company_id=co)['payable_balance'] for s in suppliers)
     month_expenses = db.session.query(db.func.sum(Expense.amount)).filter(
         Expense.company_id == co, Expense.expense_date >= month_start
     ).scalar() or 0.0
+    today_expense = db.session.query(db.func.sum(Expense.amount)).filter(
+        Expense.company_id == co, Expense.expense_date == today
+    ).scalar() or 0.0
 
-    # Stock Valuation & Low Stock Alerts for Active Book
-    stock_items = StockItem.query.filter_by(is_active=True, company_id=co).all()
+    # Today & This Month Sq.Ft Printing
+    today_sqft = db.session.query(db.func.sum(FlexOrderItem.total_sqft)).join(Order).filter(
+        Order.payment_status != 'CANCELLED',
+        Order.company_id == co,
+        db.func.date(Order.order_date) == today
+    ).scalar() or 0.0
+    month_sqft = db.session.query(db.func.sum(FlexOrderItem.total_sqft)).join(Order).filter(
+        Order.payment_status != 'CANCELLED',
+        Order.company_id == co,
+        db.func.date(Order.order_date) >= month_start
+    ).scalar() or 0.0
+
+    # MTD Collection Breakdown (Cash vs Bank/UPI vs Credit/Due)
+    mtd_cash = 0.0
+    mtd_online = 0.0
+    mtd_rcpts = PaymentReceipt.query.join(Order).filter(
+        Order.company_id == co,
+        Order.payment_status != 'CANCELLED',
+        db.func.date(PaymentReceipt.created_at) >= month_start
+    ).all()
+    for r in mtd_rcpts:
+        if (r.payment_mode or 'Cash').strip().lower() == 'cash':
+            mtd_cash += float(r.amount or 0)
+        else:
+            mtd_online += float(r.amount or 0)
+    mtd_cpays = CustomerPayment.query.filter(
+        CustomerPayment.company_id == co,
+        CustomerPayment.payment_type != 'CANCEL_REFUND',
+        CustomerPayment.payment_date >= month_start
+    ).all()
+    for cp in mtd_cpays:
+        if (cp.payment_mode or 'Cash').strip().lower() == 'cash':
+            mtd_cash += float(cp.amount or 0)
+        else:
+            mtd_online += float(cp.amount or 0)
+    mtd_collected = round(mtd_cash + mtd_online, 2)
+    mtd_due = round(sum(max(0.0, float(o.balance_amount or 0)) for o in month_orders), 2)
+
+    # Sales by Media Type (This Month)
+    media_stats = {}
+    for o in month_orders:
+        seen_in_order = set()
+        for fi in (o.flex_items or []):
+            mname = (fi.media_name or 'Flex Print').strip()
+            ent = media_stats.setdefault(mname, {'orders': set(), 'amount': 0.0})
+            ent['amount'] += float(fi.total_amount or 0)
+            ent['orders'].add(o.id)
+            seen_in_order.add(mname)
+        for di in (o.digital_items or []):
+            mname = (di.media_name or 'Digital Print').strip()
+            ent = media_stats.setdefault(mname, {'orders': set(), 'amount': 0.0})
+            ent['amount'] += float(di.total_amount or 0)
+            ent['orders'].add(o.id)
+        for oi in (o.offset_items or []):
+            mname = (oi.item_name or 'Offset Print').strip()
+            ent = media_stats.setdefault(mname, {'orders': set(), 'amount': 0.0})
+            ent['amount'] += float(oi.total_amount or 0)
+            ent['orders'].add(o.id)
+        for ot in (o.other_items or []):
+            mname = 'Other Items'
+            ent = media_stats.setdefault(mname, {'orders': set(), 'amount': 0.0})
+            ent['amount'] += float(ot.total_amount or 0)
+            ent['orders'].add(o.id)
+
+    month_media_total = sum(v['amount'] for v in media_stats.values())
+    media_breakdown = []
+    for mname, v in sorted(media_stats.items(), key=lambda kv: kv[1]['amount'], reverse=True):
+        pct = round((v['amount'] / month_media_total * 100.0), 2) if month_media_total > 0 else 0.0
+        media_breakdown.append({
+            'name': mname,
+            'count': len(v['orders']),
+            'amount': round(v['amount'], 2),
+            'share': pct,
+        })
+
+    # Physical Workshop Stock Valuation & Low Stock Alerts (Shared across Cash & GST books)
+    stock_items = StockItem.query.filter_by(is_active=True).all()
     stock_valuation = 0.0
     low_stock_items = []
     for si in stock_items:
@@ -282,6 +360,15 @@ def dashboard():
         total_advance_held=total_advance_held,
         supplier_payable=supplier_payable,
         month_expenses=month_expenses,
+        today_expense=today_expense,
+        today_sqft=today_sqft,
+        month_sqft=month_sqft,
+        mtd_cash=round(mtd_cash, 2),
+        mtd_online=round(mtd_online, 2),
+        mtd_collected=mtd_collected,
+        mtd_due=mtd_due,
+        media_breakdown=media_breakdown,
+        month_media_total=round(month_media_total, 2),
         stock_valuation=stock_valuation,
         low_stock_items=low_stock_items,
         unbilled_cw_amount=unbilled_cw_amount,
@@ -502,8 +589,11 @@ def new_order():
 
             # Save line items
             for item, calc in parsed_flex:
+                raw_st = item.get('stock_item_id')
+                st_id = int(raw_st) if str(raw_st or '').strip().isdigit() else None
                 db.session.add(FlexOrderItem(
                     order_id=order.id,
+                    stock_item_id=st_id,
                     media_name=item.get('media_name', 'Flex'),
                     job_name=item.get('job_name', ''),
                     width=float(to_dec(item.get('width', 0))),
@@ -668,6 +758,12 @@ def new_order():
          "qty": o.quantity, "price": o.total_price}
         for o in offset_bulk
     ]
+    stock_rolls = [
+        {"id": st.id, "name": st.name, "gap": float(st.roll_gap_inches or 0),
+         "balance": services.get_stock_item_metrics(st)["balance"]}
+        for st in StockItem.query.filter_by(is_active=True).order_by(StockItem.name.asc()).all()
+    ]
+    roll_map = {m.media_name: m.stock_item_id for m in RollMediaMapping.query.all()}
 
     return render_template(
         'orders/create.html',
@@ -684,6 +780,8 @@ def new_order():
         groups=groups,
         slabs_json=json.dumps(slabs_data),
         offset_bulk_json=json.dumps(offset_bulk_data),
+        stock_rolls_json=json.dumps(stock_rolls),
+        roll_map_json=json.dumps(roll_map),
         today_date=date.today().strftime('%Y-%m-%d')
     )
 
@@ -933,6 +1031,8 @@ def settings():
         profile.terms = request.form.get('terms', '').strip()
         profile.invoice_prefix = (request.form.get('invoice_prefix', 'VD-C') or 'VD-C').strip().upper()
         profile.printing_cost_per_sqft = float(round2(request.form.get('printing_cost_per_sqft', 2.5) or 0))
+        if 'ink_cost_per_sqft' in request.form:
+            profile.ink_cost_per_sqft = float(round2(request.form.get('ink_cost_per_sqft', 1.5) or 0))
         # Optional GST Book profile & quote settings
         profile.default_gst_rate = float(round2(request.form.get('default_gst_rate', 18.0) or 18.0))
         if 'gst_company_name' in request.form:

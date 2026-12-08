@@ -359,11 +359,16 @@ def test_07_dual_book_gst_media_and_batch_workflows(client):
     }, follow_redirects=True)
     assert r.status_code == 200
 
-    # 3. Verify GST Registers & Reports page & Ledger book tabs & Deposits
+    # 3. Verify GST Registers & Reports page & Ledger book tabs & dedicated Advance Deposit page
     assert client.get("/reports").status_code == 200
     assert client.get(f"/customers/{cid}/ledger?book=GST").status_code == 200
     assert client.get(f"/customers/{cid}/ledger?book=ALL").status_code == 200
-    assert client.get("/deposits", follow_redirects=True).status_code == 200
+    dep_resp = client.get("/deposits")
+    assert dep_resp.status_code == 200
+    assert b"Advance Deposit" in dep_resp.data
+    assert client.post("/payments/add", data={
+        "customer_id": cid, "payment_type": "DEPOSIT", "amount": "500", "payment_mode": "Cash"
+    }, follow_redirects=True).status_code == 200
 
     # 4. Multi-row Credit Work batch entry in GST book + Switch back to CASH
     cw_rows = json.dumps([
@@ -382,7 +387,45 @@ def test_07_dual_book_gst_media_and_batch_workflows(client):
         op_id = op.id if op else None
     if op_id:
         assert client.post(f"/users/{op_id}/permissions", data={
-            "permissions": ["dashboard", "new-order", "invoices", "media"]
+            "permissions": ["dashboard", "new-order", "invoices", "media", "price-list"]
         }, follow_redirects=True).status_code == 200
+
+    # 6. Test Stock 1500 sqft - 500 sqft + roll cutting gap deduction (even across GST book)
+    from models import StockItem, ProductPriceItem
+    with erp_app.app.app_context():
+        st = StockItem(company_id="CASH", name="Custom Banner Roll 1500", category="Flex Roll", unit="sqft",
+                       opening_qty=1500.0, purchase_rate=4.0, min_stock=200.0, roll_gap_inches=2.0, is_active=True)
+        erp_app.db.session.add(st)
+        erp_app.db.session.commit()
+        st_id = st.id
+
+    flex_500 = json.dumps([{
+        "media_name": "Star Flex (340 GSM)", "stock_item_id": st_id, "job_name": "500 sqft Roll Test",
+        "width": 50, "height": 10, "unit": "ft", "quantity": 1, "rate_per_sqft": 12.0,
+        "design_charges": 0, "rivet_charges": 0, "framing_charges": 0, "other_charges": 0
+    }])
+    assert client.post("/orders/new", data={
+        "customer_id": cid, "company_id": "GST", "job_name": "500 Sqft Deduct",
+        "flex_items_json": flex_500, "digital_items_json": "[]",
+        "offset_items_json": "[]", "other_items_json": "[]",
+        "bill_design_charges": "0", "discount": "0", "gst_percent": "18",
+        "advance_paid": "0", "payment_mode": "Cash"
+    }, follow_redirects=True).status_code == 200
+
+    with erp_app.app.app_context():
+        st_chk = StockItem.query.get(st_id)
+        bal = erp_app.services.get_stock_item_metrics(st_chk)["balance"]
+        # 1500 - (50 + 2/12)*10 = 1500 - 501.67 = 998.33
+        assert 990.0 <= bal <= 999.0, f"Expected ~998.33 after 500 sqft + gap, got {bal}"
+
+    # 7. Test Product Price List Menu (/price-list)
+    pl_resp = client.get("/price-list")
+    assert pl_resp.status_code == 200
+    assert b"Visiting Card" in pl_resp.data
+    assert client.post("/price-list/add", data={
+        "category": "Banner / Flex", "product_name": "Test Custom Flex 5x3",
+        "size_or_spec": "5 x 3 ft", "quantity_label": "1 Pc", "price": "320"
+    }, follow_redirects=True).status_code == 200
+
 
 

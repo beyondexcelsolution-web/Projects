@@ -4,12 +4,12 @@
 {% block title %}Admin Dashboard - vrishali_Digital_erp{% endblock %}
 
 {% block content %}
-<div class="space-y-6">
+<div class="space-y-4">
 
     {% if has_demo_data and current_user.role == 'ADMIN' %}
     <!-- Quick Clear Dummy Data Notice Banner -->
-    <div class="p-3.5 rounded-2xl bg-amber-50/90 border border-amber-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs no-print">
-        <div class="flex items-center space-x-2.5 text-amber-900">
+    <div class="p-3 rounded-2xl bg-gradient-to-r from-amber-100/90 via-yellow-50 to-orange-100/90 border border-amber-300 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs shadow-sm no-print">
+        <div class="flex items-center space-x-2.5 text-amber-950">
             <i class="fa-solid fa-broom text-amber-600 text-base"></i>
             <span><strong>Sample Dummy Data Active:</strong> Ready to test with your own real customers &amp; orders? Clear dummy data in 1 click anytime.</span>
         </div>
@@ -24,256 +24,361 @@
     </div>
     {% endif %}
 
-    <!-- Welcome & Quick Actions Header -->
-    <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-4 p-5 aesthetic-card bg-gradient-to-r from-white via-indigo-50/25 to-pink-50/25">
-        <div>
-            <div class="inline-flex items-center space-x-2 px-2.5 py-1 rounded-full {{ 'bg-indigo-50 border-indigo-200 text-indigo-700' if active_company == 'GST' else 'bg-amber-50 border-amber-200 text-amber-800' }} border text-[11px] font-bold mb-1.5">
-                <span class="w-2 h-2 rounded-full {{ 'bg-indigo-500' if active_company == 'GST' else 'bg-amber-500' }} animate-pulse"></span>
-                <span>{{ book_profile.name }} • {{ 'GST Tax Book' if active_company == 'GST' else 'Cash / Non-GST Book' }}</span>
-            </div>
-            <h1 class="text-2xl font-extrabold text-slate-900 tracking-tight">Printing Operations Dashboard</h1>
-            <p class="text-xs text-slate-500 mt-0.5 font-medium">Real-time overview of sales, collections, pending receivables, stock rolls, credit work, and workshop jobs.</p>
+    <!-- Book Strip & Export Bar -->
+    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-4 py-2.5 rounded-2xl bg-gradient-to-r from-blue-100/90 via-indigo-50/90 to-pink-100/90 border border-indigo-200/80 shadow-sm">
+        <div class="flex flex-wrap items-center gap-2.5">
+            <span class="inline-flex items-center space-x-1.5 px-3 py-1 rounded-full {{ 'bg-gradient-to-r from-indigo-600 to-purple-600 text-white' if active_company == 'GST' else 'bg-gradient-to-r from-amber-500 to-orange-500 text-white' }} text-[11px] font-extrabold shadow-sm">
+                <span class="w-2 h-2 rounded-full bg-white animate-pulse"></span>
+                <span>{{ book_profile.name }} • {{ 'GST Company Book' if active_company == 'GST' else 'Cash / Non-GST Book' }}</span>
+            </span>
+            <span class="text-xs font-extrabold text-indigo-950/80">Live Printing Operations Command Center</span>
         </div>
         <div class="flex flex-wrap items-center gap-2">
             {{ export_buttons('dashboard') }}
-            <button type="button" onclick="openWalkinModal()" class="inline-flex items-center px-3.5 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs rounded-xl shadow-sm transition">
-                <i class="fa-solid fa-bolt mr-1.5"></i> Walk-in Quick Bill
-            </button>
-            <a href="{{ url_for('new_order') }}" class="inline-flex items-center px-4 py-2.5 bg-gradient-to-r from-pink-600 to-indigo-600 hover:from-pink-700 hover:to-indigo-700 text-white font-bold text-xs rounded-xl shadow-md shadow-pink-500/20 transition">
-                <i class="fa-solid fa-plus-circle mr-1.5"></i> New Invoice
-            </a>
-            <a href="{{ url_for('extra.excel_page') }}" class="inline-flex items-center px-3 py-2.5 bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 font-bold text-xs rounded-xl shadow-sm transition">
-                <i class="fa-solid fa-file-excel mr-1.5 text-emerald-600"></i> Import Excel
-            </a>
-            <a href="{{ url_for('extra.payments_page') }}" class="inline-flex items-center px-3.5 py-2.5 bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 font-bold text-xs rounded-xl shadow-sm transition">
-                <i class="fa-solid fa-money-bill-transfer mr-1.5 text-emerald-600"></i> Receive Payment
-            </a>
         </div>
     </div>
 
-    <!-- 6 KPI Cards Grid -->
-    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-        <!-- KPI 1: Today's Sales -->
-        <div class="aesthetic-card metric-card-1 p-5 flex items-center justify-between">
-            <div>
-                <p class="text-[11px] font-bold text-indigo-600 uppercase tracking-wider">Today's Sales</p>
-                <h3 class="text-2xl font-black text-slate-900 mt-1">₹{{ "{:,.2f}".format(today_sales) }}</h3>
-                <span class="text-[11px] text-slate-500 font-semibold mt-1 block">{{ today_count }} orders today • {{ today_digital_prints }} digital clicks</span>
-            </div>
-            <div class="w-12 h-12 rounded-2xl bg-indigo-100/80 text-indigo-600 flex items-center justify-center text-xl">
-                <i class="fa-solid fa-calendar-day"></i>
-            </div>
-        </div>
+    <!-- Top Quick Action Shortcut Tiles (Each Pastel Colored like Reference Screenshot) -->
+    <div class="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-2.5">
+        <a href="{{ url_for('new_customer') }}" class="flex flex-col items-center justify-center p-2.5 rounded-2xl bg-gradient-to-br from-blue-50 to-sky-100/90 border border-blue-200 shadow-sm hover:shadow-md hover:border-blue-400 hover:-translate-y-0.5 transition text-center group">
+            <span class="w-8 h-8 rounded-xl bg-blue-600 text-white flex items-center justify-center text-sm mb-1 shadow-sm group-hover:scale-110 transition"><i class="fa-solid fa-user-plus"></i></span>
+            <span class="text-[11px] font-extrabold text-blue-950">Add Customer</span>
+        </a>
+        <a href="{{ url_for('new_order') }}" class="flex flex-col items-center justify-center p-2.5 rounded-2xl bg-gradient-to-br from-emerald-50 to-green-100/90 border border-emerald-200 shadow-sm hover:shadow-md hover:border-emerald-400 hover:-translate-y-0.5 transition text-center group">
+            <span class="w-8 h-8 rounded-xl bg-emerald-600 text-white flex items-center justify-center text-sm mb-1 shadow-sm group-hover:scale-110 transition"><i class="fa-solid fa-file-circle-plus"></i></span>
+            <span class="text-[11px] font-extrabold text-emerald-950">New Invoice</span>
+        </a>
+        <a href="{{ url_for('extra.payments_page') }}" class="flex flex-col items-center justify-center p-2.5 rounded-2xl bg-gradient-to-br from-pink-50 to-rose-100/90 border border-pink-200 shadow-sm hover:shadow-md hover:border-pink-400 hover:-translate-y-0.5 transition text-center group">
+            <span class="w-8 h-8 rounded-xl bg-pink-600 text-white flex items-center justify-center text-sm mb-1 shadow-sm group-hover:scale-110 transition"><i class="fa-solid fa-money-bill-transfer"></i></span>
+            <span class="text-[11px] font-extrabold text-pink-950">Payment Receipt</span>
+        </a>
+        <a href="{{ url_for('extra.media_master_page') }}" class="flex flex-col items-center justify-center p-2.5 rounded-2xl bg-gradient-to-br from-purple-50 to-violet-100/90 border border-purple-200 shadow-sm hover:shadow-md hover:border-purple-400 hover:-translate-y-0.5 transition text-center group">
+            <span class="w-8 h-8 rounded-xl bg-purple-600 text-white flex items-center justify-center text-sm mb-1 shadow-sm group-hover:scale-110 transition"><i class="fa-solid fa-layer-group"></i></span>
+            <span class="text-[11px] font-extrabold text-purple-950">Media Type Rate</span>
+        </a>
+        <button type="button" onclick="openWalkinModal()" class="flex flex-col items-center justify-center p-2.5 rounded-2xl bg-gradient-to-br from-amber-50 to-orange-100/90 border border-amber-200 shadow-sm hover:shadow-md hover:border-orange-400 hover:-translate-y-0.5 transition text-center group">
+            <span class="w-8 h-8 rounded-xl bg-orange-500 text-white flex items-center justify-center text-sm mb-1 shadow-sm group-hover:scale-110 transition"><i class="fa-solid fa-bolt"></i></span>
+            <span class="text-[11px] font-extrabold text-orange-950">Walk-in Customer</span>
+        </button>
+        <a href="{{ url_for('extra.suppliers_list') }}" class="flex flex-col items-center justify-center p-2.5 rounded-2xl bg-gradient-to-br from-sky-50 to-cyan-100/90 border border-sky-200 shadow-sm hover:shadow-md hover:border-sky-400 hover:-translate-y-0.5 transition text-center group">
+            <span class="w-8 h-8 rounded-xl bg-sky-600 text-white flex items-center justify-center text-sm mb-1 shadow-sm group-hover:scale-110 transition"><i class="fa-solid fa-cart-shopping"></i></span>
+            <span class="text-[11px] font-extrabold text-sky-950">Purchase Entry</span>
+        </a>
+        <a href="{{ url_for('extra.stock_page') }}" class="flex flex-col items-center justify-center p-2.5 rounded-2xl bg-gradient-to-br from-teal-50 to-emerald-100/90 border border-teal-200 shadow-sm hover:shadow-md hover:border-teal-400 hover:-translate-y-0.5 transition text-center group">
+            <span class="w-8 h-8 rounded-xl bg-teal-600 text-white flex items-center justify-center text-sm mb-1 shadow-sm group-hover:scale-110 transition"><i class="fa-solid fa-boxes-stacked"></i></span>
+            <span class="text-[11px] font-extrabold text-teal-950">Stock In</span>
+        </a>
+        <a href="{{ url_for('extra.reports_page') }}" class="flex flex-col items-center justify-center p-2.5 rounded-2xl bg-gradient-to-br from-indigo-50 to-blue-100/90 border border-indigo-200 shadow-sm hover:shadow-md hover:border-indigo-400 hover:-translate-y-0.5 transition text-center group">
+            <span class="w-8 h-8 rounded-xl bg-indigo-600 text-white flex items-center justify-center text-sm mb-1 shadow-sm group-hover:scale-110 transition"><i class="fa-solid fa-chart-column"></i></span>
+            <span class="text-[11px] font-extrabold text-indigo-950">Reports</span>
+        </a>
+    </div>
 
-        <!-- KPI 2: This Month Sales -->
-        <div class="aesthetic-card metric-card-2 p-5 flex items-center justify-between">
-            <div>
-                <p class="text-[11px] font-bold text-emerald-600 uppercase tracking-wider">This Month Sales</p>
-                <h3 class="text-2xl font-black text-slate-900 mt-1">₹{{ "{:,.2f}".format(month_sales) }}</h3>
-                <span class="text-[11px] text-emerald-600 font-bold mt-1 block">Lifetime: ₹{{ "{:,.0f}".format(total_revenue) }} ({{ total_orders }} orders)</span>
+    <!-- Row 1: 6 Vibrant Solid-Gradient Colorful KPI Cards -->
+    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-3.5">
+        <a href="{{ url_for('orders_list') }}" class="rounded-2xl p-4 bg-gradient-to-br from-blue-500 via-blue-600 to-indigo-600 text-white shadow-lg shadow-blue-500/30 hover:scale-[1.02] transition flex items-center space-x-3">
+            <div class="w-11 h-11 rounded-xl bg-white/25 flex items-center justify-center text-lg shrink-0 shadow-inner">
+                <i class="fa-solid fa-receipt"></i>
             </div>
-            <div class="w-12 h-12 rounded-2xl bg-emerald-100/80 text-emerald-600 flex items-center justify-center text-xl">
-                <i class="fa-solid fa-indian-rupee-sign"></i>
+            <div class="min-w-0">
+                <p class="text-[11px] font-bold text-blue-100 leading-tight">Today's Sales</p>
+                <h3 class="text-xl font-black tracking-tight mt-0.5 truncate">₹{{ "{:,.2f}".format(today_sales) }}</h3>
             </div>
-        </div>
+        </a>
 
-        <!-- KPI 3: Pending Receivables & Advance Held -->
-        <a href="{{ url_for('extra.pending_receivables') }}" class="aesthetic-card metric-card-4 p-5 flex items-center justify-between hover:scale-[1.01] transition">
-            <div>
-                <p class="text-[11px] font-bold text-rose-600 uppercase tracking-wider">Pending Receivables</p>
-                <h3 class="text-2xl font-black text-rose-600 mt-1">₹{{ "{:,.2f}".format(total_outstanding) }}</h3>
-                <span class="text-[11px] text-slate-500 font-semibold mt-1 block">{{ unpaid_orders }} pending bills • Advance Held: ₹{{ "{:,.0f}".format(total_advance_held) }}</span>
+        <a href="{{ url_for('orders_list') }}" class="rounded-2xl p-4 bg-gradient-to-br from-emerald-500 via-emerald-600 to-teal-600 text-white shadow-lg shadow-emerald-500/30 hover:scale-[1.02] transition flex items-center space-x-3">
+            <div class="w-11 h-11 rounded-xl bg-white/25 flex items-center justify-center text-lg shrink-0 shadow-inner">
+                <i class="fa-solid fa-calendar-check"></i>
             </div>
-            <div class="w-12 h-12 rounded-2xl bg-rose-100/80 text-rose-600 flex items-center justify-center text-xl">
+            <div class="min-w-0">
+                <p class="text-[11px] font-bold text-emerald-100 leading-tight">This Month Sales</p>
+                <h3 class="text-xl font-black tracking-tight mt-0.5 truncate">₹{{ "{:,.2f}".format(month_sales) }}</h3>
+            </div>
+        </a>
+
+        <a href="{{ url_for('extra.pending_receivables') }}" class="rounded-2xl p-4 bg-gradient-to-br from-amber-500 via-orange-500 to-orange-600 text-white shadow-lg shadow-orange-500/30 hover:scale-[1.02] transition flex items-center space-x-3">
+            <div class="w-11 h-11 rounded-xl bg-white/25 flex items-center justify-center text-lg shrink-0 shadow-inner">
                 <i class="fa-solid fa-hand-holding-dollar"></i>
             </div>
-        </a>
-
-        <!-- KPI 4: Supplier Payable & Month Expenses -->
-        <a href="{{ url_for('extra.suppliers_list') }}" class="aesthetic-card metric-card-5 p-5 flex items-center justify-between hover:scale-[1.01] transition">
-            <div>
-                <p class="text-[11px] font-bold text-purple-600 uppercase tracking-wider">Supplier Payable</p>
-                <h3 class="text-2xl font-black text-slate-900 mt-1">₹{{ "{:,.2f}".format(supplier_payable) }}</h3>
-                <span class="text-[11px] text-purple-700 font-semibold mt-1 block">Month Expenses: ₹{{ "{:,.2f}".format(month_expenses) }}</span>
-            </div>
-            <div class="w-12 h-12 rounded-2xl bg-purple-100/80 text-purple-600 flex items-center justify-center text-xl">
-                <i class="fa-solid fa-truck-field"></i>
+            <div class="min-w-0">
+                <p class="text-[11px] font-bold text-amber-100 leading-tight">Outstanding (Customers)</p>
+                <h3 class="text-xl font-black tracking-tight mt-0.5 truncate">₹{{ "{:,.2f}".format(total_outstanding) }}</h3>
             </div>
         </a>
 
-        <!-- KPI 5: Stock Valuation & Low Stock -->
-        <a href="{{ url_for('extra.stock_page') }}" class="aesthetic-card metric-card-3 p-5 flex items-center justify-between hover:scale-[1.01] transition">
-            <div>
-                <p class="text-[11px] font-bold text-teal-600 uppercase tracking-wider">Stock Roll Valuation</p>
-                <h3 class="text-2xl font-black text-teal-800 mt-1">₹{{ "{:,.2f}".format(stock_valuation) }}</h3>
-                <span class="text-[11px] {% if low_stock_items %}text-rose-600 font-extrabold{% else %}text-emerald-600 font-semibold{% endif %} mt-1 block">
-                    {% if low_stock_items %}<i class="fa-solid fa-triangle-exclamation mr-1"></i>{{ low_stock_items|length }} Low Stock Alert(s){% else %}All stock levels healthy{% endif %}
-                </span>
+        <a href="{{ url_for('extra.suppliers_list') }}" class="rounded-2xl p-4 bg-gradient-to-br from-pink-500 via-rose-500 to-rose-600 text-white shadow-lg shadow-pink-500/30 hover:scale-[1.02] transition flex items-center space-x-3">
+            <div class="w-11 h-11 rounded-xl bg-white/25 flex items-center justify-center text-lg shrink-0 shadow-inner">
+                <i class="fa-solid fa-truck-fast"></i>
             </div>
-            <div class="w-12 h-12 rounded-2xl bg-teal-100/80 text-teal-600 flex items-center justify-center text-xl">
-                <i class="fa-solid fa-boxes-stacked"></i>
+            <div class="min-w-0">
+                <p class="text-[11px] font-bold text-pink-100 leading-tight">Supplier Balance</p>
+                <h3 class="text-xl font-black tracking-tight mt-0.5 truncate">₹{{ "{:,.2f}".format(supplier_payable) }}</h3>
             </div>
         </a>
 
-        <!-- KPI 6: Unbilled Credit Work -->
-        <a href="{{ url_for('extra.credit_work_list') }}" class="aesthetic-card p-5 border-l-4 border-amber-500 bg-gradient-to-br from-white to-amber-50/60 flex items-center justify-between hover:scale-[1.01] transition">
-            <div>
-                <p class="text-[11px] font-bold text-amber-700 uppercase tracking-wider">Unbilled Credit Work</p>
-                <h3 class="text-2xl font-black text-amber-800 mt-1">₹{{ "{:,.2f}".format(unbilled_cw_amount) }}</h3>
-                <span class="text-[11px] text-slate-500 font-semibold mt-1 block">{{ unbilled_cw_count }} unbilled jobs ready to invoice</span>
+        <a href="{{ url_for('extra.stock_page') }}" class="rounded-2xl p-4 bg-gradient-to-br from-purple-500 via-violet-600 to-indigo-700 text-white shadow-lg shadow-purple-500/30 hover:scale-[1.02] transition flex items-center space-x-3">
+            <div class="w-11 h-11 rounded-xl bg-white/25 flex items-center justify-center text-lg shrink-0 shadow-inner">
+                <i class="fa-solid fa-cubes"></i>
             </div>
-            <div class="w-12 h-12 rounded-2xl bg-amber-100 text-amber-600 flex items-center justify-center text-xl">
-                <i class="fa-solid fa-clipboard-list"></i>
+            <div class="min-w-0">
+                <p class="text-[11px] font-bold text-purple-100 leading-tight">Stock Value</p>
+                <h3 class="text-xl font-black tracking-tight mt-0.5 truncate">₹{{ "{:,.2f}".format(stock_valuation) }}</h3>
+            </div>
+        </a>
+
+        <a href="{{ url_for('extra.payments_page') }}" class="rounded-2xl p-4 bg-gradient-to-br from-sky-500 via-blue-600 to-indigo-700 text-white shadow-lg shadow-indigo-500/30 hover:scale-[1.02] transition flex items-center space-x-3">
+            <div class="w-11 h-11 rounded-xl bg-white/25 flex items-center justify-center text-lg shrink-0 shadow-inner">
+                <i class="fa-solid fa-wallet"></i>
+            </div>
+            <div class="min-w-0">
+                <p class="text-[11px] font-bold text-sky-100 leading-tight">Cash / Online (MTD)</p>
+                <h3 class="text-xl font-black tracking-tight mt-0.5 truncate">₹{{ "{:,.2f}".format(mtd_collected) }}</h3>
             </div>
         </a>
     </div>
 
-    <!-- Visual Charts Row (6-Month Sales vs Collections + Category Sales Split) -->
-    <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
-        <div class="lg:col-span-8 aesthetic-card p-5">
-            <div class="flex items-center justify-between mb-3">
-                <div>
-                    <h2 class="text-sm font-extrabold text-slate-900">6-Month Sales vs Collections</h2>
-                    <p class="text-[11px] text-slate-500">Monthly billed revenue compared with actual cash/digital receipts</p>
-                </div>
+    <!-- Row 2: 4 Rich Pastel Secondary Mini Metric Strip Cards -->
+    <div class="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
+        <div class="p-3.5 rounded-2xl bg-gradient-to-r from-blue-100/90 via-sky-50 to-indigo-100/80 border border-blue-200 shadow-sm">
+            <span class="text-[11px] font-extrabold text-blue-800 block">Today Orders</span>
+            <h4 class="text-xl font-black text-slate-900 mt-0.5">{{ today_count }}</h4>
+        </div>
+        <a href="{{ url_for('extra.expenses_page') }}" class="p-3.5 rounded-2xl bg-gradient-to-r from-emerald-100/90 via-teal-50 to-green-100/80 border border-emerald-200 shadow-sm hover:border-emerald-400 transition">
+            <span class="text-[11px] font-extrabold text-emerald-800 block">Today Expense</span>
+            <h4 class="text-xl font-black text-slate-900 mt-0.5">₹{{ "{:,.2f}".format(today_expense) }}</h4>
+        </a>
+        <div class="p-3.5 rounded-2xl bg-gradient-to-r from-orange-100/90 via-amber-50 to-yellow-100/80 border border-orange-200 shadow-sm">
+            <span class="text-[11px] font-extrabold text-orange-800 block">Today Sq. Ft Printing</span>
+            <h4 class="text-xl font-black text-slate-900 mt-0.5">{{ "{:,.2f}".format(today_sqft) }}</h4>
+        </div>
+        <div class="p-3.5 rounded-2xl bg-gradient-to-r from-purple-100/90 via-fuchsia-50 to-indigo-100/80 border border-purple-200 shadow-sm">
+            <span class="text-[11px] font-extrabold text-purple-800 block">This Month Sq. Ft Printing</span>
+            <h4 class="text-xl font-black text-slate-900 mt-0.5">{{ "{:,.2f}".format(month_sqft) }}</h4>
+        </div>
+    </div>
+
+    <!-- Row 3: 3 Full-Tint Colorful Analytical Chart Cards -->
+    <div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
+        <!-- Chart 1: Sales Overview (Last 6 Months) -->
+        <div class="rounded-2xl overflow-hidden border border-blue-200 border-t-4 border-t-blue-600 bg-gradient-to-b from-blue-50/90 via-white/95 to-indigo-50/80 shadow-md flex flex-col">
+            <div class="px-4 py-3 bg-gradient-to-r from-blue-600/10 to-indigo-500/10 border-b border-blue-200/70 flex items-center justify-between">
+                <h2 class="text-sm font-extrabold text-blue-950 flex items-center">
+                    <i class="fa-solid fa-chart-simple text-blue-600 mr-2"></i> Sales Overview
+                    <span class="text-[11px] font-semibold text-blue-600 ml-1.5">(Last 6 Months)</span>
+                </h2>
             </div>
-            <div class="h-60">
+            <div class="p-4 flex-1 min-h-[240px]">
                 <canvas id="salesChart"></canvas>
             </div>
         </div>
 
-        <div class="lg:col-span-4 aesthetic-card p-5">
-            <div class="mb-3">
-                <h2 class="text-sm font-extrabold text-slate-900">Category Sales Split</h2>
-                <p class="text-[11px] text-slate-500">Flex, Digital, Offset &amp; Custom jobs</p>
+        <!-- Chart 2: Sales by Media Type (This Month) -->
+        <div class="rounded-2xl overflow-hidden border border-emerald-200 border-t-4 border-t-emerald-600 bg-gradient-to-b from-emerald-50/90 via-white/95 to-teal-50/80 shadow-md flex flex-col">
+            <div class="px-4 py-3 bg-gradient-to-r from-emerald-600/10 to-teal-500/10 border-b border-emerald-200/70 flex items-center justify-between">
+                <h2 class="text-sm font-extrabold text-emerald-950 flex items-center">
+                    <i class="fa-solid fa-layer-group text-emerald-600 mr-2"></i> Sales by Media Type
+                    <span class="text-[11px] font-semibold text-emerald-700 ml-1.5">(This Month)</span>
+                </h2>
             </div>
-            <div class="h-60 flex items-center justify-center">
-                <canvas id="categoryChart"></canvas>
-            </div>
-        </div>
-    </div>
-
-    <!-- Top Pending Customers & Low Stock Alerts -->
-    <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
-        <!-- Top Pending Customers -->
-        <div class="lg:col-span-7 aesthetic-card overflow-hidden">
-            <div class="p-4 border-b border-slate-100 flex items-center justify-between">
-                <h2 class="text-sm font-extrabold text-slate-900"><i class="fa-solid fa-user-clock text-rose-500 mr-1.5"></i> Top Pending Customers</h2>
-                <a href="{{ url_for('extra.pending_receivables') }}" class="text-xs font-bold text-indigo-600 hover:underline">View All &rarr;</a>
-            </div>
-            <div class="overflow-x-auto">
-                <table class="w-full text-left text-xs">
-                    <thead class="bg-slate-50 text-slate-500 uppercase text-[10px] font-bold">
-                        <tr>
-                            <th class="py-2.5 px-4">Customer</th>
-                            <th class="py-2.5 px-4 text-right">Pending</th>
-                            <th class="py-2.5 px-4 text-right">Advance</th>
-                            <th class="py-2.5 px-4 text-right">Ledger</th>
-                        </tr>
-                    </thead>
-                    <tbody class="divide-y divide-slate-100">
-                        {% for p in top_pending %}
-                        <tr class="hover:bg-slate-50/70">
-                            <td class="py-2.5 px-4 font-bold text-slate-800">
-                                {{ p.customer.name }}
-                                <span class="block text-[10px] text-slate-400 font-mono">{{ p.customer.phone }}</span>
-                            </td>
-                            <td class="py-2.5 px-4 text-right font-black text-rose-600">₹{{ "{:,.2f}".format(p.total_pending) }}</td>
-                            <td class="py-2.5 px-4 text-right font-bold text-emerald-600">₹{{ "{:,.2f}".format(p.advance_balance or 0) }}</td>
-                            <td class="py-2.5 px-4 text-right space-x-1">
-                                <a href="{{ url_for('extra.customer_ledger', cust_id=p.customer.id) }}" class="px-2 py-1 bg-indigo-50 text-indigo-700 rounded-lg font-bold text-[11px] hover:bg-indigo-100">Ledger</a>
-                                <a href="{{ url_for('extra.payments_page', customer_id=p.customer.id) }}" class="px-2 py-1 bg-emerald-50 text-emerald-700 rounded-lg font-bold text-[11px] hover:bg-emerald-100">Pay</a>
-                            </td>
-                        </tr>
-                        {% else %}
-                        <tr><td colspan="4" class="py-6 text-center text-slate-400">Zero pending balances!</td></tr>
-                        {% endfor %}
-                    </tbody>
-                </table>
-            </div>
-        </div>
-
-        <!-- Low Stock Alert Table -->
-        <div class="lg:col-span-5 aesthetic-card overflow-hidden">
-            <div class="p-4 border-b border-slate-100 flex items-center justify-between">
-                <h2 class="text-sm font-extrabold text-slate-900"><i class="fa-solid fa-triangle-exclamation text-amber-500 mr-1.5"></i> Low Stock Alerts</h2>
-                <a href="{{ url_for('extra.stock_page') }}" class="text-xs font-bold text-indigo-600 hover:underline">Manage Stock &rarr;</a>
-            </div>
-            <div class="overflow-x-auto">
-                <table class="w-full text-left text-xs">
-                    <thead class="bg-slate-50 text-slate-500 uppercase text-[10px] font-bold">
-                        <tr>
-                            <th class="py-2.5 px-4">Roll / Item</th>
-                            <th class="py-2.5 px-4 text-right">Balance</th>
-                            <th class="py-2.5 px-4 text-right">Min Alert</th>
-                        </tr>
-                    </thead>
-                    <tbody class="divide-y divide-slate-100">
-                        {% for ls in low_stock_items %}
-                        <tr class="bg-rose-50/40">
-                            <td class="py-2.5 px-4 font-bold text-slate-800">{{ ls.item.name }}</td>
-                            <td class="py-2.5 px-4 text-right font-black text-rose-600">{{ ls.balance }} {{ ls.item.unit }}</td>
-                            <td class="py-2.5 px-4 text-right text-slate-500">{{ ls.item.min_stock }}</td>
-                        </tr>
-                        {% else %}
-                        <tr><td colspan="3" class="py-6 text-center text-emerald-600 font-semibold"><i class="fa-solid fa-circle-check mr-1"></i> All rolls &amp; materials above minimum stock!</td></tr>
-                        {% endfor %}
-                    </tbody>
-                </table>
-            </div>
-        </div>
-    </div>
-
-    <!-- Recent Invoices Table -->
-    <div class="aesthetic-card overflow-hidden">
-        <div class="p-4 border-b border-slate-100 flex items-center justify-between">
-            <h2 class="text-sm font-extrabold text-slate-900"><i class="fa-solid fa-clock-rotate-left text-pink-600 mr-1.5"></i> Recent Invoices</h2>
-            <a href="{{ url_for('orders_list') }}" class="px-3 py-1 rounded-xl bg-indigo-50 text-indigo-700 text-xs font-bold hover:bg-indigo-100">View All &rarr;</a>
-        </div>
-        <div class="overflow-x-auto">
-            <table class="w-full text-left border-collapse text-xs">
-                <thead>
-                    <tr class="bg-slate-100/60 border-b border-slate-200/80 text-slate-600 uppercase font-bold text-[10px]">
-                        <th class="py-3 px-4">Invoice</th>
-                        <th class="py-3 px-4">Date</th>
-                        <th class="py-3 px-4">Customer</th>
-                        <th class="py-3 px-4 text-right">Total</th>
-                        <th class="py-3 px-4 text-right">Paid</th>
-                        <th class="py-3 px-4 text-right">Balance</th>
-                        <th class="py-3 px-4 text-center">Status</th>
-                        <th class="py-3 px-4 text-right">Print</th>
-                    </tr>
-                </thead>
-                <tbody class="divide-y divide-slate-100">
-                    {% for order in recent_orders %}
-                    <tr class="hover:bg-indigo-50/30">
-                        <td class="py-3 px-4 font-bold text-indigo-700"><a href="{{ url_for('view_order', order_id=order.id) }}" class="hover:underline">{{ order.job_number }}</a></td>
-                        <td class="py-3 px-4 text-slate-500">{{ order.order_date.strftime('%d-%b-%Y') if order.order_date else '' }}</td>
-                        <td class="py-3 px-4 font-bold text-slate-900">{{ order.customer.name }}</td>
-                        <td class="py-3 px-4 text-right font-black">₹{{ "{:,.2f}".format(order.grand_total) }}</td>
-                        <td class="py-3 px-4 text-right font-bold text-emerald-600">₹{{ "{:,.2f}".format(order.advance_paid) }}</td>
-                        <td class="py-3 px-4 text-right font-black {% if order.balance_amount > 0 %}text-rose-600{% else %}text-slate-400{% endif %}">₹{{ "{:,.2f}".format(order.balance_amount) }}</td>
-                        <td class="py-3 px-4 text-center">
-                            {% if order.payment_status == 'PAID' %}
-                            <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">Paid</span>
-                            {% elif order.payment_status == 'PARTIALLY_PAID' %}
-                            <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-50 text-amber-700 border border-amber-200">Partial</span>
-                            {% elif order.payment_status == 'CANCELLED' %}
-                            <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-200 text-slate-600">Cancelled</span>
+            <div class="p-4 space-y-3 flex-1 flex flex-col justify-between">
+                <div class="relative h-36 flex items-center justify-center">
+                    <canvas id="mediaChart"></canvas>
+                    <div class="absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
+                        <span class="text-xs font-black text-slate-900">₹{{ "{:,.2f}".format(month_media_total or 0) }}</span>
+                        <span class="text-[9px] font-bold text-slate-500">Total Sales</span>
+                    </div>
+                </div>
+                <div class="max-h-28 overflow-y-auto border-t border-emerald-100 pt-2">
+                    <table class="w-full text-[11px] text-left">
+                        <thead class="text-emerald-800 uppercase text-[9px] font-bold border-b border-emerald-100">
+                            <tr>
+                                <th class="py-1">Media Type</th>
+                                <th class="py-1 text-center">Bills</th>
+                                <th class="py-1 text-right">Amount</th>
+                                <th class="py-1 text-right">Share</th>
+                            </tr>
+                        </thead>
+                        <tbody class="divide-y divide-emerald-100/60">
+                            {% for m in media_breakdown[:5] %}
+                            <tr>
+                                <td class="py-1 font-bold text-slate-800 truncate max-w-[110px]">{{ m.name }}</td>
+                                <td class="py-1 text-center text-slate-500">{{ m.count }}</td>
+                                <td class="py-1 text-right font-extrabold text-slate-900">₹{{ "{:,.0f}".format(m.amount) }}</td>
+                                <td class="py-1 text-right font-bold text-emerald-700">{{ m.share }}%</td>
+                            </tr>
                             {% else %}
-                            <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-50 text-rose-700 border border-rose-200">Unpaid</span>
-                            {% endif %}
-                        </td>
-                        <td class="py-3 px-4 text-right space-x-1">
-                            <a href="{{ url_for('print_invoice', order_id=order.id) }}" target="_blank" class="p-1.5 rounded-lg bg-indigo-50 text-indigo-600 hover:bg-indigo-100" title="Print Invoice"><i class="fa-solid fa-file-invoice"></i></a>
-                            <a href="{{ url_for('print_jobcard', order_id=order.id) }}" target="_blank" class="p-1.5 rounded-lg bg-slate-100 text-slate-700 hover:bg-slate-200" title="Workshop Job Card"><i class="fa-solid fa-print"></i></a>
-                        </td>
-                    </tr>
-                    {% else %}
-                    <tr><td colspan="8" class="py-8 text-center text-slate-400">No job cards created yet.</td></tr>
-                    {% endfor %}
-                </tbody>
-            </table>
+                            <tr><td colspan="4" class="py-3 text-center text-slate-400">No sales this month yet.</td></tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+
+        <!-- Chart 3: Payment Collection (This Month) -->
+        <div class="rounded-2xl overflow-hidden border border-amber-200 border-t-4 border-t-orange-500 bg-gradient-to-b from-amber-50/90 via-white/95 to-orange-50/80 shadow-md flex flex-col">
+            <div class="px-4 py-3 bg-gradient-to-r from-amber-500/15 to-orange-500/10 border-b border-amber-200/70 flex items-center justify-between">
+                <h2 class="text-sm font-extrabold text-amber-950 flex items-center">
+                    <i class="fa-solid fa-coins text-orange-600 mr-2"></i> Payment Collection
+                    <span class="text-[11px] font-semibold text-orange-600 ml-1.5">(This Month)</span>
+                </h2>
+            </div>
+            <div class="p-4 flex-1 flex flex-col justify-center space-y-4">
+                <div class="flex items-center justify-around gap-3">
+                    <div class="relative w-36 h-36 shrink-0">
+                        <canvas id="collectionChart"></canvas>
+                        <div class="absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
+                            <span class="text-xs font-black text-slate-900">₹{{ "{:,.2f}".format(mtd_collected) }}</span>
+                            <span class="text-[9px] font-bold text-slate-500">Collected</span>
+                        </div>
+                    </div>
+                    {% set tot_mtd_mix = (mtd_cash + mtd_online + mtd_due) %}
+                    {% set p_cash = ((mtd_cash / tot_mtd_mix * 100)|round(0)|int) if tot_mtd_mix > 0 else 0 %}
+                    {% set p_onl = ((mtd_online / tot_mtd_mix * 100)|round(0)|int) if tot_mtd_mix > 0 else 0 %}
+                    {% set p_due = ((mtd_due / tot_mtd_mix * 100)|round(0)|int) if tot_mtd_mix > 0 else 0 %}
+                    <div class="space-y-2.5 text-xs font-bold">
+                        <div class="flex items-center space-x-2">
+                            <span class="w-2.5 h-2.5 rounded-full bg-blue-600"></span>
+                            <span class="text-slate-700">Cash <span class="text-slate-900 font-black">{{ p_cash }}%</span></span>
+                        </div>
+                        <div class="flex items-center space-x-2">
+                            <span class="w-2.5 h-2.5 rounded-full bg-emerald-500"></span>
+                            <span class="text-slate-700">Bank / UPI <span class="text-slate-900 font-black">{{ p_onl }}%</span></span>
+                        </div>
+                        <div class="flex items-center space-x-2">
+                            <span class="w-2.5 h-2.5 rounded-full bg-amber-500"></span>
+                            <span class="text-slate-700">Credit / Due <span class="text-slate-900 font-black">{{ p_due }}%</span></span>
+                        </div>
+                    </div>
+                </div>
+                <div class="grid grid-cols-3 gap-2 pt-2 border-t border-amber-100 text-center text-[11px]">
+                    <div class="p-2 rounded-xl bg-blue-100/70">
+                        <span class="text-blue-800 font-semibold block text-[10px]">Cash</span>
+                        <strong class="text-blue-950">₹{{ "{:,.0f}".format(mtd_cash) }}</strong>
+                    </div>
+                    <div class="p-2 rounded-xl bg-emerald-100/70">
+                        <span class="text-emerald-800 font-semibold block text-[10px]">Bank/UPI</span>
+                        <strong class="text-emerald-950">₹{{ "{:,.0f}".format(mtd_online) }}</strong>
+                    </div>
+                    <div class="p-2 rounded-xl bg-orange-100/70">
+                        <span class="text-orange-800 font-semibold block text-[10px]">Month Due</span>
+                        <strong class="text-orange-950">₹{{ "{:,.0f}".format(mtd_due) }}</strong>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Row 4: 3 Full-Tint Colorful Bottom Cards -->
+    <div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
+        <!-- 1. Top Pending Customers -->
+        <div class="rounded-2xl overflow-hidden border border-purple-200 border-t-4 border-t-purple-600 bg-gradient-to-b from-purple-50/90 via-white/95 to-indigo-50/70 shadow-md">
+            <div class="p-3.5 bg-gradient-to-r from-purple-500/15 to-indigo-500/10 border-b border-purple-200/70 flex items-center justify-between">
+                <h2 class="text-sm font-extrabold text-purple-950"><i class="fa-solid fa-user-clock text-purple-600 mr-1.5"></i> Top Pending Customers</h2>
+                <a href="{{ url_for('extra.pending_receivables') }}" class="px-2.5 py-0.5 rounded-lg bg-white text-xs font-bold text-purple-700 border border-purple-200 hover:bg-purple-50">View All &rarr;</a>
+            </div>
+            <div class="overflow-x-auto">
+                <table class="w-full text-left text-xs">
+                    <thead class="bg-purple-100/40 text-purple-900 uppercase text-[10px] font-bold">
+                        <tr>
+                            <th class="py-2 px-3">Customer Name</th>
+                            <th class="py-2 px-3 text-right">Pending</th>
+                            <th class="py-2 px-3 text-right">Action</th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y divide-purple-100/70">
+                        {% for p in top_pending %}
+                        <tr class="hover:bg-purple-100/30">
+                            <td class="py-2.5 px-3 font-bold text-slate-800">
+                                {{ p.customer.name }}
+                                <span class="block text-[10px] text-slate-500 font-mono">{{ p.customer.phone }}</span>
+                            </td>
+                            <td class="py-2.5 px-3 text-right font-black text-rose-600">₹{{ "{:,.2f}".format(p.total_pending) }}</td>
+                            <td class="py-2.5 px-3 text-right space-x-1 whitespace-nowrap">
+                                <a href="{{ url_for('extra.customer_ledger', cust_id=p.customer.id) }}" class="px-2 py-1 bg-indigo-100 text-indigo-800 rounded-lg font-bold text-[10px] hover:bg-indigo-200">Ledger</a>
+                                <a href="{{ url_for('extra.payments_page', customer_id=p.customer.id) }}" class="px-2 py-1 bg-emerald-100 text-emerald-800 rounded-lg font-bold text-[10px] hover:bg-emerald-200">Pay</a>
+                            </td>
+                        </tr>
+                        {% else %}
+                        <tr><td colspan="3" class="py-6 text-center text-slate-500">Zero pending balances!</td></tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        <!-- 2. Recent Sales / Invoices -->
+        <div class="rounded-2xl overflow-hidden border border-pink-200 border-t-4 border-t-pink-600 bg-gradient-to-b from-pink-50/90 via-white/95 to-rose-50/70 shadow-md">
+            <div class="p-3.5 bg-gradient-to-r from-pink-500/15 to-rose-500/10 border-b border-pink-200/70 flex items-center justify-between">
+                <h2 class="text-sm font-extrabold text-pink-950"><i class="fa-solid fa-clock-rotate-left text-pink-600 mr-1.5"></i> Recent Sales</h2>
+                <a href="{{ url_for('orders_list') }}" class="px-2.5 py-0.5 rounded-lg bg-white text-xs font-bold text-pink-700 border border-pink-200 hover:bg-pink-50">View All &rarr;</a>
+            </div>
+            <div class="overflow-x-auto">
+                <table class="w-full text-left text-xs">
+                    <thead class="bg-pink-100/40 text-pink-900 uppercase text-[10px] font-bold">
+                        <tr>
+                            <th class="py-2 px-3">Invoice No.</th>
+                            <th class="py-2 px-3">Customer</th>
+                            <th class="py-2 px-3 text-right">Amount</th>
+                            <th class="py-2 px-3 text-right">Action</th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y divide-pink-100/70">
+                        {% for order in recent_orders[:6] %}
+                        <tr class="hover:bg-pink-100/30">
+                            <td class="py-2.5 px-3 font-bold text-indigo-700 whitespace-nowrap">
+                                <a href="{{ url_for('view_order', order_id=order.id) }}" class="hover:underline">{{ order.job_number }}</a>
+                                <span class="block text-[10px] text-slate-500">{{ order.order_date.strftime('%d-%b-%Y') if order.order_date else '' }}</span>
+                            </td>
+                            <td class="py-2.5 px-3 font-bold text-slate-800 truncate max-w-[110px]">{{ order.customer.name }}</td>
+                            <td class="py-2.5 px-3 text-right font-black text-slate-900">
+                                ₹{{ "{:,.2f}".format(order.grand_total) }}
+                                {% if order.payment_status == 'PAID' %}
+                                <span class="block text-[9px] text-emerald-700 font-bold">Paid</span>
+                                {% else %}
+                                <span class="block text-[9px] text-rose-600 font-bold">Due: ₹{{ "{:,.0f}".format(order.balance_amount) }}</span>
+                                {% endif %}
+                            </td>
+                            <td class="py-2.5 px-3 text-right whitespace-nowrap">
+                                <a href="{{ url_for('print_invoice', order_id=order.id) }}" target="_blank" class="px-2 py-1 bg-indigo-100 text-indigo-800 rounded-lg font-bold text-[10px] hover:bg-indigo-200"><i class="fa-solid fa-print"></i></a>
+                            </td>
+                        </tr>
+                        {% else %}
+                        <tr><td colspan="4" class="py-6 text-center text-slate-500">No invoices created yet.</td></tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        <!-- 3. Low Stock Alert -->
+        <div class="rounded-2xl overflow-hidden border border-amber-200 border-t-4 border-t-amber-500 bg-gradient-to-b from-amber-50/90 via-white/95 to-yellow-50/70 shadow-md">
+            <div class="p-3.5 bg-gradient-to-r from-amber-500/15 to-yellow-500/10 border-b border-amber-200/70 flex items-center justify-between">
+                <h2 class="text-sm font-extrabold text-amber-950"><i class="fa-solid fa-triangle-exclamation text-amber-600 mr-1.5"></i> Low Stock Alert</h2>
+                <a href="{{ url_for('extra.stock_page') }}" class="px-2.5 py-0.5 rounded-lg bg-white text-xs font-bold text-amber-800 border border-amber-200 hover:bg-amber-50">Manage &rarr;</a>
+            </div>
+            <div class="overflow-x-auto">
+                <table class="w-full text-left text-xs">
+                    <thead class="bg-amber-100/40 text-amber-900 uppercase text-[10px] font-bold">
+                        <tr>
+                            <th class="py-2 px-3">Item</th>
+                            <th class="py-2 px-3 text-right">Qty (Balance)</th>
+                            <th class="py-2 px-3 text-right">Min Alert</th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y divide-amber-100/70">
+                        {% for ls in low_stock_items %}
+                        <tr class="bg-rose-50/50">
+                            <td class="py-2.5 px-3 font-bold text-slate-800">{{ ls.item.name }}</td>
+                            <td class="py-2.5 px-3 text-right font-black text-rose-600">{{ ls.balance }} {{ ls.item.unit }}</td>
+                            <td class="py-2.5 px-3 text-right text-slate-600">{{ ls.item.min_stock }}</td>
+                        </tr>
+                        {% else %}
+                        <tr><td colspan="3" class="py-8 text-center text-emerald-700 font-bold"><i class="fa-solid fa-circle-check mr-1"></i> All rolls &amp; materials above minimum stock!</td></tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
         </div>
     </div>
 </div>
@@ -285,41 +390,76 @@
     const labels = {{ chart_labels_json | safe }};
     const salesData = {{ chart_sales_json | safe }};
     const collData = {{ chart_collections_json | safe }};
-    const catData = {{ cat_split_json | safe }};
 
     new Chart(document.getElementById('salesChart'), {
         type: 'bar',
         data: {
             labels: labels,
             datasets: [
-                { label: 'Billed Sales (₹)', data: salesData, backgroundColor: 'rgba(99, 102, 241, 0.85)', borderRadius: 6 },
-                { label: 'Collections (₹)', data: collData, backgroundColor: 'rgba(16, 185, 129, 0.85)', borderRadius: 6 }
+                {
+                    label: 'Billed Sales (₹)',
+                    data: salesData,
+                    backgroundColor: ['#3b82f6', '#8b5cf6', '#06b6d4', '#f59e0b', '#10b981', '#ec4899'],
+                    borderRadius: 6
+                },
+                {
+                    label: 'Collections (₹)',
+                    data: collData,
+                    backgroundColor: 'rgba(16, 185, 129, 0.35)',
+                    borderColor: '#059669',
+                    borderWidth: 1.5,
+                    borderRadius: 6
+                }
             ]
         },
         options: {
             responsive: true,
             maintainAspectRatio: false,
-            plugins: { legend: { position: 'bottom', labels: { font: { size: 11, weight: 'bold' } } } },
-            scales: { y: { beginAtZero: true, grid: { color: 'rgba(148,163,184,0.15)' } }, x: { grid: { display: false } } }
+            plugins: { legend: { position: 'bottom', labels: { font: { size: 10, weight: 'bold' } } } },
+            scales: { y: { beginAtZero: true, grid: { color: 'rgba(148,163,184,0.18)' } }, x: { grid: { display: false } } }
         }
     });
 
-    const hasCat = catData.some(v => v > 0);
-    new Chart(document.getElementById('categoryChart'), {
+    const mediaLabels = {{ media_breakdown | map(attribute='name') | list | tojson }};
+    const mediaAmounts = {{ media_breakdown | map(attribute='amount') | list | tojson }};
+    const hasMedia = mediaAmounts.some(v => v > 0);
+    new Chart(document.getElementById('mediaChart'), {
         type: 'doughnut',
         data: {
-            labels: ['Flex', 'Digital', 'Offset', 'Other'],
+            labels: hasMedia ? mediaLabels : ['No Sales Yet'],
             datasets: [{
-                data: hasCat ? catData : [1, 0, 0, 0],
-                backgroundColor: ['#ec4899', '#6366f1', '#14b8a6', '#a855f7'],
-                borderWidth: 0
+                data: hasMedia ? mediaAmounts : [1],
+                backgroundColor: hasMedia ? ['#3b82f6', '#10b981', '#f59e0b', '#ec4899', '#8b5cf6', '#06b6d4'] : ['#cbd5e1'],
+                borderWidth: 2,
+                borderColor: '#ffffff'
             }]
         },
         options: {
             responsive: true,
             maintainAspectRatio: false,
-            cutout: '65%',
-            plugins: { legend: { position: 'bottom', labels: { font: { size: 11, weight: 'bold' } } } }
+            cutout: '68%',
+            plugins: { legend: { display: false } }
+        }
+    });
+
+    const collMix = [{{ mtd_cash or 0 }}, {{ mtd_online or 0 }}, {{ mtd_due or 0 }}];
+    const hasColl = collMix.some(v => v > 0);
+    new Chart(document.getElementById('collectionChart'), {
+        type: 'doughnut',
+        data: {
+            labels: ['Cash', 'Bank / UPI', 'Credit / Due'],
+            datasets: [{
+                data: hasColl ? collMix : [1, 0, 0],
+                backgroundColor: hasColl ? ['#2563eb', '#10b981', '#f59e0b'] : ['#cbd5e1'],
+                borderWidth: 2,
+                borderColor: '#ffffff'
+            }]
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            cutout: '70%',
+            plugins: { legend: { display: false } }
         }
     });
 </script>

@@ -1,6 +1,6 @@
-- Aligned all module columns, workflows & terminology with Vrishali Digital reference (New Order / Invoice, Invoice History, Pending Receivables, Payment Entry, Advance Deposit, Media & Rate Master, Multi-row Credit Work).
-- Added optional Client-Controlled Dual Books switcher (Cash / Non-GST Book vs GST Tax Book) across Billing, Walk-in Bill, Payments, Suppliers, Credit Work, Ledgers & P&L.
-- Added full GST options: Exclusive vs Inclusive calculation, CGST+SGST vs IGST auto-suggested by state, HSN/SAC codes, and GST Sales & Purchase Input ITC Registers.
-- Added dedicated Shared Media & Rate Master (4 category tiles: Flex, Digital, Offset, All) shared cleanly across Cash & GST books.
-- Added Batch Multi-Row Credit Work Entry (+ Add Row / + Add 5 Rows), Operator Module Permissions, Legacy v0.x JSON Backup Importer & Excel Estimate Target / Ledger Balance Modes.
-- Preserved light frosted-glass VD design, universal Excel/PDF exports, Select All Bulk Actions, Clear Dummy Data & 1-click Silent Overwrite Updater (data stays untouched).
+- Redesigned entire ERP UI with rich Deep Navy sidebar, rainbow pastel backdrop, and full-tint colourful Dashboard KPI, Chart & Table cards.
+- Added Dashboard Today Orders, Today Expense, Today Sq. Ft Printing & This Month Sq. Ft Printing live metric cards plus Cash/Online & Media breakdown charts.
+- Fixed Flex Roll stock deduction (e.g. 1500 sq.ft - 500 sq.ft + roll cutting gap) across both Cash & GST books with direct Roll Deduct selector & smart roll matching.
+- Added searchable Product Price List menu (/price-list) for Operators (Visiting Cards 1000=Rs.700, Pamphlets 1000=Rs.2500, Banners 3x2=Rs.200, 3x4=Rs.250) + 7-point Media/Ink/Print/Gap/GST Production Cost vs Selling Price Calculator.
+- Fixed cursor focus loss when typing multi-digit Rate/sqft (e.g. 11, 12) or Custom/Other Item Names & Specifications across Orders, Credit Work, and Quotations.
+- Added dedicated Advance Deposit (/deposits) page and crisp visible field labels across Add Supplier, New Purchase, Pay Supplier, and Stock forms.

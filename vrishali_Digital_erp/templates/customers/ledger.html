@@ -24,25 +24,25 @@
         </div>
     </div>
 
-    <!-- Balance Summary Strip -->
+    <!-- Vibrant Color Balance Summary Strip -->
     <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
-        <div class="aesthetic-card p-4 border-l-4 border-slate-500">
-            <span class="text-[10px] font-bold uppercase text-slate-500">Opening Pending</span>
-            <h3 class="text-xl font-black text-slate-900 mt-0.5">₹{{ "{:,.2f}".format(summary.opening_remaining) }}</h3>
+        <div class="rounded-2xl p-4 bg-gradient-to-br from-blue-500 to-indigo-600 text-white shadow-lg shadow-blue-500/20">
+            <span class="text-[10px] font-extrabold uppercase text-blue-100">Opening Pending</span>
+            <h3 class="text-xl font-black mt-0.5">₹{{ "{:,.2f}".format(summary.opening_remaining) }}</h3>
         </div>
-        <div class="aesthetic-card p-4 border-l-4 border-rose-500">
-            <span class="text-[10px] font-bold uppercase text-rose-600">Orders Pending Due</span>
-            <h3 class="text-xl font-black text-rose-600 mt-0.5">₹{{ "{:,.2f}".format(summary.order_due) }}</h3>
+        <div class="rounded-2xl p-4 bg-gradient-to-br from-rose-500 to-pink-600 text-white shadow-lg shadow-rose-500/20">
+            <span class="text-[10px] font-extrabold uppercase text-rose-100">Orders Pending Due</span>
+            <h3 class="text-xl font-black mt-0.5">₹{{ "{:,.2f}".format(summary.order_due) }}</h3>
         </div>
-        <div class="aesthetic-card p-4 border-l-4 border-emerald-500">
-            <span class="text-[10px] font-bold uppercase text-emerald-600">Advance Credit Held</span>
-            <h3 class="text-xl font-black text-emerald-600 mt-0.5">₹{{ "{:,.2f}".format(summary.advance_balance) }}</h3>
+        <div class="rounded-2xl p-4 bg-gradient-to-br from-emerald-500 to-teal-600 text-white shadow-lg shadow-emerald-500/20">
+            <span class="text-[10px] font-extrabold uppercase text-emerald-100">Advance Credit Held</span>
+            <h3 class="text-xl font-black mt-0.5">₹{{ "{:,.2f}".format(summary.advance_balance) }}</h3>
         </div>
-        <div class="aesthetic-card p-4 border-l-4 border-indigo-600">
-            <span class="text-[10px] font-bold uppercase text-indigo-600">Net Balance</span>
-            <h3 class="text-xl font-black {% if summary.net_balance > 0 %}text-rose-600{% else %}text-emerald-700{% endif %} mt-0.5">
+        <div class="rounded-2xl p-4 bg-gradient-to-br from-purple-600 to-violet-700 text-white shadow-lg shadow-purple-500/20">
+            <span class="text-[10px] font-extrabold uppercase text-purple-100">Net Balance</span>
+            <h3 class="text-xl font-black mt-0.5">
                 ₹{{ "{:,.2f}".format(summary.net_balance) }}
-                <span class="text-[10px] font-bold block">{{ 'Receivable (Dr)' if summary.net_balance >= 0 else 'Advance Credit (Cr)' }}</span>
+                <span class="text-[10px] font-bold text-purple-100 block">{{ 'Receivable (Dr)' if summary.net_balance >= 0 else 'Advance Credit (Cr)' }}</span>
             </h3>
         </div>
     </div>

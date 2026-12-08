@@ -18,7 +18,7 @@ from models import (
     StockItem, StockTransaction, RollMediaMapping,
     ExpenseCategory, Expense,
     Employee, Attendance, SalaryPayout,
-    WhatsAppTemplate, AuditLog, ImportLog, CompanyProfile, MachineCounterLog
+    WhatsAppTemplate, AuditLog, ImportLog, CompanyProfile, MachineCounterLog, ProductPriceItem
 )
 from calculations import to_dec, round2, calc_sqft, calc_flex_item, calc_order_totals, calc_prorata_salary
 import services
@@ -41,6 +41,7 @@ ALL_PERMISSION_MODULES = [
     ("payments", "Payment Entry"),
     ("deposits", "Advance Deposit"),
     ("media", "Media & Rate Master"),
+    ("price-list", "Product Price List"),
     ("suppliers", "Suppliers & Purchase"),
     ("stock", "Stock & Rolls"),
     ("excel-import", "Excel Import / Export"),
@@ -447,8 +448,11 @@ def edit_order(order_id):
                     item.get('design_charges', 0), item.get('rivet_charges', 0),
                     item.get('framing_charges', 0), item.get('other_charges', 0)
                 )
+                raw_st = item.get('stock_item_id')
+                st_id = int(raw_st) if str(raw_st or '').strip().isdigit() else None
                 fi = FlexOrderItem(
                     order_id=order.id,
+                    stock_item_id=st_id,
                     media_name=item.get('media_name', 'Flex'),
                     job_name=item.get('job_name', ''),
                     width=float(to_dec(item.get('width', 0))),
@@ -575,6 +579,7 @@ def edit_order(order_id):
     preload = {
         "flex": [{
             "id": i.id, "media_name": i.media_name, "job_name": i.job_name,
+            "stock_item_id": i.stock_item_id or "",
             "width": i.width, "height": i.height, "unit": i.unit, "quantity": i.quantity,
             "total_sqft": i.total_sqft, "rate_per_sqft": i.rate_per_sqft,
             "base_amount": i.base_amount, "design_charges": i.design_charges,
@@ -612,6 +617,12 @@ def edit_order(order_id):
         groups=groups,
         slabs_json=json.dumps([{"media_name": s.media_name, "min_qty": s.min_qty, "max_qty": s.max_qty, "single": s.rate_single_side, "both": s.rate_both_side} for s in digital_slabs]),
         offset_bulk_json=json.dumps([{"item_name": o.item_name, "paper_gsm": o.paper_gsm, "size": o.size, "qty": o.quantity, "price": o.total_price} for o in offset_bulk]),
+        stock_rolls_json=json.dumps([
+            {"id": st.id, "name": st.name, "gap": float(st.roll_gap_inches or 0),
+             "balance": services.get_stock_item_metrics(st)["balance"]}
+            for st in StockItem.query.filter_by(is_active=True).order_by(StockItem.name.asc()).all()
+        ]),
+        roll_map_json=json.dumps({m.media_name: m.stock_item_id for m in RollMediaMapping.query.all()}),
         today_date=order.due_date.strftime('%Y-%m-%d') if order.due_date else date.today().strftime('%Y-%m-%d')
     )
 
@@ -755,7 +766,24 @@ def payments_page():
 
 @extra_bp.route('/deposits')
 def deposits_page():
-    return redirect(url_for('extra.payments_page', type='DEPOSIT'))
+    co = services.get_active_company_id()
+    preselect_cust = request.args.get('customer_id', type=int)
+    customers = Customer.query.order_by(Customer.name.asc()).all()
+    cust_summaries = {c.id: services.get_customer_ledger_summary(c.id, company_id=co) for c in customers}
+    holders = [s for s in cust_summaries.values() if s.get('advance_balance', 0) > 0]
+    holders.sort(key=lambda x: x['advance_balance'], reverse=True)
+    total_advance_held = sum(h['advance_balance'] for h in holders)
+    deposits = CustomerPayment.query.filter_by(company_id=co, payment_type='DEPOSIT').order_by(CustomerPayment.id.desc()).limit(100).all()
+    return render_template(
+        'deposits.html',
+        customers=customers,
+        cust_summaries=cust_summaries,
+        holders=holders,
+        deposits=deposits,
+        total_advance_held=total_advance_held,
+        preselect_cust=preselect_cust,
+        today=date.today().strftime('%Y-%m-%d')
+    )
 
 
 @extra_bp.route('/payments/add', methods=['POST'])
@@ -787,6 +815,8 @@ def add_customer_payment():
     except Exception as e:
         db.session.rollback()
         flash(f"Error recording payment: {str(e)}", "danger")
+    if request.form.get('payment_type') == 'DEPOSIT' or '/deposits' in (request.referrer or ''):
+        return redirect(url_for('extra.deposits_page'))
     return redirect(url_for('extra.payments_page'))
 
 
@@ -1316,8 +1346,7 @@ def supplier_ledger(sup_id):
 # =========================================================
 @extra_bp.route('/stock')
 def stock_page():
-    co = services.get_active_company_id()
-    items = StockItem.query.filter_by(company_id=co).order_by(StockItem.name.asc()).all()
+    items = StockItem.query.filter_by(is_active=True).order_by(StockItem.name.asc()).all()
     stock_rows = []
     total_valuation = 0.0
     low_count = 0
@@ -1328,9 +1357,9 @@ def stock_page():
             low_count += 1
         stock_rows.append({"item": it, **m})
 
-    mappings = RollMediaMapping.query.filter_by(company_id=co).all()
+    mappings = RollMediaMapping.query.all()
     flex_medias = MediaMaster.query.filter_by(category='flex', is_active=True).all()
-    recent_txns = StockTransaction.query.filter_by(company_id=co).order_by(StockTransaction.id.desc()).limit(30).all()
+    recent_txns = StockTransaction.query.order_by(StockTransaction.id.desc()).limit(30).all()
     return render_template(
         'stock/list.html',
         stock_rows=stock_rows,
@@ -2441,4 +2470,81 @@ def reset_all_data():
         db.session.rollback()
         flash(f"Reset failed: {str(e)}", "danger")
     return redirect(url_for('dashboard'))
+
+
+# =========================================================
+# 16. PRODUCT PRICE LIST MENU & COSTING CALCULATOR
+# =========================================================
+@extra_bp.route('/price-list')
+def price_list_page():
+    cat_filter = request.args.get('category', 'ALL').strip()
+    search = request.args.get('q', '').strip()
+
+    q = ProductPriceItem.query.filter_by(is_active=True)
+    if cat_filter and cat_filter != 'ALL':
+        q = q.filter(ProductPriceItem.category == cat_filter)
+    if search:
+        q = q.filter(
+            db.or_(
+                ProductPriceItem.product_name.ilike(f"%{search}%"),
+                ProductPriceItem.size_or_spec.ilike(f"%{search}%"),
+                ProductPriceItem.notes.ilike(f"%{search}%")
+            )
+        )
+    price_items = q.order_by(ProductPriceItem.category.asc(), ProductPriceItem.product_name.asc()).all()
+    categories = [r[0] for r in db.session.query(ProductPriceItem.category).distinct().all() if r[0]]
+    medias = MediaMaster.query.filter_by(is_active=True).order_by(MediaMaster.category.asc(), MediaMaster.name.asc()).all()
+    offset_bulk = OffsetBulkRate.query.order_by(OffsetBulkRate.item_name.asc(), OffsetBulkRate.quantity.asc()).all()
+    profile = CompanyProfile.query.first()
+    stock_rolls = StockItem.query.filter_by(is_active=True).order_by(StockItem.name.asc()).all()
+    return render_template(
+        'price_list.html',
+        price_items=price_items,
+        categories=categories,
+        cat_filter=cat_filter,
+        search=search,
+        medias=medias,
+        offset_bulk=offset_bulk,
+        profile=profile,
+        stock_rolls=stock_rolls
+    )
+
+
+@extra_bp.route('/price-list/add', methods=['POST'])
+@admin_required
+def add_price_list_item():
+    try:
+        cat = request.form.get('category', 'Other').strip() or 'Other'
+        name = request.form.get('product_name', '').strip()
+        if not name:
+            flash("Product Name is required.", "warning")
+            return redirect(url_for('extra.price_list_page'))
+        item = ProductPriceItem(
+            category=cat,
+            product_name=name,
+            size_or_spec=request.form.get('size_or_spec', '').strip(),
+            quantity_label=request.form.get('quantity_label', '1').strip() or '1',
+            price=float(round2(request.form.get('price', 0) or 0)),
+            notes=request.form.get('notes', '').strip(),
+            is_active=True
+        )
+        db.session.add(item)
+        services.log_audit("ADD_PRICE_ITEM", "ProductPriceItem", name, f"Rs.{item.price}")
+        db.session.commit()
+        flash(f"Added '{name}' (Rs.{item.price:,.2f}) to Product Price List.", "success")
+    except Exception as e:
+        db.session.rollback()
+        flash(f"Error adding product rate: {str(e)}", "danger")
+    return redirect(url_for('extra.price_list_page'))
+
+
+@extra_bp.route('/price-list/<int:item_id>/delete', methods=['POST'])
+@admin_required
+def delete_price_list_item(item_id):
+    it = ProductPriceItem.query.get_or_404(item_id)
+    db.session.delete(it)
+    db.session.commit()
+    flash(f"Removed '{it.product_name}' from Price List.", "info")
+    return redirect(url_for('extra.price_list_page'))
+
 

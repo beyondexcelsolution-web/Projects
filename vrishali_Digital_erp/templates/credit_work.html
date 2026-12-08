@@ -199,12 +199,17 @@ function addCwRow() {
 function addCwRows(n) { for (let i=0; i<(n||5); i++) addCwRow(); }
 function removeCwRow(id) { cwDraftRows = cwDraftRows.filter(r => r.id !== id); renderCwRows(); }
 function updateCwRow(id, field, val) {
-    const r = cwDraftRows.find(x => x.id === id);
-    if (!r) return;
+    const idx = cwDraftRows.findIndex(x => x.id === id);
+    if (idx === -1) return;
+    const r = cwDraftRows[idx];
     if (field === 'media_name') {
         r.media_name = val;
         const found = CW_MEDIAS.find(m => m.name === val);
-        if (found) { r.rate = found.rate; r.category = found.category; }
+        if (found) {
+            r.rate = found.rate; r.category = found.category;
+            const rtInp = document.getElementById(`cw_rate_${idx}`);
+            if (rtInp) rtInp.value = r.rate;
+        }
     } else if (['width','height','quantity','rate'].includes(field)) {
         r[field] = parseFloat(val) || 0;
     } else {
@@ -212,13 +217,16 @@ function updateCwRow(id, field, val) {
     }
     const area = (r.width > 0 && r.height > 0) ? (r.width * r.height) : 1;
     r.amount = Math.round((area * (r.quantity || 1) * (r.rate || 0)) * 100) / 100;
-    renderCwRows();
+    const amtEl = document.getElementById(`cw_amt_${idx}`);
+    if (amtEl) amtEl.innerText = '₹' + (r.amount || 0).toFixed(2);
+    const total = cwDraftRows.reduce((s, x) => s + (x.amount || 0), 0);
+    document.getElementById('cw_batch_total').innerText = '₹' + total.toLocaleString('en-IN', {minimumFractionDigits: 2});
 }
 function renderCwRows() {
     const tb = document.getElementById('cw_draft_tbody');
     if (!tb) return;
     let total = 0;
-    tb.innerHTML = cwDraftRows.map(r => {
+    tb.innerHTML = cwDraftRows.map((r, idx) => {
         total += r.amount || 0;
         const mOpts = '<option value="">-- Optional --</option>' + CW_MEDIAS.map(m => `<option value="${m.name}" ${m.name===r.media_name?'selected':''}>${m.name} (₹${m.rate})</option>`).join('');
         return `<tr class="hover:bg-slate-50/70">
@@ -228,8 +236,8 @@ function renderCwRows() {
             <td class="p-1.5"><input type="number" step="0.1" value="${r.height}" oninput="updateCwRow(${r.id}, 'height', this.value)" class="w-full px-1.5 py-1.5 bg-white border border-slate-200 rounded-lg text-center font-bold"></td>
             <td class="p-1.5"><input type="text" value="${r.size_text}" placeholder="12x18" oninput="updateCwRow(${r.id}, 'size_text', this.value)" class="w-full px-2 py-1.5 bg-white border border-slate-200 rounded-lg"></td>
             <td class="p-1.5"><input type="number" min="1" value="${r.quantity}" oninput="updateCwRow(${r.id}, 'quantity', this.value)" class="w-full px-1.5 py-1.5 bg-white border border-slate-200 rounded-lg text-center font-bold"></td>
-            <td class="p-1.5"><input type="number" step="0.5" value="${r.rate}" oninput="updateCwRow(${r.id}, 'rate', this.value)" class="w-full px-2 py-1.5 bg-white border border-slate-200 rounded-lg text-right font-bold text-indigo-700"></td>
-            <td class="p-1.5 text-right font-black text-slate-900">₹${(r.amount||0).toFixed(2)}</td>
+            <td class="p-1.5"><input id="cw_rate_${idx}" type="number" step="0.5" value="${r.rate}" oninput="updateCwRow(${r.id}, 'rate', this.value)" class="w-full px-2 py-1.5 bg-white border border-slate-200 rounded-lg text-right font-bold text-indigo-700"></td>
+            <td id="cw_amt_${idx}" class="p-1.5 text-right font-black text-slate-900">₹${(r.amount||0).toFixed(2)}</td>
             <td class="p-1.5 text-center"><button type="button" onclick="removeCwRow(${r.id})" class="text-slate-400 hover:text-rose-600"><i class="fa-solid fa-xmark"></i></button></td>
         </tr>`;
     }).join('');

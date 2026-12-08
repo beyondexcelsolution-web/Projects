@@ -55,6 +55,7 @@ def _safe_add_columns():
         ("orders", "total_cost", "FLOAT DEFAULT 0.0"),
         ("orders", "costing_complete", "BOOLEAN DEFAULT 1"),
         ("flex_order_items", "discount", "FLOAT DEFAULT 0.0"),
+        ("flex_order_items", "stock_item_id", "INTEGER"),
         ("flex_order_items", "gst_rate", "FLOAT DEFAULT 0.0"),
         ("flex_order_items", "gst_amount", "FLOAT DEFAULT 0.0"),
         ("flex_order_items", "hsn_sac", "VARCHAR(30) DEFAULT '4911'"),
@@ -99,6 +100,7 @@ def _safe_add_columns():
         ("company_profile", "bank_details", "TEXT DEFAULT ''"),
         ("company_profile", "invoice_prefix", "VARCHAR(20) DEFAULT 'VD-C'"),
         ("company_profile", "printing_cost_per_sqft", "FLOAT DEFAULT 2.5"),
+        ("company_profile", "ink_cost_per_sqft", "FLOAT DEFAULT 1.5"),
         ("company_profile", "active_company", "VARCHAR(10) DEFAULT 'CASH'"),
         ("company_profile", "default_gst_rate", "FLOAT DEFAULT 18.0"),
         ("company_profile", "gst_company_name", "VARCHAR(150) DEFAULT 'Vrishali Digital (GST)'"),
@@ -140,7 +142,7 @@ def seed_initial_data():
     import json
     default_op_perms = json.dumps([
         "dashboard", "new-order", "invoices", "customers",
-        "pending-cash", "payments", "deposits", "credit-work", "quotations", "media", "stock"
+        "pending-cash", "payments", "deposits", "credit-work", "quotations", "media", "price-list", "stock"
     ])
     # 0. Default Users (Admin & Operator) with PBKDF2-SHA256
     if not User.query.first():
@@ -277,6 +279,23 @@ def seed_initial_data():
             "Machine Maintenance", "Ink & Consumables", "Office & Tea", "Miscellaneous"
         ]
         db.session.add_all([ExpenseCategory(name=c) for c in cats])
+        db.session.commit()
+
+    # 7B. Default Operator Product Price List Items (only if empty)
+    from models import ProductPriceItem
+    if not ProductPriceItem.query.first():
+        price_items = [
+            ProductPriceItem(category="Visiting Card", product_name="Visiting Card (Standard Single Side)", size_or_spec="3.5 x 2 in (300 GSM Matte)", quantity_label="1000 Qty", price=700.0, notes="Ready in 2 days"),
+            ProductPriceItem(category="Visiting Card", product_name="Visiting Card (Both Side Laminated)", size_or_spec="3.5 x 2 in (350 GSM)", quantity_label="1000 Qty", price=1100.0, notes="Velvet / Matte"),
+            ProductPriceItem(category="Pamphlet", product_name="Pamphlet / Leaflet Color A4", size_or_spec="A4 (100 GSM Art Paper)", quantity_label="1000 Qty", price=2500.0, notes="Single/Front Color"),
+            ProductPriceItem(category="Pamphlet", product_name="Pamphlet / Leaflet Color A5", size_or_spec="A5 (90 GSM Art Paper)", quantity_label="1000 Qty", price=1400.0, notes="Half A4"),
+            ProductPriceItem(category="Banner / Flex", product_name="Banner 3 x 2 ft (Ready)", size_or_spec="3 x 2 ft = 6 Sq.Ft", quantity_label="1 Pc", price=200.0, notes="Normal Flex with Eyelets"),
+            ProductPriceItem(category="Banner / Flex", product_name="Banner 3 x 4 ft (Ready)", size_or_spec="3 x 4 ft = 12 Sq.Ft", quantity_label="1 Pc", price=250.0, notes="Normal Flex with Eyelets"),
+            ProductPriceItem(category="Banner / Flex", product_name="Star Flex Banner 6 x 3 ft", size_or_spec="6 x 3 ft = 18 Sq.Ft (340 GSM)", quantity_label="1 Pc", price=350.0, notes="Star Quality"),
+            ProductPriceItem(category="Other", product_name="ID Card + Lanyard Set", size_or_spec="PVC Card + Printed Ribbon", quantity_label="1 Set", price=65.0, notes="School / Office"),
+            ProductPriceItem(category="Other", product_name="Roll-up Standee Complete", size_or_spec="6 x 3 ft Aluminium Stand + Print", quantity_label="1 Pc", price=1100.0, notes="With Carrying Bag"),
+        ]
+        db.session.add_all(price_items)
         db.session.commit()
 
     # 8. Default WhatsApp Message Templates

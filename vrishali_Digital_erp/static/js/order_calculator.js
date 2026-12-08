@@ -142,13 +142,43 @@ function saveNewCustomerAJAX() {
 }
 
 // ----------------- 1. FLEX ITEMS ENGINE -----------------
+function escAttr(v) {
+    return String(v == null ? '' : v)
+        .replace(/&/g, '&amp;')
+        .replace(/"/g, '&quot;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;');
+}
+
+function getDefaultStockRollForMedia(mediaName) {
+    if (typeof ROLL_MAPPINGS !== 'undefined' && ROLL_MAPPINGS && ROLL_MAPPINGS[mediaName]) {
+        return String(ROLL_MAPPINGS[mediaName]);
+    }
+    if (typeof STOCK_ROLLS !== 'undefined' && STOCK_ROLLS && STOCK_ROLLS.length) {
+        const lower = (mediaName || '').toLowerCase();
+        const tokens = lower.replace(/[()]/g, ' ').split(/\s+/).filter(t => t.length >= 3 && !['gsm', 'flex', 'roll', 'print'].includes(t));
+        let bestId = '';
+        let bestScore = 0;
+        for (const r of STOCK_ROLLS) {
+            const rn = (r.name || '').toLowerCase();
+            if (lower && (rn.includes(lower) || lower.includes(rn))) return String(r.id);
+            const score = tokens.reduce((acc, t) => acc + (rn.includes(t) ? 1 : 0), 0);
+            if (score > bestScore) { bestScore = score; bestId = String(r.id); }
+        }
+        if (bestId) return bestId;
+    }
+    return '';
+}
+
 function addFlexRow() {
     const defaultMedia = FLEX_MEDIAS.length > 0 ? FLEX_MEDIAS[0].name : "Normal Flex";
     const defaultRate = getFlexRateForMedia(defaultMedia);
+    const defaultStock = getDefaultStockRollForMedia(defaultMedia);
 
     const row = {
         id: Date.now() + Math.random(),
         media_name: defaultMedia,
+        stock_item_id: defaultStock,
         job_name: "",
         width: 10,
         height: 10,
@@ -156,12 +186,12 @@ function addFlexRow() {
         quantity: 1,
         total_sqft: 100.0,
         rate_per_sqft: defaultRate,
-        base_amount: 1000.0,
+        base_amount: Math.round((100.0 * defaultRate) * 100) / 100,
         design_charges: 0.0,
         rivet_charges: 0.0,
         framing_charges: 0.0,
         other_charges: 0.0,
-        total_amount: 1000.0
+        total_amount: Math.round((100.0 * defaultRate) * 100) / 100
     };
     flexRows.push(row);
     renderFlexRows();
@@ -175,16 +205,23 @@ function removeFlexRow(id) {
 }
 
 function updateFlexRow(id, field, value) {
-    const row = flexRows.find(r => r.id === id);
-    if (!row) return;
+    const idx = flexRows.findIndex(r => r.id === id);
+    if (idx === -1) return;
+    const row = flexRows[idx];
 
     if (field === 'media_name') {
         row.media_name = value;
         row.rate_per_sqft = getFlexRateForMedia(value);
-    } else if (field === 'unit') {
-        row.unit = value;
+        const mappedRoll = getDefaultStockRollForMedia(value);
+        if (mappedRoll) row.stock_item_id = mappedRoll;
+        const rateInp = document.getElementById(`flex_rate_${idx}`);
+        if (rateInp) rateInp.value = row.rate_per_sqft;
+        const stockSel = document.getElementById(`flex_stock_${idx}`);
+        if (stockSel && mappedRoll) stockSel.value = mappedRoll;
+    } else if (field === 'unit' || field === 'job_name' || field === 'stock_item_id') {
+        row[field] = value;
     } else {
-        row[field] = parseFloat(value) || (field === 'job_name' ? value : 0);
+        row[field] = parseFloat(value) || 0;
     }
 
     // Area Calculation
@@ -196,19 +233,25 @@ function updateFlexRow(id, field, value) {
     if (row.unit === 'ft') {
         singleSqft = w * h;
     } else if (row.unit === 'in') {
-        // e.g. 100 inch x 90 inch / 144 = 62.5 sqft (Exactly as shown in video)
         singleSqft = (w / 12.0) * (h / 12.0);
     } else if (row.unit === 'cm') {
         singleSqft = (w / 30.48) * (h / 30.48);
     }
 
     row.total_sqft = Math.round((singleSqft * q) * 100) / 100;
-    row.base_amount = Math.round((row.total_sqft * row.rate_per_sqft) * 100) / 100;
+    row.base_amount = Math.round((row.total_sqft * (parseFloat(row.rate_per_sqft) || 0)) * 100) / 100;
 
-    const extra = (row.design_charges || 0) + (row.rivet_charges || 0) + (row.framing_charges || 0) + (row.other_charges || 0);
+    const extra = (parseFloat(row.design_charges) || 0) + (parseFloat(row.rivet_charges) || 0) + (parseFloat(row.framing_charges) || 0) + (parseFloat(row.other_charges) || 0);
     row.total_amount = Math.round((row.base_amount + extra) * 100) / 100;
 
-    renderFlexRows();
+    // Update computed display cells in place (NEVER wipe tbody on oninput so focus/typing multi-digits works smoothly!)
+    const sqftEl = document.getElementById(`flex_sqft_${idx}`);
+    if (sqftEl) sqftEl.innerText = row.total_sqft;
+    const totEl = document.getElementById(`flex_total_${idx}`);
+    if (totEl) totEl.innerText = '₹' + row.total_amount.toLocaleString('en-IN', {minimumFractionDigits: 2});
+    const unitEl = document.getElementById(`flex_unit_badge_${idx}`);
+    if (unitEl) unitEl.innerText = row.unit === 'in' ? 'Inch → SqFt' : (row.unit === 'cm' ? 'CM → SqFt' : '');
+
     recalculateGrandTotal();
 }
 
@@ -225,14 +268,18 @@ function renderFlexRows() {
     }
     emptyState.classList.add('hidden');
 
+    const rollsList = (typeof STOCK_ROLLS !== 'undefined' && STOCK_ROLLS) ? STOCK_ROLLS : [];
     let html = '';
     flexRows.forEach((r, idx) => {
-        let mediaOptions = FLEX_MEDIAS.map(m => `<option value="${m.name}" ${m.name === r.media_name ? 'selected' : ''}>${m.name}</option>`).join('');
-        
-        let unitBadge = '';
-        if (r.unit === 'in') {
-            unitBadge = `<span class="text-[10px] text-pink-600 block">Inch → SqFt</span>`;
+        if (!r.stock_item_id && r.media_name) {
+            r.stock_item_id = getDefaultStockRollForMedia(r.media_name);
         }
+        let mediaOptions = FLEX_MEDIAS.map(m => `<option value="${escAttr(m.name)}" ${m.name === r.media_name ? 'selected' : ''}>${escAttr(m.name)}</option>`).join('');
+        let rollOptions = `<option value="">-- Auto / None --</option>` + rollsList.map(st =>
+            `<option value="${st.id}" ${String(st.id) === String(r.stock_item_id || '') ? 'selected' : ''}>${escAttr(st.name)} (${st.balance} sqft)</option>`
+        ).join('');
+
+        let unitBadgeText = r.unit === 'in' ? 'Inch → SqFt' : (r.unit === 'cm' ? 'CM → SqFt' : '');
 
         html += `
         <tr class="hover:bg-slate-50/70 border-b border-slate-100">
@@ -242,7 +289,12 @@ function renderFlexRows() {
                 </select>
             </td>
             <td class="p-2">
-                <input type="text" placeholder="Job/Board title" value="${r.job_name || ''}" oninput="updateFlexRow(${r.id}, 'job_name', this.value)" class="w-full text-xs p-1.5 bg-white border border-slate-200 rounded">
+                <select id="flex_stock_${idx}" onchange="updateFlexRow(${r.id}, 'stock_item_id', this.value)" class="w-full text-[11px] p-1.5 bg-teal-50/70 border border-teal-200 rounded font-semibold text-teal-900">
+                    ${rollOptions}
+                </select>
+            </td>
+            <td class="p-2">
+                <input type="text" placeholder="Job/Board title" value="${escAttr(r.job_name || '')}" oninput="updateFlexRow(${r.id}, 'job_name', this.value)" class="w-full text-xs p-1.5 bg-white border border-slate-200 rounded">
             </td>
             <td class="p-2">
                 <input type="number" step="0.1" value="${r.width}" oninput="updateFlexRow(${r.id}, 'width', this.value)" class="w-full text-xs p-1.5 bg-white border border-slate-200 rounded text-center font-bold">
@@ -256,22 +308,22 @@ function renderFlexRows() {
                     <option value="in" ${r.unit === 'in' ? 'selected' : ''}>Inch (in)</option>
                     <option value="cm" ${r.unit === 'cm' ? 'selected' : ''}>CM (cm)</option>
                 </select>
-                ${unitBadge}
+                <span id="flex_unit_badge_${idx}" class="text-[10px] text-pink-600 block">${unitBadgeText}</span>
             </td>
             <td class="p-2">
                 <input type="number" min="1" value="${r.quantity}" oninput="updateFlexRow(${r.id}, 'quantity', this.value)" class="w-full text-xs p-1.5 bg-white border border-slate-200 rounded text-center font-bold">
             </td>
             <td class="p-2 text-center">
-                <span class="font-bold text-slate-800 text-xs">${r.total_sqft}</span>
+                <span id="flex_sqft_${idx}" class="font-bold text-slate-800 text-xs">${r.total_sqft}</span>
                 <span class="text-[10px] text-slate-400 block">sq.ft</span>
             </td>
             <td class="p-2">
-                <input type="number" step="0.5" value="${r.rate_per_sqft}" oninput="updateFlexRow(${r.id}, 'rate_per_sqft', this.value)" class="w-full text-xs p-1.5 bg-white border border-slate-200 rounded text-right font-bold text-indigo-600">
+                <input id="flex_rate_${idx}" type="number" step="0.5" value="${r.rate_per_sqft}" oninput="updateFlexRow(${r.id}, 'rate_per_sqft', this.value)" class="w-full text-xs p-1.5 bg-white border border-slate-200 rounded text-right font-bold text-indigo-600">
             </td>
             <td class="p-2">
                 <input type="number" step="10" placeholder="+ Extra" value="${(r.design_charges || 0) + (r.rivet_charges || 0)}" oninput="updateFlexRow(${r.id}, 'design_charges', this.value)" class="w-full text-xs p-1.5 bg-white border border-slate-200 rounded text-right">
             </td>
-            <td class="p-2 text-right font-bold text-slate-900 text-xs">
+            <td id="flex_total_${idx}" class="p-2 text-right font-bold text-slate-900 text-xs">
                 ₹${r.total_amount.toLocaleString('en-IN', {minimumFractionDigits: 2})}
             </td>
             <td class="p-2 text-center">
@@ -338,8 +390,9 @@ function calculateDigitalRow(row) {
 }
 
 function updateDigitalRow(id, field, value) {
-    const row = digitalRows.find(r => r.id === id);
-    if (!row) return;
+    const idx = digitalRows.findIndex(r => r.id === id);
+    if (idx === -1) return;
+    const row = digitalRows[idx];
 
     if (field === 'quantity') {
         row.quantity = parseInt(value) || 1;
@@ -348,7 +401,13 @@ function updateDigitalRow(id, field, value) {
     }
 
     calculateDigitalRow(row);
-    renderDigitalRows();
+    // Update computed cells in place (preserve active input cursor focus!)
+    const clkEl = document.getElementById(`digital_clicks_${idx}`);
+    if (clkEl) clkEl.innerText = row.machine_impressions;
+    const rtEl = document.getElementById(`digital_rate_${idx}`);
+    if (rtEl) rtEl.innerText = '₹' + row.rate_per_unit.toFixed(2);
+    const totEl = document.getElementById(`digital_total_${idx}`);
+    if (totEl) totEl.innerText = '₹' + row.total_amount.toLocaleString('en-IN', {minimumFractionDigits: 2});
     recalculateGrandTotal();
 }
 
@@ -366,8 +425,8 @@ function renderDigitalRows() {
     emptyState.classList.add('hidden');
 
     let html = '';
-    digitalRows.forEach((r) => {
-        let mediaOptions = DIGITAL_MEDIAS.map(m => `<option value="${m.name}" ${m.name === r.media_name ? 'selected' : ''}>${m.name}</option>`).join('');
+    digitalRows.forEach((r, idx) => {
+        let mediaOptions = DIGITAL_MEDIAS.map(m => `<option value="${escAttr(m.name)}" ${m.name === r.media_name ? 'selected' : ''}>${escAttr(m.name)}</option>`).join('');
 
         html += `
         <tr class="hover:bg-slate-50/70 border-b border-slate-100">
@@ -377,7 +436,7 @@ function renderDigitalRows() {
                 </select>
             </td>
             <td class="p-2">
-                <input type="text" placeholder="Title" value="${r.job_name || ''}" oninput="updateDigitalRow(${r.id}, 'job_name', this.value)" class="w-full text-xs p-1.5 bg-white border border-slate-200 rounded">
+                <input type="text" placeholder="Title" value="${escAttr(r.job_name || '')}" oninput="updateDigitalRow(${r.id}, 'job_name', this.value)" class="w-full text-xs p-1.5 bg-white border border-slate-200 rounded">
             </td>
             <td class="p-2">
                 <select onchange="updateDigitalRow(${r.id}, 'paper_size', this.value)" class="w-full text-xs p-1.5 bg-white border border-slate-200 rounded font-medium">
@@ -397,14 +456,14 @@ function renderDigitalRows() {
                 <input type="number" min="1" value="${r.quantity}" oninput="updateDigitalRow(${r.id}, 'quantity', this.value)" class="w-full text-xs p-1.5 bg-white border border-slate-200 rounded text-center font-bold">
             </td>
             <td class="p-2 text-center">
-                <span class="font-bold text-indigo-700 text-xs">${r.machine_impressions}</span>
+                <span id="digital_clicks_${idx}" class="font-bold text-indigo-700 text-xs">${r.machine_impressions}</span>
                 <span class="text-[10px] text-slate-400 block">clicks</span>
             </td>
             <td class="p-2 text-center">
-                <span class="font-bold text-slate-800 text-xs">₹${r.rate_per_unit.toFixed(2)}</span>
+                <span id="digital_rate_${idx}" class="font-bold text-slate-800 text-xs">₹${r.rate_per_unit.toFixed(2)}</span>
                 <span class="text-[9px] text-emerald-600 block font-semibold">Slab Active</span>
             </td>
-            <td class="p-2 text-right font-bold text-slate-900 text-xs">
+            <td id="digital_total_${idx}" class="p-2 text-right font-bold text-slate-900 text-xs">
                 ₹${r.total_amount.toLocaleString('en-IN', {minimumFractionDigits: 2})}
             </td>
             <td class="p-2 text-center">
@@ -439,23 +498,28 @@ function removeOffsetRow(id) {
 }
 
 function updateOffsetRow(id, field, value) {
-    const row = offsetRows.find(r => r.id === id);
-    if (!row) return;
+    const idx = offsetRows.findIndex(r => r.id === id);
+    if (idx === -1) return;
+    const row = offsetRows[idx];
 
     if (field === 'quantity') {
         row.quantity = parseInt(value) || 1000;
-        // Lookup bulk price tier
         const found = OFFSET_BULK_DATA.find(o => o.item_name === row.item_name && o.quantity === row.quantity);
         if (found) {
             row.total_amount = found.price;
         } else {
             row.total_amount = (row.quantity / 1000) * 1100;
         }
+    } else if (field === 'item_name') {
+        row.item_name = value;
+        const found = OFFSET_BULK_DATA.find(o => o.item_name === row.item_name && o.quantity === row.quantity);
+        if (found) row.total_amount = found.price;
     } else {
         row[field] = value;
     }
 
-    renderOffsetRows();
+    const totEl = document.getElementById(`offset_total_${idx}`);
+    if (totEl) totEl.innerText = '₹' + row.total_amount.toLocaleString('en-IN', {minimumFractionDigits: 2});
     recalculateGrandTotal();
 }
 
@@ -473,7 +537,7 @@ function renderOffsetRows() {
     emptyState.classList.add('hidden');
 
     let html = '';
-    offsetRows.forEach((r) => {
+    offsetRows.forEach((r, idx) => {
         html += `
         <tr class="hover:bg-slate-50/70 border-b border-slate-100">
             <td class="p-2">
@@ -485,13 +549,13 @@ function renderOffsetRows() {
                 </select>
             </td>
             <td class="p-2">
-                <input type="text" placeholder="Title" value="${r.job_name || ''}" oninput="updateOffsetRow(${r.id}, 'job_name', this.value)" class="w-full text-xs p-1.5 bg-white border border-slate-200 rounded">
+                <input type="text" placeholder="Title" value="${escAttr(r.job_name || '')}" oninput="updateOffsetRow(${r.id}, 'job_name', this.value)" class="w-full text-xs p-1.5 bg-white border border-slate-200 rounded">
             </td>
             <td class="p-2">
-                <input type="text" value="${r.paper_gsm}" oninput="updateOffsetRow(${r.id}, 'paper_gsm', this.value)" class="w-full text-xs p-1.5 bg-white border border-slate-200 rounded font-medium">
+                <input type="text" value="${escAttr(r.paper_gsm || '')}" oninput="updateOffsetRow(${r.id}, 'paper_gsm', this.value)" class="w-full text-xs p-1.5 bg-white border border-slate-200 rounded font-medium">
             </td>
             <td class="p-2">
-                <input type="text" value="${r.size}" oninput="updateOffsetRow(${r.id}, 'size', this.value)" class="w-full text-xs p-1.5 bg-white border border-slate-200 rounded text-center font-medium">
+                <input type="text" value="${escAttr(r.size || '')}" oninput="updateOffsetRow(${r.id}, 'size', this.value)" class="w-full text-xs p-1.5 bg-white border border-slate-200 rounded text-center font-medium">
             </td>
             <td class="p-2">
                 <select onchange="updateOffsetRow(${r.id}, 'quantity', this.value)" class="w-full text-xs p-1.5 bg-white border border-slate-200 rounded font-bold text-slate-800">
@@ -501,7 +565,7 @@ function renderOffsetRows() {
                     <option value="10000" ${r.quantity === 10000 ? 'selected' : ''}>10,000 Pcs</option>
                 </select>
             </td>
-            <td class="p-2 text-right font-bold text-slate-900 text-xs">
+            <td id="offset_total_${idx}" class="p-2 text-right font-bold text-slate-900 text-xs">
                 ₹${r.total_amount.toLocaleString('en-IN', {minimumFractionDigits: 2})}
             </td>
             <td class="p-2 text-center">
@@ -536,19 +600,21 @@ function removeOtherRow(id) {
 }
 
 function updateOtherRow(id, field, value) {
-    const row = otherRows.find(r => r.id === id);
-    if (!row) return;
+    const idx = otherRows.findIndex(r => r.id === id);
+    if (idx === -1) return;
+    const row = otherRows[idx];
 
     if (field === 'quantity') {
-        row.quantity = parseInt(value) || 1;
+        row.quantity = parseInt(value) || 0;
     } else if (field === 'rate_per_unit') {
         row.rate_per_unit = parseFloat(value) || 0;
     } else {
         row[field] = value;
     }
 
-    row.total_amount = Math.round((row.quantity * row.rate_per_unit) * 100) / 100;
-    renderOtherRows();
+    row.total_amount = Math.round(((row.quantity || 0) * (row.rate_per_unit || 0)) * 100) / 100;
+    const totEl = document.getElementById(`other_total_${idx}`);
+    if (totEl) totEl.innerText = '₹' + row.total_amount.toLocaleString('en-IN', {minimumFractionDigits: 2});
     recalculateGrandTotal();
 }
 
@@ -566,17 +632,17 @@ function renderOtherRows() {
     emptyState.classList.add('hidden');
 
     let html = '';
-    otherRows.forEach((r) => {
+    otherRows.forEach((r, idx) => {
         html += `
         <tr class="hover:bg-slate-50/70 border-b border-slate-100">
             <td class="p-2">
-                <input type="text" placeholder="Item Name" value="${r.item_name}" oninput="updateOtherRow(${r.id}, 'item_name', this.value)" class="w-full text-xs p-1.5 bg-white border border-slate-200 rounded font-medium">
+                <input type="text" placeholder="Item Name" value="${escAttr(r.item_name || '')}" oninput="updateOtherRow(${r.id}, 'item_name', this.value)" class="w-full text-xs p-1.5 bg-white border border-slate-200 rounded font-medium">
             </td>
             <td class="p-2">
-                <input type="text" placeholder="Event / Client Ref" value="${r.job_name || ''}" oninput="updateOtherRow(${r.id}, 'job_name', this.value)" class="w-full text-xs p-1.5 bg-white border border-slate-200 rounded">
+                <input type="text" placeholder="Event / Client Ref" value="${escAttr(r.job_name || '')}" oninput="updateOtherRow(${r.id}, 'job_name', this.value)" class="w-full text-xs p-1.5 bg-white border border-slate-200 rounded">
             </td>
             <td class="p-2">
-                <input type="text" placeholder="Specification" value="${r.specification || ''}" oninput="updateOtherRow(${r.id}, 'specification', this.value)" class="w-full text-xs p-1.5 bg-white border border-slate-200 rounded font-medium">
+                <input type="text" placeholder="Specification" value="${escAttr(r.specification || '')}" oninput="updateOtherRow(${r.id}, 'specification', this.value)" class="w-full text-xs p-1.5 bg-white border border-slate-200 rounded font-medium">
             </td>
             <td class="p-2">
                 <input type="number" min="1" value="${r.quantity}" oninput="updateOtherRow(${r.id}, 'quantity', this.value)" class="w-full text-xs p-1.5 bg-white border border-slate-200 rounded text-center font-bold">
@@ -584,7 +650,7 @@ function renderOtherRows() {
             <td class="p-2">
                 <input type="number" step="10" value="${r.rate_per_unit}" oninput="updateOtherRow(${r.id}, 'rate_per_unit', this.value)" class="w-full text-xs p-1.5 bg-white border border-slate-200 rounded text-right font-bold text-indigo-700">
             </td>
-            <td class="p-2 text-right font-bold text-slate-900 text-xs">
+            <td id="other_total_${idx}" class="p-2 text-right font-bold text-slate-900 text-xs">
                 ₹${r.total_amount.toLocaleString('en-IN', {minimumFractionDigits: 2})}
             </td>
             <td class="p-2 text-center">
