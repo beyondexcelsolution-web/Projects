@@ -627,6 +627,7 @@ class _PosBillingScreenState extends State<PosBillingScreen> {
           unit: oldItem.unit,
           costPrice: oldItem.costPrice,
           sellingPrice: oldItem.sellingPrice,
+          mrpPrice: oldItem.mrpPrice,
         );
       } else {
         // Add new item to cart at Product's chosen billing rate (SKS Rate or MRP based on user's selection)
@@ -640,6 +641,7 @@ class _PosBillingScreenState extends State<PosBillingScreen> {
             unit: product.unit,
             costPrice: product.costPrice,
             sellingPrice: effectiveRate,
+            mrpPrice: product.sellingPrice,
           ),
         );
       }
@@ -689,6 +691,7 @@ class _PosBillingScreenState extends State<PosBillingScreen> {
           unit: item.unit,
           costPrice: item.costPrice,
           sellingPrice: item.sellingPrice,
+          mrpPrice: item.mrpPrice,
         );
       }
     });

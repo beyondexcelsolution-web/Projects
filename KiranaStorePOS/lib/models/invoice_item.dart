@@ -8,6 +8,7 @@ class InvoiceItem {
   final String unit;
   final double costPrice;
   final double sellingPrice;
+  final double mrpPrice;
 
   InvoiceItem({
     this.id,
@@ -19,11 +20,15 @@ class InvoiceItem {
     this.unit = 'Packet',
     required this.costPrice,
     required this.sellingPrice,
-  });
+    double? mrpPrice,
+  }) : mrpPrice = (mrpPrice != null && mrpPrice > 0) ? mrpPrice : sellingPrice;
 
+  double get effectiveMrp => mrpPrice > sellingPrice ? mrpPrice : sellingPrice;
+  double get mrpSubtotal => quantity * effectiveMrp;
   double get subtotal => quantity * sellingPrice;
   double get totalCost => quantity * costPrice;
   double get profit => subtotal - totalCost;
+  double get savings => (mrpSubtotal - subtotal) > 0 ? (mrpSubtotal - subtotal) : 0.0;
 
   Map<String, dynamic> toMap() {
     return {
@@ -36,10 +41,13 @@ class InvoiceItem {
       'unit': unit,
       'cost_price': costPrice,
       'selling_price': sellingPrice,
+      'mrp_price': mrpPrice,
     };
   }
 
   factory InvoiceItem.fromMap(Map<String, dynamic> map) {
+    final sell = (map['selling_price'] as num).toDouble();
+    final rawMrp = map['mrp_price'] != null ? (map['mrp_price'] as num).toDouble() : 0.0;
     return InvoiceItem(
       id: map['id'] as int?,
       invoiceId: map['invoice_id'] as int?,
@@ -49,7 +57,8 @@ class InvoiceItem {
       quantity: (map['quantity'] as num).toDouble(),
       unit: (map['unit'] as String?) ?? 'Packet',
       costPrice: (map['cost_price'] as num).toDouble(),
-      sellingPrice: (map['selling_price'] as num).toDouble(),
+      sellingPrice: sell,
+      mrpPrice: rawMrp > 0 ? rawMrp : sell,
     );
   }
 }

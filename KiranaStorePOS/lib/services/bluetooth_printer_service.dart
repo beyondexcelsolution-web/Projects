@@ -454,13 +454,18 @@ class BluetoothPrinterService {
     // Initialize printer
     cmd([0x1B, 0x40]);
 
-    // Store Header (Centered, Bold, Double Size)
+    // Store Header (Centered, Extra-Bold + Double Size)
     cmd([0x1B, 0x61, 0x01]);
-    cmd([0x1B, 0x45, 0x01]);
-    cmd([0x1D, 0x21, 0x11]);
+    cmd([0x1B, 0x45, 0x01]); // Bold ON
+    cmd([0x1B, 0x47, 0x01]); // Double-strike ON for darker bold
+    cmd([0x1D, 0x21, 0x11]); // 2x Width & Height
     final cleanStore = _ascii(storeName).trim().toUpperCase();
-    line(cleanStore.isNotEmpty ? cleanStore : 'KIRANA STORE');
+    final storeTitle = cleanStore.isNotEmpty ? cleanStore : 'KIRANA STORE';
+    for (final sLine in _wrapText(storeTitle, cols ~/ 2)) {
+      line(sLine);
+    }
     cmd([0x1D, 0x21, 0x00]);
+    cmd([0x1B, 0x47, 0x00]);
     cmd([0x1B, 0x45, 0x00]);
 
     if (_ascii(storeAddress).trim().isNotEmpty) {
@@ -485,51 +490,73 @@ class BluetoothPrinterService {
     }
     line('-' * cols);
 
-    // Table Header
-    // 58mm (32 cols): Item(16) + ' ' + Qty(5) + ' ' + Amt(9) = 32
-    // 80mm (48 cols): Item(26) + ' ' + Qty(8) + ' ' + Amt(12) = 48
-    final itemCol = paperMm == '80' ? 26 : 16;
-    final qtyCol = paperMm == '80' ? 8 : 5;
-    final amtCol = cols - itemCol - qtyCol - 2;
-
+    // Table Header with Qty, MRP, Sale Price, and Amount
     cmd([0x1B, 0x45, 0x01]);
-    line('${'Item'.padRight(itemCol)} ${'Qty'.padLeft(qtyCol)} ${'Amt'.padLeft(amtCol)}');
+    if (paperMm == '80') {
+      // 80mm (48 cols): Item(17) Qty(4) MRP(7) Sale(7) Amt(9) = 17+1+4+1+7+1+7+1+9 = 48
+      line('${'Item'.padRight(17)} ${'Qty'.padLeft(4)} ${'MRP'.padLeft(7)} ${'Sale'.padLeft(7)} ${'Amt'.padLeft(9)}');
+    } else {
+      // 58mm (32 cols): Line 1 = Item Name, Line 2 = Qty(5) MRP(7) Sale(7) Amount(10) = 32
+      line('Item Description');
+      line('${'Qty'.padRight(5)} ${'MRP'.padLeft(7)} ${'Sale'.padLeft(7)} ${'Amt'.padLeft(10)}');
+    }
     cmd([0x1B, 0x45, 0x00]);
     line('-' * cols);
 
     double totalQty = 0;
+    double totalMrp = 0;
     for (final item in items) {
       totalQty += item.quantity;
+      totalMrp += item.mrpSubtotal;
       final qtyStr = item.quantity % 1 == 0
           ? item.quantity.toInt().toString()
           : item.quantity.toStringAsFixed(2);
+      final mrpStr = item.effectiveMrp.toStringAsFixed(2);
+      final saleStr = item.sellingPrice.toStringAsFixed(2);
       final amtStr = item.subtotal.toStringAsFixed(2);
-      final nameWrapped = _wrapText(_ascii(item.productName).trim(), itemCol);
+      final nameClean = _ascii(item.productName).trim();
 
-      if (nameWrapped.isEmpty) {
-        line('${'Item'.padRight(itemCol)} ${qtyStr.padLeft(qtyCol)} ${amtStr.padLeft(amtCol)}');
-      } else {
-        line('${nameWrapped.first.padRight(itemCol)} ${qtyStr.padLeft(qtyCol)} ${amtStr.padLeft(amtCol)}');
+      if (paperMm == '80') {
+        const itemCol = 17;
+        final nameWrapped = _wrapText(nameClean, itemCol);
+        final first = nameWrapped.isEmpty ? 'Item' : nameWrapped.first;
+        line('${first.padRight(itemCol)} ${qtyStr.padLeft(4)} ${mrpStr.padLeft(7)} ${saleStr.padLeft(7)} ${amtStr.padLeft(9)}');
         for (int i = 1; i < nameWrapped.length; i++) {
           line(nameWrapped[i]);
         }
+      } else {
+        final nameWrapped = _wrapText(nameClean, cols);
+        if (nameWrapped.isEmpty) {
+          line('Item');
+        } else {
+          for (final nl in nameWrapped) {
+            line(nl);
+          }
+        }
+        line('${qtyStr.padRight(5)} ${mrpStr.padLeft(7)} ${saleStr.padLeft(7)} ${amtStr.padLeft(10)}');
       }
     }
 
     line('-' * cols);
 
-    // Discount if any
+    final finalTotal = invoice.totalAmount;
+    final youSave = (totalMrp - finalTotal) > 0 ? (totalMrp - finalTotal) : 0.0;
+
+    final itemsCountLabel = totalQty % 1 == 0 ? '${totalQty.toInt()}' : totalQty.toStringAsFixed(2);
+    line(_leftRight('Items: ${items.length}', 'Qty: $itemsCountLabel', cols));
+    line(_leftRight('MRP TOTAL:', 'Rs.${totalMrp.toStringAsFixed(2)}', cols));
     if (invoice.discount > 0) {
       line(_leftRight('Discount:', '-Rs.${invoice.discount.toStringAsFixed(2)}', cols));
     }
-    final itemsCountLabel = totalQty % 1 == 0 ? '${totalQty.toInt()}' : totalQty.toStringAsFixed(2);
-    line(_leftRight('Items: ${items.length}  Qty: $itemsCountLabel', '', cols).trimRight());
 
-    // GRAND TOTAL (Bold + Double Height)
+    // GRAND TOTAL (Bold + Double Height) & YOU SAVE (Bold)
     cmd([0x1B, 0x45, 0x01]);
+    cmd([0x1B, 0x47, 0x01]);
     cmd([0x1D, 0x21, 0x01]); // Double height
-    line(_leftRight('TOTAL:', 'Rs.${invoice.totalAmount.toStringAsFixed(2)}', cols));
+    line(_leftRight('TOTAL:', 'Rs.${finalTotal.toStringAsFixed(2)}', cols));
     cmd([0x1D, 0x21, 0x00]);
+    line(_leftRight('YOU SAVE:', 'Rs.${youSave.toStringAsFixed(2)}', cols));
+    cmd([0x1B, 0x47, 0x00]);
     cmd([0x1B, 0x45, 0x00]);
 
     line(_leftRight('Payment:', _ascii(invoice.paymentMode).toUpperCase(), cols));

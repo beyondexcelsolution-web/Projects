@@ -455,19 +455,34 @@ class PcPrintBridgeService {
       paperMm: cfg.paperMm,
     );
 
+    final mrpTotal = items.fold<double>(0.0, (s, it) => s + it.mrpSubtotal);
+    final finalTotal = invoice.totalAmount;
+    final youSave = (mrpTotal - finalTotal) > 0 ? (mrpTotal - finalTotal) : 0.0;
+
     final plain = StringBuffer()
       ..writeln(storeName.toUpperCase())
       ..writeln('--------------------------------')
       ..writeln('Bill: ${invoice.invoiceNumber}')
       ..writeln('Cust: ${invoice.customerName}')
+      ..writeln('--------------------------------')
+      ..writeln('Item / Qty   MRP    Sale     Amt')
       ..writeln('--------------------------------');
     for (final it in items) {
       final q = it.quantity % 1 == 0 ? '${it.quantity.toInt()}' : it.quantity.toStringAsFixed(2);
-      plain.writeln('${it.productName} x$q = Rs.${it.subtotal.toStringAsFixed(2)}');
+      plain.writeln(it.productName);
+      plain.writeln(
+        '${q.padRight(5)} ${it.effectiveMrp.toStringAsFixed(2).padLeft(7)} ${it.sellingPrice.toStringAsFixed(2).padLeft(7)} ${it.subtotal.toStringAsFixed(2).padLeft(10)}',
+      );
     }
     plain
       ..writeln('--------------------------------')
-      ..writeln('TOTAL: Rs.${invoice.totalAmount.toStringAsFixed(2)}')
+      ..writeln('MRP TOTAL: Rs.${mrpTotal.toStringAsFixed(2)}');
+    if (invoice.discount > 0) {
+      plain.writeln('Discount : -Rs.${invoice.discount.toStringAsFixed(2)}');
+    }
+    plain
+      ..writeln('TOTAL: Rs.${finalTotal.toStringAsFixed(2)}')
+      ..writeln('YOU SAVE: Rs.${youSave.toStringAsFixed(2)}')
       ..writeln('Payment: ${invoice.paymentMode.toUpperCase()}');
 
     return await _postRawToPc(
@@ -538,6 +553,7 @@ class PcPrintBridgeService {
       unit: '1kg',
       costPrice: 80.0,
       sellingPrice: 100.0,
+      mrpPrice: 120.0,
     );
     return await sendBillToPc(
       invoice: inv,

@@ -214,16 +214,27 @@ def print_text_gdi_fallback(printer_name: str, text: str) -> None:
     try:
         dc.StartDoc("KiranaPOS Receipt")
         dc.StartPage()
-        font = win32ui.CreateFont({
-            "name": "Consolas",
-            "height": 24,
-            "weight": 500,
-        })
-        dc.SelectObject(font)
+        font_title = win32ui.CreateFont({"name": "Consolas", "height": 34, "weight": 900})
+        font_bold = win32ui.CreateFont({"name": "Consolas", "height": 26, "weight": 800})
+        font_normal = win32ui.CreateFont({"name": "Consolas", "height": 24, "weight": 500})
         y = 30
-        for line in (text or "Kirana POS Test Print").splitlines():
-            dc.TextOut(20, y, line)
-            y += 30
+        lines = (text or "Kirana POS Test Print").splitlines()
+        title_done = False
+        for line in lines:
+            stripped = line.strip()
+            if not title_done and stripped:
+                dc.SelectObject(font_title)
+                dc.TextOut(20, y, line)
+                y += 40
+                title_done = True
+            elif stripped.startswith(("TOTAL:", "GRAND TOTAL:", "YOU SAVE:", "MRP TOTAL:")):
+                dc.SelectObject(font_bold)
+                dc.TextOut(20, y, line)
+                y += 34
+            else:
+                dc.SelectObject(font_normal)
+                dc.TextOut(20, y, line)
+                y += 30
         dc.EndPage()
         dc.EndDoc()
     finally:

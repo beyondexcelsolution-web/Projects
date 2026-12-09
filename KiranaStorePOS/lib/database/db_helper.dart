@@ -86,6 +86,7 @@ class DatabaseHelper {
         unit TEXT NOT NULL DEFAULT 'Packet',
         cost_price REAL NOT NULL,
         selling_price REAL NOT NULL,
+        mrp_price REAL DEFAULT 0.0,
         FOREIGN KEY (invoice_id) REFERENCES invoices (id) ON DELETE CASCADE
       )
     ''');
@@ -398,6 +399,7 @@ class DatabaseHelper {
             final name = (itemRaw['productName'] ?? itemRaw['product_name'] ?? 'Item').toString();
             final qty = ((itemRaw['quantity'] ?? 1) as num).toDouble();
             final sellingPrice = ((itemRaw['sellingPrice'] ?? itemRaw['selling_price'] ?? 0) as num).toDouble();
+            final mrpPrice = ((itemRaw['mrpPrice'] ?? itemRaw['mrp_price'] ?? sellingPrice) as num).toDouble();
             final costPrice = ((itemRaw['costPrice'] ?? itemRaw['cost_price'] ?? 0) as num).toDouble();
             final unit = (itemRaw['unit'] ?? 'Packet').toString();
 
@@ -410,6 +412,7 @@ class DatabaseHelper {
               'unit': unit,
               'cost_price': costPrice,
               'selling_price': sellingPrice,
+              'mrp_price': mrpPrice > 0 ? mrpPrice : sellingPrice,
             });
 
             // Also deduct stock locally for this product if barcode exists
@@ -620,6 +623,7 @@ class DatabaseHelper {
         final name = (itemRaw['productName'] ?? itemRaw['product_name'] ?? 'Item').toString();
         final qty = ((itemRaw['quantity'] ?? 1) as num).toDouble();
         final sellingPrice = ((itemRaw['sellingPrice'] ?? itemRaw['selling_price'] ?? 0) as num).toDouble();
+        final mrpPrice = ((itemRaw['mrpPrice'] ?? itemRaw['mrp_price'] ?? sellingPrice) as num).toDouble();
         final costPrice = ((itemRaw['costPrice'] ?? itemRaw['cost_price'] ?? 0) as num).toDouble();
         final unit = (itemRaw['unit'] ?? 'Packet').toString();
         final productId = (itemRaw['productId'] ?? itemRaw['product_id'] ?? 0) as num;
@@ -632,6 +636,7 @@ class DatabaseHelper {
           'unit': unit,
           'cost_price': costPrice,
           'selling_price': sellingPrice,
+          'mrp_price': mrpPrice > 0 ? mrpPrice : sellingPrice,
         });
         await _adjustStockTxn(
           txn,
@@ -769,12 +774,22 @@ class DatabaseHelper {
 
   Future<List<InvoiceItem>> getInvoiceItems(int invoiceId) async {
     final db = await database;
-    final result = await db.query(
-      'invoice_items',
-      where: 'invoice_id = ?',
-      whereArgs: [invoiceId],
-    );
-    return result.map((e) => InvoiceItem.fromMap(e)).toList();
+    final result = await db.rawQuery('''
+      SELECT
+        it.*,
+        COALESCE(NULLIF(it.mrp_price, 0), p.selling_price, it.selling_price) AS resolved_mrp
+      FROM invoice_items it
+      LEFT JOIN products p ON (it.product_id > 0 AND it.product_id = p.id)
+        OR (it.barcode != '' AND it.barcode = p.barcode)
+      WHERE it.invoice_id = ?
+    ''', [invoiceId]);
+    return result.map((e) {
+      final m = Map<String, dynamic>.from(e);
+      if ((m['mrp_price'] as num?)?.toDouble() == null || ((m['mrp_price'] as num?)?.toDouble() ?? 0) <= 0) {
+        m['mrp_price'] = m['resolved_mrp'];
+      }
+      return InvoiceItem.fromMap(m);
+    }).toList();
   }
 
   // ==================== DASHBOARD & PROFIT/LOSS ====================
@@ -1439,6 +1454,11 @@ class DatabaseHelper {
     }
     try {
       await db.execute("ALTER TABLE purchase_items ADD COLUMN billing_rate_type TEXT DEFAULT 'SKS'");
+    } catch (_) {
+      // Column already exists
+    }
+    try {
+      await db.execute('ALTER TABLE invoice_items ADD COLUMN mrp_price REAL DEFAULT 0.0');
     } catch (_) {
       // Column already exists
     }

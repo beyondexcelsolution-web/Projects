@@ -426,55 +426,141 @@ class _ReceiptScreenState extends State<ReceiptScreen> {
             shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
             child: Padding(
               padding: const EdgeInsets.all(16),
-              child: Column(
-                children: [
-                  Text(_storeName.toUpperCase(), style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
-                  if (_storeAddress.isNotEmpty) Text(_storeAddress, style: const TextStyle(fontSize: 12, color: Colors.grey)),
-                  if (_storePhone.isNotEmpty) Text('Phone: $_storePhone', style: const TextStyle(fontSize: 12, color: Colors.grey)),
-                  const Divider(thickness: 1, height: 24),
-
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              child: Builder(
+                builder: (context) {
+                  final mrpTotal = _items.fold<double>(0.0, (sum, item) => sum + item.mrpSubtotal);
+                  final youSave = (mrpTotal - inv.totalAmount) > 0 ? (mrpTotal - inv.totalAmount) : 0.0;
+                  return Column(
                     children: [
-                      Text('Customer: ${inv.customerName}', style: const TextStyle(fontWeight: FontWeight.w600)),
-                      Text(inv.paymentMode.toUpperCase(), style: const TextStyle(fontWeight: FontWeight.bold, color: Colors.teal)),
-                    ],
-                  ),
-                  const SizedBox(height: 8),
+                      Text(
+                        _storeName.toUpperCase(),
+                        style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w900, letterSpacing: 0.5),
+                        textAlign: TextAlign.center,
+                      ),
+                      if (_storeAddress.isNotEmpty) Text(_storeAddress, style: const TextStyle(fontSize: 12, color: Colors.grey)),
+                      if (_storePhone.isNotEmpty) Text('Phone: $_storePhone', style: const TextStyle(fontSize: 12, color: Colors.grey)),
+                      const Divider(thickness: 1, height: 24),
 
-                  const Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Expanded(flex: 3, child: Text('Item Description', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12))),
-                      Expanded(flex: 1, child: Text('Qty', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12), textAlign: TextAlign.center)),
-                      Expanded(flex: 2, child: Text('Amount', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12), textAlign: TextAlign.right)),
-                    ],
-                  ),
-                  const Divider(thickness: 0.5),
-
-                  ..._items.map((item) {
-                    return Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 4),
-                      child: Row(
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
-                          Expanded(flex: 3, child: Text(item.productName, style: const TextStyle(fontSize: 12))),
-                          Expanded(flex: 1, child: Text('${item.quantity % 1 == 0 ? item.quantity.toInt() : item.quantity}', style: const TextStyle(fontSize: 12), textAlign: TextAlign.center)),
-                          Expanded(flex: 2, child: Text('₹${item.subtotal.toStringAsFixed(2)}', style: const TextStyle(fontSize: 12), textAlign: TextAlign.right)),
+                          Text('Customer: ${inv.customerName}', style: const TextStyle(fontWeight: FontWeight.w600)),
+                          Text(inv.paymentMode.toUpperCase(), style: const TextStyle(fontWeight: FontWeight.bold, color: Colors.teal)),
                         ],
                       ),
-                    );
-                  }),
+                      const SizedBox(height: 8),
 
-                  const Divider(thickness: 1, height: 20),
+                      const Row(
+                        children: [
+                          Expanded(flex: 3, child: Text('Item', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 11.5))),
+                          Expanded(flex: 1, child: Text('Qty', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 11.5), textAlign: TextAlign.center)),
+                          Expanded(flex: 2, child: Text('MRP', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 11.5), textAlign: TextAlign.right)),
+                          Expanded(flex: 2, child: Text('Sale', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 11.5), textAlign: TextAlign.right)),
+                          Expanded(flex: 2, child: Text('Amt', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 11.5), textAlign: TextAlign.right)),
+                        ],
+                      ),
+                      const Divider(thickness: 0.5),
 
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      const Text('GRAND TOTAL:', style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold)),
-                      Text('₹${inv.totalAmount.toStringAsFixed(2)}', style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: Colors.green)),
+                      ..._items.map((item) {
+                        return Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 4),
+                          child: Row(
+                            children: [
+                              Expanded(flex: 3, child: Text(item.productName, style: const TextStyle(fontSize: 11.5))),
+                              Expanded(
+                                flex: 1,
+                                child: Text(
+                                  '${item.quantity % 1 == 0 ? item.quantity.toInt() : item.quantity}',
+                                  style: const TextStyle(fontSize: 11.5),
+                                  textAlign: TextAlign.center,
+                                ),
+                              ),
+                              Expanded(
+                                flex: 2,
+                                child: Text(
+                                  item.effectiveMrp.toStringAsFixed(2),
+                                  style: TextStyle(
+                                    fontSize: 11.5,
+                                    color: Colors.grey.shade700,
+                                    decoration: item.effectiveMrp > item.sellingPrice ? TextDecoration.lineThrough : null,
+                                  ),
+                                  textAlign: TextAlign.right,
+                                ),
+                              ),
+                              Expanded(
+                                flex: 2,
+                                child: Text(
+                                  item.sellingPrice.toStringAsFixed(2),
+                                  style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600),
+                                  textAlign: TextAlign.right,
+                                ),
+                              ),
+                              Expanded(
+                                flex: 2,
+                                child: Text(
+                                  '₹${item.subtotal.toStringAsFixed(2)}',
+                                  style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.bold),
+                                  textAlign: TextAlign.right,
+                                ),
+                              ),
+                            ],
+                          ),
+                        );
+                      }),
+
+                      const Divider(thickness: 1, height: 20),
+
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          const Text('MRP TOTAL:', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: Colors.black54)),
+                          Text('₹${mrpTotal.toStringAsFixed(2)}', style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: Colors.black87)),
+                        ],
+                      ),
+                      if (inv.discount > 0) ...[
+                        const SizedBox(height: 3),
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            const Text('Discount:', style: TextStyle(fontSize: 12.5, color: Colors.orange)),
+                            Text('-₹${inv.discount.toStringAsFixed(2)}', style: const TextStyle(fontSize: 12.5, color: Colors.orange)),
+                          ],
+                        ),
+                      ],
+                      const SizedBox(height: 4),
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          const Text('GRAND TOTAL:', style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold)),
+                          Text('₹${inv.totalAmount.toStringAsFixed(2)}', style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: Colors.green)),
+                        ],
+                      ),
+                      const SizedBox(height: 8),
+                      Container(
+                        width: double.infinity,
+                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                        decoration: BoxDecoration(
+                          color: Colors.green.shade50,
+                          borderRadius: BorderRadius.circular(8),
+                          border: Border.all(color: Colors.green.shade300),
+                        ),
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            Text(
+                              '🎉 YOU SAVE:',
+                              style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: Colors.green.shade900),
+                            ),
+                            Text(
+                              '₹${youSave.toStringAsFixed(2)}',
+                              style: TextStyle(fontSize: 16, fontWeight: FontWeight.w900, color: Colors.green.shade900),
+                            ),
+                          ],
+                        ),
+                      ),
                     ],
-                  ),
-                ],
+                  );
+                },
               ),
             ),
           ),

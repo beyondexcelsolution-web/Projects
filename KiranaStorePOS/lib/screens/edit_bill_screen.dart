@@ -39,6 +39,7 @@ class _EditBillScreenState extends State<EditBillScreen> {
               unit: item.unit,
               costPrice: item.costPrice,
               sellingPrice: item.sellingPrice,
+              mrpPrice: item.mrpPrice,
             ))
         .toList();
   }
@@ -59,6 +60,7 @@ class _EditBillScreenState extends State<EditBillScreen> {
           unit: item.unit,
           costPrice: item.costPrice,
           sellingPrice: item.sellingPrice,
+          mrpPrice: item.mrpPrice,
         );
       }
     });

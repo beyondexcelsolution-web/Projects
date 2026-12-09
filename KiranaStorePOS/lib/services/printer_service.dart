@@ -142,6 +142,9 @@ class PrinterService {
     required String storeAddress,
   }) {
     final pdf = pw.Document();
+    final mrpTotal = items.fold<double>(0.0, (sum, item) => sum + item.mrpSubtotal);
+    final finalTotal = invoice.totalAmount;
+    final youSave = (mrpTotal - finalTotal) > 0 ? (mrpTotal - finalTotal) : 0.0;
 
     pdf.addPage(
       pw.Page(
@@ -150,7 +153,11 @@ class PrinterService {
           return pw.Column(
             crossAxisAlignment: pw.CrossAxisAlignment.center,
             children: [
-              pw.Text(storeName.toUpperCase(), style: pw.TextStyle(fontSize: 12, fontWeight: pw.FontWeight.bold), textAlign: pw.TextAlign.center),
+              pw.Text(
+                storeName.toUpperCase(),
+                style: pw.TextStyle(fontSize: 13.5, fontWeight: pw.FontWeight.bold),
+                textAlign: pw.TextAlign.center,
+              ),
               if (storeAddress.isNotEmpty)
                 pw.Text(storeAddress, style: const pw.TextStyle(fontSize: 7), textAlign: pw.TextAlign.center),
               if (storePhone.isNotEmpty)
@@ -172,11 +179,12 @@ class PrinterService {
               pw.Divider(thickness: 0.5),
 
               pw.Row(
-                mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
                 children: [
-                  pw.Expanded(flex: 3, child: pw.Text('Item', style: pw.TextStyle(fontSize: 7, fontWeight: pw.FontWeight.bold))),
-                  pw.Expanded(flex: 1, child: pw.Text('Qty', style: pw.TextStyle(fontSize: 7, fontWeight: pw.FontWeight.bold), textAlign: pw.TextAlign.center)),
-                  pw.Expanded(flex: 2, child: pw.Text('Amount', style: pw.TextStyle(fontSize: 7, fontWeight: pw.FontWeight.bold), textAlign: pw.TextAlign.right)),
+                  pw.Expanded(flex: 3, child: pw.Text('Item', style: pw.TextStyle(fontSize: 6.5, fontWeight: pw.FontWeight.bold))),
+                  pw.Expanded(flex: 1, child: pw.Text('Qty', style: pw.TextStyle(fontSize: 6.5, fontWeight: pw.FontWeight.bold), textAlign: pw.TextAlign.center)),
+                  pw.Expanded(flex: 2, child: pw.Text('MRP', style: pw.TextStyle(fontSize: 6.5, fontWeight: pw.FontWeight.bold), textAlign: pw.TextAlign.right)),
+                  pw.Expanded(flex: 2, child: pw.Text('Sale', style: pw.TextStyle(fontSize: 6.5, fontWeight: pw.FontWeight.bold), textAlign: pw.TextAlign.right)),
+                  pw.Expanded(flex: 2, child: pw.Text('Amt', style: pw.TextStyle(fontSize: 6.5, fontWeight: pw.FontWeight.bold), textAlign: pw.TextAlign.right)),
                 ],
               ),
               pw.Divider(thickness: 0.3),
@@ -185,11 +193,12 @@ class PrinterService {
                 return pw.Padding(
                   padding: const pw.EdgeInsets.symmetric(vertical: 1.5),
                   child: pw.Row(
-                    mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
                     children: [
-                      pw.Expanded(flex: 3, child: pw.Text(item.productName, style: const pw.TextStyle(fontSize: 7), maxLines: 1)),
-                      pw.Expanded(flex: 1, child: pw.Text('${item.quantity % 1 == 0 ? item.quantity.toInt() : item.quantity}', style: const pw.TextStyle(fontSize: 7), textAlign: pw.TextAlign.center)),
-                      pw.Expanded(flex: 2, child: pw.Text('Rs. ${item.subtotal.toStringAsFixed(2)}', style: const pw.TextStyle(fontSize: 7), textAlign: pw.TextAlign.right)),
+                      pw.Expanded(flex: 3, child: pw.Text(item.productName, style: const pw.TextStyle(fontSize: 6.5), maxLines: 2)),
+                      pw.Expanded(flex: 1, child: pw.Text('${item.quantity % 1 == 0 ? item.quantity.toInt() : item.quantity}', style: const pw.TextStyle(fontSize: 6.5), textAlign: pw.TextAlign.center)),
+                      pw.Expanded(flex: 2, child: pw.Text(item.effectiveMrp.toStringAsFixed(2), style: const pw.TextStyle(fontSize: 6.5), textAlign: pw.TextAlign.right)),
+                      pw.Expanded(flex: 2, child: pw.Text(item.sellingPrice.toStringAsFixed(2), style: const pw.TextStyle(fontSize: 6.5), textAlign: pw.TextAlign.right)),
+                      pw.Expanded(flex: 2, child: pw.Text(item.subtotal.toStringAsFixed(2), style: pw.TextStyle(fontSize: 6.5, fontWeight: pw.FontWeight.bold), textAlign: pw.TextAlign.right)),
                     ],
                   ),
                 );
@@ -199,10 +208,42 @@ class PrinterService {
               pw.Row(
                 mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
                 children: [
-                  pw.Text('GRAND TOTAL:', style: pw.TextStyle(fontSize: 10, fontWeight: pw.FontWeight.bold)),
-                  pw.Text('Rs. ${invoice.totalAmount.toStringAsFixed(2)}', style: pw.TextStyle(fontSize: 10, fontWeight: pw.FontWeight.bold)),
+                  pw.Text('MRP TOTAL:', style: const pw.TextStyle(fontSize: 8)),
+                  pw.Text('Rs. ${mrpTotal.toStringAsFixed(2)}', style: const pw.TextStyle(fontSize: 8)),
                 ],
               ),
+              if (invoice.discount > 0)
+                pw.Row(
+                  mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+                  children: [
+                    pw.Text('Discount:', style: const pw.TextStyle(fontSize: 7.5)),
+                    pw.Text('-Rs. ${invoice.discount.toStringAsFixed(2)}', style: const pw.TextStyle(fontSize: 7.5)),
+                  ],
+                ),
+              pw.Row(
+                mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+                children: [
+                  pw.Text('GRAND TOTAL:', style: pw.TextStyle(fontSize: 10, fontWeight: pw.FontWeight.bold)),
+                  pw.Text('Rs. ${finalTotal.toStringAsFixed(2)}', style: pw.TextStyle(fontSize: 10, fontWeight: pw.FontWeight.bold)),
+                ],
+              ),
+              pw.SizedBox(height: 3),
+              pw.Container(
+                width: double.infinity,
+                padding: const pw.EdgeInsets.symmetric(vertical: 2.5, horizontal: 4),
+                decoration: pw.BoxDecoration(
+                  border: pw.Border.all(color: PdfColors.black, width: 0.6),
+                  borderRadius: const pw.BorderRadius.all(pw.Radius.circular(2)),
+                ),
+                child: pw.Row(
+                  mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+                  children: [
+                    pw.Text('YOU SAVE:', style: pw.TextStyle(fontSize: 8.5, fontWeight: pw.FontWeight.bold)),
+                    pw.Text('Rs. ${youSave.toStringAsFixed(2)}', style: pw.TextStyle(fontSize: 8.5, fontWeight: pw.FontWeight.bold)),
+                  ],
+                ),
+              ),
+              pw.SizedBox(height: 3),
               pw.Row(
                 mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
                 children: [
