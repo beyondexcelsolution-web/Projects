@@ -1,56 +1,62 @@
 {
-  "version": "1.0.3",
-  "version_code": 103,
-  "release_date": "03-Dec-2026",
-  "title": "v1.0.3 \u2014 Bank QR, Sign/Stamp, Auto Prefixes, Bulk Excel Import & Direct PDF Share",
-  "summary": "Major client update: UPI QR Code & Bank Branch settings, Authorised Signatory (Signature & Company Stamp upload with position controls), Automatic SFM/INV, SFM/DLC, SFM/QUA, SFM/PUR, SFM/EXP numbering, Bulk Excel Import for Sales/Purchases/Expenses, Direct PDF Share on WhatsApp for all 5 documents, Bank Details hidden on Purchase & Expense vouchers, fixed Purchase/Edit/Share buttons, and permanent delete fix.",
+  "version": "1.0.4",
+  "version_code": 104,
+  "release_date": "09-Dec-2026",
+  "title": "v1.0.4 — Expense Master, Purchase #1 Voucher Layout, Auto Backup & Select All/Edit/Delete",
+  "summary": "Client update: 25 Production & Overhead Expense Categories with editable Expense Master, Purchase Invoice #1 format for Purchase & Expense vouchers (without Bank/QR/Signatory), Select All / Edit / Bulk Delete across every page & report, aligned Vendors KPI cards, and Automatic Daily Local ZIP Backup + 1-Click Restore.",
   "highlights": [
     {
       "category": "feature",
       "badge": "New",
-      "title": "Invoice Bank Details + Branch + UPI QR Code & Sign/Stamp",
-      "detail": "Upload UPI QR Code (or auto-generate from UPI ID), Signature, and Company Stamp once in Admin Settings with X/Y/Size/Opacity positioning \u2014 automatically prints on Invoices, Challans & Quotations."
+      "title": "Expense Master & 25 Mushroom Production Categories",
+      "detail": "Pre-loaded all 25 categories (Production Material, Compost Making, Casing Soil, Spawn Purchase, Salaries, Maintenance, Packing, etc.) plus full custom category creation and editing."
     },
     {
       "category": "feature",
       "badge": "New",
-      "title": "Bulk Excel Import (Sales, Purchases & Expenses)",
-      "detail": "Download ready-to-use Excel templates (.xlsx), fill bulk entries, and upload to import all rows automatically with auto-calculated totals and sequential SFM prefixes."
+      "title": "Select All, Edit & Bulk Delete on Every Page",
+      "detail": "Added Select All checkboxes, Bulk Edit/Delete action bar, and single-row Edit & Delete across Vendors, Ledger, Quotations, Challans, Invoices, Purchases, Expenses, Day Book, Avg Sheet, Expense Master & all Report tabs, plus equal-height Vendor summary cards."
     },
     {
       "category": "feature",
       "badge": "New",
-      "title": "Direct PDF Share on WhatsApp (All 5 Modules)",
-      "detail": "Generate and share crisp A4 PDFs directly instead of plain text for Invoice, Purchase, Expense, Delivery Challan, and Quotation \u2014 with Bank Details hidden on Purchase & Expense vouchers."
+      "title": "Automatic Daily Local ZIP Backup & 1-Click Restore",
+      "detail": "Creates daily SilverFresh_YYYY-MM-DD.zip and SilverFresh_Latest.zip snapshots in one local folder using SQLite online backup with 30-day retention and instant ZIP/DB restore."
     },
     {
-      "category": "fix",
-      "badge": "Bug Fix",
-      "title": "Automatic SFM Prefixes, Purchase Edit & Permanent Delete Fix",
-      "detail": "Auto-filled SFM/INV/, SFM/DLC/, SFM/QUA/, SFM/PUR/, SFM/EXP/ numbers across all modals; fixed Edit & WhatsApp buttons; deleted old data now stays permanently deleted with 1-Click Fresh Start."
+      "category": "improvement",
+      "badge": "Format",
+      "title": "Purchase Invoice #1 Format on Purchase & Expense Vouchers",
+      "detail": "Updated Purchase & Expense printouts and PDFs to show BILL FROM, Address, PAID AMOUNT, and full-width Terms without Bank Details, QR Code, or Signatory."
     }
   ],
   "download_url": "https://raw.githubusercontent.com/beyondexcelsolution-web/Projects/main/SilverFreshMushroom/installer_output/Silver_Green_Mushroom_Demo_Setup.exe",
-  "filesize_bytes": 44979969,
+  "filesize_bytes": 45004043,
   "filesize_mb": "42.9 MB",
   "mandatory": false,
   "history": [
     {
+      "version": "1.0.3",
+      "release_date": "03-Dec-2026",
+      "title": "v1.0.3 — Bank QR, Sign/Stamp, Auto Prefixes, Bulk Excel Import & Direct PDF Share",
+      "summary": "UPI QR Code & Bank Branch settings, Authorised Signatory & Stamp with positioning, Automatic SFM numbering, Bulk Excel Import, Direct PDF Share on WhatsApp, Bank Details hidden on Purchase/Expense, and permanent delete fix."
+    },
+    {
       "version": "1.0.2",
       "release_date": "01-Dec-2026",
-      "title": "v1.0.2 \u2014 15-Day Demo, Bank Settings, Avg Sheet, Day Book & Unified Reports",
+      "title": "v1.0.2 — 15-Day Demo, Bank Settings, Avg Sheet, Day Book & Unified Reports",
       "summary": "15-day demo trial, Bank Account Settings, Daily Average Sheet, Day Book Report, Item-Wise search & export, Party Opening Balance, and unified letterhead reports."
     },
     {
       "version": "1.0.1",
       "release_date": "29-Nov-2026",
-      "title": "v1.0.1 \u2014 Silver Green Mushroom",
+      "title": "v1.0.1 — Silver Green Mushroom",
       "summary": "The setup is now named Silver Green Mushroom. Cleaner header without horizontal scrollbar."
     },
     {
       "version": "1.0.0",
       "release_date": "28-Nov-2026",
-      "title": "v1.0.0 \u2014 First demo release",
+      "title": "v1.0.0 — First demo release",
       "summary": "Dashboard, vendors, ledger, quotation, challan, invoice, purchase, expense and reports."
     }
   ]
