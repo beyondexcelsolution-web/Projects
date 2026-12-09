@@ -180,12 +180,6 @@
   window.addEventListener('beforeinstallprompt', (e) => {
     e.preventDefault();
     deferredInstallPrompt = e;
-    // Auto-sync silently on boot if developer pre-configured cloud database in config.js
-    const cfg = getCloudConfig();
-    if (cfg.url && cfg.key && navigator.onLine) {
-      await syncWithCloud(true);
-    }
-
     render();
   });
 
@@ -572,13 +566,7 @@
     if (!navigator.onLine) {
       state.syncStatus = 'offline';
       if (!silent) showToast('Offline — Data safely saved on phone');
-      // Auto-sync silently on boot if developer pre-configured cloud database in config.js
-    const cfg = getCloudConfig();
-    if (cfg.url && cfg.key && navigator.onLine) {
-      await syncWithCloud(true);
-    }
-
-    render();
+      render();
       return { ok: false, reason: 'offline' };
     }
     if (syncRunning) return { ok: false, reason: 'busy' };
@@ -657,24 +645,12 @@
       state.syncStatus = 'synced';
       state.lastCloudSync = nowTs();
       if (!silent) showToast('✓ All devices synced');
-      // Auto-sync silently on boot if developer pre-configured cloud database in config.js
-    const cfg = getCloudConfig();
-    if (cfg.url && cfg.key && navigator.onLine) {
-      await syncWithCloud(true);
-    }
-
-    render();
+      render();
       return { ok: true };
     } catch (err) {
       state.syncStatus = 'error';
       if (!silent) showToast('Saved locally — will retry sync');
-      // Auto-sync silently on boot if developer pre-configured cloud database in config.js
-    const cfg = getCloudConfig();
-    if (cfg.url && cfg.key && navigator.onLine) {
-      await syncWithCloud(true);
-    }
-
-    render();
+      render();
       return { ok: false, error: err && err.message };
     } finally {
       syncRunning = false;
@@ -802,12 +778,6 @@
     persistDb();
     window.open('https://wa.me/' + phone + '?text=' + encodeURIComponent(msg), '_blank');
     showToast('WhatsApp Thank You opened!');
-    // Auto-sync silently on boot if developer pre-configured cloud database in config.js
-    const cfg = getCloudConfig();
-    if (cfg.url && cfg.key && navigator.onLine) {
-      await syncWithCloud(true);
-    }
-
     render();
   }
 
@@ -1801,12 +1771,6 @@
     } else {
       state.modal = { type:'new-visit', step:1, isNewCust:false, custId:null, custSearch:'', newName:'', newPhone:'', newNotes:'', svcCat:'All', svcSearch:'', items:[], notes:'' };
     }
-    // Auto-sync silently on boot if developer pre-configured cloud database in config.js
-    const cfg = getCloudConfig();
-    if (cfg.url && cfg.key && navigator.onLine) {
-      await syncWithCloud(true);
-    }
-
     render();
   }
 
@@ -1818,12 +1782,6 @@
       discType: v.discount_type || 'none', discVal: v.discount_value ? String(v.discount_value) : '',
       payMode: v.payment_mode || 'cash', splitCash: v.cash_amount ? String(v.cash_amount) : '', upiRef: v.upi_ref || ''
     };
-    // Auto-sync silently on boot if developer pre-configured cloud database in config.js
-    const cfg = getCloudConfig();
-    if (cfg.url && cfg.key && navigator.onLine) {
-      await syncWithCloud(true);
-    }
-
     render();
   }
 
@@ -1834,13 +1792,7 @@
     if (t.dataset.input) {
       state[t.dataset.input] = t.value;
       const pos = t.selectionStart, key = t.dataset.input;
-      // Auto-sync silently on boot if developer pre-configured cloud database in config.js
-    const cfg = getCloudConfig();
-    if (cfg.url && cfg.key && navigator.onLine) {
-      await syncWithCloud(true);
-    }
-
-    render();
+      render();
       const el = document.querySelector('[data-input="'+key+'"]');
       if (el) { el.focus(); try { el.setSelectionRange(pos, pos); } catch(err){} }
       return;
@@ -1850,13 +1802,7 @@
       const mf = t.dataset.mfield;
       if (['custSearch','svcSearch','discVal','splitCash'].includes(mf)) {
         const pos = t.selectionStart;
-        // Auto-sync silently on boot if developer pre-configured cloud database in config.js
-    const cfg = getCloudConfig();
-    if (cfg.url && cfg.key && navigator.onLine) {
-      await syncWithCloud(true);
-    }
-
-    render();
+        render();
         const el = document.querySelector('[data-mfield="'+mf+'"]');
         if (el) { el.focus(); try { el.setSelectionRange(pos, pos); } catch(err){} }
       }
@@ -1922,13 +1868,7 @@
     if (act === 'toggle-id') {
       const id = el.dataset.id, i = state.selIds.indexOf(id);
       if (i >= 0) state.selIds.splice(i,1); else state.selIds.push(id);
-      // Auto-sync silently on boot if developer pre-configured cloud database in config.js
-    const cfg = getCloudConfig();
-    if (cfg.url && cfg.key && navigator.onLine) {
-      await syncWithCloud(true);
-    }
-
-    render(); return;
+      render(); return;
     }
     if (act === 'bulk-delete') {
       if (!can('can_delete') || !state.selIds.length) return;
@@ -1975,25 +1915,13 @@
         const techs = getEmployees(true).filter(e=>['Beautician','Owner','Manager'].includes(e.role));
         state.modal.items.push({ service_id:s.sync_id, service_name:s.name, price:s.price, quantity:1, staff_name:techs[0]?techs[0].name:'', helper_name:'', item_status:'pending' });
       }
-      // Auto-sync silently on boot if developer pre-configured cloud database in config.js
-    const cfg = getCloudConfig();
-    if (cfg.url && cfg.key && navigator.onLine) {
-      await syncWithCloud(true);
-    }
-
-    render(); return;
+      render(); return;
     }
     if (act === 'nv-qty') {
       const idx = Number(el.dataset.idx);
       state.modal.items[idx].quantity += Number(el.dataset.delta);
       if (state.modal.items[idx].quantity <= 0) state.modal.items.splice(idx,1);
-      // Auto-sync silently on boot if developer pre-configured cloud database in config.js
-    const cfg = getCloudConfig();
-    if (cfg.url && cfg.key && navigator.onLine) {
-      await syncWithCloud(true);
-    }
-
-    render(); return;
+      render(); return;
     }
     if (act === 'nv-tech') { state.modal.items[Number(el.dataset.idx)].staff_name = el.dataset.name; render(); return; }
     if (act === 'nv-helper') { state.modal.items[Number(el.dataset.idx)].helper_name = el.dataset.name; render(); return; }
@@ -2047,13 +1975,7 @@
     if (act === 'vd-pay-mode') {
       state.modal.payMode = el.dataset.val;
       if (el.dataset.val==='cash_upi' && !state.modal.splitCash) state.modal.splitCash = String(Math.floor(Number(el.dataset.tot)/2));
-      // Auto-sync silently on boot if developer pre-configured cloud database in config.js
-    const cfg = getCloudConfig();
-    if (cfg.url && cfg.key && navigator.onLine) {
-      await syncWithCloud(true);
-    }
-
-    render(); return;
+      render(); return;
     }
     if (act === 'vd-confirm-pay') {
       const m = state.modal, v = qOne('SELECT * FROM visits WHERE sync_id=?', [el.dataset.id]);
@@ -2134,13 +2056,7 @@
       state.modal = row
         ? { type:'galla-form', sync_id:row.sync_id, date:row.date, empName:row.employee_name, opening_cash:row.opening_cash, closing_cash:row.closing_cash_returned!=null?row.closing_cash_returned:(cm?row.expected_cash:''), markClosed:cm||row.status==='closed', notes:row.notes||'' }
         : { type:'galla-form', date:todayISO(), empName:defE.name||'Staff', opening_cash:'', closing_cash:'', markClosed:false, notes:'' };
-      // Auto-sync silently on boot if developer pre-configured cloud database in config.js
-    const cfg = getCloudConfig();
-    if (cfg.url && cfg.key && navigator.onLine) {
-      await syncWithCloud(true);
-    }
-
-    render(); return;
+      render(); return;
     }
     if (act === 'gf-emp') { state.modal.empName = el.dataset.name; render(); return; }
     if (act === 'gf-toggle-close') { state.modal.markClosed = !state.modal.markClosed; render(); return; }
@@ -2158,13 +2074,7 @@
     if (act === 'open-exp-form') {
       const row = el.dataset.id ? qOne('SELECT * FROM expenses WHERE sync_id=?', [el.dataset.id]) : null;
       state.modal = row ? { type:'exp-form', sync_id:row.sync_id, date:row.date, title:row.title, amount:row.amount, category:row.category, payMode:row.payment_mode, notes:row.notes } : { type:'exp-form', date:todayISO(), title:'', amount:'', category:'Supplies', payMode:'cash_galla', notes:'' };
-      // Auto-sync silently on boot if developer pre-configured cloud database in config.js
-    const cfg = getCloudConfig();
-    if (cfg.url && cfg.key && navigator.onLine) {
-      await syncWithCloud(true);
-    }
-
-    render(); return;
+      render(); return;
     }
     if (act === 'ef-cat') { state.modal.category = el.dataset.val; render(); return; }
     if (act === 'ef-pay') { state.modal.payMode = el.dataset.val; render(); return; }
@@ -2192,13 +2102,7 @@
       state.modal = row
         ? { type:'emp-form', sync_id:row.sync_id, emp_code:row.emp_code, pin:row.pin, name:row.name, phone:row.phone, role:row.role, is_active:row.is_active, permissions:Object.assign({},row.permissions) }
         : { type:'emp-form', emp_code:'EMP0'+(all.length+1), pin:String(Math.floor(1000+Math.random()*9000)), name:'', phone:'', role:'Beautician', is_active:1, permissions:Object.assign({},DEFAULT_PERMS.Beautician) };
-      // Auto-sync silently on boot if developer pre-configured cloud database in config.js
-    const cfg = getCloudConfig();
-    if (cfg.url && cfg.key && navigator.onLine) {
-      await syncWithCloud(true);
-    }
-
-    render(); return;
+      render(); return;
     }
     if (act === 'em-role') { state.modal.role = el.dataset.val; state.modal.permissions = Object.assign({}, DEFAULT_PERMS[el.dataset.val]); render(); return; }
     if (act === 'em-active') { state.modal.is_active = state.modal.is_active ? 0 : 1; render(); return; }
