@@ -415,10 +415,20 @@ class MainActivity: FlutterActivity() {
                 }
                 "installApk" -> {
                     val filePath = call.argument<String>("filePath") ?: ""
-                    val apkFile = File(filePath)
+                    var apkFile = File(filePath)
                     if (!apkFile.exists() || apkFile.length() == 0L) {
-                        result.error("APK_NOT_FOUND", "Downloaded APK file nahi mili.", null)
-                        return@setMethodCallHandler
+                        val candidates = listOfNotNull(
+                            File(filesDir, "KiranaStore_Update.apk"),
+                            File(cacheDir, "KiranaStore_Update.apk"),
+                            getExternalFilesDir(null)?.let { File(it, "KiranaStore_Update.apk") }
+                        )
+                        val found = candidates.firstOrNull { it.exists() && it.length() > 1024L * 1024L }
+                        if (found != null) {
+                            apkFile = found
+                        } else {
+                            result.error("APK_NOT_FOUND", "Downloaded APK file nahi mili. Dobara Download dabayein.", null)
+                            return@setMethodCallHandler
+                        }
                     }
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !packageManager.canRequestPackageInstalls()) {
                         try {

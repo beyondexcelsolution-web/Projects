@@ -1,14 +1,14 @@
 {
     "app_name": "Kirana Store POS",
-    "version": "1.4.3",
-    "version_code": 10,
+    "version": "1.4.4",
+    "version_code": 11,
     "release_date": "09-Dec-2026",
     "changes": [
-        "Store / Company Name now prints in dark BOLD & extra-clear header on Thermal Bills, PDF, and Screen Receipt",
-        "Added MRP and Sale Price columns alongside Qty and Amount on every printed & screen bill",
-        "Added bottom MRP TOTAL, GRAND TOTAL, and highlighted YOU SAVE amount (MRP Total minus Sale Total)"
+        "Fixed 'APK_NOT_FOUND' error in In-App Updater by saving update APK in persistent storage with fallback path search",
+        "Store / Company Name prints in dark BOLD & extra-clear header on Thermal Bills, PDF, and Screen Receipt",
+        "Added MRP & Sale Price columns plus MRP TOTAL, GRAND TOTAL, and highlighted YOU SAVE on every bill"
     ],
     "download_url": "https://raw.githubusercontent.com/beyondexcelsolution-web/Projects/main/KiranaStorePOS/installer_output/KiranaStore_Demo.apk",
-    "filesize_bytes": 53791912,
+    "filesize_bytes": 53799747,
     "filesize_mb": "51.3 MB"
 }

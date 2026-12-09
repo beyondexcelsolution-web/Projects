@@ -43,8 +43,8 @@ class AppUpdateService {
   static const String versionJsonUrl =
       'https://raw.githubusercontent.com/beyondexcelsolution-web/Projects/main/KiranaStorePOS/version.json';
 
-  static const String fallbackVersion = '1.4.3';
-  static const int fallbackVersionCode = 10;
+  static const String fallbackVersion = '1.4.4';
+  static const int fallbackVersionCode = 11;
 
   /// Reads the actually installed APK versionName & versionCode from Android PackageManager.
   static Future<LocalAppVersion> getInstalledVersion() async {
@@ -145,7 +145,8 @@ class AppUpdateService {
     }
   }
 
-  /// Downloads the latest APK file with streaming progress into temporary cache directory.
+  /// Downloads the latest APK file with streaming progress into persistent app files directory
+  /// (unlike cacheDir, Android OS cleaners do not wipe filesDir while granting Install permission).
   static Future<String> downloadApk(
     String url, {
     required void Function(int received, int total) onProgress,
@@ -153,8 +154,16 @@ class AppUpdateService {
   }) async {
     HttpClient? client;
     try {
-      final tempDir = await getTemporaryDirectory();
-      final destFile = File('${tempDir.path}/KiranaStore_Update.apk');
+      Directory saveDir;
+      try {
+        saveDir = await getApplicationSupportDirectory();
+      } catch (_) {
+        saveDir = await getTemporaryDirectory();
+      }
+      if (!await saveDir.exists()) {
+        await saveDir.create(recursive: true);
+      }
+      final destFile = File('${saveDir.path}/KiranaStore_Update.apk');
       if (await destFile.exists()) {
         await destFile.delete();
       }

@@ -1,4 +1,6 @@
+import 'dart:io';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import '../services/app_update_service.dart';
 
 class AppUpdateScreen extends StatefulWidget {
@@ -102,6 +104,17 @@ class _AppUpdateScreenState extends State<AppUpdateScreen> {
   }
 
   Future<void> _triggerInstall(String path) async {
+    final apkFile = File(path);
+    if (!await apkFile.exists() || await apkFile.length() < 1024 * 1024) {
+      if (!mounted) return;
+      setState(() {
+        _isInstalling = false;
+        _downloadedApkPath = null;
+        _error = 'Downloaded APK file phone memory se hat gayi hai. Kripya dubara Download & Update par tap karein.';
+      });
+      return;
+    }
+
     setState(() {
       _isInstalling = true;
       _error = null;
@@ -136,6 +149,15 @@ class _AppUpdateScreenState extends State<AppUpdateScreen> {
           ),
         );
       }
+    } on PlatformException catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _isInstalling = false;
+        if (e.code == 'APK_NOT_FOUND') {
+          _downloadedApkPath = null;
+        }
+        _error = e.message ?? e.code;
+      });
     } catch (e) {
       if (!mounted) return;
       setState(() {
