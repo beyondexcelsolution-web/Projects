@@ -1,0 +1,2229 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-status-bar-style" content="default" />
+<meta name="apple-mobile-web-app-title" content="AuraGlow" />
+<meta name="theme-color" content="#FAF7F5" />
+<link rel="manifest" href="./manifest.json" />
+<link rel="apple-touch-icon" href="./icon-192.png" />
+<title>AuraGlow Beauty Parlour</title>
+<style>
+  :root {
+    --bg: #FAF7F5; --surface: #FFFFFF; --surface-alt: #FDF4F5; --surface-gold: #FCF7EE;
+    --primary: #B55D6D; --primary-dark: #8F3F50; --primary-light: #FBEFF1; --primary-border: #EED4D9;
+    --gold: #C49245; --gold-border: #EBD9B7;
+    --text: #2E2326; --text-sec: #6F5D62; --text-muted: #9B898E;
+    --border: #EFE4E6; --border-strong: #DFCDD0;
+    --waiting-bg: #FEF5E4; --waiting-tx: #B4690E;
+    --prog-bg: #F3EBFF; --prog-tx: #6D28D9;
+    --ready-bg: #E6F4FA; --ready-tx: #0B69A3;
+    --ok-bg: #E7F6EC; --ok-tx: #1A7A42;
+    --err-bg: #FDECEC; --err-tx: #C53030;
+    --wa: #128C7E;
+    --shadow: 0 3px 12px rgba(143, 63, 80, 0.07);
+    --shadow-lg: 0 8px 22px rgba(143, 63, 80, 0.14);
+    --safe-top: env(safe-area-inset-top, 0px);
+    --safe-bottom: env(safe-area-inset-bottom, 0px);
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body {
+    margin: 0; padding: 0; height: 100%; background: var(--bg); color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    -webkit-font-smoothing: antialiased; color-scheme: light only;
+  }
+  body { display: flex; justify-content: center; background: #F3ECE9; }
+  #app {
+    width: 100%; max-width: 480px; height: 100%; min-height: 100dvh;
+    background: var(--bg); display: flex; flex-direction: column; position: relative; overflow: hidden;
+    box-shadow: 0 0 32px rgba(143,63,80,0.08);
+  }
+  button, input, select, textarea { font-family: inherit; }
+  button { cursor: pointer; border: none; background: none; }
+  .header {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: calc(12px + var(--safe-top)) 16px 12px;
+    background: var(--bg); border-bottom: 1px solid var(--border); flex-shrink: 0; gap: 10px;
+  }
+  .header-left { display: flex; align-items: center; gap: 10px; min-width: 0; flex: 1; }
+  .back-btn {
+    width: 36px; height: 36px; border-radius: 12px; background: var(--surface);
+    border: 1px solid var(--border); color: var(--primary-dark);
+    font-size: 18px; font-weight: 800; display: flex; align-items: center; justify-content: center; flex-shrink: 0;
+  }
+  .h-title { font-size: 19px; font-weight: 800; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .h-sub { font-size: 11.5px; color: var(--text-sec); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .screen { flex: 1; overflow-y: auto; -webkit-overflow-scrolling: touch; padding: 14px 16px 28px; }
+  .card {
+    background: var(--surface); border-radius: 18px; padding: 15px;
+    border: 1px solid var(--border); box-shadow: var(--shadow); margin-bottom: 11px;
+  }
+  .card.selected { border-color: var(--primary); background: var(--surface-alt); }
+  .card.gold { background: var(--surface-gold); border-color: var(--gold-border); }
+  .card.blush { background: var(--surface-alt); border-color: var(--primary-border); }
+  .card.clickable { cursor: pointer; transition: transform .08s ease; }
+  .card.clickable:active { transform: scale(0.99); }
+  .btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 12px 16px; border-radius: 14px; font-size: 13.5px; font-weight: 700; }
+  .btn:active { opacity: 0.85; }
+  .btn-primary { background: var(--primary-dark); color: #fff; box-shadow: var(--shadow); }
+  .btn-rose { background: var(--primary); color: #fff; box-shadow: var(--shadow); }
+  .btn-wa { background: var(--wa); color: #fff; box-shadow: var(--shadow); }
+  .btn-ok { background: var(--ok-tx); color: #fff; }
+  .btn-warn { background: var(--waiting-tx); color: #fff; }
+  .btn-danger { background: var(--err-tx); color: #fff; }
+  .btn-sec { background: var(--primary-light); color: var(--primary-dark); border: 1px solid var(--primary-border); }
+  .btn-sm { padding: 8px 12px; font-size: 12px; border-radius: 11px; }
+  .btn-full { width: 100%; }
+  .btn:disabled { opacity: 0.45; cursor: not-allowed; }
+  .badge { display: inline-flex; align-items: center; gap: 4px; padding: 3px 9px; border-radius: 999px; font-size: 11px; font-weight: 700; white-space: nowrap; }
+  .b-waiting { background: var(--waiting-bg); color: var(--waiting-tx); }
+  .b-progress { background: var(--prog-bg); color: var(--prog-tx); }
+  .b-ready { background: var(--ready-bg); color: var(--ready-tx); }
+  .b-ok { background: var(--ok-bg); color: var(--ok-tx); }
+  .b-err { background: var(--err-bg); color: var(--err-tx); }
+  .b-rose { background: var(--primary-light); color: var(--primary-dark); }
+  .field { margin-bottom: 12px; }
+  .field label { display: block; font-size: 12px; font-weight: 700; color: var(--text-sec); margin-bottom: 5px; }
+  .input { width: 100%; background: var(--bg); border: 1px solid var(--border-strong); border-radius: 13px; padding: 11px 13px; font-size: 14px; color: var(--text); outline: none; }
+  .input:focus { border-color: var(--primary); background: #fff; }
+  textarea.input { min-height: 76px; resize: vertical; }
+  .helper { font-size: 11px; color: var(--text-muted); margin-top: 4px; }
+  .search-wrap { display: flex; align-items: center; gap: 8px; background: var(--surface); border: 1px solid var(--border); border-radius: 13px; padding: 0 12px; height: 44px; margin-bottom: 10px; }
+  .search-wrap input { flex: 1; border: none; outline: none; font-size: 14px; color: var(--text); background: transparent; }
+  .segment { display: flex; gap: 4px; background: var(--primary-light); border-radius: 14px; padding: 4px; margin-bottom: 12px; }
+  .seg-btn { flex: 1; padding: 9px 8px; border-radius: 11px; font-size: 12.5px; font-weight: 700; color: var(--primary-dark); text-align: center; }
+  .seg-btn.active { background: var(--primary-dark); color: #fff; }
+  .chips { display: flex; gap: 7px; overflow-x: auto; padding-bottom: 6px; margin-bottom: 8px; scrollbar-width: none; }
+  .chips::-webkit-scrollbar { display: none; }
+  .chip { padding: 7px 13px; border-radius: 999px; font-size: 12px; font-weight: 600; background: var(--surface); color: var(--text-sec); border: 1px solid var(--border-strong); white-space: nowrap; flex-shrink: 0; }
+  .chip.active { background: var(--primary-dark); color: #fff; border-color: var(--primary-dark); }
+  .chip.gold-active { background: var(--gold); color: #fff; border-color: var(--gold); }
+  .row { display: flex; align-items: center; gap: 10px; }
+  .row-between { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+  .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .grid-3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; }
+  .grid-4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+  .stat-card { background: var(--surface); border-radius: 16px; padding: 13px; border: 1px solid var(--border); box-shadow: var(--shadow); cursor: pointer; }
+  .stat-ico { width: 34px; height: 34px; border-radius: 11px; display: flex; align-items: center; justify-content: center; font-size: 16px; margin-bottom: 8px; }
+  .stat-lbl { font-size: 10.5px; font-weight: 700; color: var(--text-sec); text-transform: uppercase; letter-spacing: .4px; }
+  .stat-val { font-size: 19px; font-weight: 800; color: var(--text); margin-top: 2px; }
+  .stat-sub { font-size: 11px; color: var(--text-muted); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .hero-cta { display: flex; align-items: center; gap: 12px; background: linear-gradient(135deg, #8F3F50, #B55D6D); color: #fff; border-radius: 20px; padding: 16px; margin-bottom: 16px; box-shadow: var(--shadow-lg); cursor: pointer; }
+  .hero-ico { width: 46px; height: 46px; border-radius: 15px; background: rgba(255,255,255,0.2); display: flex; align-items: center; justify-content: center; font-size: 22px; flex-shrink: 0; }
+  .q-tile { background: var(--surface); border-radius: 14px; padding: 11px 5px; border: 1px solid var(--border); box-shadow: var(--shadow); display: flex; flex-direction: column; align-items: center; gap: 6px; cursor: pointer; }
+  .q-ico { width: 38px; height: 38px; border-radius: 13px; display: flex; align-items: center; justify-content: center; font-size: 18px; }
+  .q-lbl { font-size: 10.5px; font-weight: 700; color: var(--text); text-align: center; }
+  .sel-idle { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
+  .sel-active { display: flex; align-items: center; justify-content: space-between; gap: 8px; background: var(--primary-light); border: 1px solid var(--primary-border); border-radius: 13px; padding: 8px 11px; margin-bottom: 10px; }
+  .tabbar { display: flex; background: var(--surface); border-top: 1px solid var(--border); padding: 6px 6px calc(6px + var(--safe-bottom)); flex-shrink: 0; box-shadow: 0 -2px 10px rgba(143,63,80,0.05); }
+  .tab-btn { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 2px 0; }
+  .tab-pill { padding: 4px 14px; border-radius: 999px; font-size: 18px; line-height: 1.1; }
+  .tab-btn.active .tab-pill { background: var(--primary-light); }
+  .tab-lbl { font-size: 10.5px; font-weight: 600; color: var(--text-muted); }
+  .tab-btn.active .tab-lbl { color: var(--primary-dark); font-weight: 800; }
+  .modal-bg { position: fixed; inset: 0; background: rgba(46, 35, 38, 0.38); display: flex; justify-content: center; align-items: flex-end; z-index: 100; }
+  .modal-sheet { width: 100%; max-width: 480px; max-height: 92dvh; background: var(--surface); border-radius: 24px 24px 0 0; display: flex; flex-direction: column; overflow: hidden; }
+  .modal-head { display: flex; align-items: center; justify-content: space-between; padding: 16px 18px 12px; border-bottom: 1px solid var(--border); flex-shrink: 0; }
+  .modal-body { flex: 1; overflow-y: auto; padding: 16px 18px 20px; -webkit-overflow-scrolling: touch; }
+  .modal-foot { padding: 12px 18px calc(12px + var(--safe-bottom)); border-top: 1px solid var(--border); background: var(--surface); flex-shrink: 0; }
+  .close-x { width: 32px; height: 32px; border-radius: 50%; background: var(--bg); color: var(--text-sec); font-size: 18px; font-weight: 700; }
+  .stepper { display: flex; align-items: center; justify-content: space-between; background: var(--bg); border: 1px solid var(--border); border-radius: 14px; padding: 11px 10px; margin-bottom: 14px; }
+  .step-node { display: flex; flex-direction: column; align-items: center; width: 62px; }
+  .step-dot { width: 24px; height: 24px; border-radius: 50%; background: var(--border-strong); color: #fff; font-size: 11px; font-weight: 800; display: flex; align-items: center; justify-content: center; }
+  .step-dot.done { background: var(--primary); }
+  .step-dot.active { background: var(--primary-dark); }
+  .step-lbl { font-size: 10px; font-weight: 700; color: var(--text-sec); margin-top: 4px; text-align: center; }
+  .step-line { flex: 1; height: 2px; background: var(--border-strong); margin-bottom: 14px; }
+  .step-line.done { background: var(--primary); }
+  .qr-box { background: #fff; border: 1.5px solid var(--primary-border); border-radius: 18px; padding: 16px; text-align: center; margin-top: 10px; }
+  .qr-svg-wrap { display: inline-block; padding: 10px; background: #fff; border: 1px solid var(--border); border-radius: 12px; margin: 8px 0; }
+  .switch { position: relative; width: 44px; height: 25px; flex-shrink: 0; background: var(--border-strong); border-radius: 999px; transition: .18s; cursor: pointer; }
+  .switch.on { background: var(--primary); }
+  .switch::after { content: ""; position: absolute; top: 3px; left: 3px; width: 19px; height: 19px; background: #fff; border-radius: 50%; transition: .18s; box-shadow: 0 1px 3px rgba(0,0,0,0.2); }
+  .switch.on::after { transform: translateX(19px); }
+  .toast { position: fixed; top: calc(14px + var(--safe-top)); left: 50%; transform: translateX(-50%); background: var(--primary-dark); color: #fff; padding: 10px 16px; border-radius: 999px; font-size: 12.5px; font-weight: 700; z-index: 999; box-shadow: var(--shadow-lg); max-width: 90%; text-align: center; }
+  .avatar { width: 40px; height: 40px; border-radius: 50%; background: var(--primary-light); border: 1px solid var(--primary-border); color: var(--primary-dark); font-size: 16px; font-weight: 800; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+  .sec-title { font-size: 14.5px; font-weight: 800; color: var(--text); margin: 4px 0 10px; }
+  .muted { color: var(--text-sec); font-size: 12px; }
+  .tiny { color: var(--text-muted); font-size: 11px; }
+  .divider { height: 1px; background: var(--border); margin: 10px 0; }
+  .empty { text-align: center; padding: 36px 20px; }
+  .empty-ico { width: 62px; height: 62px; border-radius: 50%; background: var(--primary-light); display: inline-flex; align-items: center; justify-content: center; font-size: 28px; margin-bottom: 12px; }
+  .sync-pill { display: inline-flex; align-items: center; gap: 5px; padding: 5px 10px; border-radius: 999px; font-size: 11px; font-weight: 800; cursor: pointer; }
+</style>
+</head>
+<body>
+<div id="app">
+  <div style="flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:30px;text-align:center;">
+    <img src="./icon-192.png" alt="AuraGlow" style="width:74px;height:74px;border-radius:22px;box-shadow:0 6px 18px rgba(143,63,80,0.18);" />
+    <div style="font-size:19px;font-weight:800;color:#2E2326;">AuraGlow Beauty Parlour</div>
+    <div style="font-size:13px;color:#6F5D62;">Loading Local SQLite & Sync Engine...</div>
+  </div>
+</div>
+
+<script src="./sql-asm.js"></script>
+<script src="./qrcode.js"></script>
+<script>
+(function() {
+  'use strict';
+
+  // Register Service Worker for Offline iPhone & Android App Install
+  if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
+    navigator.serviceWorker.register('./sw.js').catch(() => {});
+  }
+
+  // Capture Android install prompt
+  let deferredInstallPrompt = null;
+  window.addEventListener('beforeinstallprompt', (e) => {
+    e.preventDefault();
+    deferredInstallPrompt = e;
+    render();
+  });
+
+  const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) && !window.MSStream;
+  const isStandalone = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
+
+  // ==================== CONSTANTS ====================
+  const DEFAULT_PERMS = {
+    Owner: { dashboard:true, visits_billing:true, customers:true, services:true, inventory:true, expenses:true, galla:true, reports:true, employees:true, settings:true, can_delete:true },
+    Manager: { dashboard:true, visits_billing:true, customers:true, services:true, inventory:true, expenses:true, galla:true, reports:true, employees:false, settings:false, can_delete:true },
+    Receptionist: { dashboard:true, visits_billing:true, customers:true, services:false, inventory:true, expenses:true, galla:true, reports:false, employees:false, settings:false, can_delete:false },
+    Beautician: { dashboard:true, visits_billing:true, customers:true, services:false, inventory:true, expenses:false, galla:false, reports:false, employees:false, settings:false, can_delete:false },
+    Helper: { dashboard:true, visits_billing:false, customers:false, services:false, inventory:true, expenses:false, galla:false, reports:false, employees:false, settings:false, can_delete:false }
+  };
+  const ROLES = ['Owner','Manager','Receptionist','Beautician','Helper'];
+  const SVC_CATS = ['Hair','Skin & Facial','Makeup','Nails','Spa & Waxing','Bridal','Other'];
+  const INV_CATS = ['Hair Care','Skin Care','Makeup','Consumables','Tools','Other'];
+  const INV_UNITS = ['pcs','bottle','pack','box','ml','gm'];
+  const EXP_CATS = ['Supplies','Tea & Snacks','Electricity & Rent','Staff Advance','Maintenance','Marketing','Other'];
+  const PERM_LIST = [
+    ['dashboard','Dashboard Overview','Aaj ki sales, active floor & summary dekhein'],
+    ['visits_billing','Parlour Flow & Billing','Check-in, services, staff assign, Dynamic UPI QR & WhatsApp'],
+    ['customers','Customer Directory','Customer info add/edit aur history dekhein'],
+    ['services','Services & Rate Card','Services aur unka price add/update/delete karein'],
+    ['inventory','Inventory & Stock Track','Stock add, restock aur issue history track karein'],
+    ['galla','Daily Galla (Cash Drawer)','Subah diya cash aur shaam ka return track karein'],
+    ['expenses','Daily Expenses','Parlour ke daily kharche add/edit karein'],
+    ['reports','Reports & Analytics','Sales, profit, staff performance reports dekhein'],
+    ['employees','Manage Staff & Access','Naye employee IDs banayein aur access control karein'],
+    ['settings','Settings, Sync & Backup','UPI ID, Cloud Sync, Local Backup & Dummy Data'],
+    ['can_delete','Allow Delete Records','Records ya Select All bulk delete karne ka access']
+  ];
+
+  // ==================== HELPERS ====================
+  const esc = (s) => String(s == null ? '' : s)
+    .replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');
+  const genUid = (prefix) => (prefix || 'id') + '_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 8);
+  const isoNow = () => new Date().toISOString();
+  const fmtRs = (n) => {
+    const v = Number(n) || 0;
+    const r = Math.round(v * 100) / 100;
+    return '₹' + (r === Math.round(r) ? Math.round(r).toLocaleString('en-IN') : r.toLocaleString('en-IN', { minimumFractionDigits:2, maximumFractionDigits:2 }));
+  };
+  const todayISO = () => {
+    const d = new Date();
+    return d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2,'0') + '-' + String(d.getDate()).padStart(2,'0');
+  };
+  const offsetISO = (daysAgo) => {
+    const d = new Date(); d.setDate(d.getDate() - daysAgo);
+    return d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2,'0') + '-' + String(d.getDate()).padStart(2,'0');
+  };
+  const nowTs = () => {
+    const d = new Date();
+    return todayISO() + ' ' + String(d.getHours()).padStart(2,'0') + ':' + String(d.getMinutes()).padStart(2,'0') + ':' + String(d.getSeconds()).padStart(2,'0');
+  };
+  const fmtDate = (s) => {
+    if (!s) return '-';
+    const p = String(s).slice(0,10).split('-');
+    if (p.length !== 3) return s;
+    const m = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+    return p[2] + ' ' + (m[parseInt(p[1],10)-1] || '') + ' ' + p[0];
+  };
+  const fmtDateTime = (s) => {
+    if (!s) return '-';
+    const d = fmtDate(s);
+    if (s.length < 16) return d;
+    const h = parseInt(s.slice(11,13),10), mm = s.slice(14,16);
+    return d + ', ' + (h % 12 || 12) + ':' + mm + ' ' + (h >= 12 ? 'PM' : 'AM');
+  };
+  const genBillNo = () => {
+    const d = new Date();
+    return 'AG-' + String(d.getFullYear()).slice(-2) + String(d.getMonth()+1).padStart(2,'0') + String(d.getDate()).padStart(2,'0') + '-' + Math.floor(100 + Math.random()*900);
+  };
+  const buildUpiUri = (upiId, payeeName, amount, billNo, custName) => {
+    const pa = encodeURIComponent((upiId || 'auraglow.parlour@upi').trim());
+    const pn = encodeURIComponent((payeeName || 'AuraGlow Parlour').trim());
+    const am = Math.max(0, Number(amount)||0).toFixed(2);
+    const tn = encodeURIComponent('Bill ' + billNo + (custName ? ' - ' + custName : ''));
+    return 'upi://pay?pa=' + pa + '&pn=' + pn + '&am=' + am + '&cu=INR&tn=' + tn;
+  };
+  const makeQrSvg = (text, size) => {
+    try {
+      const qr = window.qrcode(0, 'M');
+      qr.addData(text);
+      qr.make();
+      return qr.createSvgTag({ cellSize: 4, margin: 2, scalable: true })
+        .replace('<svg ', '<svg style="width:' + size + 'px;height:' + size + 'px;display:block;" ');
+    } catch (e) { return '<div style="padding:18px;color:#C53030;">QR error</div>'; }
+  };
+  const normPhone = (p) => {
+    const d = String(p||'').replace(/\D/g,'');
+    if (d.length === 10) return '91' + d;
+    if (d.length === 11 && d.startsWith('0')) return '91' + d.slice(1);
+    return d;
+  };
+
+  // ==================== LOCAL SQLITE + DEVICE BACKUP STORAGE ====================
+  const DB_STORE_KEY = 'auraglow_hybrid_sqlite_v2';
+  let SQL = null;
+  let db = null;
+
+  function idbOpen() {
+    return new Promise((resolve, reject) => {
+      if (!window.indexedDB) return reject(new Error('No IDB'));
+      const req = indexedDB.open('AuraGlowHybridDB', 1);
+      req.onupgradeneeded = () => req.result.createObjectStore('kv');
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => reject(req.error);
+    });
+  }
+  async function loadSavedBytes() {
+    try {
+      const idb = await idbOpen();
+      const val = await new Promise((res, rej) => {
+        const tx = idb.transaction('kv', 'readonly');
+        const r = tx.objectStore('kv').get(DB_STORE_KEY);
+        r.onsuccess = () => res(r.result);
+        r.onerror = () => rej(r.error);
+      });
+      if (val instanceof Uint8Array && val.length > 0) return val;
+    } catch (e) {}
+    try {
+      const b64 = localStorage.getItem(DB_STORE_KEY);
+      if (b64) {
+        const bin = atob(b64);
+        const arr = new Uint8Array(bin.length);
+        for (let i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
+        return arr;
+      }
+    } catch (e) {}
+    return null;
+  }
+
+  let syncDebounce = null;
+  async function persistDb(triggerCloudSync) {
+    if (!db) return;
+    const bytes = db.export();
+    try {
+      const idb = await idbOpen();
+      await new Promise((res, rej) => {
+        const tx = idb.transaction('kv', 'readwrite');
+        tx.objectStore('kv').put(bytes, DB_STORE_KEY);
+        tx.oncomplete = () => res();
+        tx.onerror = () => rej(tx.error);
+      });
+    } catch (e) {}
+    try {
+      let bin = '';
+      for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+      localStorage.setItem(DB_STORE_KEY, btoa(bin));
+    } catch (e) {}
+    state.lastLocalBackup = nowTs();
+    if (triggerCloudSync !== false) {
+      clearTimeout(syncDebounce);
+      syncDebounce = setTimeout(() => { syncWithCloud(true); }, 900);
+    }
+  }
+
+  function qAll(sql, params) {
+    const stmt = db.prepare(sql);
+    if (params && params.length) stmt.bind(params);
+    const rows = [];
+    while (stmt.step()) rows.push(stmt.getAsObject());
+    stmt.free();
+    return rows;
+  }
+  function qOne(sql, params) {
+    const rows = qAll(sql, params);
+    return rows.length ? rows[0] : null;
+  }
+
+  function initSchema() {
+    db.exec(`
+      CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL, updated_at TEXT DEFAULT '');
+      CREATE TABLE IF NOT EXISTS employees (
+        sync_id TEXT PRIMARY KEY, emp_code TEXT UNIQUE NOT NULL, name TEXT NOT NULL,
+        phone TEXT DEFAULT '', role TEXT NOT NULL, pin TEXT NOT NULL, is_active INTEGER DEFAULT 1,
+        permissions_json TEXT NOT NULL, is_dummy INTEGER DEFAULT 0, created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL, deleted INTEGER DEFAULT 0
+      );
+      CREATE TABLE IF NOT EXISTS customers (
+        sync_id TEXT PRIMARY KEY, name TEXT NOT NULL, phone TEXT NOT NULL,
+        email TEXT DEFAULT '', dob TEXT DEFAULT '', anniversary TEXT DEFAULT '',
+        notes TEXT DEFAULT '', is_dummy INTEGER DEFAULT 0, created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL, deleted INTEGER DEFAULT 0
+      );
+      CREATE TABLE IF NOT EXISTS services (
+        sync_id TEXT PRIMARY KEY, name TEXT NOT NULL, category TEXT NOT NULL,
+        price REAL NOT NULL DEFAULT 0, duration_mins INTEGER NOT NULL DEFAULT 30,
+        description TEXT DEFAULT '', is_active INTEGER DEFAULT 1, is_dummy INTEGER DEFAULT 0,
+        created_at TEXT NOT NULL, updated_at TEXT NOT NULL, deleted INTEGER DEFAULT 0
+      );
+      CREATE TABLE IF NOT EXISTS visits (
+        sync_id TEXT PRIMARY KEY, bill_no TEXT UNIQUE NOT NULL, customer_sync_id TEXT,
+        customer_name TEXT NOT NULL, customer_phone TEXT DEFAULT '', status TEXT NOT NULL DEFAULT 'waiting',
+        subtotal REAL NOT NULL DEFAULT 0, discount_type TEXT NOT NULL DEFAULT 'none',
+        discount_value REAL NOT NULL DEFAULT 0, discount_amount REAL NOT NULL DEFAULT 0,
+        total_amount REAL NOT NULL DEFAULT 0, payment_mode TEXT,
+        cash_amount REAL NOT NULL DEFAULT 0, upi_amount REAL NOT NULL DEFAULT 0,
+        upi_ref TEXT DEFAULT '', notes TEXT DEFAULT '', whatsapp_sent INTEGER DEFAULT 0,
+        items_json TEXT NOT NULL DEFAULT '[]', created_by TEXT DEFAULT '',
+        is_dummy INTEGER DEFAULT 0, created_at TEXT NOT NULL, completed_at TEXT,
+        updated_at TEXT NOT NULL, deleted INTEGER DEFAULT 0
+      );
+      CREATE TABLE IF NOT EXISTS inventory_items (
+        sync_id TEXT PRIMARY KEY, name TEXT NOT NULL, sku TEXT DEFAULT '', category TEXT NOT NULL,
+        unit TEXT NOT NULL DEFAULT 'pcs', current_stock REAL NOT NULL DEFAULT 0, min_stock REAL NOT NULL DEFAULT 5,
+        cost_price REAL NOT NULL DEFAULT 0, supplier TEXT DEFAULT '', is_dummy INTEGER DEFAULT 0,
+        updated_at TEXT NOT NULL, deleted INTEGER DEFAULT 0
+      );
+      CREATE TABLE IF NOT EXISTS inventory_logs (
+        sync_id TEXT PRIMARY KEY, item_sync_id TEXT NOT NULL, item_name TEXT NOT NULL,
+        type TEXT NOT NULL, quantity REAL NOT NULL, previous_stock REAL NOT NULL, new_stock REAL NOT NULL,
+        staff_name TEXT DEFAULT '', reason TEXT DEFAULT '', unit_cost REAL NOT NULL DEFAULT 0,
+        created_by TEXT DEFAULT '', is_dummy INTEGER DEFAULT 0, created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL, deleted INTEGER DEFAULT 0
+      );
+      CREATE TABLE IF NOT EXISTS expenses (
+        sync_id TEXT PRIMARY KEY, date TEXT NOT NULL, title TEXT NOT NULL, category TEXT NOT NULL,
+        amount REAL NOT NULL DEFAULT 0, payment_mode TEXT NOT NULL DEFAULT 'cash_galla',
+        notes TEXT DEFAULT '', created_by TEXT DEFAULT '', is_dummy INTEGER DEFAULT 0,
+        created_at TEXT NOT NULL, updated_at TEXT NOT NULL, deleted INTEGER DEFAULT 0
+      );
+      CREATE TABLE IF NOT EXISTS daily_cash_drawer (
+        sync_id TEXT PRIMARY KEY, date TEXT UNIQUE NOT NULL, employee_name TEXT NOT NULL,
+        opening_cash REAL NOT NULL DEFAULT 0, cash_sales_system REAL NOT NULL DEFAULT 0,
+        cash_expenses_galla REAL NOT NULL DEFAULT 0, closing_cash_returned REAL,
+        expected_cash REAL NOT NULL DEFAULT 0, difference REAL, status TEXT NOT NULL DEFAULT 'open',
+        notes TEXT DEFAULT '', opened_at TEXT NOT NULL, closed_at TEXT,
+        is_dummy INTEGER DEFAULT 0, updated_at TEXT NOT NULL, deleted INTEGER DEFAULT 0
+      );
+    `);
+
+    const uNow = isoNow();
+    const defSet = {
+      parlour_name: 'AuraGlow Beauty Parlour',
+      parlour_phone: '+91 98765 43210',
+      parlour_address: 'Shop 12, Rose Plaza, Main Market',
+      upi_id: 'auraglow.parlour@upi',
+      upi_payee_name: 'AuraGlow Beauty Parlour',
+      whatsapp_template: 'Hello {customer_name} ji! 🌸\n\nThank you for visiting *{parlour_name}*!\n\n*Bill No:* {bill_no}\n*Services:*\n{services}\n\n{discount}*Total Paid:* {total}\n*Payment:* {payment_mode}\n\nWe loved pampering you today! See you again soon ✨\n📞 {parlour_phone}',
+      supabase_url: '',
+      supabase_key: '',
+      initial_seed_done: '0'
+    };
+    Object.keys(defSet).forEach((k) => db.run('INSERT OR IGNORE INTO settings (key, value, updated_at) VALUES (?,?,?)', [k, defSet[k], uNow]));
+
+    if (!qOne("SELECT sync_id FROM employees WHERE role='Owner' AND deleted=0 LIMIT 1")) {
+      db.run(
+        `INSERT OR IGNORE INTO employees (sync_id,emp_code,name,phone,role,pin,is_active,permissions_json,is_dummy,created_at,updated_at,deleted) VALUES ('emp_owner_01','OWN01','Riya Sharma (Owner)','9876543210','Owner','1234',1,?,0,?,?,0)`,
+        [JSON.stringify(DEFAULT_PERMS.Owner), nowTs(), uNow]
+      );
+    }
+
+    const seeded = qOne("SELECT value FROM settings WHERE key='initial_seed_done'");
+    if (!seeded || seeded.value !== '1') {
+      seedDummy();
+      db.run("INSERT OR REPLACE INTO settings (key,value,updated_at) VALUES ('initial_seed_done','1',?)", [uNow]);
+    }
+    persistDb(false);
+  }
+
+  function seedDummy() {
+    const now = nowTs(), uNow = isoNow(), today = todayISO(), yest = offsetISO(1), d2 = offsetISO(2);
+    const staffSeeds = [
+      ['emp_demo_rec1','REC01','Neha Verma','9820112233','Receptionist','1111',DEFAULT_PERMS.Receptionist],
+      ['emp_demo_bt1','BT01','Pooja Patel','9820445566','Beautician','2222',DEFAULT_PERMS.Beautician],
+      ['emp_demo_bt2','BT02','Kavita Nair','9820778899','Beautician','3333',DEFAULT_PERMS.Beautician],
+      ['emp_demo_hlp1','HLP01','Suman Devi','9820990011','Helper','4444',DEFAULT_PERMS.Helper]
+    ];
+    staffSeeds.forEach(s => db.run(`INSERT OR REPLACE INTO employees (sync_id,emp_code,name,phone,role,pin,is_active,permissions_json,is_dummy,created_at,updated_at,deleted) VALUES (?,?,?,?,?,?,1,?,1,?,?,0)`,
+      [s[0],s[1],s[2],s[3],s[4],s[5],JSON.stringify(s[6]),now,uNow]));
+
+    const custSeeds = [
+      ['cust_d1','Ananya Gupta','9811223344','ananya@example.com','15 Mar','20 Nov','Prefers herbal facial & warm wax'],
+      ['cust_d2','Meera Joshi','9811556677','','02 Aug','','Regular hair spa client'],
+      ['cust_d3','Priya Deshmukh','9811889900','','19 Jan','10 Dec','Booked bridal trial next month'],
+      ['cust_d4','Sneha Kulkarni','9822334455','','27 Jun','','Sensitive skin - use aloe gel'],
+      ['cust_d5','Divya Malhotra','9833445566','','11 Oct','','Likes gel nail extensions']
+    ];
+    custSeeds.forEach(c => db.run(`INSERT OR REPLACE INTO customers (sync_id,name,phone,email,dob,anniversary,notes,is_dummy,created_at,updated_at,deleted) VALUES (?,?,?,?,?,?,?,1,?,?,0)`, [...c, now, uNow]));
+
+    const svcSeeds = [
+      ['svc_d1','Haircut & Blow Dry','Hair',550,45,'Layered/U/V cut with styling blow dry'],
+      ['svc_d2','Loreal Hair Spa','Hair',1200,60,'Deep nourishing hair spa with steam massage'],
+      ['svc_d3','Root Touch-Up Color','Hair',950,50,'Ammonia-free root coverage'],
+      ['svc_d4','O3+ Bridal Glow Facial','Skin & Facial',1800,60,'Instant brightening & de-tan facial'],
+      ['svc_d5','Fruit Clean-Up','Skin & Facial',650,35,'Gentle exfoliation & glow pack'],
+      ['svc_d6','Eyebrow Threading & Upper Lip','Skin & Facial',120,15,'Precision shaping'],
+      ['svc_d7','HD Party Makeup','Makeup',2500,75,'Long-wear HD base with hair styling'],
+      ['svc_d8','Full Arms & Legs Rica Wax','Spa & Waxing',1100,45,'Italian Rica liposoluble wax'],
+      ['svc_d9','Luxury Rose Manicure & Pedicure','Nails',1300,60,'Rose petal soak, scrub & polish'],
+      ['svc_d10','Bridal Complete Package','Bridal',12500,180,'HD Bridal makeup, draping & hair styling']
+    ];
+    svcSeeds.forEach(s => db.run(`INSERT OR REPLACE INTO services (sync_id,name,category,price,duration_mins,description,is_active,is_dummy,created_at,updated_at,deleted) VALUES (?,?,?,?,?,?,1,1,?,?,0)`, [...s, now, uNow]));
+
+    const visits = [
+      ['vis_d1','AG-DEMO-101','cust_d1','Ananya Gupta','9811223344','in_progress',1750,'none',0,0,1750,null,0,0,'','Medium heat blow dry',0,
+        JSON.stringify([
+          { service_id:'svc_d1', service_name:'Haircut & Blow Dry', price:550, quantity:1, staff_name:'Pooja Patel', helper_name:'Suman Devi', item_status:'done' },
+          { service_id:'svc_d2', service_name:'Loreal Hair Spa', price:1200, quantity:1, staff_name:'Pooja Patel', helper_name:'Suman Devi', item_status:'in_progress' }
+        ]), 'Neha Verma', 1, today+' 11:20:00', null],
+      ['vis_d2','AG-DEMO-102','cust_d4','Sneha Kulkarni','9822334455','service_done',1920,'none',0,0,1920,null,0,0,'','Ready for billing',0,
+        JSON.stringify([
+          { service_id:'svc_d4', service_name:'O3+ Bridal Glow Facial', price:1800, quantity:1, staff_name:'Kavita Nair', helper_name:'Suman Devi', item_status:'done' },
+          { service_id:'svc_d6', service_name:'Eyebrow Threading & Upper Lip', price:120, quantity:1, staff_name:'Kavita Nair', helper_name:'', item_status:'done' }
+        ]), 'Neha Verma', 1, today+' 12:05:00', null],
+      ['vis_d3','AG-DEMO-100','cust_d3','Priya Deshmukh','9811889900','completed',3800,'percent',10,380,3420,'cash_upi',1420,2000,'','Split Cash+UPI',1,
+        JSON.stringify([
+          { service_id:'svc_d7', service_name:'HD Party Makeup', price:2500, quantity:1, staff_name:'Pooja Patel', helper_name:'Suman Devi', item_status:'done' },
+          { service_id:'svc_d9', service_name:'Luxury Rose Manicure & Pedicure', price:1300, quantity:1, staff_name:'Kavita Nair', helper_name:'', item_status:'done' }
+        ]), 'Neha Verma', 1, today+' 10:15:00', today+' 11:45:00'],
+      ['vis_d4','AG-DEMO-099','cust_d2','Meera Joshi','9811556677','completed',1100,'flat',100,100,1000,'cash',1000,0,'','Regular discount',1,
+        JSON.stringify([
+          { service_id:'svc_d8', service_name:'Full Arms & Legs Rica Wax', price:1100, quantity:1, staff_name:'Kavita Nair', helper_name:'Suman Devi', item_status:'done' }
+        ]), 'Neha Verma', 1, today+' 09:30:00', today+' 10:25:00'],
+      ['vis_d5','AG-DEMO-098','cust_d5','Divya Malhotra','9833445566','completed',2450,'none',0,0,2450,'upi',0,2450,'','Paid via UPI QR',1,
+        JSON.stringify([
+          { service_id:'svc_d4', service_name:'O3+ Bridal Glow Facial', price:1800, quantity:1, staff_name:'Pooja Patel', helper_name:'', item_status:'done' },
+          { service_id:'svc_d5', service_name:'Fruit Clean-Up', price:650, quantity:1, staff_name:'Kavita Nair', helper_name:'', item_status:'done' }
+        ]), 'Riya Sharma (Owner)', 1, yest+' 16:00:00', yest+' 17:15:00']
+    ];
+    visits.forEach(v => db.run(`INSERT OR REPLACE INTO visits (sync_id,bill_no,customer_sync_id,customer_name,customer_phone,status,subtotal,discount_type,discount_value,discount_amount,total_amount,payment_mode,cash_amount,upi_amount,upi_ref,notes,whatsapp_sent,items_json,created_by,is_dummy,created_at,completed_at,updated_at,deleted) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,0)`, [...v, uNow]));
+
+    const invSeeds = [
+      ['inv_d1','Loreal Mythic Hair Spa Cream','HR-001','Hair Care','bottle',6,3,680,'Beauty Mart Wholesale'],
+      ['inv_d2','O3+ Whitening Facial Kit','SK-012','Skin Care','box',2,3,1450,'Glamour Distributors'],
+      ['inv_d3','Rica Milk Wax 800ml','WAX-04','Consumables','bottle',4,2,920,'Beauty Mart Wholesale'],
+      ['inv_d4','MAC Studio Fix Foundation','MK-008','Makeup','bottle',1,2,2900,'Pro Makeup Hub'],
+      ['inv_d5','Disposable Wax Strips (100pc)','CN-019','Consumables','pack',12,5,110,'Local Salon Depot'],
+      ['inv_d6','Rose Water Toner 500ml','SK-022','Skin Care','bottle',5,2,240,'Glamour Distributors']
+    ];
+    invSeeds.forEach(it => db.run(`INSERT OR REPLACE INTO inventory_items (sync_id,name,sku,category,unit,current_stock,min_stock,cost_price,supplier,is_dummy,updated_at,deleted) VALUES (?,?,?,?,?,?,?,?,?,1,?,0)`, [...it, uNow]));
+
+    const logs = [
+      ['log_d1','inv_d1','Loreal Mythic Hair Spa Cream','restock',8,0,8,'Owner','Monthly purchase',680,'Riya Sharma (Owner)',d2+' 10:30:00'],
+      ['log_d2','inv_d1','Loreal Mythic Hair Spa Cream','issue',2,8,6,'Pooja Patel','Hair spa station',680,'Neha Verma',today+' 10:00:00'],
+      ['log_d3','inv_d2','O3+ Whitening Facial Kit','restock',4,0,4,'Owner','New batch',1450,'Riya Sharma (Owner)',yest+' 11:00:00'],
+      ['log_d4','inv_d2','O3+ Whitening Facial Kit','issue',2,4,2,'Kavita Nair','Facial room',1450,'Neha Verma',today+' 11:30:00'],
+      ['log_d5','inv_d4','MAC Studio Fix Foundation','issue',1,2,1,'Pooja Patel','Party makeup kit',2900,'Neha Verma',today+' 09:50:00']
+    ];
+    logs.forEach(l => db.run(`INSERT OR REPLACE INTO inventory_logs (sync_id,item_sync_id,item_name,type,quantity,previous_stock,new_stock,staff_name,reason,unit_cost,created_by,is_dummy,created_at,updated_at,deleted) VALUES (?,?,?,?,?,?,?,?,?,?,?,1,?,?,0)`, [...l, uNow]));
+
+    const exps = [
+      ['exp_d1',today,'Staff & Client Tea / Coffee','Tea & Snacks',220,'cash_galla','Morning & afternoon tea','Neha Verma',today+' 11:00:00'],
+      ['exp_d2',today,'Cotton Pads & Tissue Rolls','Supplies',350,'cash_galla','Local pharmacy','Neha Verma',today+' 12:15:00'],
+      ['exp_d3',yest,'Electricity Bill (Part)','Electricity & Rent',1800,'upi','Paid via UPI','Riya Sharma (Owner)',yest+' 15:00:00'],
+      ['exp_d4',yest,'Fresh Rose Petals','Supplies',200,'cash_galla','Flower market','Neha Verma',yest+' 09:45:00']
+    ];
+    exps.forEach(e => db.run(`INSERT OR REPLACE INTO expenses (sync_id,date,title,category,amount,payment_mode,notes,created_by,is_dummy,created_at,updated_at,deleted) VALUES (?,?,?,?,?,?,?,?,1,?,?,0)`, [...e, uNow]));
+
+    db.run(`INSERT OR REPLACE INTO daily_cash_drawer (sync_id,date,employee_name,opening_cash,cash_sales_system,cash_expenses_galla,closing_cash_returned,expected_cash,difference,status,notes,opened_at,closed_at,is_dummy,updated_at,deleted) VALUES ('gal_d1',?,'Neha Verma',2000,1500,200,3300,3300,0,'closed','All cash tallied cleanly',?,?,1,?,0)`, [yest, yest+' 09:30:00', yest+' 20:30:00', uNow]);
+    db.run(`INSERT OR REPLACE INTO daily_cash_drawer (sync_id,date,employee_name,opening_cash,cash_sales_system,cash_expenses_galla,closing_cash_returned,expected_cash,difference,status,notes,opened_at,closed_at,is_dummy,updated_at,deleted) VALUES ('gal_d2',?,'Neha Verma',2000,2420,570,NULL,3850,NULL,'open','Morning change given by Owner',?,NULL,1,?,0)`, [today, today+' 09:15:00', uNow]);
+  }
+
+  // ==================== CLOUD MULTI-DEVICE SYNC ENGINE (SUPABASE REST) ====================
+  const SYNC_TABLES = [
+    { name: 'employees', cols: ['sync_id','emp_code','name','phone','role','pin','is_active','permissions_json','is_dummy','created_at','updated_at','deleted'] },
+    { name: 'customers', cols: ['sync_id','name','phone','email','dob','anniversary','notes','is_dummy','created_at','updated_at','deleted'] },
+    { name: 'services', cols: ['sync_id','name','category','price','duration_mins','description','is_active','is_dummy','created_at','updated_at','deleted'] },
+    { name: 'visits', cols: ['sync_id','bill_no','customer_sync_id','customer_name','customer_phone','status','subtotal','discount_type','discount_value','discount_amount','total_amount','payment_mode','cash_amount','upi_amount','upi_ref','notes','whatsapp_sent','items_json','created_by','is_dummy','created_at','completed_at','updated_at','deleted'] },
+    { name: 'inventory_items', cols: ['sync_id','name','sku','category','unit','current_stock','min_stock','cost_price','supplier','is_dummy','updated_at','deleted'] },
+    { name: 'inventory_logs', cols: ['sync_id','item_sync_id','item_name','type','quantity','previous_stock','new_stock','staff_name','reason','unit_cost','created_by','is_dummy','created_at','updated_at','deleted'] },
+    { name: 'expenses', cols: ['sync_id','date','title','category','amount','payment_mode','notes','created_by','is_dummy','created_at','updated_at','deleted'] },
+    { name: 'daily_cash_drawer', cols: ['sync_id','date','employee_name','opening_cash','cash_sales_system','cash_expenses_galla','closing_cash_returned','expected_cash','difference','status','notes','opened_at','closed_at','is_dummy','updated_at','deleted'] }
+  ];
+  const SYNC_SETTING_KEYS = ['parlour_name','parlour_phone','parlour_address','upi_id','upi_payee_name','whatsapp_template'];
+
+  let syncRunning = false;
+  async function syncWithCloud(silent) {
+    const set = getSettings();
+    const url = (set.supabase_url || '').trim().replace(/\/+$/, '');
+    const key = (set.supabase_key || '').trim();
+    if (!url || !key) {
+      state.syncStatus = 'local';
+      return { ok: false, reason: 'not_configured' };
+    }
+    if (!navigator.onLine) {
+      state.syncStatus = 'offline';
+      if (!silent) showToast('Offline — Data local SQLite me safe hai');
+      render();
+      return { ok: false, reason: 'offline' };
+    }
+    if (syncRunning) return { ok: false, reason: 'busy' };
+    syncRunning = true;
+    state.syncStatus = 'syncing';
+    if (!silent) render();
+
+    const headers = {
+      'apikey': key,
+      'Authorization': 'Bearer ' + key,
+      'Content-Type': 'application/json',
+      'Prefer': 'resolution=merge-duplicates,return=minimal'
+    };
+
+    try {
+      // 1. Sync shared parlour settings
+      const rKv = await fetch(url + '/rest/v1/parlour_kv?select=*', { headers: { apikey: key, Authorization: 'Bearer ' + key } });
+      if (!rKv.ok) throw new Error('Supabase connection failed (' + rKv.status + ')');
+      const remoteKv = await rKv.json();
+      const localKv = qAll('SELECT key, value, updated_at FROM settings');
+      const lMap = {}; localKv.forEach(x => lMap[x.key] = x);
+      const rMap = {}; remoteKv.forEach(x => rMap[x.key] = x);
+      const pushKv = [];
+      SYNC_SETTING_KEYS.forEach((k) => {
+        const l = lMap[k], r = rMap[k];
+        if (r && (!l || String(r.updated_at) > String(l.updated_at || ''))) {
+          db.run('INSERT OR REPLACE INTO settings (key,value,updated_at) VALUES (?,?,?)', [k, r.value, r.updated_at]);
+        } else if (l && (!r || String(l.updated_at || '') > String(r.updated_at))) {
+          pushKv.push({ key: k, value: l.value, updated_at: l.updated_at || isoNow() });
+        }
+      });
+      if (pushKv.length) {
+        await fetch(url + '/rest/v1/parlour_kv?on_conflict=key', { method: 'POST', headers, body: JSON.stringify(pushKv) });
+      }
+
+      // 2. Sync all 8 operational tables (Pull newest + Push local newest)
+      for (const tbl of SYNC_TABLES) {
+        const res = await fetch(url + '/rest/v1/' + tbl.name + '?select=*', {
+          headers: { apikey: key, Authorization: 'Bearer ' + key }
+        });
+        if (!res.ok) continue;
+        const remoteRows = await res.json();
+        const localRows = qAll('SELECT * FROM ' + tbl.name);
+        const locById = {}; localRows.forEach(x => locById[x.sync_id] = x);
+        const remById = {}; remoteRows.forEach(x => remById[x.sync_id] = x);
+
+        const toPush = [];
+        // Merge remote -> local
+        for (const rr of remoteRows) {
+          const lr = locById[rr.sync_id];
+          if (!lr || String(rr.updated_at || '') > String(lr.updated_at || '')) {
+            const ph = tbl.cols.map(() => '?').join(',');
+            const vals = tbl.cols.map((c) => rr[c] !== undefined ? rr[c] : null);
+            try {
+              db.run('INSERT OR REPLACE INTO ' + tbl.name + ' (' + tbl.cols.join(',') + ') VALUES (' + ph + ')', vals);
+            } catch (e) { /* unique constraint conflict fallback ignored safely */ }
+          }
+        }
+        // Push local -> remote
+        for (const lr of localRows) {
+          const rr = remById[lr.sync_id];
+          if (!rr || String(lr.updated_at || '') > String(rr.updated_at || '')) {
+            const obj = {};
+            tbl.cols.forEach((c) => { obj[c] = lr[c]; });
+            toPush.push(obj);
+          }
+        }
+        if (toPush.length) {
+          await fetch(url + '/rest/v1/' + tbl.name + '?on_conflict=sync_id', {
+            method: 'POST', headers, body: JSON.stringify(toPush)
+          });
+        }
+      }
+
+      await persistDb(false);
+      state.syncStatus = 'synced';
+      state.lastCloudSync = nowTs();
+      if (!silent) showToast('☁️ All devices synced!');
+      render();
+      return { ok: true };
+    } catch (err) {
+      state.syncStatus = 'error';
+      if (!silent) showToast('Sync error — local SQLite safe');
+      render();
+      return { ok: false, error: err && err.message };
+    } finally {
+      syncRunning = false;
+    }
+  }
+
+  window.addEventListener('online', () => { syncWithCloud(true); });
+  window.addEventListener('offline', () => { state.syncStatus = 'offline'; render(); });
+
+  // ==================== APP STATE ====================
+  const state = {
+    user: null,
+    tab: 'home',
+    visitsTab: 'active',
+    visitsSearch: '',
+    catalogTab: 'customers',
+    custSearch: '',
+    svcSearch: '',
+    svcCat: 'All',
+    invTab: 'stock',
+    invSearch: '',
+    invCat: 'All',
+    invLogFilter: 'all',
+    moreSub: 'menu',
+    expCat: 'All',
+    reportRange: '7d',
+    selMode: false,
+    selIds: [],
+    modal: null,
+    toast: null,
+    loginCode: 'OWN01',
+    loginPin: '1234',
+    loginErr: '',
+    syncStatus: 'local', // local | syncing | synced | offline | error
+    lastCloudSync: '',
+    lastLocalBackup: '',
+    hideInstallBanner: false
+  };
+
+  let toastTimer = null;
+  function showToast(msg) {
+    state.toast = msg;
+    let el = document.getElementById('toast-el');
+    if (!el) { el = document.createElement('div'); el.id = 'toast-el'; el.className = 'toast'; document.body.appendChild(el); }
+    el.textContent = msg;
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => { state.toast = null; const x = document.getElementById('toast-el'); if (x) x.remove(); }, 2600);
+  }
+
+  function getSettings() {
+    const rows = qAll('SELECT key, value FROM settings');
+    const m = {}; rows.forEach(r => m[r.key] = r.value);
+    const tables = ['customers','services','visits','inventory_items','inventory_logs','expenses','daily_cash_drawer','employees'];
+    let dummy = 0;
+    tables.forEach(t => { dummy += (qOne('SELECT COUNT(*) as c FROM ' + t + ' WHERE is_dummy=1 AND deleted=0') || {c:0}).c; });
+    return {
+      parlour_name: m.parlour_name || 'AuraGlow Beauty Parlour',
+      parlour_phone: m.parlour_phone || '',
+      parlour_address: m.parlour_address || '',
+      upi_id: m.upi_id || 'auraglow.parlour@upi',
+      upi_payee_name: m.upi_payee_name || m.parlour_name || 'AuraGlow Beauty Parlour',
+      whatsapp_template: m.whatsapp_template || '',
+      supabase_url: m.supabase_url || '',
+      supabase_key: m.supabase_key || '',
+      dummy_loaded: dummy > 0
+    };
+  }
+
+  function getEmployees(activeOnly) {
+    return qAll(activeOnly ? 'SELECT * FROM employees WHERE deleted=0 AND is_active=1 ORDER BY created_at ASC' : 'SELECT * FROM employees WHERE deleted=0 ORDER BY created_at ASC')
+      .map((r) => {
+        let p = Object.assign({}, DEFAULT_PERMS[r.role] || DEFAULT_PERMS.Receptionist);
+        try { p = Object.assign(p, JSON.parse(r.permissions_json)); } catch(e) {}
+        r.permissions = p;
+        return r;
+      });
+  }
+
+  function can(perm) {
+    if (!state.user) return false;
+    if (state.user.role === 'Owner') return true;
+    return !!state.user.permissions[perm];
+  }
+
+  function parseItems(v) {
+    try { return JSON.parse(v.items_json || '[]'); } catch (e) { return []; }
+  }
+
+  function dateCashTotals(dIso) {
+    const s = qOne("SELECT COALESCE(SUM(cash_amount),0) as t FROM visits WHERE deleted=0 AND status='completed' AND substr(COALESCE(completed_at,created_at),1,10)=?", [dIso]);
+    const e = qOne("SELECT COALESCE(SUM(amount),0) as t FROM expenses WHERE deleted=0 AND date=? AND payment_mode='cash_galla'", [dIso]);
+    return { cashSales: s ? s.t : 0, cashExp: e ? e.t : 0 };
+  }
+
+  function syncOpenGalla(dIso) {
+    const g = qOne("SELECT * FROM daily_cash_drawer WHERE deleted=0 AND date=? AND status='open'", [dIso]);
+    if (!g) return;
+    const t = dateCashTotals(dIso);
+    const exp = g.opening_cash + t.cashSales - t.cashExp;
+    db.run('UPDATE daily_cash_drawer SET cash_sales_system=?, cash_expenses_galla=?, expected_cash=?, updated_at=? WHERE sync_id=?', [t.cashSales, t.cashExp, exp, isoNow(), g.sync_id]);
+  }
+
+  function openWhatsApp(visitSid) {
+    const v = qOne('SELECT * FROM visits WHERE sync_id=?', [visitSid]);
+    if (!v) return;
+    const phone = normPhone(v.customer_phone);
+    if (!phone || phone.length < 10) { alert('Customer ka valid phone number nahi hai.'); return; }
+    const items = parseItems(v);
+    const set = getSettings();
+    const svcTxt = items.map(i => '• ' + i.service_name + (i.quantity > 1 ? ' x' + i.quantity : '') + ' - ' + fmtRs(i.price * i.quantity)).join('\n') || '• Parlour Services';
+    const payTxt = v.payment_mode === 'cash_upi'
+      ? 'Cash ' + fmtRs(v.cash_amount) + ' + UPI ' + fmtRs(v.upi_amount)
+      : v.payment_mode === 'upi' ? 'UPI (' + fmtRs(v.upi_amount) + ')' : 'Cash (' + fmtRs(v.cash_amount) + ')';
+    const discLine = v.discount_amount > 0 ? 'Discount: -' + fmtRs(v.discount_amount) + '\n' : '';
+    const msg = set.whatsapp_template
+      .replace(/\{customer_name\}/g, v.customer_name || 'Guest')
+      .replace(/\{parlour_name\}/g, set.parlour_name)
+      .replace(/\{bill_no\}/g, v.bill_no)
+      .replace(/\{services\}/g, svcTxt)
+      .replace(/\{discount\}/g, discLine)
+      .replace(/\{total\}/g, fmtRs(v.total_amount))
+      .replace(/\{payment_mode\}/g, payTxt)
+      .replace(/\{parlour_phone\}/g, set.parlour_phone || '');
+    db.run('UPDATE visits SET whatsapp_sent=1, updated_at=? WHERE sync_id=?', [isoNow(), v.sync_id]);
+    persistDb();
+    window.open('https://wa.me/' + phone + '?text=' + encodeURIComponent(msg), '_blank');
+    showToast('WhatsApp Thank You opened!');
+    render();
+  }
+
+  function renderSyncPill() {
+    const set = getSettings();
+    const hasCloud = !!(set.supabase_url && set.supabase_key);
+    if (!hasCloud) {
+      return `<button class="sync-pill b-rose" data-act="nav" data-tab="more" data-sub="settings">📱 Local SQLite • Setup Sync</button>`;
+    }
+    if (state.syncStatus === 'syncing') return `<span class="sync-pill b-ready">🔄 Syncing...</span>`;
+    if (state.syncStatus === 'offline') return `<button class="sync-pill b-waiting" data-act="sync-now">📴 Offline (Saved)</button>`;
+    if (state.syncStatus === 'error') return `<button class="sync-pill b-err" data-act="sync-now">⚠ Sync Retry</button>`;
+    return `<button class="sync-pill b-ok" data-act="sync-now">☁️ Synced</button>`;
+  }
+
+  function renderSelectionBar(totalCount, ids) {
+    if (!totalCount) return '';
+    if (!state.selMode) {
+      return `<div class="sel-idle"><span class="tiny" style="font-weight:700">${totalCount} records</span><button class="btn btn-sec btn-sm" data-act="toggle-sel">☑ Select / Bulk Action</button></div>`;
+    }
+    const allSel = state.selIds.length === ids.length && ids.length > 0;
+    return `<div class="sel-active">
+      <button style="font-size:12.5px;font-weight:800;color:var(--primary-dark)" data-act="${allSel?'clear-sel':'all-sel'}" data-ids="${esc(ids.join(','))}">
+        ${allSel ? '☑ Deselect All' : '☐ Select All (' + ids.length + ')'}
+      </button>
+      <div class="row" style="gap:6px">
+        <span class="tiny" style="font-weight:800;color:var(--text-sec)">${state.selIds.length} sel</span>
+        ${can('can_delete') && state.selIds.length > 0 ? `<button class="btn btn-danger btn-sm" data-act="bulk-delete">🗑 Delete</button>` : ''}
+        <button style="font-size:12px;font-weight:800;color:var(--primary-dark);padding:4px 6px" data-act="toggle-sel">Done</button>
+      </div>
+    </div>`;
+  }
+
+  // ==================== SCREENS ====================
+  function renderLogin() {
+    const set = getSettings();
+    const staff = getEmployees(true);
+    return `
+    <div class="screen" style="display:flex;flex-direction:column;justify-content:center;padding:22px;">
+      <div style="text-align:center;margin-bottom:18px;">
+        <img src="./icon-192.png" alt="Logo" style="width:70px;height:70px;border-radius:22px;box-shadow:var(--shadow);margin-bottom:10px;" />
+        <div style="font-size:22px;font-weight:800;">${esc(set.parlour_name)}</div>
+        <div class="muted" style="margin-top:2px;">Android & iPhone Sync • Local SQLite Backup</div>
+      </div>
+
+      ${!isStandalone && !state.hideInstallBanner && (deferredInstallPrompt || isIOS) ? `
+        <div class="card blush" style="padding:11px 13px;margin-bottom:14px;">
+          <div class="row-between">
+            <div style="font-size:12px;font-weight:700;color:var(--primary-dark);flex:1;">
+              ${deferredInstallPrompt ? '📲 Install this app on your phone Home Screen' : '📲 iPhone: Tap Safari Share (↑) → "Add to Home Screen"'}
+            </div>
+            ${deferredInstallPrompt ? `<button class="btn btn-primary btn-sm" data-act="install-pwa">Install</button>` : `<button class="tiny" data-act="hide-install" style="font-weight:800;padding:4px;">✕</button>`}
+          </div>
+        </div>
+      ` : ''}
+
+      <div class="card" style="padding:20px;">
+        <div style="font-size:17px;font-weight:800;">Staff Sign In</div>
+        <div class="muted" style="margin:3px 0 14px;">Apni Employee ID aur 4-digit PIN enter karein</div>
+        <div class="field"><label>Employee ID</label><input class="input" id="login-code" value="${esc(state.loginCode)}" style="text-transform:uppercase" /></div>
+        <div class="field"><label>4-Digit PIN</label><input class="input" id="login-pin" type="password" inputmode="numeric" value="${esc(state.loginPin)}" /></div>
+        ${state.loginErr ? `<div style="background:var(--err-bg);color:var(--err-tx);padding:10px;border-radius:11px;font-size:12px;font-weight:700;margin-bottom:12px;">⚠ ${esc(state.loginErr)}</div>` : ''}
+        <button class="btn btn-primary btn-full" data-act="do-login">Login to Parlour →</button>
+      </div>
+
+      ${staff.length ? `
+        <div style="margin-top:14px;">
+          <div class="tiny" style="text-align:center;font-weight:700;margin-bottom:8px;">Quick Fill Account (Tap to select)</div>
+          ${staff.map(e => `
+            <div class="card clickable ${state.loginCode.toUpperCase()===e.emp_code?'selected':''}" style="padding:10px 13px;margin-bottom:7px;" data-act="pick-login" data-code="${esc(e.emp_code)}" data-pin="${esc(e.pin)}">
+              <div style="font-size:13.5px;font-weight:800;">${esc(e.name)}</div>
+              <div class="muted">${esc(e.role)} • ID: <b>${esc(e.emp_code)}</b> • PIN: <b>${esc(e.pin)}</b></div>
+            </div>
+          `).join('')}
+        </div>
+      ` : ''}
+    </div>`;
+  }
+
+  function renderHome() {
+    const set = getSettings();
+    const today = todayISO();
+    syncOpenGalla(today);
+    const sales = qOne("SELECT COALESCE(SUM(total_amount),0) as tot, COALESCE(SUM(cash_amount),0) as cash, COALESCE(SUM(upi_amount),0) as upi, COUNT(*) as cnt FROM visits WHERE deleted=0 AND status='completed' AND substr(COALESCE(completed_at,created_at),1,10)=?", [today]);
+    const exp = qOne('SELECT COALESCE(SUM(amount),0) as tot FROM expenses WHERE deleted=0 AND date=?', [today]);
+    const active = qAll("SELECT * FROM visits WHERE deleted=0 AND status IN ('waiting','in_progress','service_done') ORDER BY created_at DESC");
+    const lowStock = qOne('SELECT COUNT(*) as c FROM inventory_items WHERE deleted=0 AND current_stock <= min_stock').c;
+    const galla = qOne('SELECT * FROM daily_cash_drawer WHERE deleted=0 AND date=?', [today]);
+    const gt = dateCashTotals(today);
+    const gallaExp = (galla ? galla.opening_cash : 0) + gt.cashSales - gt.cashExp;
+
+    return `
+    <div class="screen">
+      <div class="row-between" style="margin-bottom:10px;">
+        <div style="min-width:0;flex:1;">
+          <div style="font-size:11px;font-weight:800;color:var(--primary);text-transform:uppercase;letter-spacing:.7px;">${esc(set.parlour_name)}</div>
+          <div style="font-size:21px;font-weight:800;margin-top:1px;">Namaste, ${esc(state.user.name.split(' ')[0])} ✨</div>
+          <div class="muted">${fmtDate(today)} • ${esc(state.user.role)} (${esc(state.user.emp_code)})</div>
+        </div>
+        <button class="btn btn-sec btn-sm" data-act="logout">⇄ Switch</button>
+      </div>
+
+      <div class="row-between" style="margin-bottom:12px;">
+        ${renderSyncPill()}
+        <span class="tiny" style="font-weight:700;">💾 Local Backup Active</span>
+      </div>
+
+      ${set.dummy_loaded && can('settings') ? `
+        <div class="card gold clickable" style="padding:10px 13px;display:flex;align-items:center;gap:10px;margin-bottom:12px;" data-act="nav" data-tab="more" data-sub="settings">
+          <span style="font-size:17px;">💡</span>
+          <span style="flex:1;font-size:12px;font-weight:700;color:#7C5A21;">Demo data loaded hai. Settings se 1-tap me hata sakte hain.</span>
+          <span style="color:#C49245;font-weight:800;">›</span>
+        </div>
+      ` : ''}
+
+      ${can('visits_billing') ? `
+        <div class="hero-cta" data-act="open-new-visit">
+          <div class="hero-ico">✨</div>
+          <div style="flex:1;">
+            <div style="font-size:16.5px;font-weight:800;">+ New Customer Visit</div>
+            <div style="font-size:11px;color:#F8DCE1;margin-top:2px;">Check-In → Services → Staff → Dynamic UPI QR → WhatsApp</div>
+          </div>
+          <div style="width:32px;height:32px;border-radius:50%;background:#fff;color:var(--primary-dark);display:flex;align-items:center;justify-content:center;font-weight:800;">→</div>
+        </div>
+      ` : ''}
+
+      <div class="sec-title">Today's Overview</div>
+      <div class="grid-2" style="margin-bottom:14px;">
+        <div class="stat-card" ${can('reports')?'data-act="nav" data-tab="more" data-sub="reports"':''}>
+          <div class="stat-ico" style="background:var(--primary-light)">💰</div>
+          <div class="stat-lbl">Today's Sales</div>
+          <div class="stat-val">${fmtRs(sales.tot)}</div>
+          <div class="stat-sub">Cash ${fmtRs(sales.cash)} • UPI ${fmtRs(sales.upi)}</div>
+        </div>
+        <div class="stat-card" ${can('visits_billing')?'data-act="nav" data-tab="visits"':''}>
+          <div class="stat-ico" style="background:var(--ready-bg)">👩</div>
+          <div class="stat-lbl">Customers Served</div>
+          <div class="stat-val">${sales.cnt}</div>
+          <div class="stat-sub">${active.length} active on floor</div>
+        </div>
+        <div class="stat-card" ${can('expenses')?'data-act="nav" data-tab="more" data-sub="expenses"':''}>
+          <div class="stat-ico" style="background:var(--waiting-bg)">🧾</div>
+          <div class="stat-lbl">Today's Expenses</div>
+          <div class="stat-val">${fmtRs(exp.tot)}</div>
+          <div class="stat-sub">Net: ${fmtRs(sales.tot - exp.tot)}</div>
+        </div>
+        <div class="stat-card" ${can('inventory')?'data-act="nav" data-tab="inventory"':''}>
+          <div class="stat-ico" style="background:${lowStock?'var(--err-bg)':'var(--ok-bg)'}">📦</div>
+          <div class="stat-lbl">Low Stock Alerts</div>
+          <div class="stat-val" style="color:${lowStock?'var(--err-tx)':'var(--ok-tx)'}">${lowStock}</div>
+          <div class="stat-sub">${lowStock ? 'Tap to restock now' : 'All stock healthy'}</div>
+        </div>
+      </div>
+
+      ${can('galla') ? `
+        <div class="row-between">
+          <div class="sec-title">Today's Counter Cash (Galla)</div>
+          <button style="font-size:12px;font-weight:700;color:var(--primary-dark)" data-act="nav" data-tab="more" data-sub="galla">Manage →</button>
+        </div>
+        <div class="card gold clickable" data-act="nav" data-tab="more" data-sub="galla">
+          ${galla ? `
+            <div class="row-between" style="margin-bottom:10px;">
+              <div><div style="font-size:14px;font-weight:800;">Handler: ${esc(galla.employee_name)}</div><div class="muted">Morning Given: ${fmtRs(galla.opening_cash)}</div></div>
+              <span class="badge ${galla.status==='closed'?'b-ok':'b-waiting'}">${galla.status==='closed'?'Closed':'Open'}</span>
+            </div>
+            <div class="grid-3">
+              <div style="background:#fff;border-radius:10px;padding:8px;border:1px solid var(--border);"><div class="tiny" style="font-weight:700">+ Cash Sales</div><div style="font-size:13.5px;font-weight:800;margin-top:2px;">${fmtRs(gt.cashSales)}</div></div>
+              <div style="background:#fff;border-radius:10px;padding:8px;border:1px solid var(--border);"><div class="tiny" style="font-weight:700">- Galla Exp</div><div style="font-size:13.5px;font-weight:800;margin-top:2px;">${fmtRs(gt.cashExp)}</div></div>
+              <div style="background:#fff;border-radius:10px;padding:8px;border:1px solid var(--border);"><div class="tiny" style="font-weight:700">${galla.status==='closed'?'Returned':'Expected'}</div><div style="font-size:13.5px;font-weight:800;color:var(--primary-dark);margin-top:2px;">${fmtRs(galla.status==='closed'?galla.closing_cash_returned:gallaExp)}</div></div>
+            </div>
+          ` : `<div class="row"><span style="font-size:24px;">💵</span><div style="flex:1;"><div style="font-weight:800;font-size:14px;">Aaj ka Galla start nahi hua</div><div class="muted">Tap karke morning cash enter karein</div></div><span>›</span></div>`}
+        </div>
+      ` : ''}
+
+      ${can('visits_billing') ? `
+        <div class="row-between" style="margin-top:6px;">
+          <div class="sec-title">Live Parlour Floor (${active.length})</div>
+          <button style="font-size:12px;font-weight:700;color:var(--primary-dark)" data-act="nav" data-tab="visits">View All →</button>
+        </div>
+        ${active.length === 0 ? `<div class="card" style="text-align:center;color:var(--text-sec);font-size:13px;">Abhi floor par koi active customer nahi hai.</div>` : active.slice(0,4).map(v => {
+          const items = parseItems(v);
+          const bCls = v.status==='service_done'?'b-ready':v.status==='in_progress'?'b-progress':'b-waiting';
+          const bLbl = v.status==='service_done'?'Ready to Bill':v.status==='in_progress'?'In Service':'Waiting';
+          return `<div class="card clickable" data-act="open-visit" data-id="${esc(v.sync_id)}">
+            <div class="row-between">
+              <div style="min-width:0;flex:1;"><div style="font-size:15px;font-weight:800;">${esc(v.customer_name)}</div><div class="muted" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(items.map(i=>i.service_name).join(', '))}</div></div>
+              <div style="text-align:right;"><span class="badge ${bCls}">${bLbl}</span><div style="font-size:15px;font-weight:800;color:var(--primary-dark);margin-top:4px;">${fmtRs(v.total_amount)}</div></div>
+            </div>
+          </div>`;
+        }).join('')}
+      ` : ''}
+
+      <div class="sec-title" style="margin-top:8px;">Quick Access</div>
+      <div class="grid-4">
+        ${can('customers')?`<div class="q-tile" data-act="nav" data-tab="catalog" data-sub="customers"><div class="q-ico" style="background:var(--primary-light)">👥</div><div class="q-lbl">Customers</div></div>`:''}
+        ${can('services')?`<div class="q-tile" data-act="nav" data-tab="catalog" data-sub="services"><div class="q-ico" style="background:#F8ECF5">✂️</div><div class="q-lbl">Services</div></div>`:''}
+        ${can('inventory')?`<div class="q-tile" data-act="nav" data-tab="inventory"><div class="q-ico" style="background:var(--ready-bg)">📦</div><div class="q-lbl">Inventory</div></div>`:''}
+        ${can('galla')?`<div class="q-tile" data-act="nav" data-tab="more" data-sub="galla"><div class="q-ico" style="background:var(--waiting-bg)">💵</div><div class="q-lbl">Galla</div></div>`:''}
+        ${can('expenses')?`<div class="q-tile" data-act="nav" data-tab="more" data-sub="expenses"><div class="q-ico" style="background:var(--err-bg)">🧾</div><div class="q-lbl">Expenses</div></div>`:''}
+        ${can('reports')?`<div class="q-tile" data-act="nav" data-tab="more" data-sub="reports"><div class="q-ico" style="background:var(--ok-bg)">📊</div><div class="q-lbl">Reports</div></div>`:''}
+        ${can('employees')?`<div class="q-tile" data-act="nav" data-tab="more" data-sub="employees"><div class="q-ico" style="background:var(--prog-bg)">🔐</div><div class="q-lbl">Staff IDs</div></div>`:''}
+        ${can('settings')?`<div class="q-tile" data-act="nav" data-tab="more" data-sub="settings"><div class="q-ico" style="background:var(--surface-alt)">☁️</div><div class="q-lbl">Sync/Set</div></div>`:''}
+      </div>
+    </div>`;
+  }
+
+  function renderVisits() {
+    const where = state.visitsTab === 'active' ? "deleted=0 AND status IN ('waiting','in_progress','service_done')" : "deleted=0 AND status='completed'";
+    const rows = qAll('SELECT * FROM visits WHERE ' + where + ' ORDER BY created_at DESC');
+    const q = state.visitsSearch.trim().toLowerCase();
+    const list = q ? rows.filter(v => v.customer_name.toLowerCase().includes(q) || v.customer_phone.includes(q) || v.bill_no.toLowerCase().includes(q)) : rows;
+
+    return `
+    <div class="header">
+      <div class="header-left"><div><div class="h-title">Parlour Flow & Billing</div><div class="h-sub">Check-In → Service → Bill → UPI QR → WhatsApp</div></div></div>
+      <button class="btn btn-primary btn-sm" data-act="open-new-visit">+ New Visit</button>
+    </div>
+    <div class="screen">
+      <div class="segment">
+        <button class="seg-btn ${state.visitsTab==='active'?'active':''}" data-act="set-visits-tab" data-val="active">Active Parlour Floor</button>
+        <button class="seg-btn ${state.visitsTab==='completed'?'active':''}" data-act="set-visits-tab" data-val="completed">Completed Bills</button>
+      </div>
+      <div class="search-wrap"><span>🔍</span><input data-input="visitsSearch" value="${esc(state.visitsSearch)}" placeholder="Search customer, phone, or bill no..." /></div>
+      ${renderSelectionBar(list.length, list.map(v=>v.sync_id))}
+      ${list.length===0?`<div class="empty"><div class="empty-ico">${state.visitsTab==='active'?'✨':'🧾'}</div><div style="font-weight:800;">${state.visitsTab==='active'?'No Active Customers':'No Completed Bills'}</div></div>`:list.map(v => {
+        const items = parseItems(v);
+        const staffNames = Array.from(new Set(items.map(i=>i.staff_name).filter(Boolean))).join(', ');
+        const sel = state.selIds.includes(v.sync_id);
+        const bCls = v.status==='completed'?'b-ok':v.status==='service_done'?'b-ready':v.status==='in_progress'?'b-progress':'b-waiting';
+        const bLbl = v.status==='completed'?'Paid':v.status==='service_done'?'Ready to Bill':v.status==='in_progress'?'In Service':'Waiting';
+        return `<div class="card clickable ${sel?'selected':''}" data-act="${state.selMode?'toggle-id':'open-visit'}" data-id="${esc(v.sync_id)}">
+          <div class="row-between" style="margin-bottom:8px;">
+            <div class="row" style="flex:1;min-width:0;">
+              ${state.selMode?`<span style="font-size:18px;color:var(--primary-dark)">${sel?'☑':'☐'}</span>`:''}
+              <div style="min-width:0;"><div style="font-size:15.5px;font-weight:800;">${esc(v.customer_name)}</div><div class="muted">${esc(v.bill_no)} • 📞 ${esc(v.customer_phone||'N/A')}</div></div>
+            </div>
+            <span class="badge ${bCls}">${bLbl}</span>
+          </div>
+          <div style="display:flex;flex-wrap:wrap;gap:5px;margin-bottom:6px;">
+            ${items.map(i=>`<span class="badge b-rose">${esc(i.service_name)}${i.quantity>1?' ×'+i.quantity:''}</span>`).join('')}
+          </div>
+          ${staffNames?`<div class="muted" style="margin-bottom:8px;">👩‍🎨 Staff: ${esc(staffNames)}</div>`:''}
+          <div class="divider"></div>
+          <div class="row-between">
+            <div>
+              <div style="font-size:17px;font-weight:900;color:var(--primary-dark);">${fmtRs(v.total_amount)}</div>
+              <div class="tiny">${v.status==='completed'
+                ? (v.payment_mode==='cash_upi' ? 'Cash '+fmtRs(v.cash_amount)+' + UPI '+fmtRs(v.upi_amount) : v.payment_mode==='upi'?'Paid via UPI':'Paid via Cash')
+                : fmtDateTime(v.created_at)}</div>
+            </div>
+            ${!state.selMode ? (v.status==='completed'
+              ? `<button class="btn btn-wa btn-sm" data-act="send-wa" data-id="${esc(v.sync_id)}" data-stop="1">💬 WhatsApp</button>`
+              : `<span class="btn btn-primary btn-sm">${v.status==='service_done'?'Collect Bill →':'Manage Flow →'}</span>`) : ''}
+          </div>
+        </div>`;
+      }).join('')}
+    </div>`;
+  }
+
+  function renderCatalog() {
+    const isCust = state.catalogTab === 'customers';
+    let list = [];
+    if (isCust) {
+      const q = '%' + state.custSearch.trim() + '%';
+      list = qAll(`SELECT c.*,
+        (SELECT COUNT(*) FROM visits v WHERE v.deleted=0 AND v.customer_sync_id=c.sync_id AND v.status='completed') as visit_count,
+        (SELECT COALESCE(SUM(v.total_amount),0) FROM visits v WHERE v.deleted=0 AND v.customer_sync_id=c.sync_id AND v.status='completed') as total_spent
+        FROM customers c WHERE c.deleted=0 AND (c.name LIKE ? OR c.phone LIKE ? OR c.notes LIKE ?) ORDER BY c.created_at DESC`, [q,q,q]);
+    } else {
+      const q = '%' + state.svcSearch.trim() + '%';
+      list = state.svcCat === 'All'
+        ? qAll('SELECT * FROM services WHERE deleted=0 AND (name LIKE ? OR description LIKE ?) ORDER BY category ASC, name ASC', [q,q])
+        : qAll('SELECT * FROM services WHERE deleted=0 AND category=? AND (name LIKE ? OR description LIKE ?) ORDER BY name ASC', [state.svcCat,q,q]);
+    }
+
+    return `
+    <div class="header">
+      <div class="header-left"><div><div class="h-title">Customers & Services</div><div class="h-sub">${isCust?'Client directory & visit history':'Add, update & delete parlour services'}</div></div></div>
+      ${(isCust && can('customers')) || (!isCust && can('services'))
+        ? `<button class="btn btn-primary btn-sm" data-act="${isCust?'open-cust-form':'open-svc-form'}">${isCust?'+ Customer':'+ Service'}</button>` : ''}
+    </div>
+    <div class="screen">
+      <div class="segment">
+        ${can('customers')?`<button class="seg-btn ${isCust?'active':''}" data-act="set-cat-tab" data-val="customers">👥 Customers</button>`:''}
+        ${can('services')?`<button class="seg-btn ${!isCust?'active':''}" data-act="set-cat-tab" data-val="services">✂️ Services & Rates</button>`:''}
+      </div>
+      <div class="search-wrap"><span>🔍</span><input data-input="${isCust?'custSearch':'svcSearch'}" value="${esc(isCust?state.custSearch:state.svcSearch)}" placeholder="${isCust?'Search customer...':'Search service...'}" /></div>
+      ${!isCust ? `<div class="chips">${['All',...SVC_CATS].map(c=>`<button class="chip ${state.svcCat===c?'active':''}" data-act="set-svc-cat" data-val="${esc(c)}">${esc(c)}</button>`).join('')}</div>` : ''}
+      ${renderSelectionBar(list.length, list.map(x=>x.sync_id))}
+      ${list.length===0?`<div class="empty"><div class="empty-ico">${isCust?'👥':'✂️'}</div><div style="font-weight:800;">No ${isCust?'Customers':'Services'} Found</div></div>`:list.map(item => {
+        const sel = state.selIds.includes(item.sync_id);
+        if (isCust) {
+          return `<div class="card clickable ${sel?'selected':''}" data-act="${state.selMode?'toggle-id':'open-cust-hist'}" data-id="${esc(item.sync_id)}">
+            <div class="row">
+              ${state.selMode?`<span style="font-size:18px;color:var(--primary-dark)">${sel?'☑':'☐'}</span>`:`<div class="avatar">${esc((item.name||'?')[0].toUpperCase())}</div>`}
+              <div style="flex:1;min-width:0;"><div style="font-size:15px;font-weight:800;">${esc(item.name)}</div><div class="muted">📞 ${esc(item.phone)}</div>${item.notes?`<div class="tiny">📝 ${esc(item.notes)}</div>`:''}</div>
+              <div style="text-align:right;"><div style="font-size:15px;font-weight:800;color:var(--primary-dark);">${fmtRs(item.total_spent)}</div><div class="tiny">${item.visit_count} visits</div></div>
+            </div>
+            ${!state.selMode?`<div class="divider"></div><div class="row" style="justify-content:flex-end;gap:7px;">
+              <button class="btn btn-sec btn-sm" data-act="open-cust-hist" data-id="${esc(item.sync_id)}" data-stop="1">History</button>
+              <button class="btn btn-sec btn-sm" data-act="open-cust-form" data-id="${esc(item.sync_id)}" data-stop="1">✏ Edit</button>
+              ${can('can_delete')?`<button class="btn btn-sm" style="background:var(--err-bg);color:var(--err-tx)" data-act="del-cust" data-id="${esc(item.sync_id)}" data-stop="1">🗑 Delete</button>`:''}
+            </div>`:''}
+          </div>`;
+        }
+        return `<div class="card clickable ${sel?'selected':''}" data-act="${state.selMode?'toggle-id':'open-svc-form'}" data-id="${esc(item.sync_id)}">
+          <div class="row-between">
+            <div class="row" style="flex:1;min-width:0;">
+              ${state.selMode?`<span style="font-size:18px;color:var(--primary-dark)">${sel?'☑':'☐'}</span>`:''}
+              <div style="min-width:0;"><div style="font-size:15px;font-weight:800;">${esc(item.name)} ${item.is_active===0?'<span class="badge b-err">Inactive</span>':''}</div><div class="muted">${esc(item.category)} • ⏱ ${item.duration_mins} min</div>${item.description?`<div class="tiny">${esc(item.description)}</div>`:''}</div>
+            </div>
+            <div style="font-size:17px;font-weight:900;color:var(--primary-dark);">${fmtRs(item.price)}</div>
+          </div>
+          ${!state.selMode?`<div class="divider"></div><div class="row" style="justify-content:flex-end;gap:7px;">
+            <button class="btn btn-sec btn-sm" data-act="open-svc-form" data-id="${esc(item.sync_id)}" data-stop="1">✏ Edit</button>
+            ${can('can_delete')?`<button class="btn btn-sm" style="background:var(--err-bg);color:var(--err-tx)" data-act="del-svc" data-id="${esc(item.sync_id)}" data-stop="1">🗑 Delete</button>`:''}
+          </div>`:''}
+        </div>`;
+      }).join('')}
+    </div>`;
+  }
+
+  function renderInventory() {
+    const isStock = state.invTab === 'stock';
+    const q = '%' + state.invSearch.trim() + '%';
+    const items = state.invCat === 'All'
+      ? qAll('SELECT * FROM inventory_items WHERE deleted=0 AND (name LIKE ? OR sku LIKE ? OR supplier LIKE ?) ORDER BY (current_stock<=min_stock) DESC, name ASC', [q,q,q])
+      : qAll('SELECT * FROM inventory_items WHERE deleted=0 AND category=? AND (name LIKE ? OR sku LIKE ? OR supplier LIKE ?) ORDER BY (current_stock<=min_stock) DESC, name ASC', [state.invCat,q,q,q]);
+    const logs = state.invLogFilter === 'all'
+      ? qAll('SELECT * FROM inventory_logs WHERE deleted=0 ORDER BY created_at DESC LIMIT 200')
+      : qAll('SELECT * FROM inventory_logs WHERE deleted=0 AND type=? ORDER BY created_at DESC LIMIT 200', [state.invLogFilter]);
+    const lowCnt = items.filter(i=>i.current_stock<=i.min_stock).length;
+
+    return `
+    <div class="header">
+      <div class="header-left"><div><div class="h-title">Inventory & Stock Track</div><div class="h-sub">${lowCnt?'⚠ '+lowCnt+' item(s) low on stock':'Track stock issue & restock history'}</div></div></div>
+      <button class="btn btn-primary btn-sm" data-act="open-inv-form">+ Product</button>
+    </div>
+    <div class="screen">
+      <div class="segment">
+        <button class="seg-btn ${isStock?'active':''}" data-act="set-inv-tab" data-val="stock">📦 Stock Items (${items.length})</button>
+        <button class="seg-btn ${!isStock?'active':''}" data-act="set-inv-tab" data-val="history">📜 Issue / Restock Log</button>
+      </div>
+      ${isStock ? `
+        <div class="search-wrap"><span>🔍</span><input data-input="invSearch" value="${esc(state.invSearch)}" placeholder="Search product, SKU, supplier..." /></div>
+        <div class="chips">${['All',...INV_CATS].map(c=>`<button class="chip ${state.invCat===c?'active':''}" data-act="set-inv-cat" data-val="${esc(c)}">${esc(c)}</button>`).join('')}</div>
+        ${renderSelectionBar(items.length, items.map(i=>i.sync_id))}
+        ${items.length===0?`<div class="empty"><div class="empty-ico">📦</div><div style="font-weight:800;">Inventory Empty</div></div>`:items.map(it => {
+          const low = it.current_stock <= it.min_stock;
+          const sel = state.selIds.includes(it.sync_id);
+          return `<div class="card clickable ${sel?'selected':''}" data-act="${state.selMode?'toggle-id':'open-inv-form'}" data-id="${esc(it.sync_id)}">
+            <div class="row-between">
+              <div class="row" style="flex:1;min-width:0;">
+                ${state.selMode?`<span style="font-size:18px;color:var(--primary-dark)">${sel?'☑':'☐'}</span>`:''}
+                <div style="min-width:0;"><div style="font-size:15px;font-weight:800;">${esc(it.name)} ${low?'<span class="badge b-err">Low</span>':''}</div><div class="muted">${esc(it.category)}${it.sku?' • '+esc(it.sku):''} • Cost ${fmtRs(it.cost_price)}</div>${it.supplier?`<div class="tiny">Supplier: ${esc(it.supplier)}</div>`:''}</div>
+              </div>
+              <div style="background:var(--bg);border:1px solid var(--border);border-radius:12px;padding:7px 11px;text-align:center;min-width:62px;">
+                <div style="font-size:18px;font-weight:900;color:${low?'var(--err-tx)':'var(--primary-dark)'};">${it.current_stock}</div>
+                <div class="tiny" style="font-weight:700">${esc(it.unit)}</div>
+                <div style="font-size:9.5px;color:var(--text-muted)">Min ${it.min_stock}</div>
+              </div>
+            </div>
+            ${!state.selMode?`<div class="divider"></div><div class="grid-3">
+              <button class="btn btn-sm" style="background:var(--ok-bg);color:var(--ok-tx)" data-act="open-adjust" data-type="restock" data-id="${esc(it.sync_id)}" data-stop="1">+ Restock</button>
+              <button class="btn btn-sm" style="background:var(--waiting-bg);color:var(--waiting-tx)" data-act="open-adjust" data-type="issue" data-id="${esc(it.sync_id)}" data-stop="1">- Issue</button>
+              <button class="btn btn-sec btn-sm" data-act="open-inv-form" data-id="${esc(it.sync_id)}" data-stop="1">✏ Edit</button>
+            </div>`:''}
+          </div>`;
+        }).join('')}
+      ` : `
+        <div class="chips">${[['all','All Logs'],['restock','Restocked (+)'],['issue','Issued (-)']].map(x=>`<button class="chip ${state.invLogFilter===x[0]?'active':''}" data-act="set-log-filter" data-val="${x[0]}">${x[1]}</button>`).join('')}</div>
+        ${renderSelectionBar(logs.length, logs.map(l=>l.sync_id))}
+        ${logs.length===0?`<div class="empty"><div class="empty-ico">📜</div><div style="font-weight:800;">No Stock Movement Yet</div></div>`:logs.map(l => {
+          const isR = l.type === 'restock';
+          const sel = state.selIds.includes(l.sync_id);
+          return `<div class="card ${sel?'selected':''}" ${state.selMode?`data-act="toggle-id" data-id="${esc(l.sync_id)}"`:''}>
+            <div class="row-between">
+              <div class="row" style="flex:1;min-width:0;">
+                ${state.selMode?`<span style="font-size:18px;color:var(--primary-dark)">${sel?'☑':'☐'}</span>`:`<div class="stat-ico" style="margin:0;background:${isR?'var(--ok-bg)':'var(--waiting-bg)'}">${isR?'⬇️':'⬆️'}</div>`}
+                <div style="min-width:0;"><div style="font-size:14.5px;font-weight:800;">${esc(l.item_name)}</div><div class="muted">${isR?'Restocked':'Issued'} • ${esc(l.staff_name||l.created_by)}</div><div class="tiny">${esc(l.reason)} • ${fmtDateTime(l.created_at)}</div></div>
+              </div>
+              <div style="text-align:right;"><div style="font-size:17px;font-weight:900;color:${isR?'var(--ok-tx)':'var(--waiting-tx)'}">${isR?'+':'-'}${l.quantity}</div><div class="tiny" style="font-weight:700">${l.previous_stock} → ${l.new_stock}</div></div>
+            </div>
+          </div>`;
+        }).join('')}
+      `}
+    </div>`;
+  }
+
+  function renderMoreMenu() {
+    const cards = [
+      ['galla','💵','Daily Counter Cash (Galla)','Morning cash given & evening return tracker','var(--waiting-bg)',can('galla')],
+      ['expenses','🧾','Daily Expenses','Tea/snacks, electricity, supplies & staff advances','var(--err-bg)',can('expenses')],
+      ['reports','📊','Reports & Profit Analytics','Sales, Cash vs UPI, Staff & Top Services','var(--ok-bg)',can('reports')],
+      ['employees','🔐','Staff IDs & Access Control','Create employee IDs, PINs & module permissions','var(--prog-bg)',can('employees')],
+      ['settings','☁️','Cloud Sync, Backup & Settings','iPhone+Android Multi-Device Sync, Local Backup, UPI ID & Dummy Data','var(--primary-light)',can('settings')]
+    ].filter(c => c[5]);
+
+    return `
+    <div class="header"><div class="header-left"><div><div class="h-title">Management & Sync</div><div class="h-sub">${esc(state.user.name)} • ${esc(state.user.role)} (${esc(state.user.emp_code)})</div></div></div></div>
+    <div class="screen">
+      ${cards.map(c => `<div class="card clickable" data-act="set-more-sub" data-val="${c[0]}"><div class="row">
+        <div style="width:44px;height:44px;border-radius:14px;background:${c[4]};display:flex;align-items:center;justify-content:center;font-size:21px;flex-shrink:0;">${c[1]}</div>
+        <div style="flex:1;"><div style="font-size:15px;font-weight:800;">${c[2]}</div><div class="muted" style="margin-top:2px;">${c[3]}</div></div>
+        <span style="color:var(--text-muted);font-size:20px;">›</span>
+      </div></div>`).join('')}
+      <button class="btn btn-full" style="margin-top:14px;background:var(--err-bg);color:var(--err-tx);border:1px solid #F5C2C2;" data-act="logout">🚪 Sign Out / Switch Staff Account</button>
+    </div>`;
+  }
+
+  function renderGalla() {
+    const today = todayISO();
+    syncOpenGalla(today);
+    const list = qAll('SELECT * FROM daily_cash_drawer WHERE deleted=0 ORDER BY date DESC');
+    const todayRow = list.find(e => e.date === today) || null;
+    const gt = dateCashTotals(today);
+    const expCash = (todayRow ? todayRow.opening_cash : 0) + gt.cashSales - gt.cashExp;
+
+    return `
+    <div class="header">
+      <div class="header-left"><button class="back-btn" data-act="set-more-sub" data-val="menu">←</button>
+        <div><div class="h-title">Daily Galla (Cash Drawer)</div><div class="h-sub">Morning cash given vs Evening return</div></div></div>
+      <button class="btn btn-primary btn-sm" data-act="open-galla-form">+ Give Cash</button>
+    </div>
+    <div class="screen">
+      <div class="card gold">
+        <div class="row-between" style="margin-bottom:10px;">
+          <div><div style="font-size:10.5px;font-weight:800;color:var(--gold);">TODAY • ${fmtDate(today)}</div><div style="font-size:15.5px;font-weight:800;margin-top:2px;">${todayRow?'Handler: '+esc(todayRow.employee_name):'Galla Not Opened Yet'}</div></div>
+          ${todayRow?`<span class="badge ${todayRow.status==='closed'?'b-ok':'b-waiting'}">${todayRow.status==='closed'?'Closed':'Open'}</span>`:''}
+        </div>
+        <div class="grid-3">
+          <div style="background:#fff;border-radius:10px;padding:9px;border:1px solid var(--border);"><div class="tiny" style="font-weight:700">Given</div><div style="font-size:14px;font-weight:800;">${fmtRs(todayRow?todayRow.opening_cash:0)}</div></div>
+          <div style="background:#fff;border-radius:10px;padding:9px;border:1px solid var(--border);"><div class="tiny" style="font-weight:700">+ Cash Sales</div><div style="font-size:14px;font-weight:800;color:var(--ok-tx);">${fmtRs(gt.cashSales)}</div></div>
+          <div style="background:#fff;border-radius:10px;padding:9px;border:1px solid var(--border);"><div class="tiny" style="font-weight:700">- Galla Exp</div><div style="font-size:14px;font-weight:800;color:var(--err-tx);">${fmtRs(gt.cashExp)}</div></div>
+        </div>
+        <div class="row-between" style="background:#fff;border-radius:12px;padding:11px 12px;margin-top:10px;border:1px solid var(--primary-border);">
+          <div><div style="font-size:13px;font-weight:800;">Expected Cash in Galla</div><div class="tiny">Opening + Cash Sales − Galla Exp</div></div>
+          <div style="font-size:19px;font-weight:900;color:var(--primary-dark);">${fmtRs(expCash)}</div>
+        </div>
+        <div class="row" style="margin-top:11px;">
+          ${!todayRow
+            ? `<button class="btn btn-primary btn-full" data-act="open-galla-form">Record Morning Opening Cash</button>`
+            : `<button class="btn btn-sec" style="flex:1" data-act="open-galla-form" data-id="${esc(todayRow.sync_id)}">Edit Opening</button>
+               <button class="btn btn-ok" style="flex:1.4" data-act="open-galla-form" data-id="${esc(todayRow.sync_id)}" data-close="1">${todayRow.status==='closed'?'Update Return':'Evening Cash Return'}</button>`}
+        </div>
+      </div>
+
+      <div class="sec-title">Daily Galla History</div>
+      ${renderSelectionBar(list.length, list.map(e=>e.sync_id))}
+      ${list.map(g => {
+        const sel = state.selIds.includes(g.sync_id);
+        const diff = g.difference || 0;
+        const diffColor = g.status!=='closed'?'var(--text-muted)':diff===0?'var(--ok-tx)':diff>0?'var(--ready-tx)':'var(--err-tx)';
+        const diffTxt = g.status!=='closed'?'-':diff===0?'Matched ✓':diff>0?'+'+fmtRs(diff):'-'+fmtRs(Math.abs(diff));
+        return `<div class="card clickable ${sel?'selected':''}" data-act="${state.selMode?'toggle-id':'open-galla-form'}" data-id="${esc(g.sync_id)}">
+          <div class="row-between" style="margin-bottom:8px;">
+            <div class="row">${state.selMode?`<span style="font-size:18px;color:var(--primary-dark)">${sel?'☑':'☐'}</span>`:''}
+              <div><div style="font-weight:800;font-size:14.5px;">${fmtDate(g.date)}</div><div class="muted">👤 ${esc(g.employee_name)}</div></div>
+            </div>
+            <span class="badge ${g.status==='closed'?'b-ok':'b-waiting'}">${g.status==='closed'?'Closed':'Open'}</span>
+          </div>
+          <div class="grid-4" style="background:var(--bg);border-radius:10px;padding:8px;border:1px solid var(--border);">
+            <div><div class="tiny">Given</div><div style="font-size:12px;font-weight:800">${fmtRs(g.opening_cash)}</div></div>
+            <div><div class="tiny">Expected</div><div style="font-size:12px;font-weight:800">${fmtRs(g.expected_cash)}</div></div>
+            <div><div class="tiny">Returned</div><div style="font-size:12px;font-weight:800;color:var(--primary-dark)">${g.closing_cash_returned!=null?fmtRs(g.closing_cash_returned):'Pending'}</div></div>
+            <div><div class="tiny">Diff</div><div style="font-size:11.5px;font-weight:800;color:${diffColor}">${diffTxt}</div></div>
+          </div>
+          ${g.notes?`<div class="tiny" style="margin-top:6px;">📝 ${esc(g.notes)}</div>`:''}
+        </div>`;
+      }).join('')}
+    </div>`;
+  }
+
+  function renderExpenses() {
+    const all = qAll('SELECT * FROM expenses WHERE deleted=0 ORDER BY date DESC, created_at DESC');
+    const list = state.expCat === 'All' ? all : all.filter(e => e.category === state.expCat);
+    const todayTot = all.filter(e => e.date === todayISO()).reduce((s,e)=>s+e.amount, 0);
+    const filtTot = list.reduce((s,e)=>s+e.amount, 0);
+
+    return `
+    <div class="header">
+      <div class="header-left"><button class="back-btn" data-act="set-more-sub" data-val="menu">←</button>
+        <div><div class="h-title">Daily Expenses</div><div class="h-sub">Tea, supplies, bills & advances</div></div></div>
+      <button class="btn btn-primary btn-sm" data-act="open-exp-form">+ Expense</button>
+    </div>
+    <div class="screen">
+      <div class="grid-2" style="margin-bottom:12px;">
+        <div class="card" style="margin:0;padding:12px;"><div class="tiny" style="font-weight:700">Today's Expenses</div><div style="font-size:18px;font-weight:900;color:var(--err-tx);margin-top:2px;">${fmtRs(todayTot)}</div></div>
+        <div class="card" style="margin:0;padding:12px;"><div class="tiny" style="font-weight:700">Filtered (${list.length})</div><div style="font-size:18px;font-weight:900;color:var(--primary-dark);margin-top:2px;">${fmtRs(filtTot)}</div></div>
+      </div>
+      <div class="chips">${['All',...EXP_CATS].map(c=>`<button class="chip ${state.expCat===c?'active':''}" data-act="set-exp-cat" data-val="${esc(c)}">${esc(c)}</button>`).join('')}</div>
+      ${renderSelectionBar(list.length, list.map(e=>e.sync_id))}
+      ${list.length===0?`<div class="empty"><div class="empty-ico">🧾</div><div style="font-weight:800;">No Expenses Recorded</div></div>`:list.map(e => {
+        const sel = state.selIds.includes(e.sync_id);
+        const srcLbl = e.payment_mode==='cash_galla'?'Galla Cash':e.payment_mode==='upi'?'UPI':'Owner Cash';
+        const srcCls = e.payment_mode==='cash_galla'?'b-waiting':e.payment_mode==='upi'?'b-ready':'b-rose';
+        return `<div class="card clickable ${sel?'selected':''}" data-act="${state.selMode?'toggle-id':'open-exp-form'}" data-id="${esc(e.sync_id)}">
+          <div class="row-between">
+            <div class="row" style="flex:1;min-width:0;">${state.selMode?`<span style="font-size:18px;color:var(--primary-dark)">${sel?'☑':'☐'}</span>`:''}
+              <div style="min-width:0;"><div style="font-size:15px;font-weight:800;">${esc(e.title)}</div><div class="muted">${fmtDate(e.date)} • ${esc(e.category)}</div>${e.notes?`<div class="tiny">${esc(e.notes)}</div>`:''}</div>
+            </div>
+            <div style="text-align:right;"><div style="font-size:16px;font-weight:900;color:var(--err-tx);">-${fmtRs(e.amount)}</div><span class="badge ${srcCls}" style="margin-top:4px;">${srcLbl}</span></div>
+          </div>
+        </div>`;
+      }).join('')}
+    </div>`;
+  }
+
+  function renderReports() {
+    const end = todayISO();
+    const start = state.reportRange==='today'?end:state.reportRange==='7d'?offsetISO(6):state.reportRange==='30d'?offsetISO(29):'2020-01-01';
+    const endB = state.reportRange==='all'?'2099-12-31':end;
+    const compVisits = qAll("SELECT * FROM visits WHERE deleted=0 AND status='completed' AND substr(COALESCE(completed_at,created_at),1,10) BETWEEN ? AND ?", [start, endB]);
+    const exps = qAll('SELECT * FROM expenses WHERE deleted=0 AND date BETWEEN ? AND ?', [start, endB]);
+    let totSales=0, gross=0, disc=0, cashT=0, upiT=0, cCnt=0, uCnt=0, sCnt=0;
+    const svcMap = {}, staffMap = {}, daySales = {};
+    compVisits.forEach(v => {
+      totSales += v.total_amount; gross += v.subtotal; disc += v.discount_amount;
+      cashT += v.cash_amount; upiT += v.upi_amount;
+      if (v.payment_mode==='cash') cCnt++; else if (v.payment_mode==='upi') uCnt++; else if (v.payment_mode==='cash_upi') sCnt++;
+      const d = (v.completed_at||v.created_at).slice(0,10);
+      if (!daySales[d]) daySales[d] = { sales:0, visits:0 };
+      daySales[d].sales += v.total_amount; daySales[d].visits++;
+      parseItems(v).forEach(it => {
+        const rev = it.price * (it.quantity||1);
+        if (!svcMap[it.service_name]) svcMap[it.service_name] = { count:0, rev:0 };
+        svcMap[it.service_name].count += (it.quantity||1); svcMap[it.service_name].rev += rev;
+        const sn = it.staff_name || 'Unassigned';
+        if (!staffMap[sn]) staffMap[sn] = { count:0, rev:0 };
+        staffMap[sn].count++; staffMap[sn].rev += rev;
+      });
+    });
+    const expTot = exps.reduce((s,e)=>s+e.amount, 0);
+    const dayExp = {}; exps.forEach(e => { dayExp[e.date] = (dayExp[e.date]||0) + e.amount; });
+    const dates = Array.from(new Set([...Object.keys(daySales), ...Object.keys(dayExp)])).sort().reverse().slice(0,14);
+    const topSvcs = Object.entries(svcMap).map(([name,v])=>({name, ...v})).sort((a,b)=>b.rev-a.rev).slice(0,8);
+    const staffPerf = Object.entries(staffMap).map(([name,v])=>({name, ...v})).sort((a,b)=>b.rev-a.rev);
+    const gSum = qOne('SELECT COUNT(*) as days, COALESCE(SUM(opening_cash),0) as open, COALESCE(SUM(COALESCE(closing_cash_returned,0)),0) as ret FROM daily_cash_drawer WHERE deleted=0 AND date BETWEEN ? AND ?', [start, endB]);
+    const netProfit = totSales - expTot;
+    const totPay = cashT + upiT;
+    const cashPct = totPay > 0 ? Math.round((cashT/totPay)*100) : 0;
+    const upiPct = totPay > 0 ? 100 - cashPct : 0;
+
+    return `
+    <div class="header">
+      <div class="header-left"><button class="back-btn" data-act="set-more-sub" data-val="menu">←</button>
+        <div><div class="h-title">Reports & Analytics</div><div class="h-sub">Sales, Cash/UPI, Profit & Staff</div></div></div>
+      <button class="btn btn-sec btn-sm" data-act="share-report">📤 Share</button>
+    </div>
+    <div class="screen">
+      <div class="segment">${[['today','Today'],['7d','7 Days'],['30d','30 Days'],['all','All Time']].map(r=>`<button class="seg-btn ${state.reportRange===r[0]?'active':''}" data-act="set-rep-range" data-val="${r[0]}">${r[1]}</button>`).join('')}</div>
+      <div class="grid-2" style="margin-bottom:12px;">
+        <div class="stat-card"><div class="stat-ico" style="background:var(--primary-light)">💰</div><div class="stat-lbl">Net Sales</div><div class="stat-val">${fmtRs(totSales)}</div><div class="stat-sub">Avg: ${fmtRs(compVisits.length?totSales/compVisits.length:0)}</div></div>
+        <div class="stat-card"><div class="stat-ico" style="background:${netProfit>=0?'var(--ok-bg)':'var(--err-bg)'}">📈</div><div class="stat-lbl">Net Profit</div><div class="stat-val" style="color:${netProfit>=0?'var(--ok-tx)':'var(--err-tx)'}">${fmtRs(netProfit)}</div><div class="stat-sub">Expenses: ${fmtRs(expTot)}</div></div>
+        <div class="stat-card"><div class="stat-ico" style="background:var(--ready-bg)">👥</div><div class="stat-lbl">Total Visits</div><div class="stat-val">${compVisits.length}</div><div class="stat-sub">Gross: ${fmtRs(gross)}</div></div>
+        <div class="stat-card"><div class="stat-ico" style="background:var(--waiting-bg)">🏷️</div><div class="stat-lbl">Discounts</div><div class="stat-val">${fmtRs(disc)}</div><div class="stat-sub">Given to clients</div></div>
+      </div>
+
+      <div class="card">
+        <div class="sec-title" style="margin-top:0">Payment Mode Breakdown</div>
+        <div style="display:flex;height:12px;border-radius:999px;overflow:hidden;background:var(--border);">
+          <div style="width:${totPay?cashPct:50}%;background:var(--primary-dark);"></div>
+          <div style="width:${totPay?upiPct:50}%;background:var(--gold);"></div>
+        </div>
+        <div class="row-between" style="margin-top:10px;font-size:12px;font-weight:700;">
+          <span>🟣 Cash: ${fmtRs(cashT)} (${cashPct}%)</span>
+          <span>🟡 UPI: ${fmtRs(upiT)} (${upiPct}%)</span>
+        </div>
+        <div class="divider"></div>
+        <div class="row-between tiny" style="font-weight:700;"><span>Cash: ${cCnt}</span><span>UPI: ${uCnt}</span><span>Cash+UPI Split: ${sCnt}</span></div>
+      </div>
+
+      <div class="card">
+        <div class="sec-title" style="margin-top:0">Day-by-Day Sales & Expenses</div>
+        ${dates.length===0?'<div class="muted">No records in range.</div>':dates.map(d => `
+          <div class="row-between" style="padding:7px 0;border-bottom:1px solid var(--border);">
+            <div><div style="font-size:13px;font-weight:800;">${fmtDate(d)}</div><div class="tiny">${(daySales[d]&&daySales[d].visits)||0} customers</div></div>
+            <div style="text-align:right;"><div style="font-size:13.5px;font-weight:800;color:var(--ok-tx);">+${fmtRs((daySales[d]&&daySales[d].sales)||0)}</div><div class="tiny" style="color:var(--err-tx);font-weight:700;">Exp: -${fmtRs(dayExp[d]||0)}</div></div>
+          </div>`).join('')}
+      </div>
+
+      <div class="card">
+        <div class="sec-title" style="margin-top:0">Top Services</div>
+        ${topSvcs.length===0?'<div class="muted">No services yet.</div>':topSvcs.map((s,i)=>`<div class="row-between" style="padding:6px 0;"><div class="row"><span class="badge b-rose">${i+1}</span><div><div style="font-size:13.5px;font-weight:700;">${esc(s.name)}</div><div class="tiny">${s.count} times booked</div></div></div><div style="font-weight:800;color:var(--primary-dark);">${fmtRs(s.rev)}</div></div>`).join('')}
+      </div>
+
+      <div class="card">
+        <div class="sec-title" style="margin-top:0">Staff Performance</div>
+        ${staffPerf.length===0?'<div class="muted">No staff data.</div>':staffPerf.map(st=>`<div class="row-between" style="padding:6px 0;"><div><div style="font-size:13.5px;font-weight:700;">👩‍🎨 ${esc(st.name)}</div><div class="tiny">${st.count} services</div></div><div style="font-weight:800;color:var(--primary-dark);">${fmtRs(st.rev)}</div></div>`).join('')}
+      </div>
+
+      <div class="card gold">
+        <div class="sec-title" style="margin-top:0">Galla Summary</div>
+        <div class="grid-3">
+          <div style="background:#fff;border-radius:10px;padding:9px;border:1px solid var(--border);"><div class="tiny">Days</div><div style="font-weight:800">${gSum.days}</div></div>
+          <div style="background:#fff;border-radius:10px;padding:9px;border:1px solid var(--border);"><div class="tiny">Given</div><div style="font-weight:800">${fmtRs(gSum.open)}</div></div>
+          <div style="background:#fff;border-radius:10px;padding:9px;border:1px solid var(--border);"><div class="tiny">Returned</div><div style="font-weight:800">${fmtRs(gSum.ret)}</div></div>
+        </div>
+      </div>
+    </div>`;
+  }
+
+  function renderEmployees() {
+    const emps = getEmployees(false);
+    return `
+    <div class="header">
+      <div class="header-left"><button class="back-btn" data-act="set-more-sub" data-val="menu">←</button>
+        <div><div class="h-title">Staff IDs & Access Control</div><div class="h-sub">Create logins & control permissions</div></div></div>
+      <button class="btn btn-primary btn-sm" data-act="open-emp-form">+ Staff ID</button>
+    </div>
+    <div class="screen">
+      ${renderSelectionBar(emps.length, emps.filter(e=>e.sync_id!==state.user.sync_id).map(e=>e.sync_id))}
+      ${emps.map(e => {
+        const sel = state.selIds.includes(e.sync_id);
+        const cnt = Object.values(e.permissions).filter(Boolean).length;
+        return `<div class="card clickable ${sel?'selected':''}" data-act="${state.selMode?'toggle-id':'open-emp-form'}" data-id="${esc(e.sync_id)}">
+          <div class="row-between">
+            <div class="row" style="flex:1;min-width:0;">
+              ${state.selMode?`<span style="font-size:18px;color:var(--primary-dark)">${sel?'☑':'☐'}</span>`:`<div style="background:var(--primary-light);border:1px solid var(--primary-border);border-radius:11px;padding:8px 9px;font-size:11.5px;font-weight:900;color:var(--primary-dark);min-width:56px;text-align:center;">${esc(e.emp_code)}</div>`}
+              <div style="min-width:0;"><div style="font-size:14.5px;font-weight:800;">${esc(e.name)} ${e.sync_id===state.user.sync_id?'<span class="badge b-rose">You</span>':''}</div><div class="muted">${esc(e.role)} • PIN: <b>${esc(e.pin)}</b></div><div class="tiny" style="color:var(--primary);font-weight:700;margin-top:2px;">🔐 ${cnt} / ${PERM_LIST.length} permissions</div></div>
+            </div>
+            <span class="badge ${e.is_active?'b-ok':'b-err'}">${e.is_active?'Active':'Disabled'}</span>
+          </div>
+        </div>`;
+      }).join('')}
+    </div>`;
+  }
+
+  function renderSettings() {
+    const set = getSettings();
+    const testUri = buildUpiUri(set.upi_id, set.upi_payee_name, 100, 'TEST-01', '');
+    const cloudConnected = !!(set.supabase_url && set.supabase_key);
+
+    return `
+    <div class="header">
+      <div class="header-left"><button class="back-btn" data-act="set-more-sub" data-val="menu">←</button>
+        <div><div class="h-title">Sync, Backup & Settings</div><div class="h-sub">iPhone+Android Cloud Sync, Local Backup & UPI</div></div></div>
+    </div>
+    <div class="screen">
+      <!-- Multi-Device Cloud Sync -->
+      <div class="card" style="border-color:${cloudConnected?'#B8E5C8':'var(--primary-border)'};background:${cloudConnected?'#F5FBF7':'var(--surface)'};">
+        <div class="row-between" style="margin-bottom:6px;">
+          <div class="sec-title" style="margin:0;">☁️ Multi-Device Cloud Sync (iPhone + Android)</div>
+          <span class="badge ${cloudConnected?'b-ok':'b-waiting'}">${cloudConnected?'Connected':'Local Only'}</span>
+        </div>
+        <div class="muted" style="margin-bottom:10px;">
+          4 phones (2 iPhones + 2 Androids) me live data sync karne ke liye apna free Supabase Project URL & Anon Key dalein. Har phone me local SQLite backup bhi auto-save hota rahega.
+        </div>
+        <div class="field"><label>Supabase Project URL</label><input class="input" id="set-sb-url" value="${esc(set.supabase_url)}" placeholder="https://xxxxx.supabase.co" /></div>
+        <div class="field"><label>Supabase Anon Public Key</label><input class="input" id="set-sb-key" value="${esc(set.supabase_key)}" placeholder="eyJhbGciOi..." /></div>
+        <div class="grid-2">
+          <button class="btn btn-primary" data-act="save-cloud-sync">☁️ Save & Sync Now</button>
+          <button class="btn btn-sec" ${cloudConnected?'':'disabled'} data-act="share-staff-link">📤 Staff Connect Link</button>
+        </div>
+        ${state.lastCloudSync ? `<div class="tiny" style="margin-top:8px;color:var(--ok-tx);font-weight:700;">✓ Last Cloud Sync: ${fmtDateTime(state.lastCloudSync)}</div>` : ''}
+      </div>
+
+      <!-- Local Mobile Backup -->
+      <div class="card gold">
+        <div class="sec-title" style="margin-top:0">💾 Local Mobile Backup (SQLite)</div>
+        <div class="muted" style="margin-bottom:10px;">
+          Har entry automatically is phone ke local SQLite database me save hoti hai (offline bhi kaam karta hai). Extra safety ke liye neeche se apne phone me `.sqlite` backup file save karein.
+        </div>
+        <div class="grid-2">
+          <button class="btn btn-primary" data-act="export-db">⬇ Save Backup to Phone</button>
+          <label class="btn btn-sec" style="cursor:pointer;">⬆ Restore Backup<input type="file" id="import-db-file" accept=".sqlite,.db" style="display:none" /></label>
+        </div>
+      </div>
+
+      <!-- Parlour Profile -->
+      <div class="card">
+        <div class="sec-title" style="margin-top:0">Parlour Profile & Dynamic UPI QR</div>
+        <div class="field"><label>Parlour Name *</label><input class="input" id="set-name" value="${esc(set.parlour_name)}" /></div>
+        <div class="field"><label>Parlour Phone / WhatsApp</label><input class="input" id="set-phone" value="${esc(set.parlour_phone)}" /></div>
+        <div class="field"><label>Parlour Address</label><textarea class="input" id="set-addr">${esc(set.parlour_address)}</textarea></div>
+        <div class="field"><label>Business UPI ID (VPA) *</label><input class="input" id="set-upi" value="${esc(set.upi_id)}" placeholder="yourparlour@okhdfcbank" /></div>
+        <div class="field"><label>Payee Display Name</label><input class="input" id="set-payee" value="${esc(set.upi_payee_name)}" /></div>
+        <div class="row" style="background:var(--surface-alt);border:1px solid var(--primary-border);border-radius:14px;padding:10px;margin-bottom:12px;">
+          <div style="background:#fff;padding:6px;border-radius:10px;border:1px solid var(--border);">${makeQrSvg(testUri, 90)}</div>
+          <div style="flex:1;"><div style="font-size:12.5px;font-weight:800;color:var(--primary-dark);">Live Dynamic QR Preview (₹100)</div><div class="tiny" style="margin-top:3px;">UPI: ${esc(set.upi_id)}</div></div>
+        </div>
+        <div class="field"><label>WhatsApp Thank-You Template</label>
+          <div class="tiny" style="margin-bottom:5px;">Tags: {customer_name}, {parlour_name}, {bill_no}, {services}, {discount}, {total}, {payment_mode}, {parlour_phone}</div>
+          <textarea class="input" id="set-wa" style="min-height:115px;">${esc(set.whatsapp_template)}</textarea>
+        </div>
+        <button class="btn btn-primary btn-full" data-act="save-settings">✓ Save Parlour Settings</button>
+      </div>
+
+      <!-- Dummy Data -->
+      <div class="card blush">
+        <div class="sec-title" style="margin-top:0">✨ Dummy / Demo Data Management</div>
+        <div class="muted" style="margin-bottom:12px;">
+          ${set.dummy_loaded ? 'Demo data loaded hai. Real use shuru karne se pehle 1-tap me hata dein (Owner login OWN01 safe rahega).' : 'Saara dummy data hataya ja chuka hai.'}
+        </div>
+        <button class="btn btn-danger btn-full" ${set.dummy_loaded?'':'disabled'} data-act="clear-dummy">🗑 Remove All Dummy Data</button>
+        <button class="btn btn-sec btn-full" style="margin-top:8px;" data-act="reload-dummy">↻ Reload Sample Demo Data</button>
+      </div>
+    </div>`;
+  }
+
+  // ==================== MODALS ====================
+  function renderModal() {
+    const m = state.modal;
+    if (!m) return '';
+
+    if (m.type === 'new-visit') {
+      const custs = qAll('SELECT * FROM customers WHERE deleted=0 ORDER BY created_at DESC');
+      const svcs = qAll('SELECT * FROM services WHERE deleted=0 AND is_active=1 ORDER BY category, name');
+      const staff = getEmployees(true);
+      const techs = staff.filter(e=>['Beautician','Owner','Manager'].includes(e.role));
+      const helpers = staff.filter(e=>['Helper','Beautician'].includes(e.role));
+      const sub = m.items.reduce((s,i)=>s+i.price*i.quantity, 0);
+      const qC = (m.custSearch||'').toLowerCase();
+      const fCusts = qC ? custs.filter(c=>c.name.toLowerCase().includes(qC)||c.phone.includes(qC)) : custs;
+      const qS = (m.svcSearch||'').toLowerCase();
+      const fSvcs = svcs.filter(s=>(m.svcCat==='All'||s.category===m.svcCat)&&(!qS||s.name.toLowerCase().includes(qS)));
+
+      return `<div class="modal-bg"><div class="modal-sheet">
+        <div class="modal-head">
+          <div><div style="font-size:17px;font-weight:800;">${m.editVisitId?'Edit Visit Services':'New Customer Visit'}</div>
+            <div class="muted">${m.step===1?'Step 1 of 2 — Customer Check-In':'Step 2 of 2 — Services, Technician & Helper'}</div></div>
+          <button class="close-x" data-act="close-modal">×</button>
+        </div>
+        <div class="modal-body">
+          ${m.step === 1 ? `
+            <div class="segment">
+              <button class="seg-btn ${!m.isNewCust?'active':''}" data-act="nv-cust-mode" data-val="0">Existing Customer</button>
+              <button class="seg-btn ${m.isNewCust?'active':''}" data-act="nv-cust-mode" data-val="1">+ New Customer</button>
+            </div>
+            ${m.isNewCust ? `
+              <div class="field"><label>Customer Name *</label><input class="input" data-mfield="newName" value="${esc(m.newName||'')}" placeholder="e.g. Ritu Sharma" /></div>
+              <div class="field"><label>WhatsApp / Mobile Number *</label><input class="input" type="tel" data-mfield="newPhone" value="${esc(m.newPhone||'')}" placeholder="10-digit number" /></div>
+              <div class="field"><label>Notes (Optional)</label><textarea class="input" data-mfield="newNotes">${esc(m.newNotes||'')}</textarea></div>
+            ` : `
+              <div class="search-wrap"><span>🔍</span><input data-mfield="custSearch" value="${esc(m.custSearch||'')}" placeholder="Search customer..." /></div>
+              ${fCusts.map(c => `<div class="card clickable ${m.custId===c.sync_id?'selected':''}" style="padding:11px;margin-bottom:8px;" data-act="nv-pick-cust" data-id="${esc(c.sync_id)}">
+                <div class="row-between"><div class="row"><div class="avatar" style="width:34px;height:34px;font-size:14px;">${esc((c.name||'?')[0])}</div><div><div style="font-weight:800;font-size:14px;">${esc(c.name)}</div><div class="muted">📞 ${esc(c.phone)}</div></div></div><span style="font-size:18px;color:var(--primary-dark);">${m.custId===c.sync_id?'✓':'○'}</span></div>
+              </div>`).join('')}
+            `}
+          ` : `
+            <div class="sec-title" style="margin-top:0">1. Tap Services to Add</div>
+            <div class="search-wrap"><span>🔍</span><input data-mfield="svcSearch" value="${esc(m.svcSearch||'')}" placeholder="Search service..." /></div>
+            <div class="chips">${['All',...SVC_CATS].map(c=>`<button class="chip ${m.svcCat===c?'active':''}" data-act="nv-svc-cat" data-val="${esc(c)}">${esc(c)}</button>`).join('')}</div>
+            ${fSvcs.map(s => {
+              const ex = m.items.find(i=>i.service_id===s.sync_id);
+              return `<div class="card clickable ${ex?'selected':''}" style="padding:10px 12px;margin-bottom:7px;" data-act="nv-add-svc" data-id="${esc(s.sync_id)}">
+                <div class="row-between"><div><div style="font-size:13.5px;font-weight:800;">${esc(s.name)}</div><div class="tiny">${esc(s.category)} • ${s.duration_mins} min</div></div>
+                  <div style="text-align:right;"><div style="font-size:14.5px;font-weight:800;color:var(--primary-dark);">${fmtRs(s.price)}</div>${ex?`<span class="badge" style="background:var(--primary-dark);color:#fff;">Added ×${ex.quantity}</span>`:`<span class="tiny" style="color:var(--primary);font-weight:700;">+ Add</span>`}</div>
+                </div>
+              </div>`;
+            }).join('')}
+            ${m.items.length ? `
+              <div class="sec-title" style="margin-top:14px;">2. Assign Technician & Helper (${m.items.length})</div>
+              ${m.items.map((it, idx) => `
+                <div class="card blush" style="padding:11px;margin-bottom:9px;">
+                  <div class="row-between" style="margin-bottom:7px;">
+                    <div><div style="font-weight:800;font-size:13.5px;">${esc(it.service_name)}</div><div class="tiny" style="color:var(--primary-dark);font-weight:700;">${fmtRs(it.price)} × ${it.quantity} = ${fmtRs(it.price*it.quantity)}</div></div>
+                    <div class="row" style="gap:6px;">
+                      <button class="back-btn" style="width:28px;height:28px;" data-act="nv-qty" data-idx="${idx}" data-delta="-1">−</button>
+                      <b style="min-width:16px;text-align:center;">${it.quantity}</b>
+                      <button class="back-btn" style="width:28px;height:28px;" data-act="nv-qty" data-idx="${idx}" data-delta="1">+</button>
+                    </div>
+                  </div>
+                  <div class="tiny" style="font-weight:700;margin-bottom:4px;">Technician / Beautician:</div>
+                  <div class="chips" style="margin-bottom:6px;">${techs.map(t=>`<button class="chip ${it.staff_name===t.name?'active':''}" data-act="nv-tech" data-idx="${idx}" data-name="${esc(t.name)}">${esc(t.name)}</button>`).join('')}</div>
+                  <div class="tiny" style="font-weight:700;margin-bottom:4px;">Helper (Optional):</div>
+                  <div class="chips" style="margin-bottom:0;">
+                    <button class="chip ${!it.helper_name?'gold-active':''}" data-act="nv-helper" data-idx="${idx}" data-name="">None</button>
+                    ${helpers.map(h=>`<button class="chip ${it.helper_name===h.name?'gold-active':''}" data-act="nv-helper" data-idx="${idx}" data-name="${esc(h.name)}">${esc(h.name)}</button>`).join('')}
+                  </div>
+                </div>`).join('')}
+            ` : ''}
+            <div class="field" style="margin-top:10px;"><label>Visit Notes (Optional)</label><input class="input" data-mfield="notes" value="${esc(m.notes||'')}" /></div>
+          `}
+        </div>
+        <div class="modal-foot">
+          ${m.step === 1
+            ? `<button class="btn btn-primary btn-full" data-act="nv-next">Next: Select Services →</button>`
+            : `<div class="row-between" style="margin-bottom:8px;"><span class="muted" style="font-weight:700;">${m.items.length} Services</span><span style="font-size:18px;font-weight:900;color:var(--primary-dark);">${fmtRs(sub)}</span></div>
+               <div class="row">${!m.editVisitId?`<button class="btn btn-sec" data-act="nv-back">← Back</button>`:''}${m.editVisitId?`<button class="btn btn-primary" style="flex:1" data-act="nv-save" data-start="0">✓ Save Changes</button>`:`<button class="btn btn-sec" style="flex:1" data-act="nv-save" data-start="0">Waiting</button><button class="btn btn-primary" style="flex:1.4" data-act="nv-save" data-start="1">▶ Start Service</button>`}</div>`}
+        </div>
+      </div></div>`;
+    }
+
+    if (m.type === 'visit-detail') {
+      const v = qOne('SELECT * FROM visits WHERE sync_id=?', [m.visitId]);
+      if (!v) return '';
+      const items = parseItems(v);
+      const set = getSettings();
+      const steps = [['waiting','Arrived'],['in_progress','In Service'],['service_done','Billing'],['completed','Paid & WA']];
+      const stepIdx = steps.findIndex(s=>s[0]===v.status);
+      const dVal = Math.max(0, parseFloat(m.discVal)||0);
+      const discAmt = m.discType==='flat'?Math.min(v.subtotal,dVal):m.discType==='percent'?Math.round((v.subtotal*Math.min(100,dVal)/100)*100)/100:0;
+      const finalTot = Math.max(0, Math.round((v.subtotal - discAmt)*100)/100);
+      let cashPay = 0, upiPay = 0;
+      if (m.payMode==='cash') cashPay = finalTot;
+      else if (m.payMode==='upi') upiPay = finalTot;
+      else { cashPay = Math.max(0, Math.min(finalTot, parseFloat(m.splitCash)||0)); upiPay = Math.max(0, Math.round((finalTot - cashPay)*100)/100); }
+      const upiUri = upiPay > 0 ? buildUpiUri(set.upi_id, set.upi_payee_name, upiPay, v.bill_no, v.customer_name) : '';
+
+      return `<div class="modal-bg"><div class="modal-sheet">
+        <div class="modal-head"><div><div style="font-size:17px;font-weight:800;">${esc(v.customer_name)}</div><div class="muted">${esc(v.bill_no)} • 📞 ${esc(v.customer_phone||'No phone')}</div></div><button class="close-x" data-act="close-modal">×</button></div>
+        <div class="modal-body">
+          <div class="stepper">${steps.map((s,i)=>`<div class="step-node"><div class="step-dot ${i<=stepIdx?'done':''} ${i===stepIdx?'active':''}">${i<=stepIdx?'✓':i+1}</div><div class="step-lbl" style="${i===stepIdx?'color:var(--primary-dark);font-weight:800':''}">${s[1]}</div></div>${i<steps.length-1?`<div class="step-line ${i<stepIdx?'done':''}"></div>`:''}`).join('')}</div>
+          ${v.status==='completed'?`<div style="background:var(--ok-bg);border:1px solid #B8E5C8;border-radius:14px;padding:13px;display:flex;gap:10px;align-items:center;margin-bottom:14px;"><span style="font-size:28px;">✅</span><div style="flex:1;"><div style="font-size:15.5px;font-weight:800;color:var(--ok-tx);">Payment Completed!</div><div class="tiny" style="color:var(--text);">${fmtDateTime(v.completed_at)} • ${v.payment_mode==='cash_upi'?'Cash '+fmtRs(v.cash_amount)+' + UPI '+fmtRs(v.upi_amount):v.payment_mode==='upi'?'UPI '+fmtRs(v.upi_amount):'Cash '+fmtRs(v.cash_amount)}</div><div class="tiny" style="font-weight:700;color:${v.whatsapp_sent?'var(--wa)':'var(--primary-dark)'};margin-top:3px;">${v.whatsapp_sent?'✓ WhatsApp Thank You Sent':'👇 Tap WhatsApp button below'}</div></div></div>`:''}
+          <div class="row-between" style="margin-bottom:8px;"><div class="sec-title" style="margin:0">Services & Staff</div>${v.status!=='completed'?`<button class="btn btn-sec btn-sm" data-act="vd-edit-svcs" data-id="${esc(v.sync_id)}">✏ Edit / Add</button>`:''}</div>
+          ${items.map((it,idx) => {
+            const done = it.item_status==='done', prog = it.item_status==='in_progress';
+            return `<div class="card clickable" style="padding:10px 12px;margin-bottom:7px;background:var(--bg);" data-act="${v.status==='completed'?'':'vd-toggle-item'}" data-idx="${idx}" data-vid="${esc(v.sync_id)}">
+              <div class="row-between"><div class="row" style="flex:1;min-width:0;"><span style="font-size:19px;">${done?'✅':prog?'⏳':'⚪'}</span><div style="min-width:0;"><div style="font-size:13.5px;font-weight:800;">${esc(it.service_name)}${it.quantity>1?' ×'+it.quantity:''}</div><div class="tiny">👩‍🎨 ${esc(it.staff_name||'Unassigned')}${it.helper_name?' • 🤝 '+esc(it.helper_name):''}</div></div></div><div style="text-align:right;"><div style="font-weight:800;font-size:13.5px;">${fmtRs(it.price*it.quantity)}</div><span class="badge ${done?'b-ok':prog?'b-progress':'b-waiting'}" style="margin-top:3px;">${done?'Done':prog?'Working':'Waiting'}</span></div></div>
+            </div>`;
+          }).join('')}
+
+          ${v.status==='completed' ? `
+            <div class="card" style="margin-top:10px;">
+              <div class="row-between muted"><span>Subtotal</span><b>${fmtRs(v.subtotal)}</b></div>
+              ${v.discount_amount>0?`<div class="row-between" style="font-size:12.5px;color:var(--ok-tx);margin-top:5px;"><span>Discount</span><b>-${fmtRs(v.discount_amount)}</b></div>`:''}
+              <div class="divider"></div>
+              <div class="row-between"><b style="font-size:15px;">Total Paid</b><b style="font-size:19px;color:var(--primary-dark);">${fmtRs(v.total_amount)}</b></div>
+              <div class="row-between tiny" style="margin-top:6px;font-weight:700;"><span>Cash: ${fmtRs(v.cash_amount)}</span><span>UPI: ${fmtRs(v.upi_amount)}</span></div>
+            </div>
+          ` : !m.showBill ? `<button class="btn btn-sec btn-full" style="margin-top:10px;" data-act="vd-show-bill">🧮 Open Discount & Payment Billing (${fmtRs(v.subtotal)})</button>` : `
+            <div class="card blush" style="margin-top:10px;">
+              <div class="sec-title" style="margin-top:0">Billing, Discount & Payment</div>
+              <div class="grid-3" style="margin-bottom:9px;">${[['none','No Discount'],['flat','Flat ₹'],['percent','% Off']].map(d=>`<button class="btn btn-sm ${m.discType===d[0]?'btn-primary':'btn-sec'}" data-act="vd-disc-type" data-val="${d[0]}">${d[1]}</button>`).join('')}</div>
+              ${m.discType!=='none'?`<div class="field"><input class="input" type="number" data-mfield="discVal" value="${esc(m.discVal||'')}" placeholder="${m.discType==='percent'?'Enter %':'Enter ₹'}" />${m.discType==='percent'?`<div class="grid-4" style="margin-top:6px;">${[5,10,15,20].map(p=>`<button class="btn btn-sec btn-sm" data-act="vd-pct" data-val="${p}">${p}%</button>`).join('')}</div>`:''}</div>`:''}
+              <div class="card" style="padding:12px;">
+                <div class="row-between muted"><span>Subtotal</span><b>${fmtRs(v.subtotal)}</b></div>
+                ${discAmt>0?`<div class="row-between" style="font-size:12.5px;color:var(--ok-tx);margin-top:4px;"><span>Discount</span><b>-${fmtRs(discAmt)}</b></div>`:''}
+                <div class="divider"></div>
+                <div class="row-between"><b style="font-size:15px;">Net Payable</b><b style="font-size:20px;color:var(--primary-dark);">${fmtRs(finalTot)}</b></div>
+              </div>
+              <div class="tiny" style="font-weight:700;margin:10px 0 6px;">Payment Mode</div>
+              <div class="grid-3" style="margin-bottom:10px;">${[['cash','💵 Cash'],['upi','📱 UPI QR'],['cash_upi','⇄ Cash+UPI']].map(p=>`<button class="btn btn-sm ${m.payMode===p[0]?'btn-primary':'btn-sec'}" data-act="vd-pay-mode" data-val="${p[0]}" data-tot="${finalTot}">${p[1]}</button>`).join('')}</div>
+              ${m.payMode==='cash_upi'?`<div class="grid-2" style="margin-bottom:10px;"><div><label class="tiny" style="font-weight:700;display:block;margin-bottom:4px;">Cash Received (₹)</label><input class="input" type="number" data-mfield="splitCash" value="${esc(m.splitCash||'')}" /></div><div><label class="tiny" style="font-weight:700;display:block;margin-bottom:4px;">UPI QR (Auto)</label><div style="background:var(--primary-light);border:1px solid var(--primary-border);border-radius:13px;padding:11px;text-align:center;font-weight:900;color:var(--primary-dark);">${fmtRs(upiPay)}</div></div></div>`:''}
+              ${(m.payMode==='upi'||m.payMode==='cash_upi') && upiPay > 0 ? `<div class="qr-box"><div style="font-size:12.5px;font-weight:800;color:var(--primary-dark);">📱 Dynamic UPI QR — Scan & Pay</div><div style="font-size:23px;font-weight:900;margin-top:3px;">${fmtRs(upiPay)}</div><div class="qr-svg-wrap">${makeQrSvg(upiUri, 184)}</div><div style="font-size:12px;font-weight:800;color:var(--primary-dark);">UPI ID: ${esc(set.upi_id)}</div><div class="tiny" style="margin-top:3px;">Scan karte hi exact ${fmtRs(upiPay)} auto-fill hoga</div><input class="input" style="margin-top:10px;" data-mfield="upiRef" value="${esc(m.upiRef||'')}" placeholder="Optional: UPI Ref / UTR" /></div>` : ''}
+            </div>
+          `}
+        </div>
+        <div class="modal-foot">
+          ${v.status==='completed'
+            ? `<button class="btn btn-wa btn-full" data-act="send-wa" data-id="${esc(v.sync_id)}">💬 ${v.whatsapp_sent?'Resend':'Send'} Thank You Message on WhatsApp</button><button class="btn btn-sec btn-full" style="margin-top:8px;" data-act="close-modal">Close Receipt</button>`
+            : m.showBill
+              ? `<button class="btn btn-primary btn-full" data-act="vd-confirm-pay" data-id="${esc(v.sync_id)}">✓ Confirm Payment • ${fmtRs(finalTot)}</button>`
+              : `<div class="row">${v.status==='waiting'?`<button class="btn btn-primary" style="flex:1" data-act="vd-status" data-id="${esc(v.sync_id)}" data-st="in_progress">▶ Start Service</button>`:''}<button class="btn btn-rose" style="flex:1.2" data-act="vd-status" data-id="${esc(v.sync_id)}" data-st="service_done">🧾 Finish Service & Bill →</button></div>`}
+        </div>
+      </div></div>`;
+    }
+
+    if (m.type === 'cust-form') {
+      return `<div class="modal-bg"><div class="modal-sheet">
+        <div class="modal-head"><div style="font-size:17px;font-weight:800;">${m.sync_id?'Edit Customer':'Add Customer'}</div><button class="close-x" data-act="close-modal">×</button></div>
+        <div class="modal-body">
+          <div class="field"><label>Customer Name *</label><input class="input" id="cf-name" value="${esc(m.name||'')}" /></div>
+          <div class="field"><label>Phone / WhatsApp *</label><input class="input" type="tel" id="cf-phone" value="${esc(m.phone||'')}" /></div>
+          <div class="field"><label>Email</label><input class="input" id="cf-email" value="${esc(m.email||'')}" /></div>
+          <div class="grid-2"><div class="field"><label>Birthday</label><input class="input" id="cf-dob" value="${esc(m.dob||'')}" /></div><div class="field"><label>Anniversary</label><input class="input" id="cf-anniv" value="${esc(m.anniversary||'')}" /></div></div>
+          <div class="field"><label>Preferences & Notes</label><textarea class="input" id="cf-notes">${esc(m.notes||'')}</textarea></div>
+        </div>
+        <div class="modal-foot"><button class="btn btn-primary btn-full" data-act="save-cust">✓ Save Customer</button></div>
+      </div></div>`;
+    }
+
+    if (m.type === 'cust-hist') {
+      const c = qOne('SELECT * FROM customers WHERE sync_id=?', [m.id]);
+      if (!c) return '';
+      const vs = qAll('SELECT * FROM visits WHERE deleted=0 AND customer_sync_id=? ORDER BY created_at DESC', [c.sync_id]);
+      const tot = vs.filter(v=>v.status==='completed').reduce((s,v)=>s+v.total_amount,0);
+      return `<div class="modal-bg"><div class="modal-sheet">
+        <div class="modal-head"><div><div style="font-size:17px;font-weight:800;">${esc(c.name)}</div><div class="muted">📞 ${esc(c.phone)} • Total: ${fmtRs(tot)}</div></div><button class="close-x" data-act="close-modal">×</button></div>
+        <div class="modal-body">
+          ${c.dob||c.anniversary||c.notes?`<div class="card blush" style="padding:11px;">${c.dob?'<div>🎂 '+esc(c.dob)+'</div>':''}${c.anniversary?'<div>💐 '+esc(c.anniversary)+'</div>':''}${c.notes?'<div>📝 '+esc(c.notes)+'</div>':''}</div>`:''}
+          <div class="sec-title">Visit History (${vs.length})</div>
+          ${vs.length===0?'<div class="muted">Abhi koi visit nahi hai.</div>':vs.map(v=>`<div class="card" style="padding:11px;"><div class="row-between"><b>${esc(v.bill_no)}</b><b style="color:var(--primary-dark)">${fmtRs(v.total_amount)}</b></div><div class="muted">${esc(parseItems(v).map(i=>i.service_name).join(', '))}</div><div class="tiny">${fmtDateTime(v.completed_at||v.created_at)} • ${v.status.toUpperCase()}</div></div>`).join('')}
+        </div>
+        <div class="modal-foot"><button class="btn btn-sec btn-full" data-act="open-cust-form" data-id="${esc(c.sync_id)}">✏ Edit Customer</button></div>
+      </div></div>`;
+    }
+
+    if (m.type === 'svc-form') {
+      return `<div class="modal-bg"><div class="modal-sheet">
+        <div class="modal-head"><div style="font-size:17px;font-weight:800;">${m.sync_id?'Edit Service':'Add Service'}</div><button class="close-x" data-act="close-modal">×</button></div>
+        <div class="modal-body">
+          <div class="field"><label>Service Name *</label><input class="input" id="sf-name" value="${esc(m.name||'')}" /></div>
+          <div class="field"><label>Category</label><div class="chips">${SVC_CATS.map(c=>`<button class="chip ${m.category===c?'active':''}" data-act="sf-cat" data-val="${esc(c)}">${esc(c)}</button>`).join('')}</div></div>
+          <div class="grid-2"><div class="field"><label>Price (₹) *</label><input class="input" type="number" id="sf-price" value="${esc(m.price??'')}" /></div><div class="field"><label>Duration (mins)</label><input class="input" type="number" id="sf-dur" value="${esc(m.duration_mins||30)}" /></div></div>
+          <div class="field"><label>Description</label><textarea class="input" id="sf-desc">${esc(m.description||'')}</textarea></div>
+          <div class="row-between card" style="background:var(--bg);margin:0;"><div><div style="font-weight:700;font-size:13.5px;">Active for Billing</div></div><div class="switch ${m.is_active?'on':''}" data-act="sf-active"></div></div>
+        </div>
+        <div class="modal-foot"><button class="btn btn-primary btn-full" data-act="save-svc">✓ Save Service</button></div>
+      </div></div>`;
+    }
+
+    if (m.type === 'inv-form') {
+      return `<div class="modal-bg"><div class="modal-sheet">
+        <div class="modal-head"><div style="font-size:17px;font-weight:800;">${m.sync_id?'Edit Product':'Add Product'}</div><button class="close-x" data-act="close-modal">×</button></div>
+        <div class="modal-body">
+          <div class="field"><label>Product Name *</label><input class="input" id="if-name" value="${esc(m.name||'')}" /></div>
+          <div class="field"><label>Category</label><div class="chips">${INV_CATS.map(c=>`<button class="chip ${m.category===c?'active':''}" data-act="if-cat" data-val="${esc(c)}">${esc(c)}</button>`).join('')}</div></div>
+          <div class="field"><label>Unit</label><div class="chips">${INV_UNITS.map(u=>`<button class="chip ${m.unit===u?'active':''}" data-act="if-unit" data-val="${esc(u)}">${esc(u)}</button>`).join('')}</div></div>
+          <div class="grid-2"><div class="field"><label>Current Stock</label><input class="input" type="number" id="if-stock" value="${esc(m.current_stock??'')}" /></div><div class="field"><label>Min Alert</label><input class="input" type="number" id="if-min" value="${esc(m.min_stock??2)}" /></div></div>
+          <div class="grid-2"><div class="field"><label>Cost Price (₹)</label><input class="input" type="number" id="if-cost" value="${esc(m.cost_price??'')}" /></div><div class="field"><label>SKU</label><input class="input" id="if-sku" value="${esc(m.sku||'')}" /></div></div>
+          <div class="field"><label>Supplier</label><input class="input" id="if-sup" value="${esc(m.supplier||'')}" /></div>
+        </div>
+        <div class="modal-foot"><button class="btn btn-primary btn-full" data-act="save-inv">✓ Save Product</button></div>
+      </div></div>`;
+    }
+
+    if (m.type === 'inv-adjust') {
+      const it = qOne('SELECT * FROM inventory_items WHERE sync_id=?', [m.itemId]);
+      const staff = getEmployees(true);
+      const isR = m.adjType === 'restock';
+      return `<div class="modal-bg"><div class="modal-sheet">
+        <div class="modal-head"><div><div style="font-size:17px;font-weight:800;">${isR?'Restock Product (+)':'Issue Stock (-)'}</div><div class="muted">${esc(it.name)} • Avail: ${it.current_stock} ${esc(it.unit)}</div></div><button class="close-x" data-act="close-modal">×</button></div>
+        <div class="modal-body">
+          <div class="field"><label>Quantity (${esc(it.unit)}) *</label><input class="input" type="number" id="adj-qty" value="1" /></div>
+          <div class="field"><label>${isR?'Restocked By':'Issued To (Staff)'}</label><div class="chips">${staff.map(e=>`<button class="chip ${m.staffName===e.name?'active':''}" data-act="adj-staff" data-name="${esc(e.name)}">${esc(e.name)}</button>`).join('')}</div></div>
+          <div class="field"><label>Reason</label><input class="input" id="adj-reason" value="${esc(isR?'New stock purchase':'Issued for parlour service')}" /></div>
+        </div>
+        <div class="modal-foot"><button class="btn ${isR?'btn-ok':'btn-warn'} btn-full" data-act="confirm-adj">${isR?'✓ Confirm Restock (+)':'✓ Confirm Issue (-)'}</button></div>
+      </div></div>`;
+    }
+
+    if (m.type === 'galla-form') {
+      const staff = getEmployees(true);
+      return `<div class="modal-bg"><div class="modal-sheet">
+        <div class="modal-head"><div style="font-size:17px;font-weight:800;">${m.markClosed?'Evening Cash Return — Galla':'Morning Opening Cash — Galla'}</div><button class="close-x" data-act="close-modal">×</button></div>
+        <div class="modal-body">
+          <div class="field"><label>Date (YYYY-MM-DD)</label><input class="input" id="gf-date" value="${esc(m.date)}" /></div>
+          <div class="field"><label>Employee</label><div class="chips">${staff.map(e=>`<button class="chip ${m.empName===e.name?'active':''}" data-act="gf-emp" data-name="${esc(e.name)}">${esc(e.name)}</button>`).join('')}</div></div>
+          <div class="field"><label>Morning Opening Cash Given (₹) *</label><input class="input" type="number" id="gf-open" value="${esc(m.opening_cash??'')}" /></div>
+          <div class="card blush clickable" style="padding:11px;" data-act="gf-toggle-close"><div class="row"><span style="font-size:18px;color:var(--primary-dark)">${m.markClosed?'☑':'☐'}</span><b style="font-size:13px;color:var(--primary-dark);">Record Evening Cash Returned & Close Day</b></div></div>
+          ${m.markClosed?`<div class="field"><label>Evening Cash Returned (₹) *</label><input class="input" type="number" id="gf-close" value="${esc(m.closing_cash??'')}" /></div>`:''}
+          <div class="field"><label>Notes</label><textarea class="input" id="gf-notes">${esc(m.notes||'')}</textarea></div>
+        </div>
+        <div class="modal-foot"><button class="btn btn-primary btn-full" data-act="save-galla">✓ Save Galla</button></div>
+      </div></div>`;
+    }
+
+    if (m.type === 'exp-form') {
+      return `<div class="modal-bg"><div class="modal-sheet">
+        <div class="modal-head"><div style="font-size:17px;font-weight:800;">${m.sync_id?'Edit Expense':'Add Daily Expense'}</div><button class="close-x" data-act="close-modal">×</button></div>
+        <div class="modal-body">
+          <div class="field"><label>Date</label><input class="input" id="ef-date" value="${esc(m.date)}" /></div>
+          <div class="field"><label>Expense Title *</label><input class="input" id="ef-title" value="${esc(m.title||'')}" /></div>
+          <div class="field"><label>Amount (₹) *</label><input class="input" type="number" id="ef-amt" value="${esc(m.amount??'')}" /></div>
+          <div class="field"><label>Category</label><div class="chips">${EXP_CATS.map(c=>`<button class="chip ${m.category===c?'active':''}" data-act="ef-cat" data-val="${esc(c)}">${esc(c)}</button>`).join('')}</div></div>
+          <div class="field"><label>Paid From</label><div class="grid-3">${[['cash_galla','Galla Cash'],['cash_owner','Owner Cash'],['upi','UPI']].map(p=>`<button class="btn btn-sm ${m.payMode===p[0]?'btn-primary':'btn-sec'}" data-act="ef-pay" data-val="${p[0]}">${p[1]}</button>`).join('')}</div></div>
+          <div class="field"><label>Notes</label><textarea class="input" id="ef-notes">${esc(m.notes||'')}</textarea></div>
+        </div>
+        <div class="modal-foot"><button class="btn btn-primary btn-full" data-act="save-exp">✓ Save Expense</button></div>
+      </div></div>`;
+    }
+
+    if (m.type === 'emp-form') {
+      const isOwn = m.role === 'Owner';
+      return `<div class="modal-bg"><div class="modal-sheet">
+        <div class="modal-head"><div style="font-size:17px;font-weight:800;">${m.sync_id?'Edit Staff & Access':'Create Employee ID'}</div><button class="close-x" data-act="close-modal">×</button></div>
+        <div class="modal-body">
+          <div class="grid-2"><div class="field"><label>Employee ID *</label><input class="input" id="em-code" value="${esc(m.emp_code)}" style="text-transform:uppercase" /></div><div class="field"><label>Login PIN *</label><input class="input" type="tel" id="em-pin" value="${esc(m.pin)}" /></div></div>
+          <div class="field"><label>Full Name *</label><input class="input" id="em-name" value="${esc(m.name||'')}" /></div>
+          <div class="field"><label>Phone</label><input class="input" type="tel" id="em-phone" value="${esc(m.phone||'')}" /></div>
+          <div class="field"><label>Role Preset</label><div class="chips">${ROLES.map(r=>`<button class="chip ${m.role===r?'active':''}" data-act="em-role" data-val="${r}">${r}</button>`).join('')}</div></div>
+          <div class="row-between card blush" style="padding:11px;"><div><div style="font-weight:800;font-size:13px;">Account Active</div></div><div class="switch ${m.is_active?'on':''}" data-act="em-active"></div></div>
+          <div class="sec-title">Permissions ${isOwn?'(Owner = All)':''}</div>
+          ${PERM_LIST.map(p => `<div class="row-between card" style="padding:10px 12px;margin-bottom:7px;background:var(--bg);"><div style="flex:1;padding-right:8px;"><div style="font-size:13px;font-weight:700;">${p[1]}</div><div class="tiny">${p[2]}</div></div><div class="switch ${(isOwn||m.permissions[p[0]])?'on':''}" ${isOwn?'':'data-act="em-perm" data-key="'+p[0]+'"'}></div></div>`).join('')}
+        </div>
+        <div class="modal-foot"><button class="btn btn-primary btn-full" data-act="save-emp">✓ Save Employee</button></div>
+      </div></div>`;
+    }
+
+    return '';
+  }
+
+  function render() {
+    const app = document.getElementById('app');
+    if (!state.user) { app.innerHTML = renderLogin(); return; }
+    const tabs = [
+      ['home','🏠','Home',can('dashboard')],
+      ['visits','✨','Parlour',can('visits_billing')],
+      ['catalog','👥','Catalog',can('customers')||can('services')],
+      ['inventory','📦','Stock',can('inventory')],
+      ['more','☰','More',true]
+    ].filter(t => t[3]);
+    if (!tabs.some(t => t[0] === state.tab)) state.tab = tabs[0][0];
+
+    let body = '';
+    if (state.tab === 'home') body = renderHome();
+    else if (state.tab === 'visits') body = renderVisits();
+    else if (state.tab === 'catalog') body = renderCatalog();
+    else if (state.tab === 'inventory') body = renderInventory();
+    else {
+      if (state.moreSub === 'galla') body = renderGalla();
+      else if (state.moreSub === 'expenses') body = renderExpenses();
+      else if (state.moreSub === 'reports') body = renderReports();
+      else if (state.moreSub === 'employees') body = renderEmployees();
+      else if (state.moreSub === 'settings') body = renderSettings();
+      else body = renderMoreMenu();
+    }
+    const navHtml = `<div class="tabbar">${tabs.map(t => `<button class="tab-btn ${state.tab===t[0]?'active':''}" data-act="tab" data-val="${t[0]}"><div class="tab-pill">${t[1]}</div><div class="tab-lbl">${t[2]}</div></button>`).join('')}</div>`;
+    app.innerHTML = body + navHtml + renderModal();
+  }
+
+  // ==================== EVENTS ====================
+  function resetSel() { state.selMode = false; state.selIds = []; }
+
+  function openNewVisitModal(editSid) {
+    if (editSid) {
+      const v = qOne('SELECT * FROM visits WHERE sync_id=?', [editSid]);
+      state.modal = { type:'new-visit', editVisitId:editSid, step:2, isNewCust:false, custId:v.customer_sync_id, svcCat:'All', svcSearch:'', items:parseItems(v), notes:v.notes||'' };
+    } else {
+      state.modal = { type:'new-visit', step:1, isNewCust:false, custId:null, custSearch:'', newName:'', newPhone:'', newNotes:'', svcCat:'All', svcSearch:'', items:[], notes:'' };
+    }
+    render();
+  }
+
+  function openVisitDetail(sid) {
+    const v = qOne('SELECT * FROM visits WHERE sync_id=?', [sid]);
+    if (!v) return;
+    state.modal = {
+      type:'visit-detail', visitId:sid, showBill: v.status === 'service_done',
+      discType: v.discount_type || 'none', discVal: v.discount_value ? String(v.discount_value) : '',
+      payMode: v.payment_mode || 'cash', splitCash: v.cash_amount ? String(v.cash_amount) : '', upiRef: v.upi_ref || ''
+    };
+    render();
+  }
+
+  document.addEventListener('input', (e) => {
+    const t = e.target;
+    if (t.id === 'login-code') { state.loginCode = t.value; return; }
+    if (t.id === 'login-pin') { state.loginPin = t.value; return; }
+    if (t.dataset.input) {
+      state[t.dataset.input] = t.value;
+      const pos = t.selectionStart, key = t.dataset.input;
+      render();
+      const el = document.querySelector('[data-input="'+key+'"]');
+      if (el) { el.focus(); try { el.setSelectionRange(pos, pos); } catch(err){} }
+      return;
+    }
+    if (t.dataset.mfield && state.modal) {
+      state.modal[t.dataset.mfield] = t.value;
+      const mf = t.dataset.mfield;
+      if (['custSearch','svcSearch','discVal','splitCash'].includes(mf)) {
+        const pos = t.selectionStart;
+        render();
+        const el = document.querySelector('[data-mfield="'+mf+'"]');
+        if (el) { el.focus(); try { el.setSelectionRange(pos, pos); } catch(err){} }
+      }
+    }
+  });
+
+  document.addEventListener('change', async (e) => {
+    if (e.target.id === 'import-db-file' && e.target.files[0]) {
+      const buf = await e.target.files[0].arrayBuffer();
+      try {
+        const nd = new SQL.Database(new Uint8Array(buf));
+        nd.exec('SELECT COUNT(*) FROM settings');
+        db = nd; await persistDb(); showToast('SQLite Backup Restored!'); render();
+      } catch (err) { alert('Invalid .sqlite backup file.'); }
+    }
+  });
+
+  document.addEventListener('click', async (e) => {
+    const el = e.target.closest('[data-act]');
+    if (!el) return;
+    if (el.dataset.stop) e.stopPropagation();
+    const act = el.dataset.act;
+
+    if (act === 'install-pwa' && deferredInstallPrompt) {
+      deferredInstallPrompt.prompt();
+      await deferredInstallPrompt.userChoice;
+      deferredInstallPrompt = null; render(); return;
+    }
+    if (act === 'hide-install') { state.hideInstallBanner = true; render(); return; }
+    if (act === 'sync-now') { await syncWithCloud(false); return; }
+
+    if (act === 'pick-login') { state.loginCode = el.dataset.code; state.loginPin = el.dataset.pin; state.loginErr = ''; render(); return; }
+    if (act === 'do-login') {
+      const u = getEmployees(true).find(x => x.emp_code.toUpperCase() === state.loginCode.trim().toUpperCase() && x.pin === state.loginPin.trim());
+      if (!u) { state.loginErr = 'Galat Employee ID ya PIN!'; render(); return; }
+      state.user = u; state.loginErr = ''; state.tab = 'home'; state.moreSub = 'menu'; resetSel(); render();
+      syncWithCloud(true); return;
+    }
+    if (act === 'logout') { state.user = null; state.modal = null; resetSel(); render(); return; }
+
+    if (act === 'tab') { state.tab = el.dataset.val; if (state.tab==='more') state.moreSub='menu'; resetSel(); render(); return; }
+    if (act === 'nav') {
+      state.tab = el.dataset.tab;
+      if (el.dataset.tab==='catalog' && el.dataset.sub) state.catalogTab = el.dataset.sub;
+      if (el.dataset.tab==='more' && el.dataset.sub) state.moreSub = el.dataset.sub;
+      resetSel(); render(); return;
+    }
+    if (act === 'set-more-sub') { state.moreSub = el.dataset.val; resetSel(); render(); return; }
+    if (act === 'set-visits-tab') { state.visitsTab = el.dataset.val; resetSel(); render(); return; }
+    if (act === 'set-cat-tab') { state.catalogTab = el.dataset.val; resetSel(); render(); return; }
+    if (act === 'set-svc-cat') { state.svcCat = el.dataset.val; render(); return; }
+    if (act === 'set-inv-tab') { state.invTab = el.dataset.val; resetSel(); render(); return; }
+    if (act === 'set-inv-cat') { state.invCat = el.dataset.val; render(); return; }
+    if (act === 'set-log-filter') { state.invLogFilter = el.dataset.val; resetSel(); render(); return; }
+    if (act === 'set-exp-cat') { state.expCat = el.dataset.val; render(); return; }
+    if (act === 'set-rep-range') { state.reportRange = el.dataset.val; render(); return; }
+    if (act === 'close-modal') { state.modal = null; render(); return; }
+
+    // Selection / Bulk Soft-Delete (syncs deletions across all devices!)
+    if (act === 'toggle-sel') { state.selMode = !state.selMode; state.selIds = []; render(); return; }
+    if (act === 'all-sel') { state.selIds = el.dataset.ids ? el.dataset.ids.split(',').filter(Boolean) : []; render(); return; }
+    if (act === 'clear-sel') { state.selIds = []; render(); return; }
+    if (act === 'toggle-id') {
+      const id = el.dataset.id, i = state.selIds.indexOf(id);
+      if (i >= 0) state.selIds.splice(i,1); else state.selIds.push(id);
+      render(); return;
+    }
+    if (act === 'bulk-delete') {
+      if (!can('can_delete') || !state.selIds.length) return;
+      if (!confirm('Delete selected ' + state.selIds.length + ' record(s)?')) return;
+      const ph = state.selIds.map(()=>'?').join(','), uNow = isoNow();
+      let tbl = '';
+      if (state.tab === 'visits') tbl = 'visits';
+      else if (state.tab === 'catalog' && state.catalogTab === 'customers') tbl = 'customers';
+      else if (state.tab === 'catalog') tbl = 'services';
+      else if (state.tab === 'inventory' && state.invTab === 'stock') tbl = 'inventory_items';
+      else if (state.tab === 'inventory') tbl = 'inventory_logs';
+      else if (state.tab === 'more' && state.moreSub === 'galla') tbl = 'daily_cash_drawer';
+      else if (state.tab === 'more' && state.moreSub === 'expenses') tbl = 'expenses';
+      else if (state.tab === 'more' && state.moreSub === 'employees') {
+        const owners = qAll("SELECT sync_id FROM employees WHERE deleted=0 AND role='Owner'");
+        if (owners.filter(o=>!state.selIds.includes(o.sync_id)).length === 0) { alert('Kam se kam 1 Owner active zaroori hai.'); return; }
+        tbl = 'employees';
+      }
+      if (tbl) db.run('UPDATE ' + tbl + ' SET deleted=1, updated_at=? WHERE sync_id IN ('+ph+')', [uNow, ...state.selIds]);
+      if (tbl === 'visits' || tbl === 'expenses') syncOpenGalla(todayISO());
+      persistDb(); resetSel(); showToast('Deleted & synced!'); render(); return;
+    }
+
+    // Visits
+    if (act === 'open-new-visit') { openNewVisitModal(null); return; }
+    if (act === 'open-visit') { openVisitDetail(el.dataset.id); return; }
+    if (act === 'send-wa') { openWhatsApp(el.dataset.id); return; }
+    if (act === 'nv-cust-mode') { state.modal.isNewCust = el.dataset.val === '1'; render(); return; }
+    if (act === 'nv-pick-cust') { state.modal.custId = el.dataset.id; render(); return; }
+    if (act === 'nv-next') {
+      const m = state.modal;
+      if (m.isNewCust) { if (!m.newName.trim() || !m.newPhone.trim()) { alert('Name aur Phone enter karein.'); return; } }
+      else if (!m.custId) { alert('Customer select karein ya + New Customer add karein.'); return; }
+      m.step = 2; render(); return;
+    }
+    if (act === 'nv-back') { state.modal.step = 1; render(); return; }
+    if (act === 'nv-svc-cat') { state.modal.svcCat = el.dataset.val; render(); return; }
+    if (act === 'nv-add-svc') {
+      const s = qOne('SELECT * FROM services WHERE sync_id=?', [el.dataset.id]);
+      if (!s) return;
+      const ex = state.modal.items.find(i=>i.service_id===s.sync_id);
+      if (ex) ex.quantity++;
+      else {
+        const techs = getEmployees(true).filter(e=>['Beautician','Owner','Manager'].includes(e.role));
+        state.modal.items.push({ service_id:s.sync_id, service_name:s.name, price:s.price, quantity:1, staff_name:techs[0]?techs[0].name:'', helper_name:'', item_status:'pending' });
+      }
+      render(); return;
+    }
+    if (act === 'nv-qty') {
+      const idx = Number(el.dataset.idx);
+      state.modal.items[idx].quantity += Number(el.dataset.delta);
+      if (state.modal.items[idx].quantity <= 0) state.modal.items.splice(idx,1);
+      render(); return;
+    }
+    if (act === 'nv-tech') { state.modal.items[Number(el.dataset.idx)].staff_name = el.dataset.name; render(); return; }
+    if (act === 'nv-helper') { state.modal.items[Number(el.dataset.idx)].helper_name = el.dataset.name; render(); return; }
+    if (act === 'nv-save') {
+      const m = state.modal;
+      if (!m.items.length) { alert('Kam se kam 1 service select karein.'); return; }
+      const sub = m.items.reduce((s,i)=>s+i.price*i.quantity, 0), uNow = isoNow();
+      if (m.editVisitId) {
+        db.run('UPDATE visits SET subtotal=?, total_amount=?, items_json=?, notes=?, is_dummy=0, updated_at=? WHERE sync_id=?', [sub, sub, JSON.stringify(m.items), m.notes||'', uNow, m.editVisitId]);
+        persistDb(); openVisitDetail(m.editVisitId); showToast('Visit updated!'); return;
+      }
+      let cSid = m.custId, cName = '', cPhone = '';
+      if (m.isNewCust) {
+        cSid = genUid('cust');
+        db.run('INSERT INTO customers (sync_id,name,phone,notes,is_dummy,created_at,updated_at,deleted) VALUES (?,?,?,?,0,?,?,0)', [cSid, m.newName.trim(), m.newPhone.trim(), (m.newNotes||'').trim(), nowTs(), uNow]);
+        cName = m.newName.trim(); cPhone = m.newPhone.trim();
+      } else {
+        const c = qOne('SELECT * FROM customers WHERE sync_id=?', [cSid]);
+        cName = c.name; cPhone = c.phone;
+      }
+      const startNow = el.dataset.start === '1';
+      const items = m.items.map(i => Object.assign({}, i, { item_status: startNow ? 'in_progress' : 'pending' }));
+      const vid = genUid('vis');
+      db.run(`INSERT INTO visits (sync_id,bill_no,customer_sync_id,customer_name,customer_phone,status,subtotal,discount_type,discount_value,discount_amount,total_amount,notes,items_json,created_by,is_dummy,created_at,updated_at,deleted) VALUES (?,?,?,?,?,?,?,'none',0,0,?,?,?,?,0,?,?,0)`,
+        [vid, genBillNo(), cSid, cName, cPhone, startNow?'in_progress':'waiting', sub, sub, (m.notes||'').trim(), JSON.stringify(items), state.user.name, nowTs(), uNow]);
+      persistDb(); state.tab = 'visits'; state.visitsTab = 'active'; openVisitDetail(vid); showToast('Visit created!'); return;
+    }
+
+    if (act === 'vd-edit-svcs') { openNewVisitModal(el.dataset.id); return; }
+    if (act === 'vd-toggle-item') {
+      const v = qOne('SELECT * FROM visits WHERE sync_id=?', [el.dataset.vid]);
+      const items = parseItems(v), idx = Number(el.dataset.idx);
+      const cur = items[idx].item_status;
+      items[idx].item_status = cur==='pending'?'in_progress':cur==='in_progress'?'done':'in_progress';
+      let st = v.status;
+      if (items.every(x=>x.item_status==='done')) { st = 'service_done'; state.modal.showBill = true; }
+      else if (items.some(x=>x.item_status!=='pending') && st==='waiting') st = 'in_progress';
+      db.run('UPDATE visits SET items_json=?, status=?, updated_at=? WHERE sync_id=?', [JSON.stringify(items), st, isoNow(), v.sync_id]);
+      persistDb(); render(); return;
+    }
+    if (act === 'vd-status') {
+      const v = qOne('SELECT * FROM visits WHERE sync_id=?', [el.dataset.id]), st = el.dataset.st;
+      const items = parseItems(v).map(i => Object.assign({}, i, { item_status: st==='service_done' ? 'done' : (i.item_status==='pending'?'in_progress':i.item_status) }));
+      db.run('UPDATE visits SET status=?, items_json=?, updated_at=? WHERE sync_id=?', [st, JSON.stringify(items), isoNow(), v.sync_id]);
+      if (st==='service_done') state.modal.showBill = true;
+      persistDb(); render(); return;
+    }
+    if (act === 'vd-show-bill') { state.modal.showBill = true; render(); return; }
+    if (act === 'vd-disc-type') { state.modal.discType = el.dataset.val; if (el.dataset.val==='none') state.modal.discVal=''; render(); return; }
+    if (act === 'vd-pct') { state.modal.discVal = el.dataset.val; render(); return; }
+    if (act === 'vd-pay-mode') {
+      state.modal.payMode = el.dataset.val;
+      if (el.dataset.val==='cash_upi' && !state.modal.splitCash) state.modal.splitCash = String(Math.floor(Number(el.dataset.tot)/2));
+      render(); return;
+    }
+    if (act === 'vd-confirm-pay') {
+      const m = state.modal, v = qOne('SELECT * FROM visits WHERE sync_id=?', [el.dataset.id]);
+      const dVal = Math.max(0, parseFloat(m.discVal)||0);
+      const discAmt = m.discType==='flat'?Math.min(v.subtotal,dVal):m.discType==='percent'?Math.round((v.subtotal*Math.min(100,dVal)/100)*100)/100:0;
+      const tot = Math.max(0, Math.round((v.subtotal - discAmt)*100)/100);
+      let cAmt = 0, uAmt = 0;
+      if (m.payMode==='cash') cAmt = tot;
+      else if (m.payMode==='upi') uAmt = tot;
+      else {
+        cAmt = Math.max(0, Math.min(tot, parseFloat(m.splitCash)||0));
+        uAmt = Math.max(0, Math.round((tot - cAmt)*100)/100);
+        if (cAmt <= 0 || uAmt <= 0) { alert('Cash + UPI split me dono amounts 0 se zyada hone chahiye.'); return; }
+      }
+      const items = parseItems(v).map(i => Object.assign({}, i, { item_status: 'done' }));
+      db.run(`UPDATE visits SET status='completed', discount_type=?, discount_value=?, discount_amount=?, total_amount=?, payment_mode=?, cash_amount=?, upi_amount=?, upi_ref=?, items_json=?, completed_at=?, is_dummy=0, updated_at=? WHERE sync_id=?`,
+        [m.discType, dVal, discAmt, tot, m.payMode, cAmt, uAmt, (m.upiRef||'').trim(), JSON.stringify(items), nowTs(), isoNow(), v.sync_id]);
+      syncOpenGalla(todayISO()); persistDb(); showToast('Payment Done!'); render(); return;
+    }
+
+    // Customers / Services / Inventory / Galla / Expenses / Staff
+    if (act === 'open-cust-form') { const c = el.dataset.id ? qOne('SELECT * FROM customers WHERE sync_id=?', [el.dataset.id]) : {}; state.modal = Object.assign({ type:'cust-form' }, c); render(); return; }
+    if (act === 'open-cust-hist') { state.modal = { type:'cust-hist', id:el.dataset.id }; render(); return; }
+    if (act === 'save-cust') {
+      const name = document.getElementById('cf-name').value.trim(), phone = document.getElementById('cf-phone').value.trim();
+      if (!name || !phone) { alert('Name & Phone zaroori hai.'); return; }
+      const email = document.getElementById('cf-email').value.trim(), dob = document.getElementById('cf-dob').value.trim(), anniv = document.getElementById('cf-anniv').value.trim(), notes = document.getElementById('cf-notes').value.trim(), uNow = isoNow();
+      if (state.modal.sync_id) db.run('UPDATE customers SET name=?,phone=?,email=?,dob=?,anniversary=?,notes=?,is_dummy=0,updated_at=? WHERE sync_id=?', [name,phone,email,dob,anniv,notes,uNow,state.modal.sync_id]);
+      else db.run('INSERT INTO customers (sync_id,name,phone,email,dob,anniversary,notes,is_dummy,created_at,updated_at,deleted) VALUES (?,?,?,?,?,?,?,0,?,?,0)', [genUid('cust'),name,phone,email,dob,anniv,notes,nowTs(),uNow]);
+      persistDb(); state.modal = null; showToast('Customer saved!'); render(); return;
+    }
+    if (act === 'del-cust') { if (!confirm('Delete customer?')) return; db.run('UPDATE customers SET deleted=1, updated_at=? WHERE sync_id=?', [isoNow(), el.dataset.id]); persistDb(); showToast('Deleted'); render(); return; }
+
+    if (act === 'open-svc-form') { const s = el.dataset.id ? qOne('SELECT * FROM services WHERE sync_id=?', [el.dataset.id]) : { category:'Hair', duration_mins:30, is_active:1 }; state.modal = Object.assign({ type:'svc-form' }, s); render(); return; }
+    if (act === 'sf-cat') { state.modal.category = el.dataset.val; render(); return; }
+    if (act === 'sf-active') { state.modal.is_active = state.modal.is_active ? 0 : 1; render(); return; }
+    if (act === 'save-svc') {
+      const name = document.getElementById('sf-name').value.trim(), price = parseFloat(document.getElementById('sf-price').value)||0;
+      if (!name) { alert('Service name enter karein.'); return; }
+      const dur = parseInt(document.getElementById('sf-dur').value,10)||30, desc = document.getElementById('sf-desc').value.trim(), uNow = isoNow();
+      if (state.modal.sync_id) db.run('UPDATE services SET name=?,category=?,price=?,duration_mins=?,description=?,is_active=?,is_dummy=0,updated_at=? WHERE sync_id=?', [name,state.modal.category,price,dur,desc,state.modal.is_active,uNow,state.modal.sync_id]);
+      else db.run('INSERT INTO services (sync_id,name,category,price,duration_mins,description,is_active,is_dummy,created_at,updated_at,deleted) VALUES (?,?,?,?,?,?,?,0,?,?,0)', [genUid('svc'),name,state.modal.category,price,dur,desc,state.modal.is_active,nowTs(),uNow]);
+      persistDb(); state.modal = null; showToast('Service saved!'); render(); return;
+    }
+    if (act === 'del-svc') { if (!confirm('Delete service?')) return; db.run('UPDATE services SET deleted=1, updated_at=? WHERE sync_id=?', [isoNow(), el.dataset.id]); persistDb(); showToast('Deleted'); render(); return; }
+
+    if (act === 'open-inv-form') { const it = el.dataset.id ? qOne('SELECT * FROM inventory_items WHERE sync_id=?', [el.dataset.id]) : { category:'Hair Care', unit:'bottle', min_stock:2 }; state.modal = Object.assign({ type:'inv-form' }, it); render(); return; }
+    if (act === 'if-cat') { state.modal.category = el.dataset.val; render(); return; }
+    if (act === 'if-unit') { state.modal.unit = el.dataset.val; render(); return; }
+    if (act === 'save-inv') {
+      const name = document.getElementById('if-name').value.trim(); if (!name) { alert('Product name enter karein.'); return; }
+      const stock = parseFloat(document.getElementById('if-stock').value)||0, min = parseFloat(document.getElementById('if-min').value)||0, cost = parseFloat(document.getElementById('if-cost').value)||0, sku = document.getElementById('if-sku').value.trim(), sup = document.getElementById('if-sup').value.trim(), uNow = isoNow();
+      if (state.modal.sync_id) db.run('UPDATE inventory_items SET name=?,sku=?,category=?,unit=?,current_stock=?,min_stock=?,cost_price=?,supplier=?,is_dummy=0,updated_at=? WHERE sync_id=?', [name,sku,state.modal.category,state.modal.unit,stock,min,cost,sup,uNow,state.modal.sync_id]);
+      else {
+        const nid = genUid('inv');
+        db.run('INSERT INTO inventory_items (sync_id,name,sku,category,unit,current_stock,min_stock,cost_price,supplier,is_dummy,updated_at,deleted) VALUES (?,?,?,?,?,?,?,?,?,0,?,0)', [nid,name,sku,state.modal.category,state.modal.unit,stock,min,cost,sup,uNow]);
+        if (stock > 0) db.run("INSERT INTO inventory_logs (sync_id,item_sync_id,item_name,type,quantity,previous_stock,new_stock,staff_name,reason,unit_cost,created_by,is_dummy,created_at,updated_at,deleted) VALUES (?,?,?,'restock',?,0,?,'Opening Stock','Initial stock',?,?,0,?,?,0)", [genUid('log'),nid,name,stock,stock,cost,state.user.name,nowTs(),uNow]);
+      }
+      persistDb(); state.modal = null; showToast('Product saved!'); render(); return;
+    }
+    if (act === 'open-adjust') { const stf = getEmployees(true); state.modal = { type:'inv-adjust', itemId:el.dataset.id, adjType:el.dataset.type, staffName:stf[0]?stf[0].name:state.user.name }; render(); return; }
+    if (act === 'adj-staff') { state.modal.staffName = el.dataset.name; render(); return; }
+    if (act === 'confirm-adj') {
+      const m = state.modal, it = qOne('SELECT * FROM inventory_items WHERE sync_id=?', [m.itemId]);
+      const qty = parseFloat(document.getElementById('adj-qty').value)||0; if (qty <= 0) { alert('Valid quantity enter karein.'); return; }
+      if (m.adjType==='issue' && qty > it.current_stock) { alert('Available stock sirf '+it.current_stock+' '+it.unit+' hai.'); return; }
+      const next = m.adjType==='restock' ? it.current_stock + qty : it.current_stock - qty, uNow = isoNow();
+      db.run('UPDATE inventory_items SET current_stock=?, is_dummy=0, updated_at=? WHERE sync_id=?', [next, uNow, it.sync_id]);
+      db.run('INSERT INTO inventory_logs (sync_id,item_sync_id,item_name,type,quantity,previous_stock,new_stock,staff_name,reason,unit_cost,created_by,is_dummy,created_at,updated_at,deleted) VALUES (?,?,?,?,?,?,?,?,?,?,?,0,?,?,0)',
+        [genUid('log'),it.sync_id,it.name,m.adjType,qty,it.current_stock,next,m.staffName,document.getElementById('adj-reason').value.trim(),it.cost_price,state.user.name,nowTs(),uNow]);
+      persistDb(); state.modal = null; showToast(m.adjType==='restock'?'Restocked!':'Stock Issued!'); render(); return;
+    }
+
+    if (act === 'open-galla-form') {
+      const stf = getEmployees(true), defE = stf.find(s=>s.role==='Receptionist') || stf[0] || {};
+      const row = el.dataset.id ? qOne('SELECT * FROM daily_cash_drawer WHERE sync_id=?', [el.dataset.id]) : null;
+      const cm = el.dataset.close === '1';
+      state.modal = row
+        ? { type:'galla-form', sync_id:row.sync_id, date:row.date, empName:row.employee_name, opening_cash:row.opening_cash, closing_cash:row.closing_cash_returned!=null?row.closing_cash_returned:(cm?row.expected_cash:''), markClosed:cm||row.status==='closed', notes:row.notes||'' }
+        : { type:'galla-form', date:todayISO(), empName:defE.name||'Staff', opening_cash:'', closing_cash:'', markClosed:false, notes:'' };
+      render(); return;
+    }
+    if (act === 'gf-emp') { state.modal.empName = el.dataset.name; render(); return; }
+    if (act === 'gf-toggle-close') { state.modal.markClosed = !state.modal.markClosed; render(); return; }
+    if (act === 'save-galla') {
+      const m = state.modal, d = document.getElementById('gf-date').value.trim() || todayISO();
+      const openAmt = parseFloat(document.getElementById('gf-open').value)||0;
+      const closeAmt = m.markClosed ? (parseFloat(document.getElementById('gf-close').value)||0) : null;
+      const notes = document.getElementById('gf-notes').value.trim(), t = dateCashTotals(d), exp = openAmt + t.cashSales - t.cashExp, diff = m.markClosed ? closeAmt - exp : null, st = m.markClosed ? 'closed' : 'open', uNow = isoNow();
+      const ex = m.sync_id ? { sync_id:m.sync_id } : qOne('SELECT sync_id FROM daily_cash_drawer WHERE date=?', [d]);
+      if (ex) db.run('UPDATE daily_cash_drawer SET date=?,employee_name=?,opening_cash=?,cash_sales_system=?,cash_expenses_galla=?,expected_cash=?,closing_cash_returned=?,difference=?,status=?,notes=?,closed_at=?,is_dummy=0,updated_at=?,deleted=0 WHERE sync_id=?', [d,m.empName,openAmt,t.cashSales,t.cashExp,exp,closeAmt,diff,st,notes,st==='closed'?nowTs():null,uNow,ex.sync_id]);
+      else db.run('INSERT INTO daily_cash_drawer (sync_id,date,employee_name,opening_cash,cash_sales_system,cash_expenses_galla,closing_cash_returned,expected_cash,difference,status,notes,opened_at,closed_at,is_dummy,updated_at,deleted) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,0,?,0)', [genUid('gal'),d,m.empName,openAmt,t.cashSales,t.cashExp,closeAmt,exp,diff,st,notes,nowTs(),st==='closed'?nowTs():null,uNow]);
+      persistDb(); state.modal = null; showToast('Galla saved!'); render(); return;
+    }
+
+    if (act === 'open-exp-form') {
+      const row = el.dataset.id ? qOne('SELECT * FROM expenses WHERE sync_id=?', [el.dataset.id]) : null;
+      state.modal = row ? { type:'exp-form', sync_id:row.sync_id, date:row.date, title:row.title, amount:row.amount, category:row.category, payMode:row.payment_mode, notes:row.notes } : { type:'exp-form', date:todayISO(), title:'', amount:'', category:'Supplies', payMode:'cash_galla', notes:'' };
+      render(); return;
+    }
+    if (act === 'ef-cat') { state.modal.category = el.dataset.val; render(); return; }
+    if (act === 'ef-pay') { state.modal.payMode = el.dataset.val; render(); return; }
+    if (act === 'save-exp') {
+      const d = document.getElementById('ef-date').value.trim()||todayISO(), title = document.getElementById('ef-title').value.trim(), amt = parseFloat(document.getElementById('ef-amt').value)||0, notes = document.getElementById('ef-notes').value.trim(), uNow = isoNow();
+      if (!title || amt<=0) { alert('Title & Amount enter karein.'); return; }
+      if (state.modal.sync_id) db.run('UPDATE expenses SET date=?,title=?,category=?,amount=?,payment_mode=?,notes=?,is_dummy=0,updated_at=? WHERE sync_id=?', [d,title,state.modal.category,amt,state.modal.payMode,notes,uNow,state.modal.sync_id]);
+      else db.run('INSERT INTO expenses (sync_id,date,title,category,amount,payment_mode,notes,created_by,is_dummy,created_at,updated_at,deleted) VALUES (?,?,?,?,?,?,?,?,0,?,?,0)', [genUid('exp'),d,title,state.modal.category,amt,state.modal.payMode,notes,state.user.name,nowTs(),uNow]);
+      syncOpenGalla(d); persistDb(); state.modal = null; showToast('Expense saved!'); render(); return;
+    }
+
+    if (act === 'share-report') {
+      const set = getSettings(), end = todayISO(), start = state.reportRange==='today'?end:state.reportRange==='7d'?offsetISO(6):state.reportRange==='30d'?offsetISO(29):'2020-01-01';
+      const s = qOne("SELECT COALESCE(SUM(total_amount),0) as tot, COALESCE(SUM(cash_amount),0) as cash, COALESCE(SUM(upi_amount),0) as upi, COUNT(*) as cnt FROM visits WHERE deleted=0 AND status='completed' AND substr(COALESCE(completed_at,created_at),1,10) BETWEEN ? AND ?", [start, '2099-12-31']);
+      const ex = qOne('SELECT COALESCE(SUM(amount),0) as tot FROM expenses WHERE deleted=0 AND date BETWEEN ? AND ?', [start, '2099-12-31']).tot;
+      const txt = set.parlour_name + ' Report (' + state.reportRange.toUpperCase() + ')\nSales: ' + fmtRs(s.tot) + ' (' + s.cnt + ' visits)\nCash: ' + fmtRs(s.cash) + ' | UPI: ' + fmtRs(s.upi) + '\nExpenses: ' + fmtRs(ex) + '\nNet Profit: ' + fmtRs(s.tot - ex);
+      if (navigator.share) navigator.share({ text: txt }).catch(()=>{});
+      else if (navigator.clipboard) { navigator.clipboard.writeText(txt); showToast('Report copied!'); }
+      else alert(txt);
+      return;
+    }
+
+    if (act === 'open-emp-form') {
+      const all = getEmployees(false), row = el.dataset.id ? all.find(x=>x.sync_id===el.dataset.id) : null;
+      state.modal = row
+        ? { type:'emp-form', sync_id:row.sync_id, emp_code:row.emp_code, pin:row.pin, name:row.name, phone:row.phone, role:row.role, is_active:row.is_active, permissions:Object.assign({},row.permissions) }
+        : { type:'emp-form', emp_code:'EMP0'+(all.length+1), pin:String(Math.floor(1000+Math.random()*9000)), name:'', phone:'', role:'Beautician', is_active:1, permissions:Object.assign({},DEFAULT_PERMS.Beautician) };
+      render(); return;
+    }
+    if (act === 'em-role') { state.modal.role = el.dataset.val; state.modal.permissions = Object.assign({}, DEFAULT_PERMS[el.dataset.val]); render(); return; }
+    if (act === 'em-active') { state.modal.is_active = state.modal.is_active ? 0 : 1; render(); return; }
+    if (act === 'em-perm') { state.modal.permissions[el.dataset.key] = !state.modal.permissions[el.dataset.key]; render(); return; }
+    if (act === 'save-emp') {
+      const m = state.modal, code = document.getElementById('em-code').value.trim().toUpperCase(), pin = document.getElementById('em-pin').value.trim(), name = document.getElementById('em-name').value.trim(), phone = document.getElementById('em-phone').value.trim(), uNow = isoNow();
+      if (!code || !pin || !name) { alert('Employee ID, PIN & Name zaroori hai.'); return; }
+      const pJson = JSON.stringify(m.role==='Owner'?DEFAULT_PERMS.Owner:m.permissions);
+      try {
+        if (m.sync_id) db.run('UPDATE employees SET emp_code=?,name=?,phone=?,role=?,pin=?,is_active=?,permissions_json=?,is_dummy=0,updated_at=? WHERE sync_id=?', [code,name,phone,m.role,pin,m.is_active,pJson,uNow,m.sync_id]);
+        else db.run('INSERT INTO employees (sync_id,emp_code,name,phone,role,pin,is_active,permissions_json,is_dummy,created_at,updated_at,deleted) VALUES (?,?,?,?,?,?,?,?,0,?,?,0)', [genUid('emp'),code,name,phone,m.role,pin,m.is_active,pJson,nowTs(),uNow]);
+        persistDb();
+        if (m.sync_id === state.user.sync_id) state.user = getEmployees(false).find(x=>x.sync_id===m.sync_id) || state.user;
+        state.modal = null; showToast('Staff saved!'); render();
+      } catch (err) { alert('Employee ID duplicate hai.'); }
+      return;
+    }
+
+    // Cloud Sync & Settings
+    if (act === 'save-cloud-sync') {
+      const u = document.getElementById('set-sb-url').value.trim().replace(/\/+$/,'');
+      const k = document.getElementById('set-sb-key').value.trim();
+      const uNow = isoNow();
+      db.run("INSERT OR REPLACE INTO settings (key,value,updated_at) VALUES ('supabase_url',?,?)", [u, uNow]);
+      db.run("INSERT OR REPLACE INTO settings (key,value,updated_at) VALUES ('supabase_key',?,?)", [k, uNow]);
+      await persistDb(false);
+      if (u && k) await syncWithCloud(false);
+      else { state.syncStatus = 'local'; showToast('Cloud Sync disconnected (Local SQLite active)'); render(); }
+      return;
+    }
+    if (act === 'share-staff-link') {
+      const set = getSettings();
+      const payload = btoa(unescape(encodeURIComponent(set.supabase_url + '|' + set.supabase_key)));
+      const link = location.origin + location.pathname + '#connect=' + payload;
+      const msg = '✨ ' + set.parlour_name + ' Staff App Link:\n' + link + '\n\nIs link ko Chrome (Android) ya Safari (iPhone) me open karein aur "Add to Home Screen" karein!';
+      if (navigator.share) navigator.share({ title: set.parlour_name, text: msg }).catch(()=>{});
+      else if (navigator.clipboard) { navigator.clipboard.writeText(link); showToast('Staff Connect Link Copied! WhatsApp kar dein'); }
+      else prompt('Copy this Staff Connect Link:', link);
+      return;
+    }
+    if (act === 'save-settings') {
+      const uNow = isoNow();
+      [
+        ['parlour_name', document.getElementById('set-name').value.trim() || 'AuraGlow Beauty Parlour'],
+        ['parlour_phone', document.getElementById('set-phone').value.trim()],
+        ['parlour_address', document.getElementById('set-addr').value.trim()],
+        ['upi_id', document.getElementById('set-upi').value.trim() || 'auraglow.parlour@upi'],
+        ['upi_payee_name', document.getElementById('set-payee').value.trim()],
+        ['whatsapp_template', document.getElementById('set-wa').value]
+      ].forEach(p => db.run('INSERT OR REPLACE INTO settings (key,value,updated_at) VALUES (?,?,?)', [p[0], p[1], uNow]));
+      persistDb(); showToast('Settings saved & synced!'); render(); return;
+    }
+    if (act === 'clear-dummy') {
+      if (!confirm('Saara sample dummy data hatayein? Aapka real data aur Owner login (OWN01) safe rahega.')) return;
+      const uNow = isoNow();
+      ['visits','inventory_logs','inventory_items','expenses','daily_cash_drawer','services','customers','employees']
+        .forEach(t => db.run('UPDATE ' + t + ' SET deleted=1, updated_at=? WHERE is_dummy=1', [uNow]));
+      persistDb(); showToast('All Dummy Data Removed!'); render(); return;
+    }
+    if (act === 'reload-dummy') {
+      if (!confirm('Sample demo data reload karein?')) return;
+      seedDummy(); persistDb(); showToast('Demo Data Loaded!'); render(); return;
+    }
+    if (act === 'export-db') {
+      const blob = new Blob([db.export()], { type: 'application/x-sqlite3' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = 'AuraGlow-Backup-' + todayISO() + '.sqlite';
+      a.click();
+      showToast('Local SQLite Backup Saved!');
+      return;
+    }
+  });
+
+  // ==================== BOOT & STAFF CONNECT HASH ====================
+  async function boot() {
+    SQL = await window.initSqlJs();
+    const saved = await loadSavedBytes();
+    db = saved ? new SQL.Database(saved) : new SQL.Database();
+    initSchema();
+
+    // Auto-connect if employee opened Owner's Staff Connect Link (#connect=...)
+    if (location.hash && location.hash.startsWith('#connect=')) {
+      try {
+        const raw = decodeURIComponent(escape(atob(location.hash.slice(9))));
+        const idx = raw.indexOf('|');
+        if (idx > 0) {
+          const u = raw.slice(0, idx), k = raw.slice(idx + 1), uNow = isoNow();
+          db.run("INSERT OR REPLACE INTO settings (key,value,updated_at) VALUES ('supabase_url',?,?)", [u, uNow]);
+          db.run("INSERT OR REPLACE INTO settings (key,value,updated_at) VALUES ('supabase_key',?,?)", [k, uNow]);
+          await persistDb(false);
+          history.replaceState(null, '', location.pathname);
+          await syncWithCloud(true);
+          showToast('☁️ Parlour Cloud Sync Auto-Connected!');
+        }
+      } catch (e) {}
+    }
+
+    render();
+    // Auto background sync every 15s when configured & online
+    setInterval(() => {
+      if (state.user && navigator.onLine) syncWithCloud(true);
+    }, 15000);
+  }
+  boot().catch((err) => {
+    document.getElementById('app').innerHTML = '<div style="padding:30px;color:#C53030;font-weight:700;">Boot error: ' + esc(err && err.message) + '</div>';
+  });
+})();
+</script>
+</body>
+</html>
