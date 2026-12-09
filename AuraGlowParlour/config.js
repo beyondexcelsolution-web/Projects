@@ -1,9 +1,8 @@
 // ============================================================
 // DEVELOPER-ONLY CONFIG (Hidden from Client UI)
-// Paste your Supabase Project URL & Anon Public Key below once.
-// Leave empty to run in local-only mode with automatic phone storage.
+// Enter your Firebase Project ID & Web API Key once below.
 // ============================================================
 window.AURAGLOW_CONFIG = {
-  CLOUD_URL: '',
-  CLOUD_KEY: ''
+  FIREBASE_PROJECT_ID: '',
+  FIREBASE_API_KEY: ''
 };

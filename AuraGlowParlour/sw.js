@@ -1,4 +1,4 @@
-const CACHE_NAME = 'auraglow-parlour-v2';
+const CACHE_NAME = 'auraglow-parlour-v3';
 const ASSETS = [
   './',
   './index.html',
@@ -26,8 +26,8 @@ self.addEventListener('activate', (event) => {
 
 self.addEventListener('fetch', (event) => {
   const url = new URL(event.request.url);
-  // Never cache Supabase API requests — always hit network for live sync
-  if (url.hostname.includes('supabase.co') || event.request.method !== 'GET') {
+  // Never cache Firebase API requests — always hit network for live sync
+  if (url.hostname.includes('googleapis.com') || url.hostname.includes('firebaseio.com') || event.request.method !== 'GET') {
     return;
   }
   event.respondWith(

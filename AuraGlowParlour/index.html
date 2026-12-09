@@ -535,7 +535,7 @@
     db.run(`INSERT OR REPLACE INTO daily_cash_drawer (sync_id,date,employee_name,opening_cash,cash_sales_system,cash_expenses_galla,closing_cash_returned,expected_cash,difference,status,notes,opened_at,closed_at,is_dummy,updated_at,deleted) VALUES ('gal_d2',?,'Neha Verma',2000,2420,570,NULL,3850,NULL,'open','Morning change given by Owner',?,NULL,1,?,0)`, [today, today+' 09:15:00', uNow]);
   }
 
-  // ==================== CLOUD MULTI-DEVICE SYNC ENGINE (SUPABASE REST) ====================
+  // ==================== CLOUD MULTI-DEVICE SYNC ENGINE (FIREBASE FIRESTORE REST) ====================
   const SYNC_TABLES = [
     { name: 'employees', cols: ['sync_id','emp_code','name','phone','role','pin','is_active','permissions_json','is_dummy','created_at','updated_at','deleted'] },
     { name: 'customers', cols: ['sync_id','name','phone','email','dob','anniversary','notes','is_dummy','created_at','updated_at','deleted'] },
@@ -551,15 +551,50 @@
   let syncRunning = false;
   function getCloudConfig() {
     const cfg = window.AURAGLOW_CONFIG || {};
-    const set = getSettings();
     return {
-      url: String(cfg.CLOUD_URL || set.supabase_url || '').trim().replace(/\/+$/, ''),
-      key: String(cfg.CLOUD_KEY || set.supabase_key || '').trim()
+      projectId: String(cfg.FIREBASE_PROJECT_ID || '').trim(),
+      apiKey: String(cfg.FIREBASE_API_KEY || '').trim()
     };
   }
+  async function fsListCollection(baseUrl, apiKey, colName) {
+    const docs = [];
+    let pageToken = '';
+    do {
+      const q = '?pageSize=300&key=' + encodeURIComponent(apiKey) + (pageToken ? '&pageToken=' + encodeURIComponent(pageToken) : '');
+      const res = await fetch(baseUrl + '/' + colName + q);
+      if (res.status === 404) return [];
+      if (!res.ok) throw new Error('Firestore error ' + res.status);
+      const json = await res.json();
+      if (Array.isArray(json.documents)) {
+        for (const d of json.documents) {
+          const f = d.fields || {};
+          if (f.payload && f.payload.stringValue) {
+            try { docs.push(JSON.parse(f.payload.stringValue)); } catch (e) {}
+          }
+        }
+      }
+      pageToken = json.nextPageToken || '';
+    } while (pageToken);
+    return docs;
+  }
+  async function fsUpsertDoc(baseUrl, apiKey, colName, docId, rowObj) {
+    const url = baseUrl + '/' + colName + '/' + encodeURIComponent(docId) + '?key=' + encodeURIComponent(apiKey);
+    const body = {
+      fields: {
+        updated_at: { stringValue: String(rowObj.updated_at || isoNow()) },
+        payload: { stringValue: JSON.stringify(rowObj) }
+      }
+    };
+    const res = await fetch(url, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body)
+    });
+    if (!res.ok) throw new Error('Firestore write error ' + res.status);
+  }
   async function syncWithCloud(silent) {
-    const { url, key } = getCloudConfig();
-    if (!url || !key) {
+    const { projectId, apiKey } = getCloudConfig();
+    if (!projectId || !apiKey) {
       state.syncStatus = 'local';
       return { ok: false, reason: 'not_configured' };
     }
@@ -574,47 +609,30 @@
     state.syncStatus = 'syncing';
     if (!silent) render();
 
-    const headers = {
-      'apikey': key,
-      'Authorization': 'Bearer ' + key,
-      'Content-Type': 'application/json',
-      'Prefer': 'resolution=merge-duplicates,return=minimal'
-    };
+    const baseUrl = 'https://firestore.googleapis.com/v1/projects/' + encodeURIComponent(projectId) + '/databases/(default)/documents';
 
     try {
       // 1. Sync shared parlour settings
-      const rKv = await fetch(url + '/rest/v1/parlour_kv?select=*', { headers: { apikey: key, Authorization: 'Bearer ' + key } });
-      if (!rKv.ok) throw new Error('Supabase connection failed (' + rKv.status + ')');
-      const remoteKv = await rKv.json();
+      const remoteKv = await fsListCollection(baseUrl, apiKey, 'parlour_kv');
       const localKv = qAll('SELECT key, value, updated_at FROM settings');
       const lMap = {}; localKv.forEach(x => lMap[x.key] = x);
       const rMap = {}; remoteKv.forEach(x => rMap[x.key] = x);
-      const pushKv = [];
-      SYNC_SETTING_KEYS.forEach((k) => {
+      for (const k of SYNC_SETTING_KEYS) {
         const l = lMap[k], r = rMap[k];
         if (r && (!l || String(r.updated_at) > String(l.updated_at || ''))) {
           db.run('INSERT OR REPLACE INTO settings (key,value,updated_at) VALUES (?,?,?)', [k, r.value, r.updated_at]);
         } else if (l && (!r || String(l.updated_at || '') > String(r.updated_at))) {
-          pushKv.push({ key: k, value: l.value, updated_at: l.updated_at || isoNow() });
+          await fsUpsertDoc(baseUrl, apiKey, 'parlour_kv', k, { key: k, value: l.value, updated_at: l.updated_at || isoNow() });
         }
-      });
-      if (pushKv.length) {
-        await fetch(url + '/rest/v1/parlour_kv?on_conflict=key', { method: 'POST', headers, body: JSON.stringify(pushKv) });
       }
 
       // 2. Sync all 8 operational tables (Pull newest + Push local newest)
       for (const tbl of SYNC_TABLES) {
-        const res = await fetch(url + '/rest/v1/' + tbl.name + '?select=*', {
-          headers: { apikey: key, Authorization: 'Bearer ' + key }
-        });
-        if (!res.ok) continue;
-        const remoteRows = await res.json();
+        const remoteRows = await fsListCollection(baseUrl, apiKey, tbl.name);
         const localRows = qAll('SELECT * FROM ' + tbl.name);
         const locById = {}; localRows.forEach(x => locById[x.sync_id] = x);
         const remById = {}; remoteRows.forEach(x => remById[x.sync_id] = x);
 
-        const toPush = [];
-        // Merge remote -> local
         for (const rr of remoteRows) {
           const lr = locById[rr.sync_id];
           if (!lr || String(rr.updated_at || '') > String(lr.updated_at || '')) {
@@ -622,23 +640,19 @@
             const vals = tbl.cols.map((c) => rr[c] !== undefined ? rr[c] : null);
             try {
               db.run('INSERT OR REPLACE INTO ' + tbl.name + ' (' + tbl.cols.join(',') + ') VALUES (' + ph + ')', vals);
-            } catch (e) { /* unique constraint conflict fallback ignored safely */ }
+            } catch (e) {}
           }
         }
-        // Push local -> remote
+        const pushPromises = [];
         for (const lr of localRows) {
           const rr = remById[lr.sync_id];
           if (!rr || String(lr.updated_at || '') > String(rr.updated_at || '')) {
             const obj = {};
             tbl.cols.forEach((c) => { obj[c] = lr[c]; });
-            toPush.push(obj);
+            pushPromises.push(fsUpsertDoc(baseUrl, apiKey, tbl.name, lr.sync_id, obj));
           }
         }
-        if (toPush.length) {
-          await fetch(url + '/rest/v1/' + tbl.name + '?on_conflict=sync_id', {
-            method: 'POST', headers, body: JSON.stringify(toPush)
-          });
-        }
+        if (pushPromises.length) await Promise.all(pushPromises);
       }
 
       await persistDb(false);
@@ -782,8 +796,8 @@
   }
 
   function renderSyncPill() {
-    const { url, key } = getCloudConfig();
-    if (!url || !key) {
+    const { projectId, apiKey } = getCloudConfig();
+    if (!projectId || !apiKey) {
       return `<span class="sync-pill b-ok">● Saved on Device</span>`;
     }
     if (state.syncStatus === 'syncing') return `<span class="sync-pill b-ready">● Updating...</span>`;
@@ -2184,26 +2198,9 @@
     db = saved ? new SQL.Database(saved) : new SQL.Database();
     initSchema();
 
-    // Auto-connect if employee opened Owner's Staff Connect Link (#connect=...)
-    if (location.hash && location.hash.startsWith('#connect=')) {
-      try {
-        const raw = decodeURIComponent(escape(atob(location.hash.slice(9))));
-        const idx = raw.indexOf('|');
-        if (idx > 0) {
-          const u = raw.slice(0, idx), k = raw.slice(idx + 1), uNow = isoNow();
-          db.run("INSERT OR REPLACE INTO settings (key,value,updated_at) VALUES ('supabase_url',?,?)", [u, uNow]);
-          db.run("INSERT OR REPLACE INTO settings (key,value,updated_at) VALUES ('supabase_key',?,?)", [k, uNow]);
-          await persistDb(false);
-          history.replaceState(null, '', location.pathname);
-          await syncWithCloud(true);
-          showToast('☁️ Parlour Cloud Sync Auto-Connected!');
-        }
-      } catch (e) {}
-    }
-
-    // Auto-sync silently on boot if developer pre-configured cloud database in config.js
+    // Auto-sync silently on boot if developer pre-configured Firebase in config.js
     const cfg = getCloudConfig();
-    if (cfg.url && cfg.key && navigator.onLine) {
+    if (cfg.projectId && cfg.apiKey && navigator.onLine) {
       await syncWithCloud(true);
     }
 

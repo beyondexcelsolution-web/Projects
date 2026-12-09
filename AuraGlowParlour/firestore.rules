@@ -1,0 +1,18 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /{collection}/{docId} {
+      allow read, write: if collection in [
+        'parlour_kv',
+        'employees',
+        'customers',
+        'services',
+        'visits',
+        'inventory_items',
+        'inventory_logs',
+        'expenses',
+        'daily_cash_drawer'
+      ];
+    }
+  }
+}
