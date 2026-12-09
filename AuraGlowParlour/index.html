@@ -159,10 +159,11 @@
   <div style="flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:30px;text-align:center;">
     <img src="./icon-192.png" alt="AuraGlow" style="width:74px;height:74px;border-radius:22px;box-shadow:0 6px 18px rgba(143,63,80,0.18);" />
     <div style="font-size:19px;font-weight:800;color:#2E2326;">AuraGlow Beauty Parlour</div>
-    <div style="font-size:13px;color:#6F5D62;">Loading Local SQLite & Sync Engine...</div>
+    <div style="font-size:13px;color:#6F5D62;">Opening your parlour workspace...</div>
   </div>
 </div>
 
+<script src="./config.js"></script>
 <script src="./sql-asm.js"></script>
 <script src="./qrcode.js"></script>
 <script>
@@ -179,6 +180,12 @@
   window.addEventListener('beforeinstallprompt', (e) => {
     e.preventDefault();
     deferredInstallPrompt = e;
+    // Auto-sync silently on boot if developer pre-configured cloud database in config.js
+    const cfg = getCloudConfig();
+    if (cfg.url && cfg.key && navigator.onLine) {
+      await syncWithCloud(true);
+    }
+
     render();
   });
 
@@ -208,7 +215,7 @@
     ['expenses','Daily Expenses','Parlour ke daily kharche add/edit karein'],
     ['reports','Reports & Analytics','Sales, profit, staff performance reports dekhein'],
     ['employees','Manage Staff & Access','Naye employee IDs banayein aur access control karein'],
-    ['settings','Settings, Sync & Backup','UPI ID, Cloud Sync, Local Backup & Dummy Data'],
+    ['settings','Parlour Settings & Backup','Parlour profile, UPI ID, WhatsApp template & Backup'],
     ['can_delete','Allow Delete Records','Records ya Select All bulk delete karne ka access']
   ];
 
@@ -548,18 +555,30 @@
   const SYNC_SETTING_KEYS = ['parlour_name','parlour_phone','parlour_address','upi_id','upi_payee_name','whatsapp_template'];
 
   let syncRunning = false;
-  async function syncWithCloud(silent) {
+  function getCloudConfig() {
+    const cfg = window.AURAGLOW_CONFIG || {};
     const set = getSettings();
-    const url = (set.supabase_url || '').trim().replace(/\/+$/, '');
-    const key = (set.supabase_key || '').trim();
+    return {
+      url: String(cfg.CLOUD_URL || set.supabase_url || '').trim().replace(/\/+$/, ''),
+      key: String(cfg.CLOUD_KEY || set.supabase_key || '').trim()
+    };
+  }
+  async function syncWithCloud(silent) {
+    const { url, key } = getCloudConfig();
     if (!url || !key) {
       state.syncStatus = 'local';
       return { ok: false, reason: 'not_configured' };
     }
     if (!navigator.onLine) {
       state.syncStatus = 'offline';
-      if (!silent) showToast('Offline — Data local SQLite me safe hai');
-      render();
+      if (!silent) showToast('Offline — Data safely saved on phone');
+      // Auto-sync silently on boot if developer pre-configured cloud database in config.js
+    const cfg = getCloudConfig();
+    if (cfg.url && cfg.key && navigator.onLine) {
+      await syncWithCloud(true);
+    }
+
+    render();
       return { ok: false, reason: 'offline' };
     }
     if (syncRunning) return { ok: false, reason: 'busy' };
@@ -637,13 +656,25 @@
       await persistDb(false);
       state.syncStatus = 'synced';
       state.lastCloudSync = nowTs();
-      if (!silent) showToast('☁️ All devices synced!');
-      render();
+      if (!silent) showToast('✓ All devices synced');
+      // Auto-sync silently on boot if developer pre-configured cloud database in config.js
+    const cfg = getCloudConfig();
+    if (cfg.url && cfg.key && navigator.onLine) {
+      await syncWithCloud(true);
+    }
+
+    render();
       return { ok: true };
     } catch (err) {
       state.syncStatus = 'error';
-      if (!silent) showToast('Sync error — local SQLite safe');
-      render();
+      if (!silent) showToast('Saved locally — will retry sync');
+      // Auto-sync silently on boot if developer pre-configured cloud database in config.js
+    const cfg = getCloudConfig();
+    if (cfg.url && cfg.key && navigator.onLine) {
+      await syncWithCloud(true);
+    }
+
+    render();
       return { ok: false, error: err && err.message };
     } finally {
       syncRunning = false;
@@ -771,19 +802,24 @@
     persistDb();
     window.open('https://wa.me/' + phone + '?text=' + encodeURIComponent(msg), '_blank');
     showToast('WhatsApp Thank You opened!');
+    // Auto-sync silently on boot if developer pre-configured cloud database in config.js
+    const cfg = getCloudConfig();
+    if (cfg.url && cfg.key && navigator.onLine) {
+      await syncWithCloud(true);
+    }
+
     render();
   }
 
   function renderSyncPill() {
-    const set = getSettings();
-    const hasCloud = !!(set.supabase_url && set.supabase_key);
-    if (!hasCloud) {
-      return `<button class="sync-pill b-rose" data-act="nav" data-tab="more" data-sub="settings">📱 Local SQLite • Setup Sync</button>`;
+    const { url, key } = getCloudConfig();
+    if (!url || !key) {
+      return `<span class="sync-pill b-ok">● Saved on Device</span>`;
     }
-    if (state.syncStatus === 'syncing') return `<span class="sync-pill b-ready">🔄 Syncing...</span>`;
-    if (state.syncStatus === 'offline') return `<button class="sync-pill b-waiting" data-act="sync-now">📴 Offline (Saved)</button>`;
-    if (state.syncStatus === 'error') return `<button class="sync-pill b-err" data-act="sync-now">⚠ Sync Retry</button>`;
-    return `<button class="sync-pill b-ok" data-act="sync-now">☁️ Synced</button>`;
+    if (state.syncStatus === 'syncing') return `<span class="sync-pill b-ready">● Updating...</span>`;
+    if (state.syncStatus === 'offline') return `<button class="sync-pill b-waiting" data-act="sync-now">● Offline (Saved)</button>`;
+    if (state.syncStatus === 'error') return `<button class="sync-pill b-waiting" data-act="sync-now">● Tap to Sync</button>`;
+    return `<button class="sync-pill b-ok" data-act="sync-now">● Live Synced</button>`;
   }
 
   function renderSelectionBar(totalCount, ids) {
@@ -813,7 +849,7 @@
       <div style="text-align:center;margin-bottom:18px;">
         <img src="./icon-192.png" alt="Logo" style="width:70px;height:70px;border-radius:22px;box-shadow:var(--shadow);margin-bottom:10px;" />
         <div style="font-size:22px;font-weight:800;">${esc(set.parlour_name)}</div>
-        <div class="muted" style="margin-top:2px;">Android & iPhone Sync • Local SQLite Backup</div>
+        <div class="muted" style="margin-top:2px;">Beauty Parlour Management & Smart Billing</div>
       </div>
 
       ${!isStandalone && !state.hideInstallBanner && (deferredInstallPrompt || isIOS) ? `
@@ -875,7 +911,7 @@
 
       <div class="row-between" style="margin-bottom:12px;">
         ${renderSyncPill()}
-        <span class="tiny" style="font-weight:700;">💾 Local Backup Active</span>
+        <span class="tiny" style="font-weight:700;">🔒 Auto-Backup On</span>
       </div>
 
       ${set.dummy_loaded && can('settings') ? `
@@ -972,7 +1008,7 @@
         ${can('expenses')?`<div class="q-tile" data-act="nav" data-tab="more" data-sub="expenses"><div class="q-ico" style="background:var(--err-bg)">🧾</div><div class="q-lbl">Expenses</div></div>`:''}
         ${can('reports')?`<div class="q-tile" data-act="nav" data-tab="more" data-sub="reports"><div class="q-ico" style="background:var(--ok-bg)">📊</div><div class="q-lbl">Reports</div></div>`:''}
         ${can('employees')?`<div class="q-tile" data-act="nav" data-tab="more" data-sub="employees"><div class="q-ico" style="background:var(--prog-bg)">🔐</div><div class="q-lbl">Staff IDs</div></div>`:''}
-        ${can('settings')?`<div class="q-tile" data-act="nav" data-tab="more" data-sub="settings"><div class="q-ico" style="background:var(--surface-alt)">☁️</div><div class="q-lbl">Sync/Set</div></div>`:''}
+        ${can('settings')?`<div class="q-tile" data-act="nav" data-tab="more" data-sub="settings"><div class="q-ico" style="background:var(--surface-alt)">⚙️</div><div class="q-lbl">Settings</div></div>`:''}
       </div>
     </div>`;
   }
@@ -1166,11 +1202,11 @@
       ['expenses','🧾','Daily Expenses','Tea/snacks, electricity, supplies & staff advances','var(--err-bg)',can('expenses')],
       ['reports','📊','Reports & Profit Analytics','Sales, Cash vs UPI, Staff & Top Services','var(--ok-bg)',can('reports')],
       ['employees','🔐','Staff IDs & Access Control','Create employee IDs, PINs & module permissions','var(--prog-bg)',can('employees')],
-      ['settings','☁️','Cloud Sync, Backup & Settings','iPhone+Android Multi-Device Sync, Local Backup, UPI ID & Dummy Data','var(--primary-light)',can('settings')]
+      ['settings','⚙️','Parlour Settings & Backup','Parlour profile, UPI ID, WhatsApp message, Backup & Demo Data','var(--primary-light)',can('settings')]
     ].filter(c => c[5]);
 
     return `
-    <div class="header"><div class="header-left"><div><div class="h-title">Management & Sync</div><div class="h-sub">${esc(state.user.name)} • ${esc(state.user.role)} (${esc(state.user.emp_code)})</div></div></div></div>
+    <div class="header"><div class="header-left"><div><div class="h-title">Management & Settings</div><div class="h-sub">${esc(state.user.name)} • ${esc(state.user.role)} (${esc(state.user.emp_code)})</div></div></div></div>
     <div class="screen">
       ${cards.map(c => `<div class="card clickable" data-act="set-more-sub" data-val="${c[0]}"><div class="row">
         <div style="width:44px;height:44px;border-radius:14px;background:${c[4]};display:flex;align-items:center;justify-content:center;font-size:21px;flex-shrink:0;">${c[1]}</div>
@@ -1402,45 +1438,14 @@
   function renderSettings() {
     const set = getSettings();
     const testUri = buildUpiUri(set.upi_id, set.upi_payee_name, 100, 'TEST-01', '');
-    const cloudConnected = !!(set.supabase_url && set.supabase_key);
 
     return `
     <div class="header">
       <div class="header-left"><button class="back-btn" data-act="set-more-sub" data-val="menu">←</button>
-        <div><div class="h-title">Sync, Backup & Settings</div><div class="h-sub">iPhone+Android Cloud Sync, Local Backup & UPI</div></div></div>
+        <div><div class="h-title">Parlour Settings</div><div class="h-sub">Profile, UPI QR, WhatsApp & Phone Backup</div></div></div>
     </div>
     <div class="screen">
-      <!-- Multi-Device Cloud Sync -->
-      <div class="card" style="border-color:${cloudConnected?'#B8E5C8':'var(--primary-border)'};background:${cloudConnected?'#F5FBF7':'var(--surface)'};">
-        <div class="row-between" style="margin-bottom:6px;">
-          <div class="sec-title" style="margin:0;">☁️ Multi-Device Cloud Sync (iPhone + Android)</div>
-          <span class="badge ${cloudConnected?'b-ok':'b-waiting'}">${cloudConnected?'Connected':'Local Only'}</span>
-        </div>
-        <div class="muted" style="margin-bottom:10px;">
-          4 phones (2 iPhones + 2 Androids) me live data sync karne ke liye apna free Supabase Project URL & Anon Key dalein. Har phone me local SQLite backup bhi auto-save hota rahega.
-        </div>
-        <div class="field"><label>Supabase Project URL</label><input class="input" id="set-sb-url" value="${esc(set.supabase_url)}" placeholder="https://xxxxx.supabase.co" /></div>
-        <div class="field"><label>Supabase Anon Public Key</label><input class="input" id="set-sb-key" value="${esc(set.supabase_key)}" placeholder="eyJhbGciOi..." /></div>
-        <div class="grid-2">
-          <button class="btn btn-primary" data-act="save-cloud-sync">☁️ Save & Sync Now</button>
-          <button class="btn btn-sec" ${cloudConnected?'':'disabled'} data-act="share-staff-link">📤 Staff Connect Link</button>
-        </div>
-        ${state.lastCloudSync ? `<div class="tiny" style="margin-top:8px;color:var(--ok-tx);font-weight:700;">✓ Last Cloud Sync: ${fmtDateTime(state.lastCloudSync)}</div>` : ''}
-      </div>
-
-      <!-- Local Mobile Backup -->
-      <div class="card gold">
-        <div class="sec-title" style="margin-top:0">💾 Local Mobile Backup (SQLite)</div>
-        <div class="muted" style="margin-bottom:10px;">
-          Har entry automatically is phone ke local SQLite database me save hoti hai (offline bhi kaam karta hai). Extra safety ke liye neeche se apne phone me `.sqlite` backup file save karein.
-        </div>
-        <div class="grid-2">
-          <button class="btn btn-primary" data-act="export-db">⬇ Save Backup to Phone</button>
-          <label class="btn btn-sec" style="cursor:pointer;">⬆ Restore Backup<input type="file" id="import-db-file" accept=".sqlite,.db" style="display:none" /></label>
-        </div>
-      </div>
-
-      <!-- Parlour Profile -->
+      <!-- Parlour Profile & Dynamic UPI -->
       <div class="card">
         <div class="sec-title" style="margin-top:0">Parlour Profile & Dynamic UPI QR</div>
         <div class="field"><label>Parlour Name *</label><input class="input" id="set-name" value="${esc(set.parlour_name)}" /></div>
@@ -1459,11 +1464,23 @@
         <button class="btn btn-primary btn-full" data-act="save-settings">✓ Save Parlour Settings</button>
       </div>
 
-      <!-- Dummy Data -->
+      <!-- Phone Backup -->
+      <div class="card gold">
+        <div class="sec-title" style="margin-top:0">💾 Phone Backup & Restore</div>
+        <div class="muted" style="margin-bottom:10px;">
+          Aapka data automatically safe rehta hai. Extra copy ke liye apne phone me backup file download ya restore kar sakte hain.
+        </div>
+        <div class="grid-2">
+          <button class="btn btn-primary" data-act="export-db">⬇ Save Backup</button>
+          <label class="btn btn-sec" style="cursor:pointer;">⬆ Restore Backup<input type="file" id="import-db-file" accept=".sqlite,.db" style="display:none" /></label>
+        </div>
+      </div>
+
+      <!-- Demo Data -->
       <div class="card blush">
-        <div class="sec-title" style="margin-top:0">✨ Dummy / Demo Data Management</div>
+        <div class="sec-title" style="margin-top:0">✨ Demo Data Management</div>
         <div class="muted" style="margin-bottom:12px;">
-          ${set.dummy_loaded ? 'Demo data loaded hai. Real use shuru karne se pehle 1-tap me hata dein (Owner login OWN01 safe rahega).' : 'Saara dummy data hataya ja chuka hai.'}
+          ${set.dummy_loaded ? 'Abhi sample demo data loaded hai. Real use start karne ke liye 1-tap me hata dein (Owner login OWN01 safe rahega).' : 'Saara demo data hataya ja chuka hai.'}
         </div>
         <button class="btn btn-danger btn-full" ${set.dummy_loaded?'':'disabled'} data-act="clear-dummy">🗑 Remove All Dummy Data</button>
         <button class="btn btn-sec btn-full" style="margin-top:8px;" data-act="reload-dummy">↻ Reload Sample Demo Data</button>
@@ -1784,6 +1801,12 @@
     } else {
       state.modal = { type:'new-visit', step:1, isNewCust:false, custId:null, custSearch:'', newName:'', newPhone:'', newNotes:'', svcCat:'All', svcSearch:'', items:[], notes:'' };
     }
+    // Auto-sync silently on boot if developer pre-configured cloud database in config.js
+    const cfg = getCloudConfig();
+    if (cfg.url && cfg.key && navigator.onLine) {
+      await syncWithCloud(true);
+    }
+
     render();
   }
 
@@ -1795,6 +1818,12 @@
       discType: v.discount_type || 'none', discVal: v.discount_value ? String(v.discount_value) : '',
       payMode: v.payment_mode || 'cash', splitCash: v.cash_amount ? String(v.cash_amount) : '', upiRef: v.upi_ref || ''
     };
+    // Auto-sync silently on boot if developer pre-configured cloud database in config.js
+    const cfg = getCloudConfig();
+    if (cfg.url && cfg.key && navigator.onLine) {
+      await syncWithCloud(true);
+    }
+
     render();
   }
 
@@ -1805,7 +1834,13 @@
     if (t.dataset.input) {
       state[t.dataset.input] = t.value;
       const pos = t.selectionStart, key = t.dataset.input;
-      render();
+      // Auto-sync silently on boot if developer pre-configured cloud database in config.js
+    const cfg = getCloudConfig();
+    if (cfg.url && cfg.key && navigator.onLine) {
+      await syncWithCloud(true);
+    }
+
+    render();
       const el = document.querySelector('[data-input="'+key+'"]');
       if (el) { el.focus(); try { el.setSelectionRange(pos, pos); } catch(err){} }
       return;
@@ -1815,7 +1850,13 @@
       const mf = t.dataset.mfield;
       if (['custSearch','svcSearch','discVal','splitCash'].includes(mf)) {
         const pos = t.selectionStart;
-        render();
+        // Auto-sync silently on boot if developer pre-configured cloud database in config.js
+    const cfg = getCloudConfig();
+    if (cfg.url && cfg.key && navigator.onLine) {
+      await syncWithCloud(true);
+    }
+
+    render();
         const el = document.querySelector('[data-mfield="'+mf+'"]');
         if (el) { el.focus(); try { el.setSelectionRange(pos, pos); } catch(err){} }
       }
@@ -1881,7 +1922,13 @@
     if (act === 'toggle-id') {
       const id = el.dataset.id, i = state.selIds.indexOf(id);
       if (i >= 0) state.selIds.splice(i,1); else state.selIds.push(id);
-      render(); return;
+      // Auto-sync silently on boot if developer pre-configured cloud database in config.js
+    const cfg = getCloudConfig();
+    if (cfg.url && cfg.key && navigator.onLine) {
+      await syncWithCloud(true);
+    }
+
+    render(); return;
     }
     if (act === 'bulk-delete') {
       if (!can('can_delete') || !state.selIds.length) return;
@@ -1928,13 +1975,25 @@
         const techs = getEmployees(true).filter(e=>['Beautician','Owner','Manager'].includes(e.role));
         state.modal.items.push({ service_id:s.sync_id, service_name:s.name, price:s.price, quantity:1, staff_name:techs[0]?techs[0].name:'', helper_name:'', item_status:'pending' });
       }
-      render(); return;
+      // Auto-sync silently on boot if developer pre-configured cloud database in config.js
+    const cfg = getCloudConfig();
+    if (cfg.url && cfg.key && navigator.onLine) {
+      await syncWithCloud(true);
+    }
+
+    render(); return;
     }
     if (act === 'nv-qty') {
       const idx = Number(el.dataset.idx);
       state.modal.items[idx].quantity += Number(el.dataset.delta);
       if (state.modal.items[idx].quantity <= 0) state.modal.items.splice(idx,1);
-      render(); return;
+      // Auto-sync silently on boot if developer pre-configured cloud database in config.js
+    const cfg = getCloudConfig();
+    if (cfg.url && cfg.key && navigator.onLine) {
+      await syncWithCloud(true);
+    }
+
+    render(); return;
     }
     if (act === 'nv-tech') { state.modal.items[Number(el.dataset.idx)].staff_name = el.dataset.name; render(); return; }
     if (act === 'nv-helper') { state.modal.items[Number(el.dataset.idx)].helper_name = el.dataset.name; render(); return; }
@@ -1988,7 +2047,13 @@
     if (act === 'vd-pay-mode') {
       state.modal.payMode = el.dataset.val;
       if (el.dataset.val==='cash_upi' && !state.modal.splitCash) state.modal.splitCash = String(Math.floor(Number(el.dataset.tot)/2));
-      render(); return;
+      // Auto-sync silently on boot if developer pre-configured cloud database in config.js
+    const cfg = getCloudConfig();
+    if (cfg.url && cfg.key && navigator.onLine) {
+      await syncWithCloud(true);
+    }
+
+    render(); return;
     }
     if (act === 'vd-confirm-pay') {
       const m = state.modal, v = qOne('SELECT * FROM visits WHERE sync_id=?', [el.dataset.id]);
@@ -2069,7 +2134,13 @@
       state.modal = row
         ? { type:'galla-form', sync_id:row.sync_id, date:row.date, empName:row.employee_name, opening_cash:row.opening_cash, closing_cash:row.closing_cash_returned!=null?row.closing_cash_returned:(cm?row.expected_cash:''), markClosed:cm||row.status==='closed', notes:row.notes||'' }
         : { type:'galla-form', date:todayISO(), empName:defE.name||'Staff', opening_cash:'', closing_cash:'', markClosed:false, notes:'' };
-      render(); return;
+      // Auto-sync silently on boot if developer pre-configured cloud database in config.js
+    const cfg = getCloudConfig();
+    if (cfg.url && cfg.key && navigator.onLine) {
+      await syncWithCloud(true);
+    }
+
+    render(); return;
     }
     if (act === 'gf-emp') { state.modal.empName = el.dataset.name; render(); return; }
     if (act === 'gf-toggle-close') { state.modal.markClosed = !state.modal.markClosed; render(); return; }
@@ -2087,7 +2158,13 @@
     if (act === 'open-exp-form') {
       const row = el.dataset.id ? qOne('SELECT * FROM expenses WHERE sync_id=?', [el.dataset.id]) : null;
       state.modal = row ? { type:'exp-form', sync_id:row.sync_id, date:row.date, title:row.title, amount:row.amount, category:row.category, payMode:row.payment_mode, notes:row.notes } : { type:'exp-form', date:todayISO(), title:'', amount:'', category:'Supplies', payMode:'cash_galla', notes:'' };
-      render(); return;
+      // Auto-sync silently on boot if developer pre-configured cloud database in config.js
+    const cfg = getCloudConfig();
+    if (cfg.url && cfg.key && navigator.onLine) {
+      await syncWithCloud(true);
+    }
+
+    render(); return;
     }
     if (act === 'ef-cat') { state.modal.category = el.dataset.val; render(); return; }
     if (act === 'ef-pay') { state.modal.payMode = el.dataset.val; render(); return; }
@@ -2115,7 +2192,13 @@
       state.modal = row
         ? { type:'emp-form', sync_id:row.sync_id, emp_code:row.emp_code, pin:row.pin, name:row.name, phone:row.phone, role:row.role, is_active:row.is_active, permissions:Object.assign({},row.permissions) }
         : { type:'emp-form', emp_code:'EMP0'+(all.length+1), pin:String(Math.floor(1000+Math.random()*9000)), name:'', phone:'', role:'Beautician', is_active:1, permissions:Object.assign({},DEFAULT_PERMS.Beautician) };
-      render(); return;
+      // Auto-sync silently on boot if developer pre-configured cloud database in config.js
+    const cfg = getCloudConfig();
+    if (cfg.url && cfg.key && navigator.onLine) {
+      await syncWithCloud(true);
+    }
+
+    render(); return;
     }
     if (act === 'em-role') { state.modal.role = el.dataset.val; state.modal.permissions = Object.assign({}, DEFAULT_PERMS[el.dataset.val]); render(); return; }
     if (act === 'em-active') { state.modal.is_active = state.modal.is_active ? 0 : 1; render(); return; }
@@ -2212,6 +2295,12 @@
           showToast('☁️ Parlour Cloud Sync Auto-Connected!');
         }
       } catch (e) {}
+    }
+
+    // Auto-sync silently on boot if developer pre-configured cloud database in config.js
+    const cfg = getCloudConfig();
+    if (cfg.url && cfg.key && navigator.onLine) {
+      await syncWithCloud(true);
     }
 
     render();

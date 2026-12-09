@@ -1,7 +1,8 @@
-const CACHE_NAME = 'auraglow-parlour-v1';
+const CACHE_NAME = 'auraglow-parlour-v2';
 const ASSETS = [
   './',
   './index.html',
+  './config.js',
   './manifest.json',
   './sql-asm.js',
   './qrcode.js',
