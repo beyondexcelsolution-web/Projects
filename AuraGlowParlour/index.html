@@ -656,6 +656,17 @@
       }
 
       await persistDb(false);
+      // Enforce live Owner permission updates & account disable immediately
+      if (state.user) {
+        const fresh = getEmployees(false).find(e => e.sync_id === state.user.sync_id || e.emp_code === state.user.emp_code);
+        if (!fresh || fresh.is_active === 0) {
+          state.user = null;
+          state.modal = null;
+          showToast('Account disabled by Owner');
+        } else {
+          state.user = fresh;
+        }
+      }
       state.syncStatus = 'synced';
       state.lastCloudSync = nowTs();
       if (!silent) showToast('✓ All devices synced');
@@ -828,19 +839,20 @@
   function renderLogin() {
     const set = getSettings();
     const staff = getEmployees(true);
+    const isCloudLive = !!(getCloudConfig().projectId && getCloudConfig().apiKey);
     return `
     <div class="screen" style="display:flex;flex-direction:column;justify-content:center;padding:22px;">
       <div style="text-align:center;margin-bottom:18px;">
         <img src="./icon-192.png" alt="Logo" style="width:70px;height:70px;border-radius:22px;box-shadow:var(--shadow);margin-bottom:10px;" />
         <div style="font-size:22px;font-weight:800;">${esc(set.parlour_name)}</div>
-        <div class="muted" style="margin-top:2px;">Beauty Parlour Management & Smart Billing</div>
+        <div class="muted" style="margin-top:2px;">Staff Web Portal • Live Sync with Admin App</div>
       </div>
 
       ${!isStandalone && !state.hideInstallBanner && (deferredInstallPrompt || isIOS) ? `
         <div class="card blush" style="padding:11px 13px;margin-bottom:14px;">
           <div class="row-between">
             <div style="font-size:12px;font-weight:700;color:var(--primary-dark);flex:1;">
-              ${deferredInstallPrompt ? '📲 Install this app on your phone Home Screen' : '📲 iPhone: Tap Safari Share (↑) → "Add to Home Screen"'}
+              ${deferredInstallPrompt ? '📲 Install Staff Portal on Home Screen' : '📲 iPhone: Tap Safari Share (↑) → "Add to Home Screen"'}
             </div>
             ${deferredInstallPrompt ? `<button class="btn btn-primary btn-sm" data-act="install-pwa">Install</button>` : `<button class="tiny" data-act="hide-install" style="font-weight:800;padding:4px;">✕</button>`}
           </div>
@@ -848,17 +860,17 @@
       ` : ''}
 
       <div class="card" style="padding:20px;">
-        <div style="font-size:17px;font-weight:800;">Staff Sign In</div>
-        <div class="muted" style="margin:3px 0 14px;">Apni Employee ID aur 4-digit PIN enter karein</div>
-        <div class="field"><label>Employee ID</label><input class="input" id="login-code" value="${esc(state.loginCode)}" style="text-transform:uppercase" /></div>
-        <div class="field"><label>4-Digit PIN</label><input class="input" id="login-pin" type="password" inputmode="numeric" value="${esc(state.loginPin)}" /></div>
+        <div style="font-size:17px;font-weight:800;">Employee Sign In</div>
+        <div class="muted" style="margin:3px 0 14px;">Owner dwara di gayi Employee ID aur PIN enter karein</div>
+        <div class="field"><label>Employee ID</label><input class="input" id="login-code" value="${esc(state.loginCode)}" placeholder="e.g. REC01, BT01" style="text-transform:uppercase" /></div>
+        <div class="field"><label>PIN</label><input class="input" id="login-pin" type="password" inputmode="numeric" value="${esc(state.loginPin)}" placeholder="••••" /></div>
         ${state.loginErr ? `<div style="background:var(--err-bg);color:var(--err-tx);padding:10px;border-radius:11px;font-size:12px;font-weight:700;margin-bottom:12px;">⚠ ${esc(state.loginErr)}</div>` : ''}
-        <button class="btn btn-primary btn-full" data-act="do-login">Login to Parlour →</button>
+        <button class="btn btn-primary btn-full" data-act="do-login">Sign In to Portal →</button>
       </div>
 
-      ${staff.length ? `
+      ${!isCloudLive && staff.length ? `
         <div style="margin-top:14px;">
-          <div class="tiny" style="text-align:center;font-weight:700;margin-bottom:8px;">Quick Fill Account (Tap to select)</div>
+          <div class="tiny" style="text-align:center;font-weight:700;margin-bottom:8px;">Demo Accounts (Hidden automatically once live)</div>
           ${staff.map(e => `
             <div class="card clickable ${state.loginCode.toUpperCase()===e.emp_code?'selected':''}" style="padding:10px 13px;margin-bottom:7px;" data-act="pick-login" data-code="${esc(e.emp_code)}" data-pin="${esc(e.pin)}">
               <div style="font-size:13.5px;font-weight:800;">${esc(e.name)}</div>
@@ -2200,15 +2212,17 @@
 
     // Auto-sync silently on boot if developer pre-configured Firebase in config.js
     const cfg = getCloudConfig();
-    if (cfg.projectId && cfg.apiKey && navigator.onLine) {
-      await syncWithCloud(true);
+    if (cfg.projectId && cfg.apiKey) {
+      state.loginCode = '';
+      state.loginPin = '';
+      if (navigator.onLine) await syncWithCloud(true);
     }
 
     render();
-    // Auto background sync every 15s when configured & online
+    // Auto background sync every 10s when configured & online so Admin sees staff entries live
     setInterval(() => {
-      if (state.user && navigator.onLine) syncWithCloud(true);
-    }, 15000);
+      if (navigator.onLine) syncWithCloud(true);
+    }, 10000);
   }
   boot().catch((err) => {
     document.getElementById('app').innerHTML = '<div style="padding:30px;color:#C53030;font-weight:700;">Boot error: ' + esc(err && err.message) + '</div>';
