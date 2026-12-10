@@ -169,6 +169,8 @@ class Order(db.Model):
     printing_cost = db.Column(db.Float, default=0.0)
     total_cost = db.Column(db.Float, default=0.0)
     costing_complete = db.Column(db.Boolean, default=True)
+    cess = db.Column(db.Float, default=0.0)
+    state_of_supply = db.Column(db.String(80), default='')
 
     notes = db.Column(db.Text, default='')
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
@@ -426,6 +428,11 @@ class Purchase(db.Model):
     sgst = db.Column(db.Float, default=0.0)
     igst = db.Column(db.Float, default=0.0)
     gst_amount = db.Column(db.Float, default=0.0)
+    cess = db.Column(db.Float, default=0.0)
+    hsn_sac = db.Column(db.String(30), default='')
+    quantity = db.Column(db.Float, default=0.0)
+    rate = db.Column(db.Float, default=0.0)
+    state_of_supply = db.Column(db.String(80), default='')
     other_charges = db.Column(db.Float, default=0.0)
     grand_total = db.Column(db.Float, default=0.0)
     paid_amount = db.Column(db.Float, default=0.0)
@@ -456,17 +463,46 @@ class StockItem(db.Model):
     id = db.Column(db.Integer, primary_key=True)
     company_id = db.Column(db.String(10), default='CASH', index=True)
     name = db.Column(db.String(150), nullable=False)
+    stock_type = db.Column(db.String(30), default='Roll')  # Roll, Sheet, Piece, Liquid
     category = db.Column(db.String(80), default='Flex Roll')
     unit = db.Column(db.String(30), default='sqft')
+    thickness_mm = db.Column(db.Float, default=0.0)
+    sheet_width_ft = db.Column(db.Float, default=0.0)
+    sheet_length_ft = db.Column(db.Float, default=0.0)
+    roll_width_m = db.Column(db.Float, default=0.0)
+    roll_length_m = db.Column(db.Float, default=0.0)
     opening_qty = db.Column(db.Float, default=0.0)
     purchase_rate = db.Column(db.Float, default=0.0)
     min_stock = db.Column(db.Float, default=100.0)
     roll_gap_inches = db.Column(db.Float, default=0.0)
+    hsn_sac = db.Column(db.String(30), default='')
+    gst_rate = db.Column(db.Float, default=18.0)
     is_active = db.Column(db.Boolean, default=True)
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
 
     transactions = db.relationship('StockTransaction', backref='stock_item', cascade='all, delete-orphan', lazy=True)
     mappings = db.relationship('RollMediaMapping', backref='stock_item', cascade='all, delete-orphan', lazy=True)
+    physical_rolls = db.relationship('PhysicalRoll', backref='stock_item', cascade='all, delete-orphan', lazy=True)
+
+
+class PhysicalRoll(db.Model):
+    __tablename__ = 'physical_rolls'
+    id = db.Column(db.Integer, primary_key=True)
+    company_id = db.Column(db.String(10), default='CASH', index=True)
+    roll_no = db.Column(db.String(80), index=True, nullable=False)
+    received_date = db.Column(db.Date, default=date.today)
+    supplier_name = db.Column(db.String(150), default='')
+    dc_bill_no = db.Column(db.String(80), default='')
+    stock_item_id = db.Column(db.Integer, db.ForeignKey('stock_items.id'), nullable=False)
+    width_ft = db.Column(db.Float, default=0.0)
+    original_length_m = db.Column(db.Float, default=0.0)
+    remaining_length_m = db.Column(db.Float, default=0.0)
+    qty_rolls = db.Column(db.Integer, default=1)
+    area_sqft = db.Column(db.Float, default=0.0)
+    rate_per_sqft = db.Column(db.Float, default=0.0)
+    amount = db.Column(db.Float, default=0.0)
+    notes = db.Column(db.String(255), default='')
+    created_at = db.Column(db.DateTime, default=datetime.utcnow)
 
 
 class StockTransaction(db.Model):
@@ -478,8 +514,11 @@ class StockTransaction(db.Model):
     quantity = db.Column(db.Float, nullable=False)
     unit_cost = db.Column(db.Float, default=0.0)
     cost_amount = db.Column(db.Float, default=0.0)
-    source = db.Column(db.String(40), default='MANUAL')  # MANUAL, PURCHASE, ORDER_AUTO, WALKIN_RETAIL
+    source = db.Column(db.String(40), default='MANUAL')  # MANUAL, PURCHASE, PURCHASE_ROLL_BILL, ORDER_AUTO, INVOICE_CONSUMPTION, WALKIN_RETAIL
     ref_id = db.Column(db.Integer, nullable=True)
+    ref_no = db.Column(db.String(80), default='')
+    consumption_qty = db.Column(db.Float, nullable=True)
+    consumption_unit = db.Column(db.String(30), default='')
     notes = db.Column(db.String(255), default='')
     txn_date = db.Column(db.Date, default=date.today)
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
@@ -491,6 +530,8 @@ class RollMediaMapping(db.Model):
     company_id = db.Column(db.String(10), default='CASH', index=True)
     media_name = db.Column(db.String(150), nullable=False)
     stock_item_id = db.Column(db.Integer, db.ForeignKey('stock_items.id'), nullable=False)
+    consumption_basis = db.Column(db.String(30), default='Sq.ft.')
+    waste_percent = db.Column(db.Float, default=0.0)
 
 
 # ----------------- BUSINESS EXPENSES -----------------
@@ -632,7 +673,8 @@ class CompanyProfile(db.Model):
     gst_bank_details = db.Column(db.Text, default='')
     gst_printing_cost_per_sqft = db.Column(db.Float, default=2.5)
 
-    # Quotation & System Settings
+    # Quotation, Non-GST Bill & System Settings
+    non_gst_heading = db.Column(db.String(150), default='ESTIMATE')
     quote_heading = db.Column(db.String(150), default='QUOTATION / BUDGET ESTIMATE')
     quote_validity_days = db.Column(db.Integer, default=15)
     quote_footer = db.Column(db.String(255), default='Thank you for your enquiry.')

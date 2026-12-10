@@ -57,6 +57,16 @@ init_db(app)
 app.register_blueprint(extra_bp)
 
 
+@app.after_request
+def add_no_cache_headers(response):
+    """Prevent WebView2/browser BFCache from restoring previously filled forms on Back navigation."""
+    if not request.path.startswith('/static/'):
+        response.headers['Cache-Control'] = 'no-store, no-cache, must-revalidate, max-age=0, private'
+        response.headers['Pragma'] = 'no-cache'
+        response.headers['Expires'] = '0'
+    return response
+
+
 # ----------------- GLOBAL CONTEXT & MIDDLEWARE -----------------
 @app.context_processor
 def inject_globals():
@@ -452,7 +462,7 @@ def new_order():
             co = (request.form.get('company_id') or services.get_active_company_id() or 'CASH').upper()
             if co not in ('CASH', 'GST'):
                 co = 'CASH'
-            doc_type = 'Tax Invoice' if co == 'GST' else 'Non-GST Invoice'
+            doc_type = 'Tax Invoice' if co == 'GST' else services.get_non_gst_heading()
             job_number = _generate_order_number(co)
             inv_date_str = request.form.get('order_date', '').strip()
             inv_dt = datetime.strptime(inv_date_str, '%Y-%m-%d') if inv_date_str else datetime.utcnow()
@@ -1062,6 +1072,8 @@ def settings():
             profile.gst_bank_details = request.form.get('gst_bank_details', '').strip()
         if 'gst_printing_cost_per_sqft' in request.form:
             profile.gst_printing_cost_per_sqft = float(round2(request.form.get('gst_printing_cost_per_sqft', 2.5) or 0))
+        if 'non_gst_heading' in request.form:
+            profile.non_gst_heading = (request.form.get('non_gst_heading', 'ESTIMATE') or 'ESTIMATE').strip()
         if 'quote_heading' in request.form:
             profile.quote_heading = request.form.get('quote_heading', 'QUOTATION / BUDGET ESTIMATE').strip()
         if 'quote_validity_days' in request.form:

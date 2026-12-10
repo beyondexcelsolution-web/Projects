@@ -227,6 +227,22 @@ def get_entity_export_dataset(entity: str, args: dict = None) -> tuple[str, list
         tot = sum(ex.amount for ex in exps)
         return "Business Expenses Register", headers, rows, f"Total Expenses: Rs.{tot:,.2f} ({len(rows)} entries)"
 
+    if entity in ("gst_sales", "gst_purchases"):
+        gst_reg = services.compute_gst_registers(args.get("date_from") or None, args.get("date_to") or None)
+        is_sales = entity == "gst_sales"
+        reg_rows = gst_reg["sales_register"] if is_sales else gst_reg["purchase_register"]
+        headers = services.GST_REGISTER_HEADERS
+        rows = [[
+            r["invoice_no"], r["customer_name"], r["gstin"], r["hsn"],
+            f"{r['quantity']:g}", f"{r['rate']:,.2f}", r["invoice_date"],
+            f"{r['invoice_value']:,.2f}", f"{r['tax_rate']:g}%", f"{r['taxable_value']:,.2f}",
+            f"{r['igst']:,.2f}", f"{r['central_tax']:,.2f}", f"{r['state_tax']:,.2f}",
+            f"{r['cess']:,.2f}", r["state_of_supply"]
+        ] for r in reg_rows]
+        title = "GST Sales Register (Output Tax)" if is_sales else "GST Purchase Register (Input ITC)"
+        period = f"Period: {args.get('date_from') or 'All'} to {args.get('date_to') or 'Today'}"
+        return title, headers, rows, f"{period} | Total Bills: {len(rows)}"
+
     if entity == "reports":
         pnl = services.compute_operational_pnl(args.get("date_from") or None, args.get("date_to") or None)
         headers = ["Operational P&L Metric", "Amount (Rs)"]
@@ -426,7 +442,9 @@ def build_order_invoice_pdf_bytes(order, company=None, book=None) -> bytes:
     comp_addr = (book or {}).get("address") or (company.address if company else "")
     comp_phone = (book or {}).get("phone") or (company.phone if company else "")
     comp_gstin = (book or {}).get("gstin") or (company.gstin if company else "")
-    doc_label = "TAX INVOICE" if (order.company_id == "GST" or (order.gst_amount or 0) > 0) else (order.document_type or "NON-GST INVOICE")
+    is_gst_inv = (order.company_id == "GST" or (order.gst_amount or 0) > 0)
+    non_gst_lbl = (company.non_gst_heading if company and getattr(company, "non_gst_heading", None) else "ESTIMATE")
+    doc_label = "TAX INVOICE" if is_gst_inv else non_gst_lbl
 
     cust_name = order.customer.name if order.customer else "Walk-in Customer"
     cust_phone = order.customer.phone if order.customer else ""

@@ -41,7 +41,7 @@
 
     <!-- VIEW 1: IDENTICAL TO NEW INVOICE (FLEX-FILL NO SCROLL) -->
     <div id="cw_view_entry" class="flex-1 flex flex-col min-h-0 {{ 'hidden' if show_register_tab else '' }}">
-        <form id="orderForm" method="POST" action="{{ url_for('extra.add_credit_work') }}" class="flex-1 flex flex-col gap-2 min-h-0">
+        <form id="orderForm" method="POST" autocomplete="off" action="{{ url_for('extra.add_credit_work') }}" class="flex-1 flex flex-col gap-2 min-h-0">
             <input type="hidden" name="flex_items_json" id="flex_items_json" value="[]">
             <input type="hidden" name="digital_items_json" id="digital_items_json" value="[]">
             <input type="hidden" name="offset_items_json" id="offset_items_json" value="[]">

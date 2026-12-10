@@ -10,7 +10,7 @@
 {% endmacro %}
 
 {% macro bulk_bar(entity, allow_edit=True, allow_delete=True, extra_js_obj='{}') %}
-<div id="bulkActionBar" class="hidden sticky top-20 z-30 p-3 rounded-2xl bg-slate-900 text-white shadow-xl flex flex-wrap items-center justify-between gap-3 text-xs no-print">
+<div id="bulkActionBar" class="hidden shrink-0 p-2.5 rounded-2xl bg-slate-900 text-white shadow-lg flex flex-wrap items-center justify-between gap-2 text-xs no-print">
     <div class="flex items-center space-x-2.5">
         <span class="px-2.5 py-1 rounded-xl bg-pink-600 font-black"><span id="bulkSelectedCount">0</span> Selected</span>
         <button type="button" onclick="clearBulkSelection()" class="text-slate-300 hover:text-white underline text-[11px]">Clear</button>

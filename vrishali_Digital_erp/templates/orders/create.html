@@ -28,12 +28,19 @@
             </h1>
             <span class="hidden sm:inline-block px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-indigo-50 text-indigo-700 border border-indigo-200">4-Section Fast Billing</span>
         </div>
-        <a href="{{ url_for('orders_list') }}" class="px-3 py-1.5 text-xs font-bold text-slate-700 bg-white/90 border border-slate-200 rounded-xl hover:bg-slate-50 shadow-sm transition flex items-center">
-            <i class="fa-solid fa-arrow-left mr-1.5"></i> Back to Orders
-        </a>
+        <div class="flex items-center gap-2">
+            {% if not edit_order %}
+            <button type="button" onclick="resetNewBillForm()" class="px-3 py-1.5 text-xs font-bold text-rose-700 bg-rose-50 border border-rose-200 rounded-xl hover:bg-rose-100 shadow-sm transition flex items-center" title="Clear all entered items and reset form">
+                <i class="fa-solid fa-rotate-left mr-1.5"></i> Clear Form
+            </button>
+            {% endif %}
+            <a href="{{ url_for('orders_list') }}" class="px-3 py-1.5 text-xs font-bold text-slate-700 bg-white/90 border border-slate-200 rounded-xl hover:bg-slate-50 shadow-sm transition flex items-center">
+                <i class="fa-solid fa-arrow-left mr-1.5"></i> Back to Orders
+            </a>
+        </div>
     </div>
 
-    <form id="orderForm" method="POST" action="{{ url_for('extra.edit_order', order_id=edit_order.id) if edit_order else url_for('new_order') }}" class="flex-1 flex flex-col gap-2 min-h-0">
+    <form id="orderForm" method="POST" autocomplete="off" action="{{ url_for('extra.edit_order', order_id=edit_order.id) if edit_order else url_for('new_order') }}" class="flex-1 flex flex-col gap-2 min-h-0">
         <input type="hidden" name="flex_items_json" id="flex_items_json" value="[]">
         <input type="hidden" name="digital_items_json" id="digital_items_json" value="[]">
         <input type="hidden" name="offset_items_json" id="offset_items_json" value="[]">

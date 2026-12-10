@@ -911,16 +911,46 @@ if (mainOrderForm) {
     });
 }
 
+// Reset helper + BFCache guard so Back navigation or reloads never show an older filled bill
+function resetNewBillForm(skipDefaultRow) {
+    const form = document.getElementById('orderForm');
+    if (form) form.reset();
+    flexRows = [];
+    digitalRows = [];
+    offsetRows = [];
+    otherRows = [];
+    splitReceipts = [];
+    ['flex_items_json', 'digital_items_json', 'offset_items_json', 'other_items_json', 'split_receipts_json'].forEach(id => {
+        const el = document.getElementById(id);
+        if (el) el.value = '[]';
+    });
+    const sel = document.getElementById('customer_id');
+    if (sel) sel.value = '';
+    onCustomerSelected('');
+    if (!skipDefaultRow) addFlexRow();
+    renderDigitalRows();
+    renderOffsetRows();
+    renderOtherRows();
+    renderSplitReceipts();
+    recalculateGrandTotal();
+}
+
+window.addEventListener('pageshow', function(e) {
+    if (e.persisted && typeof PRELOAD_DATA !== 'undefined' && !PRELOAD_DATA) {
+        window.location.reload();
+    }
+});
+
 // Initialize on page load (handles Edit Order, Credit Work Preload, or Fresh Order)
 document.addEventListener('DOMContentLoaded', function() {
-    if (typeof PRELOAD_CUSTOMER_ID !== 'undefined' && PRELOAD_CUSTOMER_ID) {
-        const sel = document.getElementById('customer_id');
-        if (sel) {
-            sel.value = String(PRELOAD_CUSTOMER_ID);
-            onCustomerSelected(PRELOAD_CUSTOMER_ID);
-        }
-    }
     if (typeof PRELOAD_DATA !== 'undefined' && PRELOAD_DATA) {
+        if (typeof PRELOAD_CUSTOMER_ID !== 'undefined' && PRELOAD_CUSTOMER_ID) {
+            const sel = document.getElementById('customer_id');
+            if (sel) {
+                sel.value = String(PRELOAD_CUSTOMER_ID);
+                onCustomerSelected(PRELOAD_CUSTOMER_ID);
+            }
+        }
         flexRows = PRELOAD_DATA.flex || [];
         digitalRows = PRELOAD_DATA.digital || [];
         offsetRows = PRELOAD_DATA.offset || [];
@@ -931,6 +961,13 @@ document.addEventListener('DOMContentLoaded', function() {
         renderOtherRows();
         recalculateGrandTotal();
     } else {
-        addFlexRow();
+        resetNewBillForm(false);
+        if (typeof PRELOAD_CUSTOMER_ID !== 'undefined' && PRELOAD_CUSTOMER_ID) {
+            const sel = document.getElementById('customer_id');
+            if (sel) {
+                sel.value = String(PRELOAD_CUSTOMER_ID);
+                onCustomerSelected(PRELOAD_CUSTOMER_ID);
+            }
+        }
     }
 });

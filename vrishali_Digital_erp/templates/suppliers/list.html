@@ -85,20 +85,51 @@
                     <label class="block text-[11px] font-extrabold text-slate-800 uppercase mb-1">Material / Roll Description *</label>
                     <input type="text" name="description" required placeholder="e.g. Star Flex Roll 340 GSM" class="w-full px-3 py-2 bg-white border border-slate-300 rounded-xl text-slate-900 outline-none">
                 </div>
-                <div class="grid grid-cols-3 gap-2">
-                    <div>
-                        <label class="block text-[10px] font-extrabold text-slate-800 uppercase mb-1">Taxable (₹) *</label>
-                        <input type="number" step="0.01" name="subtotal" required placeholder="0.00" class="w-full px-2.5 py-2 bg-white border border-slate-300 rounded-xl font-bold text-slate-900 outline-none">
+                <div class="grid grid-cols-12 gap-2 items-end">
+                    <div class="col-span-3">
+                        <label class="block text-[10px] font-extrabold text-slate-800 uppercase mb-1">HSN</label>
+                        <input type="text" name="hsn_sac" placeholder="3920" class="w-full px-2 py-1.5 bg-white border border-slate-300 rounded-xl font-mono text-slate-900 outline-none">
                     </div>
-                    <div>
-                        <label class="block text-[10px] font-extrabold text-slate-800 uppercase mb-1">Transport (₹)</label>
-                        <input type="number" step="0.01" name="other_charges" value="0" class="w-full px-2.5 py-2 bg-white border border-slate-300 rounded-xl text-slate-900 outline-none">
+                    <div class="col-span-2">
+                        <label class="block text-[10px] font-extrabold text-slate-800 uppercase mb-1">Qty</label>
+                        <input type="number" step="0.01" id="pur_qty" name="quantity" value="1" oninput="calcPurSub()" class="w-full px-1.5 py-1.5 bg-white border border-slate-300 rounded-xl font-bold text-slate-900 outline-none">
                     </div>
-                    <div>
-                        <label class="block text-[10px] font-extrabold text-emerald-800 uppercase mb-1">Paid Now (₹)</label>
-                        <input type="number" step="0.01" name="paid_amount" value="0" class="w-full px-2.5 py-2 bg-white border border-emerald-300 rounded-xl font-bold text-emerald-700 outline-none">
+                    <div class="col-span-3">
+                        <label class="block text-[10px] font-extrabold text-slate-800 uppercase mb-1">Rate (₹)</label>
+                        <input type="number" step="0.01" id="pur_rate" name="rate" value="0" oninput="calcPurSub()" class="w-full px-2 py-1.5 bg-white border border-slate-300 rounded-xl font-bold text-slate-900 outline-none">
+                    </div>
+                    <div class="col-span-4">
+                        <label class="block text-[10px] font-extrabold text-slate-800 uppercase mb-1">State of Supply</label>
+                        <input type="text" name="state_of_supply" placeholder="Maharashtra" class="w-full px-2 py-1.5 bg-white border border-slate-300 rounded-xl text-slate-900 outline-none">
                     </div>
                 </div>
+                <div class="grid grid-cols-4 gap-2 items-end">
+                    <div>
+                        <label class="block text-[10px] font-extrabold text-slate-800 uppercase mb-1">Taxable ₹ *</label>
+                        <input type="number" step="0.01" id="pur_subtotal" name="subtotal" required placeholder="0.00" class="w-full px-2 py-1.5 bg-white border border-slate-300 rounded-xl font-bold text-slate-900 outline-none">
+                    </div>
+                    <div>
+                        <label class="block text-[10px] font-extrabold text-slate-800 uppercase mb-1">Cess ₹</label>
+                        <input type="number" step="0.01" name="cess" value="0" class="w-full px-2 py-1.5 bg-white border border-slate-300 rounded-xl text-slate-900 outline-none">
+                    </div>
+                    <div>
+                        <label class="block text-[10px] font-extrabold text-slate-800 uppercase mb-1">Transp ₹</label>
+                        <input type="number" step="0.01" name="other_charges" value="0" class="w-full px-2 py-1.5 bg-white border border-slate-300 rounded-xl text-slate-900 outline-none">
+                    </div>
+                    <div>
+                        <label class="block text-[10px] font-extrabold text-emerald-800 uppercase mb-1">Paid ₹</label>
+                        <input type="number" step="0.01" name="paid_amount" value="0" class="w-full px-2 py-1.5 bg-white border border-emerald-300 rounded-xl font-bold text-emerald-700 outline-none">
+                    </div>
+                </div>
+                <script>
+                function calcPurSub() {
+                    const q = parseFloat(document.getElementById('pur_qty')?.value || 0);
+                    const r = parseFloat(document.getElementById('pur_rate')?.value || 0);
+                    if (q > 0 && r > 0) {
+                        document.getElementById('pur_subtotal').value = (q * r).toFixed(2);
+                    }
+                }
+                </script>
                 <div class="grid grid-cols-2 gap-2">
                     <div>
                         <label class="block text-[10px] font-extrabold text-indigo-800 uppercase mb-1">Purchase GST %</label>

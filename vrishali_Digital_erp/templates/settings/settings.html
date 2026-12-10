@@ -113,10 +113,23 @@
                 </div>
             </div>
 
-            <!-- Quotation Settings -->
+            <!-- Non-GST Bill & Quotation Print Settings -->
             <div class="p-4 rounded-2xl bg-violet-50/40 border border-violet-100 space-y-3">
-                <p class="text-[11px] font-extrabold uppercase tracking-wider text-violet-700">Quotation Print Settings</p>
-                <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <p class="text-[11px] font-extrabold uppercase tracking-wider text-violet-700">Non-GST Bill &amp; Quotation Print Settings</p>
+                <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                    <div>
+                        <label class="block font-bold text-slate-700 uppercase mb-1">Non-GST Invoice Heading</label>
+                        <input type="text" name="non_gst_heading" list="nonGstHeadingPresets" value="{{ profile.non_gst_heading or 'ESTIMATE' }}" placeholder="ESTIMATE" class="w-full px-3 py-2 bg-white border-2 border-amber-300 rounded-xl font-extrabold text-slate-900 outline-none focus:border-amber-500">
+                        <datalist id="nonGstHeadingPresets">
+                            <option value="ESTIMATE">
+                            <option value="CASH MEMO">
+                            <option value="BILL OF SUPPLY">
+                            <option value="ROUGH ESTIMATE">
+                            <option value="PROFORMA INVOICE">
+                            <option value="NON-GST INVOICE">
+                        </datalist>
+                        <span class="text-[10px] text-slate-500 mt-1 block">Select preset or type custom heading for Non-GST bills &amp; Save</span>
+                    </div>
                     <div>
                         <label class="block font-bold text-slate-600 uppercase mb-1">Quotation Heading</label>
                         <input type="text" name="quote_heading" value="{{ profile.quote_heading or 'Budget Quotation' }}" class="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl font-bold outline-none">

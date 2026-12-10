@@ -1,13 +1,13 @@
 APP_NAME = "vrishali_Digital_erp"
 APP_DISPLAY_NAME = "vrishali_Digital_erp"
-APP_VERSION = "2.4.1"
+APP_VERSION = "2.5.0"
 DEFAULT_GITHUB_REPO = "beyondexcelsolution-web/Projects"
 RELEASE_TAG_PREFIX = "vderp-v"
 INSTALLER_ASSET_KEYWORD = "vrishali_Digital_erp"
 
 CURRENT_VERSION_CHANGES = [
-    "Added uniform Design ₹ (Design Charges) column right before Total across all 4 print tabs (Flex, Digital, Offset, Custom/Other), Quotations, Credit Work, and A4 PDF/Prints.",
-    "Redesigned New Invoice, New Quotation, and Credit Work entry pages into an identical 100% zero-scroll layout with instant 1-screen access to Save & Print buttons.",
-    "Added 1-click WhatsApp + PDF sharing across Invoices & Quotations: auto-generates A4 PDF to Downloads/vrishali_PDFs, copies PDF to Windows Clipboard (Ctrl+V to attach), and opens customer WhatsApp chat.",
-    "All previous v2.3.0 colourful Dashboard, Sq.Ft printing metrics, Roll stock deduction, Price List, and Advance Deposit features included cleanly without touching existing database data."
+    "New Inventory & Stock Management module (7 clean tabs: Stock Overview, Item Master, Purchase / Stock In, Stock Out / Adjust, Invoice Consumption, Stock Ledger, and Reports) with Roll, Sheet, Piece & Liquid support and auto roll-gap consumption.",
+    "Unified 15-Column GST Sales Register & GST Purchase Register (Invoice No., Customer Name, GSTIN, HSN, Quantity, Rate, Invoice Date, Invoice Value, Tax Rate(%), Taxable value, IGST, Central Tax, State Tax, Cess, State of supply) plus matching Excel & PDF exports and Purchase form fields.",
+    "Customizable Non-GST Bill Heading setting in Settings & Profile (defaults to ESTIMATE on all Non-GST bill prints & PDFs instead of NON-GST INVOICE, with presets or custom text).",
+    "Added Add New Customer button & tile directly in Counter Billing Workspace, plus fixed New Invoice/Quotation/Credit Work stale form cache on Back navigation and fixed Credit Work Saved Register selection bar overlap.",
 ]

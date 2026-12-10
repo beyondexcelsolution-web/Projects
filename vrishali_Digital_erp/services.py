@@ -115,29 +115,121 @@ def get_next_receipt_no(payment_type="PAYMENT"):
 
 
 # ----------------- STOCK & ROLL COSTING -----------------
+def infer_stock_type(item: StockItem) -> str:
+    st = (getattr(item, "stock_type", "") or "").strip().title()
+    if st in ("Roll", "Sheet", "Piece", "Liquid"):
+        return st
+    u = (item.unit or "").lower()
+    cat = (item.category or "").lower()
+    if "sheet" in u or "sheet" in cat or "board" in cat:
+        return "Sheet"
+    if "ltr" in u or "litre" in u or "liter" in u or "ink" in cat:
+        return "Liquid"
+    if "pc" in u or "piece" in u or "nos" in u:
+        return "Piece"
+    return "Roll"
+
+
+def get_canonical_stock_unit(item: StockItem) -> str:
+    stype = infer_stock_type(item)
+    if stype == "Sheet":
+        return "Sheet"
+    if stype == "Piece":
+        return "Piece"
+    if stype == "Liquid":
+        return "Litre"
+    return "Sq.ft."
+
+
 def get_stock_item_metrics(item: StockItem):
     txns = StockTransaction.query.filter_by(stock_item_id=item.id).order_by(StockTransaction.txn_date.asc(), StockTransaction.id.asc()).all()
     bal = to_dec(item.opening_qty)
+    ins_total = D_ZERO
+    outs_total = D_ZERO
     in_list = []
     for t in txns:
         q = to_dec(t.quantity)
         if t.txn_type == "IN":
             bal += q
+            ins_total += q
             in_list.append((q, to_dec(t.cost_amount)))
         elif t.txn_type == "OUT":
             bal -= q
+            outs_total += q
         elif t.txn_type == "ADJUST":
             bal += q
+            if q >= D_ZERO:
+                ins_total += q
+            else:
+                outs_total += abs(q)
 
     wavg = calc_weighted_avg_cost(item.opening_qty, item.purchase_rate, in_list)
     valuation = round2(max(D_ZERO, bal) * wavg)
     is_low = float(bal) <= float(item.min_stock or 0)
+    stype = infer_stock_type(item)
+    canon_unit = get_canonical_stock_unit(item)
+    area_per_sheet = float(to_dec(getattr(item, "sheet_width_ft", 0) or 0) * to_dec(getattr(item, "sheet_length_ft", 0) or 0))
+    if stype == "Sheet":
+        avail_sqft = float(round2(max(D_ZERO, bal) * to_dec(area_per_sheet)))
+        spec = f"{getattr(item, 'thickness_mm', 0) or 0:g}mm · {getattr(item, 'sheet_width_ft', 0) or 0:g}×{getattr(item, 'sheet_length_ft', 0) or 0:g} ft" if (item.sheet_width_ft and item.sheet_length_ft) else "Sheet"
+    elif stype == "Roll":
+        avail_sqft = float(round2(max(D_ZERO, bal)))
+        rw = getattr(item, "roll_width_m", 0) or 0
+        rl = getattr(item, "roll_length_m", 0) or 0
+        spec = f"{rw:g}m × {rl:g}m" if (rw and rl) else f"Gap {item.roll_gap_inches or 0:g} in"
+    else:
+        avail_sqft = None
+        spec = "—"
+
     return {
+        "opening": float(round2(item.opening_qty or 0)),
+        "in_qty": float(round2(ins_total)),
+        "out_qty": float(round2(outs_total)),
         "balance": float(round2(bal)),
         "weighted_avg_cost": float(round2(wavg)),
         "valuation": float(valuation),
         "is_low": is_low,
+        "stock_type": stype,
+        "stock_unit": canon_unit,
+        "area_per_sheet": area_per_sheet,
+        "available_sqft": avail_sqft,
+        "spec": spec,
     }
+
+
+def convert_consumption_to_stock_units(item: StockItem, qty: float, unit: str, roll_gap_inches: float = 0.0) -> float:
+    """Converts invoice/manual consumption quantity & unit into the item's native stock unit (matching client rules)."""
+    q = to_dec(qty)
+    u = (unit or "").strip().lower()
+    stype = infer_stock_type(item)
+    canon = get_canonical_stock_unit(item).lower()
+
+    required = q
+    if u and u != canon:
+        if stype == "Sheet" and u in ("sq.ft.", "sqft", "sq.ft"):
+            sheet_area = to_dec(getattr(item, "sheet_width_ft", 0) or 0) * to_dec(getattr(item, "sheet_length_ft", 0) or 0)
+            if sheet_area <= D_ZERO:
+                raise ValueError(f"Sheet dimensions not set on '{item.name}' to convert Sq.ft. to Sheet.")
+            required = q / sheet_area
+        elif stype == "Roll" and u in ("meter", "meters", "m"):
+            rw_m = to_dec(getattr(item, "roll_width_m", 0) or 1)
+            if rw_m <= D_ZERO:
+                rw_m = Decimal("1")
+            required = q * rw_m * Decimal("3.28084")
+        elif stype == "Roll" and u in ("sq.ft.", "sqft", "sq.ft"):
+            required = q
+        else:
+            raise ValueError(f"Unsupported unit conversion '{unit}' for {stype}. Use {get_canonical_stock_unit(item)}.")
+
+    gap = to_dec(roll_gap_inches or 0)
+    if stype == "Roll" and gap > D_ZERO:
+        rw_m = to_dec(getattr(item, "roll_width_m", 0) or 1)
+        if rw_m <= D_ZERO:
+            rw_m = Decimal("1")
+        gap_area = (gap / Decimal("12")) * (rw_m * Decimal("3.28084"))
+        required += gap_area
+
+    return float(round2(required))
 
 
 def _resolve_stock_item_for_flex(fi: FlexOrderItem, co: str):
@@ -222,6 +314,9 @@ def auto_consume_roll_stock(order: Order):
                 cost_amount=float(cost_amt),
                 source="ORDER_AUTO",
                 ref_id=order.id,
+                ref_no=order.job_number,
+                consumption_qty=float(round2(fi.total_sqft)),
+                consumption_unit="Sq.ft.",
                 notes=f"Auto roll usage for {order.job_number} ({fi.media_name}, gap {st.roll_gap_inches or 0}in)",
                 txn_date=order.order_date.date() if order.order_date else date.today()
             )
@@ -819,8 +914,115 @@ def compute_operational_pnl(start_date=None, end_date=None, company_id=None) -> 
     }
 
 
+def get_non_gst_heading() -> str:
+    """Returns customizable heading for Non-GST / Cash bills (default 'ESTIMATE')."""
+    prof = CompanyProfile.query.first()
+    val = (getattr(prof, "non_gst_heading", "") or "").strip() if prof else ""
+    return val or "ESTIMATE"
+
+
+GST_REGISTER_HEADERS = [
+    "Invoice No.",
+    "Customer Name",
+    "GSTIN",
+    "HSN",
+    "Quantity",
+    "Rate",
+    "Invoice Date",
+    "Invoice Value",
+    "Tax Rate(%)",
+    "Taxable value",
+    "IGST",
+    "Central Tax",
+    "State Tax",
+    "Cess",
+    "State of supply",
+]
+
+
+def _order_gst_row(o: Order, default_state: str) -> dict:
+    """Normalizes an Order into the 15-column GST Sales Register row."""
+    all_items = (o.flex_items or []) + (o.digital_items or []) + (o.offset_items or []) + (o.other_items or [])
+    hsn_list = []
+    for it in all_items:
+        code = (getattr(it, "hsn_sac", "") or "").strip()
+        if code and code not in hsn_list:
+            hsn_list.append(code)
+    hsn_str = ", ".join(hsn_list) if hsn_list else ("4911" if all_items else "-")
+
+    qty = 0.0
+    for it in (o.flex_items or []):
+        qty += float(it.total_sqft or it.quantity or 0)
+    for it in (o.digital_items or []) + (o.offset_items or []) + (o.other_items or []):
+        qty += float(it.quantity or 0)
+    qty = round(qty, 2) if qty > 0 else 1.0
+
+    taxable = float(round2(to_dec(o.taxable_amount or o.subtotal or 0)))
+    rate = float(round2(to_dec(taxable) / to_dec(qty))) if qty > 0 else taxable
+    cust_state = o.customer.state if (o.customer and o.customer.state) else ""
+    state_supply = (getattr(o, "state_of_supply", "") or cust_state or default_state or "Maharashtra").strip()
+
+    return {
+        "id": o.id,
+        "invoice_no": o.job_number,
+        "customer_name": o.customer.name if o.customer else "-",
+        "gstin": (o.customer.gstin if (o.customer and o.customer.gstin) else "-") or "-",
+        "hsn": hsn_str,
+        "quantity": qty,
+        "rate": rate,
+        "invoice_date": o.order_date.strftime("%d-%b-%Y") if o.order_date else "",
+        "invoice_value": float(round2(to_dec(o.grand_total or 0))),
+        "tax_rate": float(round2(to_dec(o.gst_percent or 0))),
+        "taxable_value": taxable,
+        "igst": float(round2(to_dec(o.igst or 0))),
+        "central_tax": float(round2(to_dec(o.cgst or 0))),
+        "state_tax": float(round2(to_dec(o.sgst or 0))),
+        "cess": float(round2(to_dec(getattr(o, "cess", 0) or 0))),
+        "state_of_supply": state_supply,
+    }
+
+
+def _purchase_gst_row(p: Purchase, default_state: str, stock_hsn_map: dict) -> dict:
+    """Normalizes a Purchase into the exact same 15-column GST Register row."""
+    qty = float(round2(to_dec(getattr(p, "quantity", 0) or p.stock_qty or 0)))
+    if qty <= 0:
+        qty = 1.0
+    taxable = float(round2(to_dec(p.subtotal or 0)))
+    rate = float(round2(to_dec(getattr(p, "rate", 0) or 0)))
+    if rate <= 0:
+        rate = float(round2(to_dec(taxable) / to_dec(qty))) if qty > 0 else taxable
+
+    hsn = (getattr(p, "hsn_sac", "") or "").strip()
+    if not hsn and p.stock_item_id:
+        hsn = (stock_hsn_map.get(p.stock_item_id) or "").strip()
+    if not hsn:
+        hsn = "-"
+
+    sup_state = p.supplier.state if (p.supplier and p.supplier.state) else ""
+    state_supply = (getattr(p, "state_of_supply", "") or sup_state or default_state or "Maharashtra").strip()
+
+    return {
+        "id": p.id,
+        "invoice_no": (p.bill_ref or "").strip() or p.purchase_no,
+        "customer_name": p.supplier.name if p.supplier else "-",
+        "gstin": (p.supplier.gstin if (p.supplier and p.supplier.gstin) else "-") or "-",
+        "hsn": hsn,
+        "quantity": qty,
+        "rate": rate,
+        "invoice_date": p.purchase_date.strftime("%d-%b-%Y") if p.purchase_date else "",
+        "invoice_value": float(round2(to_dec(p.grand_total or 0))),
+        "tax_rate": float(round2(to_dec(p.gst_rate or 0))),
+        "taxable_value": taxable,
+        "igst": float(round2(to_dec(p.igst or 0))),
+        "central_tax": float(round2(to_dec(p.cgst or 0))),
+        "state_tax": float(round2(to_dec(p.sgst or 0))),
+        "cess": float(round2(to_dec(getattr(p, "cess", 0) or 0))),
+        "state_of_supply": state_supply,
+    }
+
+
 def compute_gst_registers(start_date=None, end_date=None) -> dict:
-    """Computes GST Sales Register & GST Purchase Register (Input ITC) cleanly for optional GST reporting."""
+    """Computes GST Sales Register & GST Purchase Register (Input ITC) cleanly with unified 15-column schema."""
     sq = Order.query.filter(Order.payment_status != "CANCELLED", db.or_(Order.company_id == "GST", Order.gst_amount > 0))
     pq = Purchase.query.filter(db.or_(Purchase.company_id == "GST", Purchase.gst_amount > 0))
     if start_date:
@@ -833,25 +1035,41 @@ def compute_gst_registers(start_date=None, end_date=None) -> dict:
     sales_rows = sq.order_by(Order.order_date.asc(), Order.id.asc()).all()
     purchase_rows = pq.order_by(Purchase.purchase_date.asc(), Purchase.id.asc()).all()
 
+    default_state = (get_book_profile("GST") or {}).get("state") or "Maharashtra"
+    stock_hsn_map = {st.id: st.hsn_sac for st in StockItem.query.all()} if purchase_rows else {}
+
+    sales_register = [_order_gst_row(o, default_state) for o in sales_rows]
+    purchase_register = [_purchase_gst_row(p, default_state, stock_hsn_map) for p in purchase_rows]
+
     s_tot = {
         "count": len(sales_rows),
-        "taxable": float(round2(sum((to_dec(o.taxable_amount or o.subtotal) for o in sales_rows), D_ZERO))),
-        "cgst": float(round2(sum((to_dec(o.cgst or 0) for o in sales_rows), D_ZERO))),
-        "sgst": float(round2(sum((to_dec(o.sgst or 0) for o in sales_rows), D_ZERO))),
-        "igst": float(round2(sum((to_dec(o.igst or 0) for o in sales_rows), D_ZERO))),
+        "taxable": float(round2(sum((to_dec(r["taxable_value"]) for r in sales_register), D_ZERO))),
+        "cgst": float(round2(sum((to_dec(r["central_tax"]) for r in sales_register), D_ZERO))),
+        "sgst": float(round2(sum((to_dec(r["state_tax"]) for r in sales_register), D_ZERO))),
+        "igst": float(round2(sum((to_dec(r["igst"]) for r in sales_register), D_ZERO))),
+        "cess": float(round2(sum((to_dec(r["cess"]) for r in sales_register), D_ZERO))),
         "total_gst": float(round2(sum((to_dec(o.gst_amount or 0) for o in sales_rows), D_ZERO))),
-        "grand_total": float(round2(sum((to_dec(o.grand_total or 0) for o in sales_rows), D_ZERO))),
+        "grand_total": float(round2(sum((to_dec(r["invoice_value"]) for r in sales_register), D_ZERO))),
     }
     p_tot = {
         "count": len(purchase_rows),
-        "subtotal": float(round2(sum((to_dec(p.subtotal or 0) for p in purchase_rows), D_ZERO))),
-        "cgst": float(round2(sum((to_dec(p.cgst or 0) for p in purchase_rows), D_ZERO))),
-        "sgst": float(round2(sum((to_dec(p.sgst or 0) for p in purchase_rows), D_ZERO))),
-        "igst": float(round2(sum((to_dec(p.igst or 0) for p in purchase_rows), D_ZERO))),
+        "subtotal": float(round2(sum((to_dec(r["taxable_value"]) for r in purchase_register), D_ZERO))),
+        "cgst": float(round2(sum((to_dec(r["central_tax"]) for r in purchase_register), D_ZERO))),
+        "sgst": float(round2(sum((to_dec(r["state_tax"]) for r in purchase_register), D_ZERO))),
+        "igst": float(round2(sum((to_dec(r["igst"]) for r in purchase_register), D_ZERO))),
+        "cess": float(round2(sum((to_dec(r["cess"]) for r in purchase_register), D_ZERO))),
         "total_gst": float(round2(sum((to_dec(p.gst_amount or 0) for p in purchase_rows), D_ZERO))),
-        "total_amount": float(round2(sum((to_dec(p.grand_total or 0) for p in purchase_rows), D_ZERO))),
+        "total_amount": float(round2(sum((to_dec(r["invoice_value"]) for r in purchase_register), D_ZERO))),
     }
-    return {"sales": sales_rows, "sales_totals": s_tot, "purchases": purchase_rows, "purchase_totals": p_tot}
+    return {
+        "headers": GST_REGISTER_HEADERS,
+        "sales": sales_rows,
+        "sales_register": sales_register,
+        "sales_totals": s_tot,
+        "purchases": purchase_rows,
+        "purchase_register": purchase_register,
+        "purchase_totals": p_tot,
+    }
 
 
 # ----------------- WHATSAPP TEMPLATES -----------------

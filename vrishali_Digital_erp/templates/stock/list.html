@@ -1,195 +1,716 @@
 {% extends 'base.html' %}
 {% from '_table_tools.html' import export_buttons, bulk_bar %}
-{% block title %}Stock & Roll Management - vrishali_Digital_erp{% endblock %}
+{% block title %}Inventory &amp; Stock Management - vrishali_Digital_erp{% endblock %}
 {% block content %}
-<div class="space-y-6">
-    <div class="aesthetic-card p-5 bg-gradient-to-r from-white via-teal-50/30 to-indigo-50/20 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+<div class="space-y-4">
+
+    <!-- Top Inventory Header Bar -->
+    <div class="aesthetic-card p-4 bg-gradient-to-r from-white via-teal-50/40 to-indigo-50/40 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
         <div>
-            <h1 class="text-2xl font-black text-slate-900">Stock &amp; Roll Management</h1>
-            <p class="text-xs text-slate-500 mt-0.5">Track Flex rolls, Vinyl, Ink &amp; paper stock with Roll Gap auto-consumption, weighted-average costing, and low-stock alerts.</p>
-        </div>
-        <div class="flex flex-wrap items-center gap-3">
-            {{ export_buttons('stock') }}
-            <div class="px-4 py-2 bg-teal-50 border border-teal-200 rounded-2xl text-right">
-                <span class="text-[10px] font-extrabold uppercase text-teal-700 block">Total Valuation</span>
-                <span class="text-lg font-black text-teal-900">₹{{ "{:,.2f}".format(total_valuation) }}</span>
+            <div class="flex items-center space-x-2">
+                <span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold uppercase bg-indigo-100 text-indigo-700">Roll · Sheet · Piece · Liquid</span>
+                <span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold uppercase bg-teal-100 text-teal-800">Valuation: ₹{{ "{:,.2f}".format(total_valuation) }}</span>
             </div>
-            <div class="px-4 py-2 bg-rose-50 border border-rose-200 rounded-2xl text-right">
-                <span class="text-[10px] font-extrabold uppercase text-rose-600 block">Low Stock</span>
-                <span class="text-lg font-black text-rose-700">{{ low_count }}</span>
+            <h1 class="text-xl sm:text-2xl font-black text-slate-900 mt-1">Inventory &amp; Stock Management</h1>
+            <p class="text-xs text-slate-500">Purchase Bills, Physical Roll Tracking, Sheet-to-Sq.Ft. &amp; Roll-Gap Auto Consumption &amp; Stock Ledger.</p>
+        </div>
+        <div class="flex flex-wrap items-center gap-2 text-xs">
+            {{ export_buttons('stock') }}
+            <a href="{{ url_for('extra.export_stock_csv') }}" class="px-3 py-2 bg-sky-50 hover:bg-sky-100 text-sky-700 border border-sky-200 font-bold rounded-xl transition flex items-center">
+                <i class="fa-solid fa-file-csv mr-1.5"></i> Export CSV
+            </a>
+            <a href="{{ url_for('extra.export_stock_json') }}" class="px-3 py-2 bg-slate-800 hover:bg-slate-900 text-white font-bold rounded-xl transition flex items-center">
+                <i class="fa-solid fa-code mr-1.5"></i> Backup JSON
+            </a>
+            <form method="POST" action="{{ url_for('extra.load_stock_demo') }}" class="inline">
+                <button type="submit" class="px-3 py-2 bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 font-bold rounded-xl transition flex items-center">
+                    <i class="fa-solid fa-wand-magic-sparkles mr-1.5"></i> Load Sample Stock
+                </button>
+            </form>
+        </div>
+    </div>
+
+    <!-- 5 Vibrant Category KPI Cards (Matching Client Spec) -->
+    <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
+        <div class="rounded-2xl p-3.5 bg-gradient-to-br from-blue-600 to-indigo-700 text-white shadow-md">
+            <span class="text-[10px] font-extrabold uppercase tracking-wider text-blue-100 block">Roll Stock</span>
+            <span class="text-lg font-black mt-1 block">{{ roll_count }} items</span>
+            <span class="text-[10px] text-blue-100">Flex / Vinyl Sq.ft.</span>
+        </div>
+        <div class="rounded-2xl p-3.5 bg-gradient-to-br from-emerald-500 to-teal-700 text-white shadow-md">
+            <span class="text-[10px] font-extrabold uppercase tracking-wider text-emerald-100 block">Sheet Stock</span>
+            <span class="text-lg font-black mt-1 block">{{ sheet_count }} items</span>
+            <span class="text-[10px] text-emerald-100">{{ "{:,.2f}".format(sheet_total_sqft) }} Sq.ft.</span>
+        </div>
+        <div class="rounded-2xl p-3.5 bg-gradient-to-br from-violet-600 to-purple-700 text-white shadow-md">
+            <span class="text-[10px] font-extrabold uppercase tracking-wider text-violet-100 block">Piece Stock</span>
+            <span class="text-lg font-black mt-1 block">{{ piece_count }} items</span>
+            <span class="text-[10px] text-violet-100">{{ "{:,.2f}".format(piece_total_qty) }} Pcs</span>
+        </div>
+        <div class="rounded-2xl p-3.5 bg-gradient-to-br from-orange-500 to-amber-600 text-white shadow-md">
+            <span class="text-[10px] font-extrabold uppercase tracking-wider text-orange-100 block">Liquid Stock</span>
+            <span class="text-lg font-black mt-1 block">{{ liquid_count }} items</span>
+            <span class="text-[10px] text-orange-100">{{ "{:,.2f}".format(liquid_total_ltr) }} Ltr</span>
+        </div>
+        <div class="col-span-2 sm:col-span-1 rounded-2xl p-3.5 bg-gradient-to-br from-pink-600 to-rose-700 text-white shadow-md">
+            <span class="text-[10px] font-extrabold uppercase tracking-wider text-pink-100 block">Low Stock</span>
+            <span class="text-lg font-black mt-1 block">{{ low_count }} items</span>
+            <span class="text-[10px] text-pink-100">{% if low_count > 0 %}Reorder Needed{% else %}All Healthy{% endif %}</span>
+        </div>
+    </div>
+
+    <!-- 7 Inventory Sub-Navigation Tabs -->
+    <div class="aesthetic-card p-1.5 flex flex-wrap gap-1.5 text-[11px] font-bold bg-white/90">
+        {% set inv_tabs = [
+            ('overview', 'fa-table-cells', 'Stock Overview'),
+            ('items', 'fa-plus-square', 'Item Master'),
+            ('purchase', 'fa-truck-ramp-box', 'Purchase / Stock In'),
+            ('movement', 'fa-arrows-left-right', 'Stock Out / Adjust'),
+            ('invoice', 'fa-file-invoice', 'Invoice Consumption'),
+            ('ledger', 'fa-list-ul', 'Stock Ledger'),
+            ('reports', 'fa-chart-column', 'Reports')
+        ] %}
+        {% set shown_tab = 'overview' if active_tab == 'mapping' else active_tab %}
+        {% for tid, ticon, tlabel in inv_tabs %}
+        <button type="button" onclick="switchInvTab('{{ tid }}')" id="inv_tab_btn_{{ tid }}"
+            class="inv-tab-btn px-3 py-1.5 rounded-xl transition flex items-center space-x-1.5 {{ 'bg-gradient-to-r from-indigo-600 to-blue-600 text-white shadow' if shown_tab == tid else 'bg-slate-100/80 text-slate-700 hover:bg-indigo-50 hover:text-indigo-700' }}">
+            <i class="fa-solid {{ ticon }}"></i>
+            <span>{{ tlabel }}</span>
+        </button>
+        {% endfor %}
+    </div>
+
+    <!-- ========================================================= -->
+    <!-- TAB 1: STOCK OVERVIEW                                     -->
+    <!-- ========================================================= -->
+    <div id="inv_tab_overview" class="inv-tab-pane space-y-4 {{ '' if shown_tab == 'overview' else 'hidden' }}">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+            <div class="flex flex-wrap gap-1.5 text-xs font-bold">
+                {% for ftype in ['All', 'Roll', 'Sheet', 'Piece', 'Liquid'] %}
+                <button type="button" onclick="filterInvType('{{ ftype }}', this)" class="inv-filter-btn px-3.5 py-1.5 rounded-xl border transition {{ 'bg-blue-600 text-white border-blue-600 shadow' if ftype == 'All' else 'bg-white text-slate-700 border-slate-200 hover:bg-indigo-50' }}">
+                    {{ 'All Stock' if ftype == 'All' else ftype }}
+                </button>
+                {% endfor %}
+            </div>
+            <button type="button" onclick="switchInvTab('items')" class="px-4 py-2 bg-gradient-to-r from-teal-600 to-emerald-600 hover:from-teal-700 hover:to-emerald-700 text-white font-extrabold text-xs rounded-xl shadow">
+                <i class="fa-solid fa-plus mr-1"></i> + Add Stock Item
+            </button>
+        </div>
+
+        {{ bulk_bar('stock', allow_edit=True, allow_delete=(current_user.role == 'ADMIN')) }}
+
+        <div class="aesthetic-card overflow-hidden">
+            <div class="p-3.5 border-b border-slate-100 font-extrabold text-sm text-slate-900 flex justify-between items-center">
+                <span>Live Stock Balances &amp; Valuation</span>
+                <span class="text-xs text-slate-500 font-semibold">Showing {{ stock_rows|length }} active items</span>
+            </div>
+            <div class="overflow-x-auto">
+                <table class="w-full text-left text-xs border-collapse">
+                    <thead>
+                        <tr class="text-white uppercase text-[10px] font-bold">
+                            <th class="py-2.5 px-3 w-8 text-center"><input type="checkbox" id="selectAllCb" onchange="toggleSelectAllRows(this)" class="w-4 h-4 rounded text-pink-600"></th>
+                            <th class="py-2.5 px-3">Item</th>
+                            <th class="py-2.5 px-3">Type</th>
+                            <th class="py-2.5 px-3">Category</th>
+                            <th class="py-2.5 px-3">Specification</th>
+                            <th class="py-2.5 px-3">Unit</th>
+                            <th class="py-2.5 px-3 text-right">Opening</th>
+                            <th class="py-2.5 px-3 text-right">In</th>
+                            <th class="py-2.5 px-3 text-right">Out</th>
+                            <th class="py-2.5 px-3 text-right">Balance</th>
+                            <th class="py-2.5 px-3 text-right">Avail Sq.ft.</th>
+                            <th class="py-2.5 px-3 text-right">Avg Cost ₹</th>
+                            <th class="py-2.5 px-3 text-right">Valuation ₹</th>
+                            <th class="py-2.5 px-3 text-right">Min</th>
+                            <th class="py-2.5 px-3 text-center">Status</th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y divide-slate-100">
+                        {% for r in stock_rows %}
+                        <tr class="inv-stock-row {% if r.is_low %}bg-rose-50/40{% endif %}" data-stype="{{ r.stock_type }}">
+                            <td class="py-2.5 px-3 text-center"><input type="checkbox" class="row-select-cb w-4 h-4 rounded text-pink-600" value="{{ r.item.id }}" onchange="onRowSelectChange(this)"></td>
+                            <td class="py-2.5 px-3 font-bold text-slate-900">{{ r.item.name }}</td>
+                            <td class="py-2.5 px-3"><span class="px-2 py-0.5 rounded-md text-[10px] font-extrabold bg-indigo-50 text-indigo-700">{{ r.stock_type }}</span></td>
+                            <td class="py-2.5 px-3 text-slate-600">{{ r.item.category or '—' }}</td>
+                            <td class="py-2.5 px-3 text-slate-600 font-mono text-[11px]">{{ r.spec }}</td>
+                            <td class="py-2.5 px-3 font-semibold">{{ r.stock_unit }}</td>
+                            <td class="py-2.5 px-3 text-right">{{ "{:,.2f}".format(r.opening) }}</td>
+                            <td class="py-2.5 px-3 text-right text-emerald-700 font-semibold">{{ "{:,.2f}".format(r.in_qty) }}</td>
+                            <td class="py-2.5 px-3 text-right text-rose-600 font-semibold">{{ "{:,.2f}".format(r.out_qty) }}</td>
+                            <td class="py-2.5 px-3 text-right font-black {% if r.is_low %}text-rose-600{% else %}text-teal-700{% endif %}">{{ "{:,.2f}".format(r.balance) }}</td>
+                            <td class="py-2.5 px-3 text-right font-bold text-indigo-700">{% if r.available_sqft is not none %}{{ "{:,.2f}".format(r.available_sqft) }}{% else %}—{% endif %}</td>
+                            <td class="py-2.5 px-3 text-right">₹{{ "{:,.2f}".format(r.weighted_avg_cost) }}</td>
+                            <td class="py-2.5 px-3 text-right font-black text-slate-900">₹{{ "{:,.2f}".format(r.valuation) }}</td>
+                            <td class="py-2.5 px-3 text-right text-slate-500">{{ r.item.min_stock }}</td>
+                            <td class="py-2.5 px-3 text-center">
+                                {% if r.is_low %}<span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-rose-100 text-rose-700">LOW</span>
+                                {% else %}<span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-emerald-100 text-emerald-700">OK</span>{% endif %}
+                            </td>
+                        </tr>
+                        {% else %}
+                        <tr><td colspan="15" class="py-8 text-center text-slate-400">No stock items found. Click "+ Add Stock Item" or "Load Sample Stock".</td></tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
+            <div class="aesthetic-card p-4 space-y-2">
+                <h3 class="font-extrabold text-sm text-slate-900"><i class="fa-solid fa-shield-halved text-indigo-600 mr-1.5"></i> Stock &amp; Roll Rules</h3>
+                <ul class="list-disc pl-5 space-y-1 text-slate-600">
+                    <li>Purchase (General or Roll Bill) adds stock to the selected item and updates cost.</li>
+                    <li>Invoice consumption deducts stock using exact unit conversions (Sheet &harr; Sq.ft., Roll Meter &harr; Sq.ft. + Roll Cutting Gap).</li>
+                    <li>Every opening balance, purchase bill, adjustment, and invoice usage is recorded in the Stock Ledger.</li>
+                    <li>Negative manual/invoice stock deductions are blocked by default.</li>
+                </ul>
+            </div>
+            <div class="aesthetic-card p-4 bg-gradient-to-br from-emerald-50/60 to-teal-50/40 flex flex-col justify-between">
+                <div>
+                    <h3 class="font-extrabold text-sm text-emerald-950"><i class="fa-solid fa-flask text-emerald-600 mr-1.5"></i> Quick Scenario: Unit Conversion &amp; Deduction</h3>
+                    <p class="text-slate-600 mt-1">Load Sample Stock (or add 10 sheets of Foam Board 5mm, 4×8 ft = 32 Sq.ft./sheet), then deduct 6 Sq.ft. under <strong>Invoice Consumption</strong> — balance reduces by 0.19 sheets cleanly!</p>
+                </div>
+                <div class="pt-3 flex gap-2">
+                    <button type="button" onclick="switchInvTab('invoice')" class="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold rounded-xl shadow">Test Invoice Deduction</button>
+                    <button type="button" onclick="switchInvTab('purchase')" class="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white font-extrabold rounded-xl shadow">Roll Bill Purchase</button>
+                </div>
             </div>
         </div>
     </div>
-    {{ bulk_bar('stock', allow_edit=True, allow_delete=(current_user.role == 'ADMIN')) }}
 
-    <!-- 3 Management Cards -->
-    <div class="grid grid-cols-1 lg:grid-cols-3 gap-5 text-xs">
-        <!-- 1. Add Stock Item -->
-        <div class="rounded-2xl p-5 space-y-3 bg-gradient-to-b from-teal-50/90 via-white to-emerald-50/70 border border-teal-200 border-t-4 border-t-teal-600 shadow-md">
-            <h2 class="font-extrabold text-sm text-teal-950 border-b border-teal-200/70 pb-2"><i class="fa-solid fa-box-open text-teal-600 mr-1.5"></i> Add Stock Roll / Item</h2>
-            <form method="POST" action="{{ url_for('extra.add_stock_item') }}" class="space-y-2.5">
-                <div>
-                    <label class="block text-[11px] font-extrabold text-slate-800 uppercase mb-1">Roll / Item Name *</label>
-                    <input type="text" name="name" required placeholder="e.g. Backlit Roll 440 GSM" class="w-full px-3 py-2 bg-white border border-slate-300 rounded-xl font-bold text-slate-900 outline-none">
-                </div>
-                <div class="grid grid-cols-2 gap-2">
+    <!-- ========================================================= -->
+    <!-- TAB 2: ITEM MASTER (ADD / EDIT 15 FIELDS + LIST)          -->
+    <!-- ========================================================= -->
+    <div id="inv_tab_items" class="inv-tab-pane space-y-4 {{ '' if active_tab == 'items' else 'hidden' }}">
+        <div class="aesthetic-card p-5 space-y-3 text-xs">
+            <div class="flex justify-between items-center border-b border-slate-100 pb-2">
+                <h2 class="font-extrabold text-sm text-slate-900" id="itemFormHeading"><i class="fa-solid fa-box-open text-teal-600 mr-1.5"></i> Add / Edit Stock Item</h2>
+                <button type="button" onclick="clearStockItemForm()" class="px-3 py-1 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold rounded-lg">Clear Form</button>
+            </div>
+            <form method="POST" action="{{ url_for('extra.add_stock_item') }}" class="space-y-3" id="stockItemForm">
+                <input type="hidden" name="edit_item_id" id="edit_item_id" value="">
+                <input type="hidden" name="return_tab" value="items">
+                <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
                     <div>
-                        <label class="block text-[11px] font-extrabold text-slate-800 uppercase mb-1">Category</label>
-                        <input type="text" name="category" value="Flex Roll" placeholder="Category" class="w-full px-3 py-2 bg-white border border-slate-300 rounded-xl text-slate-900 outline-none">
+                        <label class="block text-[10px] font-extrabold text-slate-700 uppercase mb-1">Item Name *</label>
+                        <input type="text" name="name" id="iName" required placeholder="e.g. Foam Board 5mm / Normal Flex" class="w-full px-3 py-2 bg-white border border-slate-300 rounded-xl font-bold text-slate-900 outline-none">
                     </div>
                     <div>
-                        <label class="block text-[11px] font-extrabold text-slate-800 uppercase mb-1">Unit</label>
-                        <input type="text" name="unit" value="sqft" placeholder="sqft/ltr/pcs" class="w-full px-3 py-2 bg-white border border-slate-300 rounded-xl text-slate-900 outline-none">
-                    </div>
-                </div>
-                <div class="grid grid-cols-2 gap-2">
-                    <div>
-                        <label class="block text-[11px] font-extrabold text-slate-800 uppercase mb-1">Opening Qty</label>
-                        <input type="number" step="0.5" name="opening_qty" value="0" class="w-full px-3 py-2 bg-white border border-slate-300 rounded-xl font-bold text-slate-900 outline-none">
-                    </div>
-                    <div>
-                        <label class="block text-[11px] font-extrabold text-slate-800 uppercase mb-1">Cost Rate (₹)</label>
-                        <input type="number" step="0.1" name="purchase_rate" value="0" class="w-full px-3 py-2 bg-white border border-slate-300 rounded-xl font-bold text-slate-900 outline-none">
-                    </div>
-                </div>
-                <div class="grid grid-cols-2 gap-2">
-                    <div>
-                        <label class="block text-[11px] font-extrabold text-slate-800 uppercase mb-1">Min Alert Qty</label>
-                        <input type="number" step="1" name="min_stock" value="200" class="w-full px-3 py-2 bg-white border border-slate-300 rounded-xl text-slate-900 outline-none">
-                    </div>
-                    <div>
-                        <label class="block text-[11px] font-extrabold text-slate-800 uppercase mb-1">Roll Cutting Gap (in)</label>
-                        <input type="number" step="0.5" name="roll_gap_inches" value="2" class="w-full px-3 py-2 bg-white border border-slate-300 rounded-xl text-slate-900 outline-none" title="Extra margin inches added during auto roll deduction">
-                    </div>
-                </div>
-                <button type="submit" class="w-full py-2.5 bg-gradient-to-r from-teal-600 to-emerald-600 hover:from-teal-700 hover:to-emerald-700 text-white font-extrabold rounded-xl shadow">Add Stock Item</button>
-            </form>
-        </div>
-
-        <!-- 2. Manual Stock IN / OUT / ADJUST -->
-        <div class="rounded-2xl p-5 space-y-3 bg-gradient-to-b from-indigo-50/90 via-white to-blue-50/70 border border-indigo-200 border-t-4 border-t-indigo-600 shadow-md">
-            <h2 class="font-extrabold text-sm text-indigo-950 border-b border-indigo-200/70 pb-2"><i class="fa-solid fa-arrows-up-down text-indigo-600 mr-1.5"></i> Manual Stock IN / OUT / ADJUST</h2>
-            <form method="POST" action="{{ url_for('extra.add_stock_txn') }}" class="space-y-2.5">
-                <div>
-                    <label class="block text-[11px] font-extrabold text-slate-800 uppercase mb-1">Select Roll / Item *</label>
-                    <select name="stock_item_id" required class="w-full px-3 py-2 bg-white border border-slate-300 rounded-xl font-bold text-slate-900 outline-none">
-                        <option value="">-- Select Stock Item --</option>
-                        {% for r in stock_rows %}<option value="{{ r.item.id }}">{{ r.item.name }} (Bal: {{ r.balance }} {{ r.item.unit }})</option>{% endfor %}
-                    </select>
-                </div>
-                <div class="grid grid-cols-2 gap-2">
-                    <div>
-                        <label class="block text-[11px] font-extrabold text-slate-800 uppercase mb-1">Movement Type</label>
-                        <select name="txn_type" class="w-full px-3 py-2 bg-white border border-slate-300 rounded-xl font-bold text-slate-900 outline-none">
-                            <option value="IN">Stock IN (+)</option>
-                            <option value="OUT">Stock OUT (-)</option>
-                            <option value="ADJUST">Adjustment (+/-)</option>
+                        <label class="block text-[10px] font-extrabold text-slate-700 uppercase mb-1">Stock Type *</label>
+                        <select name="stock_type" id="iType" onchange="syncUnitByType()" class="w-full px-3 py-2 bg-white border border-slate-300 rounded-xl font-bold text-slate-900 outline-none">
+                            <option value="Roll">Roll</option>
+                            <option value="Sheet">Sheet</option>
+                            <option value="Piece">Piece</option>
+                            <option value="Liquid">Liquid</option>
                         </select>
                     </div>
                     <div>
-                        <label class="block text-[11px] font-extrabold text-slate-800 uppercase mb-1">Quantity *</label>
-                        <input type="number" step="0.5" name="quantity" required placeholder="0" class="w-full px-3 py-2 bg-white border border-slate-300 rounded-xl font-black text-slate-900 outline-none">
+                        <label class="block text-[10px] font-extrabold text-slate-700 uppercase mb-1">Category</label>
+                        <input type="text" name="category" id="iCat" value="Flex Roll" placeholder="Foam Board / Flex / Ink" class="w-full px-3 py-2 bg-white border border-slate-300 rounded-xl text-slate-900 outline-none">
+                    </div>
+                    <div>
+                        <label class="block text-[10px] font-extrabold text-slate-700 uppercase mb-1">Unit</label>
+                        <select name="unit" id="iUnit" class="w-full px-3 py-2 bg-white border border-slate-300 rounded-xl font-bold text-slate-900 outline-none">
+                            <option value="Sq.ft.">Sq.ft.</option>
+                            <option value="Sheet">Sheet</option>
+                            <option value="Piece">Piece</option>
+                            <option value="Litre">Litre</option>
+                            <option value="Meter">Meter</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block text-[10px] font-extrabold text-slate-700 uppercase mb-1">Thickness (mm)</label>
+                        <input type="number" step="0.1" name="thickness_mm" id="iThick" placeholder="5" class="w-full px-3 py-2 bg-white border border-slate-300 rounded-xl outline-none">
+                    </div>
+                    <div>
+                        <label class="block text-[10px] font-extrabold text-slate-700 uppercase mb-1">Sheet Width (ft)</label>
+                        <input type="number" step="0.01" name="sheet_width_ft" id="iWidth" placeholder="4" class="w-full px-3 py-2 bg-white border border-slate-300 rounded-xl outline-none">
+                    </div>
+                    <div>
+                        <label class="block text-[10px] font-extrabold text-slate-700 uppercase mb-1">Sheet Length (ft)</label>
+                        <input type="number" step="0.01" name="sheet_length_ft" id="iLength" placeholder="8" class="w-full px-3 py-2 bg-white border border-slate-300 rounded-xl outline-none">
+                    </div>
+                    <div>
+                        <label class="block text-[10px] font-extrabold text-slate-700 uppercase mb-1">Roll Width (m)</label>
+                        <input type="number" step="0.01" name="roll_width_m" id="iRollWidth" placeholder="1.32" class="w-full px-3 py-2 bg-white border border-slate-300 rounded-xl outline-none">
+                    </div>
+                    <div>
+                        <label class="block text-[10px] font-extrabold text-slate-700 uppercase mb-1">Roll Length (m)</label>
+                        <input type="number" step="0.01" name="roll_length_m" id="iRollLength" placeholder="50" class="w-full px-3 py-2 bg-white border border-slate-300 rounded-xl outline-none">
+                    </div>
+                    <div>
+                        <label class="block text-[10px] font-extrabold text-slate-700 uppercase mb-1">Opening Qty</label>
+                        <input type="number" step="0.01" name="opening_qty" id="iOpening" value="0" class="w-full px-3 py-2 bg-white border border-slate-300 rounded-xl font-bold outline-none">
+                    </div>
+                    <div>
+                        <label class="block text-[10px] font-extrabold text-slate-700 uppercase mb-1">Purchase Cost (₹ / unit)</label>
+                        <input type="number" step="0.01" name="purchase_rate" id="iCost" value="0" class="w-full px-3 py-2 bg-white border border-slate-300 rounded-xl font-bold outline-none">
+                    </div>
+                    <div>
+                        <label class="block text-[10px] font-extrabold text-slate-700 uppercase mb-1">Minimum Alert Qty</label>
+                        <input type="number" step="0.01" name="min_stock" id="iMin" value="100" class="w-full px-3 py-2 bg-white border border-slate-300 rounded-xl outline-none">
+                    </div>
+                    <div>
+                        <label class="block text-[10px] font-extrabold text-slate-700 uppercase mb-1">Roll Cutting Gap (inch)</label>
+                        <input type="number" step="0.1" name="roll_gap_inches" id="iGap" value="2" class="w-full px-3 py-2 bg-white border border-slate-300 rounded-xl outline-none">
+                    </div>
+                    <div>
+                        <label class="block text-[10px] font-extrabold text-slate-700 uppercase mb-1">HSN / SAC</label>
+                        <input type="text" name="hsn_sac" id="iHsn" placeholder="3920 / 32151990" class="w-full px-3 py-2 bg-white border border-slate-300 rounded-xl outline-none">
+                    </div>
+                    <div>
+                        <label class="block text-[10px] font-extrabold text-slate-700 uppercase mb-1">GST Rate (%)</label>
+                        <input type="number" step="0.01" name="gst_rate" id="iGst" value="18" class="w-full px-3 py-2 bg-white border border-slate-300 rounded-xl outline-none">
                     </div>
                 </div>
-                <div>
-                    <label class="block text-[11px] font-extrabold text-slate-800 uppercase mb-1">Unit Cost ₹ (0 = Auto Avg)</label>
-                    <input type="number" step="0.1" name="unit_cost" value="0" class="w-full px-3 py-2 bg-white border border-slate-300 rounded-xl text-slate-900 outline-none">
+                <div class="pt-1 flex gap-2">
+                    <button type="submit" class="px-5 py-2.5 bg-gradient-to-r from-teal-600 to-emerald-600 hover:from-teal-700 hover:to-emerald-700 text-white font-extrabold rounded-xl shadow">Save Stock Item</button>
+                    <button type="button" onclick="clearStockItemForm()" class="px-4 py-2.5 bg-slate-100 text-slate-700 font-bold rounded-xl">Reset</button>
                 </div>
-                <div>
-                    <label class="block text-[11px] font-extrabold text-slate-800 uppercase mb-1">Notes / Reason</label>
-                    <input type="text" name="notes" placeholder="e.g. Wastage / New Roll Opened" class="w-full px-3 py-2 bg-white border border-slate-300 rounded-xl text-slate-900 outline-none">
-                </div>
-                <button type="submit" class="w-full py-2.5 bg-gradient-to-r from-indigo-600 to-blue-600 hover:from-indigo-700 hover:to-blue-700 text-white font-extrabold rounded-xl shadow">Record Stock Movement</button>
             </form>
         </div>
 
-        <!-- 3. Roll-to-Media Mapping -->
-        <div class="aesthetic-card p-5 space-y-3">
-            <h2 class="font-extrabold text-sm text-slate-900 border-b pb-2"><i class="fa-solid fa-link text-pink-600 mr-1.5"></i> Roll-to-Media Auto Mapping</h2>
-            <p class="text-[11px] text-slate-500">Link Flex Media names to Stock Rolls so orders automatically deduct consumed sq.ft. (with roll gap) &amp; calculate P&amp;L media cost.</p>
-            <form method="POST" action="{{ url_for('extra.add_roll_mapping') }}" class="space-y-2.5">
-                <select name="media_name" required class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl font-bold outline-none">
-                    {% for fm in flex_medias %}<option value="{{ fm.name }}">{{ fm.name }}</option>{% endfor %}
-                </select>
-                <select name="stock_item_id" required class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl font-bold outline-none">
-                    {% for it in items %}<option value="{{ it.id }}">{{ it.name }}</option>{% endfor %}
-                </select>
-                <button type="submit" class="w-full py-2 bg-pink-600 hover:bg-pink-700 text-white font-extrabold rounded-xl">Save Mapping</button>
-            </form>
-            <div class="pt-2 space-y-1 max-h-28 overflow-y-auto">
-                {% for mp in mappings %}
-                <div class="flex justify-between items-center p-1.5 bg-slate-50 rounded-lg border text-[11px]">
-                    <span class="font-bold text-slate-700 truncate">{{ mp.media_name }} &rarr; {{ mp.stock_item.name }}</span>
-                    <form method="POST" action="{{ url_for('extra.delete_roll_mapping', map_id=mp.id) }}"><button class="text-rose-500 px-1"><i class="fa-solid fa-xmark"></i></button></form>
-                </div>
-                {% endfor %}
+        <div class="aesthetic-card overflow-hidden">
+            <div class="p-3.5 border-b border-slate-100 font-extrabold text-sm text-slate-900">Item Master</div>
+            <div class="overflow-x-auto">
+                <table class="w-full text-left text-xs border-collapse">
+                    <thead>
+                        <tr class="text-white uppercase text-[10px] font-bold">
+                            <th class="py-2.5 px-3">Name</th>
+                            <th class="py-2.5 px-3">Type</th>
+                            <th class="py-2.5 px-3">Category</th>
+                            <th class="py-2.5 px-3">Unit</th>
+                            <th class="py-2.5 px-3">Thickness</th>
+                            <th class="py-2.5 px-3">Sheet / Roll Size</th>
+                            <th class="py-2.5 px-3 text-right">Cost ₹</th>
+                            <th class="py-2.5 px-3 text-right">Min</th>
+                            <th class="py-2.5 px-3">HSN</th>
+                            <th class="py-2.5 px-3 text-right">GST%</th>
+                            <th class="py-2.5 px-3 text-right">Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y divide-slate-100">
+                        {% for r in stock_rows %}
+                        <tr>
+                            <td class="py-2.5 px-3 font-bold text-slate-900">{{ r.item.name }}</td>
+                            <td class="py-2.5 px-3">{{ r.stock_type }}</td>
+                            <td class="py-2.5 px-3 text-slate-600">{{ r.item.category }}</td>
+                            <td class="py-2.5 px-3 font-semibold">{{ r.stock_unit }}</td>
+                            <td class="py-2.5 px-3">{{ r.item.thickness_mm or '—' }}</td>
+                            <td class="py-2.5 px-3 font-mono text-[11px]">{{ r.spec }}</td>
+                            <td class="py-2.5 px-3 text-right">₹{{ "{:,.2f}".format(r.item.purchase_rate or 0) }}</td>
+                            <td class="py-2.5 px-3 text-right">{{ r.item.min_stock }}</td>
+                            <td class="py-2.5 px-3">{{ r.item.hsn_sac or '—' }}</td>
+                            <td class="py-2.5 px-3 text-right">{{ r.item.gst_rate or 0 }}%</td>
+                            <td class="py-2.5 px-3 text-right space-x-1 whitespace-nowrap">
+                                <button type="button" onclick="editStockItem({{ r.item.id }})" class="px-2 py-1 bg-indigo-50 text-indigo-700 hover:bg-indigo-100 rounded-lg font-bold"><i class="fa-solid fa-pen"></i></button>
+                                <form method="POST" action="{{ url_for('extra.delete_stock_item', item_id=r.item.id) }}" onsubmit="return confirm('Deactivate {{ r.item.name }}?')" class="inline">
+                                    <button type="submit" class="px-2 py-1 bg-rose-50 text-rose-600 hover:bg-rose-100 rounded-lg"><i class="fa-solid fa-trash-can"></i></button>
+                                </form>
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
             </div>
         </div>
     </div>
 
-    <!-- Stock Balance Table -->
-    <div class="aesthetic-card overflow-hidden">
-        <div class="p-4 border-b border-slate-100 font-extrabold text-sm text-slate-900">Live Stock Balances &amp; Weighted-Average Valuation</div>
-        <div class="overflow-x-auto">
-            <table class="w-full text-left text-xs border-collapse">
-                <thead class="bg-slate-100/70 text-slate-600 uppercase text-[10px] font-bold">
-                    <tr>
-                        <th class="py-3 px-3 w-10 text-center"><input type="checkbox" id="selectAllCb" onchange="toggleSelectAllRows(this)" class="w-4 h-4 rounded text-pink-600"></th>
-                        <th class="py-3 px-4">Item / Roll Name</th>
-                        <th class="py-3 px-4">Category</th>
-                        <th class="py-3 px-4 text-center">Roll Gap</th>
-                        <th class="py-3 px-4 text-right">Live Balance</th>
-                        <th class="py-3 px-4 text-right">W.Avg Unit Cost</th>
-                        <th class="py-3 px-4 text-right">Valuation</th>
-                        <th class="py-3 px-4 text-center">Status</th>
-                    </tr>
-                </thead>
-                <tbody class="divide-y divide-slate-100">
-                    {% for r in stock_rows %}
-                    <tr class="{% if r.is_low %}bg-rose-50/40{% endif %}">
-                        <td class="py-3 px-3 text-center"><input type="checkbox" class="row-select-cb w-4 h-4 rounded text-pink-600" value="{{ r.item.id }}" onchange="onRowSelectChange(this)"></td>
-                        <td class="py-3 px-4 font-bold text-slate-900">{{ r.item.name }}</td>
-                        <td class="py-3 px-4 text-slate-500">{{ r.item.category }}</td>
-                        <td class="py-3 px-4 text-center font-mono">{{ r.item.roll_gap_inches }} in</td>
-                        <td class="py-3 px-4 text-right font-black {% if r.is_low %}text-rose-600{% else %}text-teal-700{% endif %}">{{ r.balance }} {{ r.item.unit }}</td>
-                        <td class="py-3 px-4 text-right font-semibold">₹{{ "{:,.2f}".format(r.weighted_avg_cost) }}</td>
-                        <td class="py-3 px-4 text-right font-black text-slate-900">₹{{ "{:,.2f}".format(r.valuation) }}</td>
-                        <td class="py-3 px-4 text-center">
-                            {% if r.is_low %}<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-100 text-rose-700">Low Stock</span>
-                            {% else %}<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700">OK</span>{% endif %}
-                        </td>
-                    </tr>
-                    {% endfor %}
-                </tbody>
-            </table>
+    <!-- ========================================================= -->
+    <!-- TAB 3: PURCHASE / STOCK IN + BILL-WISE ROLL FLEX PURCHASE -->
+    <!-- ========================================================= -->
+    <div id="inv_tab_purchase" class="inv-tab-pane space-y-4 {{ '' if active_tab == 'purchase' else 'hidden' }}">
+        <!-- 3A. General Item Supplier Purchase -->
+        <div class="aesthetic-card p-5 space-y-3 text-xs">
+            <h2 class="font-extrabold text-sm text-slate-900 border-b border-slate-100 pb-2"><i class="fa-solid fa-truck text-indigo-600 mr-1.5"></i> Supplier Purchase / Stock In</h2>
+            <form method="POST" action="{{ url_for('extra.add_stock_purchase') }}" class="space-y-3">
+                <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                    <div>
+                        <label class="block text-[10px] font-extrabold text-slate-700 uppercase mb-1">Supplier Name *</label>
+                        <input type="text" name="supplier_name" list="supNamesList" required placeholder="Supplier Name" class="w-full px-3 py-2 bg-white border border-slate-300 rounded-xl font-bold outline-none">
+                        <datalist id="supNamesList">{% for s in suppliers %}<option value="{{ s.name }}">{% endfor %}</datalist>
+                    </div>
+                    <div>
+                        <label class="block text-[10px] font-extrabold text-slate-700 uppercase mb-1">Supplier Invoice No.</label>
+                        <input type="text" name="invoice_no" placeholder="INV-001" class="w-full px-3 py-2 bg-white border border-slate-300 rounded-xl outline-none">
+                    </div>
+                    <div>
+                        <label class="block text-[10px] font-extrabold text-slate-700 uppercase mb-1">Invoice Date</label>
+                        <input type="date" name="purchase_date" value="{{ today }}" class="w-full px-3 py-2 bg-white border border-slate-300 rounded-xl font-bold outline-none">
+                    </div>
+                    <div>
+                        <label class="block text-[10px] font-extrabold text-slate-700 uppercase mb-1">Item *</label>
+                        <select name="stock_item_id" required class="w-full px-3 py-2 bg-white border border-slate-300 rounded-xl font-bold outline-none">
+                            <option value="">-- Select Item --</option>
+                            {% for r in stock_rows %}<option value="{{ r.item.id }}">{{ r.item.name }} · {{ r.stock_type }} · {{ r.stock_unit }}</option>{% endfor %}
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block text-[10px] font-extrabold text-slate-700 uppercase mb-1">Quantity *</label>
+                        <input type="number" step="0.01" name="quantity" value="1" required class="w-full px-3 py-2 bg-white border border-slate-300 rounded-xl font-bold outline-none">
+                    </div>
+                    <div>
+                        <label class="block text-[10px] font-extrabold text-slate-700 uppercase mb-1">Unit Rate (₹)</label>
+                        <input type="number" step="0.01" name="unit_rate" value="0" class="w-full px-3 py-2 bg-white border border-slate-300 rounded-xl font-bold outline-none">
+                    </div>
+                    <div>
+                        <label class="block text-[10px] font-extrabold text-slate-700 uppercase mb-1">GST (%)</label>
+                        <input type="number" step="0.01" name="gst_rate" value="18" class="w-full px-3 py-2 bg-white border border-slate-300 rounded-xl outline-none">
+                    </div>
+                    <div>
+                        <label class="block text-[10px] font-extrabold text-slate-700 uppercase mb-1">Notes</label>
+                        <input type="text" name="notes" placeholder="Purchase details" class="w-full px-3 py-2 bg-white border border-slate-300 rounded-xl outline-none">
+                    </div>
+                </div>
+                <button type="submit" class="px-5 py-2.5 bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 text-white font-extrabold rounded-xl shadow">Save Purchase &amp; Add Stock</button>
+            </form>
+        </div>
+
+        <!-- 3B. Bill-wise Multiple Roll Sizes Purchase -->
+        <div class="aesthetic-card p-5 space-y-3 text-xs border-t-4 border-t-indigo-600">
+            <div>
+                <h2 class="font-extrabold text-sm text-slate-900"><i class="fa-solid fa-scroll text-pink-600 mr-1.5"></i> Roll Flex Purchase Entry – Bill-wise Multiple Roll Sizes</h2>
+                <p class="text-[11px] text-slate-500">Enter each bill row separately. Feet = roll width in feet; Meter = roll length; Qty = number of physical rolls. Formula: Sq.ft. = Feet × Meter × 3.28084 × Qty.</p>
+            </div>
+            <form method="POST" action="{{ url_for('extra.add_roll_purchase') }}" id="rollPurchaseForm" class="space-y-3">
+                <input type="hidden" name="roll_rows_json" id="roll_rows_json" value="[]">
+                <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                    <div>
+                        <label class="block text-[10px] font-extrabold text-slate-700 uppercase mb-1">Supplier Name *</label>
+                        <input type="text" name="supplier_name" id="rpSupplier" list="supNamesList" required placeholder="Supplier name" class="w-full px-3 py-2 bg-white border border-slate-300 rounded-xl font-bold outline-none">
+                    </div>
+                    <div>
+                        <label class="block text-[10px] font-extrabold text-slate-700 uppercase mb-1">DC / Bill No.</label>
+                        <input type="text" name="dc_bill_no" id="rpNo" placeholder="DC-818" class="w-full px-3 py-2 bg-white border border-slate-300 rounded-xl outline-none">
+                    </div>
+                    <div>
+                        <label class="block text-[10px] font-extrabold text-slate-700 uppercase mb-1">Bill Date</label>
+                        <input type="date" name="bill_date" id="rpDate" value="{{ today }}" class="w-full px-3 py-2 bg-white border border-slate-300 rounded-xl font-bold outline-none">
+                    </div>
+                    <div>
+                        <label class="block text-[10px] font-extrabold text-slate-700 uppercase mb-1">Default Roll Item</label>
+                        <select id="rpDefaultItem" onchange="applyDefaultRollItem(this.value)" class="w-full px-3 py-2 bg-white border border-slate-300 rounded-xl font-bold outline-none">
+                            <option value="">-- Select Roll --</option>
+                            {% for ri in roll_items %}<option value="{{ ri.id }}">{{ ri.name }}</option>{% endfor %}
+                        </select>
+                    </div>
+                </div>
+
+                <div class="overflow-x-auto rounded-xl border border-slate-200">
+                    <table class="w-full text-left text-xs border-collapse">
+                        <thead>
+                            <tr class="text-white uppercase text-[10px] font-bold">
+                                <th class="py-2 px-2.5">Roll Item</th>
+                                <th class="py-2 px-2">Feet / Width</th>
+                                <th class="py-2 px-2">Meter / Length</th>
+                                <th class="py-2 px-2">Qty Rolls</th>
+                                <th class="py-2 px-2 text-right">Area / Roll Sq.ft.</th>
+                                <th class="py-2 px-2 text-right">Total Sq.ft.</th>
+                                <th class="py-2 px-2">Rate ₹/Sq.ft.</th>
+                                <th class="py-2 px-2 text-right">Amount ₹</th>
+                                <th class="py-2 px-2 text-center">Del</th>
+                            </tr>
+                        </thead>
+                        <tbody id="rollPurchaseBody" class="divide-y divide-slate-100 bg-white"></tbody>
+                    </table>
+                </div>
+
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                    <div class="flex flex-wrap items-center gap-2">
+                        <button type="button" onclick="addRollPurchaseRow(0,0,1)" class="px-3.5 py-2 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 font-bold rounded-xl">+ Add Roll Row</button>
+                        <button type="submit" class="px-5 py-2 bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 text-white font-extrabold rounded-xl shadow">Save Roll Purchase &amp; Add Stock</button>
+                    </div>
+                    <span id="rollPurchaseTotals" class="font-black text-indigo-900 bg-indigo-50 px-3.5 py-2 rounded-xl border border-indigo-200">Total: 0 Rolls | 0.00 Sq.ft. | ₹0.00</span>
+                </div>
+            </form>
+        </div>
+
+        <!-- 3C. Received Physical Rolls + Purchase History -->
+        <div class="aesthetic-card overflow-hidden">
+            <div class="p-3.5 border-b border-slate-100 font-extrabold text-sm text-slate-900">Received Physical Rolls</div>
+            <div class="overflow-x-auto max-h-60 overflow-y-auto">
+                <table class="w-full text-left text-xs border-collapse">
+                    <thead>
+                        <tr class="text-white uppercase text-[10px] font-bold">
+                            <th class="py-2 px-3">Roll No.</th>
+                            <th class="py-2 px-3">Received Date</th>
+                            <th class="py-2 px-3">Supplier / DC</th>
+                            <th class="py-2 px-3">Item</th>
+                            <th class="py-2 px-3 text-right">Width ft</th>
+                            <th class="py-2 px-3 text-right">Length m</th>
+                            <th class="py-2 px-3 text-right">Remaining m</th>
+                            <th class="py-2 px-3 text-center">Qty</th>
+                            <th class="py-2 px-3 text-right">Area Sq.ft.</th>
+                            <th class="py-2 px-3 text-right">Rate ₹/Sq.ft.</th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y divide-slate-100">
+                        {% for pr in physical_rolls %}
+                        <tr>
+                            <td class="py-2 px-3 font-mono font-bold text-indigo-700">{{ pr.roll_no }}</td>
+                            <td class="py-2 px-3 text-slate-500">{{ pr.received_date }}</td>
+                            <td class="py-2 px-3 font-semibold">{{ pr.supplier_name }} / {{ pr.dc_bill_no }}</td>
+                            <td class="py-2 px-3 font-bold">{{ pr.stock_item.name }}</td>
+                            <td class="py-2 px-3 text-right">{{ pr.width_ft }}</td>
+                            <td class="py-2 px-3 text-right">{{ pr.original_length_m }}</td>
+                            <td class="py-2 px-3 text-right font-bold text-teal-700">{{ pr.remaining_length_m }}</td>
+                            <td class="py-2 px-3 text-center">{{ pr.qty_rolls }}</td>
+                            <td class="py-2 px-3 text-right font-black">{{ "{:,.2f}".format(pr.area_sqft) }}</td>
+                            <td class="py-2 px-3 text-right">₹{{ "{:,.2f}".format(pr.rate_per_sqft) }}</td>
+                        </tr>
+                        {% else %}
+                        <tr><td colspan="10" class="py-6 text-center text-slate-400">No physical rolls logged yet.</td></tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        <div class="aesthetic-card overflow-hidden">
+            <div class="p-3.5 border-b border-slate-100 font-extrabold text-sm text-slate-900">Purchase History (Stock In)</div>
+            <div class="overflow-x-auto">
+                <table class="w-full text-left text-xs border-collapse">
+                    <thead>
+                        <tr class="text-white uppercase text-[10px] font-bold">
+                            <th class="py-2 px-3">Date</th>
+                            <th class="py-2 px-3">Ref / Invoice</th>
+                            <th class="py-2 px-3">Item</th>
+                            <th class="py-2 px-3 text-right">Qty Added</th>
+                            <th class="py-2 px-3 text-right">Rate ₹</th>
+                            <th class="py-2 px-3 text-right">Amount ₹</th>
+                            <th class="py-2 px-3">Supplier &amp; Notes</th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y divide-slate-100">
+                        {% for t in purchase_txns %}
+                        <tr>
+                            <td class="py-2 px-3 text-slate-500">{{ t.txn_date }}</td>
+                            <td class="py-2 px-3 font-mono font-bold text-indigo-700">{{ t.ref_no or t.source }}</td>
+                            <td class="py-2 px-3 font-bold">{{ t.stock_item.name }}</td>
+                            <td class="py-2 px-3 text-right font-black text-emerald-700">+{{ "{:,.2f}".format(t.quantity) }}</td>
+                            <td class="py-2 px-3 text-right">₹{{ "{:,.2f}".format(t.unit_cost) }}</td>
+                            <td class="py-2 px-3 text-right font-bold">₹{{ "{:,.2f}".format(t.cost_amount) }}</td>
+                            <td class="py-2 px-3 text-slate-600">{{ t.notes }}</td>
+                        </tr>
+                        {% else %}
+                        <tr><td colspan="7" class="py-6 text-center text-slate-400">No stock purchase entries yet.</td></tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
         </div>
     </div>
 
-    <!-- Recent Stock Transactions -->
-    <div class="aesthetic-card overflow-hidden">
-        <div class="p-4 border-b border-slate-100 font-extrabold text-sm text-slate-900">Recent Stock Ledger Movements</div>
-        <div class="overflow-x-auto">
-            <table class="w-full text-left text-xs border-collapse">
-                <thead class="bg-slate-100/70 text-slate-600 uppercase text-[10px] font-bold">
-                    <tr><th class="py-2.5 px-4">Date</th><th class="py-2.5 px-4">Item</th><th class="py-2.5 px-4">Type / Source</th><th class="py-2.5 px-4 text-right">Qty</th><th class="py-2.5 px-4 text-right">Cost</th><th class="py-2.5 px-4">Notes</th></tr>
-                </thead>
-                <tbody class="divide-y divide-slate-100">
-                    {% for t in recent_txns %}
-                    <tr>
-                        <td class="py-2.5 px-4 text-slate-500">{{ t.txn_date }}</td>
-                        <td class="py-2.5 px-4 font-bold">{{ t.stock_item.name }}</td>
-                        <td class="py-2.5 px-4"><span class="px-2 py-0.5 rounded text-[10px] font-bold {% if t.txn_type=='IN' %}bg-emerald-50 text-emerald-700{% elif t.txn_type=='OUT' %}bg-rose-50 text-rose-700{% else %}bg-amber-50 text-amber-700{% endif %}">{{ t.txn_type }} ({{ t.source }})</span></td>
-                        <td class="py-2.5 px-4 text-right font-bold">{{ t.quantity }}</td>
-                        <td class="py-2.5 px-4 text-right">₹{{ "{:,.2f}".format(t.cost_amount) }}</td>
-                        <td class="py-2.5 px-4 text-slate-500">{{ t.notes }}</td>
-                    </tr>
-                    {% else %}
-                    <tr><td colspan="6" class="py-6 text-center text-slate-400">No stock movements recorded yet.</td></tr>
-                    {% endfor %}
-                </tbody>
-            </table>
+    <!-- ========================================================= -->
+    <!-- TAB 4: MANUAL STOCK OUT / ADJUSTMENT                      -->
+    <!-- ========================================================= -->
+    <div id="inv_tab_movement" class="inv-tab-pane space-y-4 {{ '' if active_tab == 'movement' else 'hidden' }}">
+        <div class="aesthetic-card p-5 space-y-3 text-xs">
+            <h2 class="font-extrabold text-sm text-slate-900 border-b border-slate-100 pb-2"><i class="fa-solid fa-arrows-up-down text-indigo-600 mr-1.5"></i> Manual Stock In / Out / Adjustment</h2>
+            <form method="POST" action="{{ url_for('extra.add_stock_txn') }}" class="space-y-3">
+                <input type="hidden" name="return_tab" value="movement">
+                <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                    <div>
+                        <label class="block text-[10px] font-extrabold text-slate-700 uppercase mb-1">Item *</label>
+                        <select name="stock_item_id" required class="w-full px-3 py-2 bg-white border border-slate-300 rounded-xl font-bold outline-none">
+                            <option value="">-- Select Stock Item --</option>
+                            {% for r in stock_rows %}<option value="{{ r.item.id }}">{{ r.item.name }} (Bal: {{ r.balance }} {{ r.stock_unit }})</option>{% endfor %}
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block text-[10px] font-extrabold text-slate-700 uppercase mb-1">Movement Type</label>
+                        <select name="txn_type" class="w-full px-3 py-2 bg-white border border-slate-300 rounded-xl font-bold outline-none">
+                            <option value="IN">Stock IN (+)</option>
+                            <option value="OUT">Stock OUT (-)</option>
+                            <option value="Adjustment (+)">Adjustment (+)</option>
+                            <option value="Adjustment (-)">Adjustment (-)</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block text-[10px] font-extrabold text-slate-700 uppercase mb-1">Quantity *</label>
+                        <input type="number" step="0.01" name="quantity" value="1" required class="w-full px-3 py-2 bg-white border border-slate-300 rounded-xl font-black outline-none">
+                    </div>
+                    <div>
+                        <label class="block text-[10px] font-extrabold text-slate-700 uppercase mb-1">Unit Cost ₹ (0 = Auto Avg)</label>
+                        <input type="number" step="0.01" name="unit_cost" value="0" class="w-full px-3 py-2 bg-white border border-slate-300 rounded-xl outline-none">
+                    </div>
+                    <div class="sm:col-span-2 lg:col-span-4">
+                        <label class="block text-[10px] font-extrabold text-slate-700 uppercase mb-1">Reason / Notes *</label>
+                        <input type="text" name="notes" required placeholder="Wastage / New roll opened / Audit correction" class="w-full px-3 py-2 bg-white border border-slate-300 rounded-xl outline-none">
+                    </div>
+                </div>
+                <button type="submit" class="px-5 py-2.5 bg-gradient-to-r from-indigo-600 to-blue-600 hover:from-indigo-700 hover:to-blue-700 text-white font-extrabold rounded-xl shadow">Record Stock Movement</button>
+            </form>
         </div>
     </div>
+
+    <!-- ========================================================= -->
+    <!-- TAB 5: INVOICE CONSUMPTION (WITH UNIT CONVERSION)         -->
+    <!-- ========================================================= -->
+    <div id="inv_tab_invoice" class="inv-tab-pane space-y-4 {{ '' if active_tab == 'invoice' else 'hidden' }}">
+        <div class="aesthetic-card p-5 space-y-3 text-xs">
+            <h2 class="font-extrabold text-sm text-slate-900 border-b border-slate-100 pb-2"><i class="fa-solid fa-file-invoice text-rose-600 mr-1.5"></i> Invoice / Job Stock Consumption (Unit Conversion &amp; Roll Gap)</h2>
+            <form method="POST" action="{{ url_for('extra.consume_invoice_stock') }}" class="space-y-3">
+                <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                    <div>
+                        <label class="block text-[10px] font-extrabold text-slate-700 uppercase mb-1">Invoice / Ref No. *</label>
+                        <input type="text" name="invoice_no" value="JOB-INV-{{ today[-4:].replace('-','') }}" required class="w-full px-3 py-2 bg-white border border-slate-300 rounded-xl font-bold outline-none">
+                    </div>
+                    <div>
+                        <label class="block text-[10px] font-extrabold text-slate-700 uppercase mb-1">Customer</label>
+                        <input type="text" name="customer_name" placeholder="Walk-in Customer" class="w-full px-3 py-2 bg-white border border-slate-300 rounded-xl outline-none">
+                    </div>
+                    <div>
+                        <label class="block text-[10px] font-extrabold text-slate-700 uppercase mb-1">Invoice Date</label>
+                        <input type="date" name="invoice_date" value="{{ today }}" class="w-full px-3 py-2 bg-white border border-slate-300 rounded-xl font-bold outline-none">
+                    </div>
+                    <div>
+                        <label class="block text-[10px] font-extrabold text-slate-700 uppercase mb-1">Item to Consume *</label>
+                        <select name="stock_item_id" id="vItem" required onchange="updateInvoiceUnitHint()" class="w-full px-3 py-2 bg-white border border-slate-300 rounded-xl font-bold outline-none">
+                            <option value="">-- Select Item --</option>
+                            {% for r in stock_rows %}<option value="{{ r.item.id }}">{{ r.item.name }} · {{ r.stock_type }} · Bal: {{ r.balance }} {{ r.stock_unit }}</option>{% endfor %}
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block text-[10px] font-extrabold text-slate-700 uppercase mb-1">Consumption Qty *</label>
+                        <input type="number" step="0.01" name="consumption_qty" value="1" required class="w-full px-3 py-2 bg-white border border-slate-300 rounded-xl font-black outline-none">
+                    </div>
+                    <div>
+                        <label class="block text-[10px] font-extrabold text-slate-700 uppercase mb-1">Consumption Unit</label>
+                        <select name="consumption_unit" class="w-full px-3 py-2 bg-white border border-slate-300 rounded-xl font-bold outline-none">
+                            <option value="Sq.ft.">Sq.ft.</option>
+                            <option value="Sheet">Sheet</option>
+                            <option value="Piece">Piece</option>
+                            <option value="Litre">Litre</option>
+                            <option value="Meter">Meter</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block text-[10px] font-extrabold text-slate-700 uppercase mb-1">Roll Gap (inch, optional)</label>
+                        <input type="number" step="0.1" name="roll_gap_inches" value="0" class="w-full px-3 py-2 bg-white border border-slate-300 rounded-xl outline-none">
+                    </div>
+                    <div>
+                        <label class="block text-[10px] font-extrabold text-slate-700 uppercase mb-1">Notes</label>
+                        <input type="text" name="notes" placeholder="Job / design reference" class="w-full px-3 py-2 bg-white border border-slate-300 rounded-xl outline-none">
+                    </div>
+                </div>
+                <p id="unitHint" class="text-[11px] font-semibold text-indigo-700 bg-indigo-50 px-3 py-2 rounded-xl border border-indigo-200">Select an item above to view its stock unit, balance, and conversion formula.</p>
+                <button type="submit" class="px-5 py-2.5 bg-gradient-to-r from-rose-600 to-pink-600 hover:from-rose-700 hover:to-pink-700 text-white font-extrabold rounded-xl shadow">Save Invoice Consumption &amp; Deduct Stock</button>
+            </form>
+        </div>
+
+        <div class="aesthetic-card overflow-hidden">
+            <div class="p-3.5 border-b border-slate-100 font-extrabold text-sm text-slate-900">Invoice Consumption History</div>
+            <div class="overflow-x-auto">
+                <table class="w-full text-left text-xs border-collapse">
+                    <thead>
+                        <tr class="text-white uppercase text-[10px] font-bold">
+                            <th class="py-2 px-3">Date</th>
+                            <th class="py-2 px-3">Invoice</th>
+                            <th class="py-2 px-3">Item</th>
+                            <th class="py-2 px-3">Source Qty</th>
+                            <th class="py-2 px-3 text-right">Stock Deducted</th>
+                            <th class="py-2 px-3">Details / Customer</th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y divide-slate-100">
+                        {% for t in invoice_txns %}
+                        <tr>
+                            <td class="py-2 px-3 text-slate-500">{{ t.txn_date }}</td>
+                            <td class="py-2 px-3 font-mono font-bold text-indigo-700">{{ t.ref_no or t.source }}</td>
+                            <td class="py-2 px-3 font-bold">{{ t.stock_item.name }}</td>
+                            <td class="py-2 px-3">{% if t.consumption_qty %}{{ t.consumption_qty }} {{ t.consumption_unit }}{% else %}—{% endif %}</td>
+                            <td class="py-2 px-3 text-right font-black text-rose-600">-{{ "{:,.2f}".format(t.quantity) }}</td>
+                            <td class="py-2 px-3 text-slate-600">{{ t.notes }}</td>
+                        </tr>
+                        {% else %}
+                        <tr><td colspan="6" class="py-6 text-center text-slate-400">No invoice consumption entries recorded yet.</td></tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <!-- ========================================================= -->
+    <!-- TAB 6: STOCK LEDGER MOVEMENTS                             -->
+    <!-- ========================================================= -->
+    <div id="inv_tab_ledger" class="inv-tab-pane space-y-4 {{ '' if active_tab == 'ledger' else 'hidden' }}">
+        <div class="aesthetic-card overflow-hidden">
+            <div class="p-3.5 border-b border-slate-100 font-extrabold text-sm text-slate-900">Stock Ledger Movements</div>
+            <div class="overflow-x-auto">
+                <table class="w-full text-left text-xs border-collapse">
+                    <thead>
+                        <tr class="text-white uppercase text-[10px] font-bold">
+                            <th class="py-2.5 px-3">Date</th>
+                            <th class="py-2.5 px-3">Item</th>
+                            <th class="py-2.5 px-3">Movement / Source</th>
+                            <th class="py-2.5 px-3">Reference</th>
+                            <th class="py-2.5 px-3 text-right">In / Out</th>
+                            <th class="py-2.5 px-3 text-right">Unit Cost</th>
+                            <th class="py-2.5 px-3 text-right">Amount ₹</th>
+                            <th class="py-2.5 px-3">Notes</th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y divide-slate-100">
+                        {% for t in recent_txns %}
+                        <tr>
+                            <td class="py-2.5 px-3 text-slate-500">{{ t.txn_date }}</td>
+                            <td class="py-2.5 px-3 font-bold text-slate-900">{{ t.stock_item.name }}</td>
+                            <td class="py-2.5 px-3">
+                                <span class="px-2 py-0.5 rounded text-[10px] font-bold {% if t.txn_type=='IN' %}bg-emerald-50 text-emerald-700{% elif t.txn_type=='OUT' %}bg-rose-50 text-rose-700{% else %}bg-amber-50 text-amber-700{% endif %}">
+                                    {{ t.txn_type }} ({{ t.source }})
+                                </span>
+                            </td>
+                            <td class="py-2.5 px-3 font-mono text-[11px] text-indigo-700">{{ t.ref_no or t.ref_id or '—' }}</td>
+                            <td class="py-2.5 px-3 text-right font-black {% if t.txn_type == 'OUT' %}text-rose-600{% else %}text-emerald-700{% endif %}">
+                                {{ '-' if t.txn_type == 'OUT' else '+' }}{{ "{:,.2f}".format(t.quantity) }}
+                            </td>
+                            <td class="py-2.5 px-3 text-right">₹{{ "{:,.2f}".format(t.unit_cost) }}</td>
+                            <td class="py-2.5 px-3 text-right font-bold">₹{{ "{:,.2f}".format(t.cost_amount) }}</td>
+                            <td class="py-2.5 px-3 text-slate-500">{{ t.notes }}</td>
+                        </tr>
+                        {% else %}
+                        <tr><td colspan="8" class="py-6 text-center text-slate-400">No stock movements recorded yet.</td></tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <!-- ========================================================= -->
+    <!-- TAB 8: INVENTORY REPORTS                                  -->
+    <!-- ========================================================= -->
+    <div id="inv_tab_reports" class="inv-tab-pane space-y-4 {{ '' if active_tab == 'reports' else 'hidden' }}">
+        <div class="aesthetic-card p-5 space-y-3 text-xs">
+            <h2 class="font-extrabold text-sm text-slate-900 border-b border-slate-100 pb-2"><i class="fa-solid fa-chart-pie text-indigo-600 mr-1.5"></i> Inventory Summary &amp; Reports</h2>
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                <div class="p-3 bg-slate-50 rounded-xl border border-slate-200">
+                    <span class="text-[10px] font-bold uppercase text-slate-500 block">Total Item Masters</span>
+                    <span class="text-lg font-black text-slate-900">{{ stock_rows|length }}</span>
+                </div>
+                <div class="p-3 bg-slate-50 rounded-xl border border-slate-200">
+                    <span class="text-[10px] font-bold uppercase text-slate-500 block">Total Purchase Entries</span>
+                    <span class="text-lg font-black text-emerald-700">{{ purchase_txns|length }}</span>
+                </div>
+                <div class="p-3 bg-slate-50 rounded-xl border border-slate-200">
+                    <span class="text-[10px] font-bold uppercase text-slate-500 block">Physical Rolls Received</span>
+                    <span class="text-lg font-black text-indigo-700">{{ physical_rolls|length }}</span>
+                </div>
+                <div class="p-3 bg-slate-50 rounded-xl border border-slate-200">
+                    <span class="text-[10px] font-bold uppercase text-slate-500 block">Total Stock Valuation</span>
+                    <span class="text-lg font-black text-teal-700">₹{{ "{:,.2f}".format(total_valuation) }}</span>
+                </div>
+            </div>
+            <p class="text-xs text-slate-700"><strong>Low Stock Items:</strong> {% if low_names %}<span class="text-rose-600 font-bold">{{ low_names | join(', ') }}</span>{% else %}<span class="text-emerald-700 font-bold">None</span>{% endif %}</p>
+            <div class="flex flex-wrap gap-2 pt-2">
+                <a href="{{ url_for('extra.export_stock_csv') }}" class="px-4 py-2 bg-indigo-600 text-white font-bold rounded-xl shadow">Export Stock CSV</a>
+                <a href="{{ url_for('extra.export_stock_json') }}" class="px-4 py-2 bg-slate-800 text-white font-bold rounded-xl shadow">Download Full JSON Backup</a>
+            </div>
+        </div>
+    </div>
+
 </div>
 
 <!-- Bulk Edit Stock Modal -->
@@ -207,4 +728,167 @@
         </form>
     </div>
 </div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+const STOCK_ITEMS_META = {{ stock_items_json | safe }};
+const ROLL_OPTIONS_HTML = '<option value="">Select Roll Item</option>' + STOCK_ITEMS_META.filter(i => i.stock_type === 'Roll').map(i => `<option value="${i.id}">${i.name}</option>`).join('');
+
+function switchInvTab(tabId) {
+    document.querySelectorAll('.inv-tab-pane').forEach(p => p.classList.add('hidden'));
+    const target = document.getElementById('inv_tab_' + tabId);
+    if (target) target.classList.remove('hidden');
+    document.querySelectorAll('.inv-tab-btn').forEach(b => {
+        b.className = 'inv-tab-btn px-2.5 py-1.5 rounded-xl transition flex items-center space-x-1.5 bg-slate-100/80 text-slate-700 hover:bg-indigo-50 hover:text-indigo-700';
+    });
+    const activeBtn = document.getElementById('inv_tab_btn_' + tabId);
+    if (activeBtn) {
+        activeBtn.className = 'inv-tab-btn px-2.5 py-1.5 rounded-xl transition flex items-center space-x-1.5 bg-gradient-to-r from-indigo-600 to-blue-600 text-white shadow';
+    }
+}
+
+function filterInvType(stype, btn) {
+    document.querySelectorAll('.inv-filter-btn').forEach(b => {
+        b.className = 'inv-filter-btn px-3.5 py-1.5 rounded-xl border transition bg-white text-slate-700 border-slate-200 hover:bg-indigo-50';
+    });
+    if (btn) btn.className = 'inv-filter-btn px-3.5 py-1.5 rounded-xl border transition bg-blue-600 text-white border-blue-600 shadow';
+    document.querySelectorAll('.inv-stock-row').forEach(tr => {
+        tr.classList.toggle('hidden', stype !== 'All' && tr.dataset.stype !== stype);
+    });
+}
+
+function syncUnitByType() {
+    const t = document.getElementById('iType').value;
+    const u = document.getElementById('iUnit');
+    if (t === 'Sheet') u.value = 'Sheet';
+    else if (t === 'Piece') u.value = 'Piece';
+    else if (t === 'Liquid') u.value = 'Litre';
+    else u.value = 'Sq.ft.';
+}
+
+function editStockItem(itemId) {
+    const it = STOCK_ITEMS_META.find(x => x.id === itemId);
+    if (!it) return;
+    document.getElementById('edit_item_id').value = it.id;
+    document.getElementById('itemFormHeading').innerHTML = `<i class="fa-solid fa-pen-to-square text-indigo-600 mr-1.5"></i> Edit Stock Item: ${it.name}`;
+    document.getElementById('iName').value = it.name;
+    document.getElementById('iType').value = it.stock_type;
+    document.getElementById('iCat').value = it.category;
+    document.getElementById('iUnit').value = it.unit;
+    document.getElementById('iThick').value = it.thickness_mm || '';
+    document.getElementById('iWidth').value = it.sheet_width_ft || '';
+    document.getElementById('iLength').value = it.sheet_length_ft || '';
+    document.getElementById('iRollWidth').value = it.roll_width_m || '';
+    document.getElementById('iRollLength').value = it.roll_length_m || '';
+    document.getElementById('iOpening').value = it.opening_qty;
+    document.getElementById('iCost').value = it.purchase_rate;
+    document.getElementById('iMin').value = it.min_stock;
+    document.getElementById('iGap').value = it.roll_gap_inches;
+    document.getElementById('iHsn').value = it.hsn_sac || '';
+    document.getElementById('iGst').value = it.gst_rate;
+    switchInvTab('items');
+}
+
+function clearStockItemForm() {
+    document.getElementById('edit_item_id').value = '';
+    document.getElementById('itemFormHeading').innerHTML = '<i class="fa-solid fa-box-open text-teal-600 mr-1.5"></i> Add / Edit Stock Item';
+    ['iName','iCat','iThick','iWidth','iLength','iRollWidth','iRollLength','iHsn'].forEach(id => document.getElementById(id).value = '');
+    document.getElementById('iOpening').value = 0;
+    document.getElementById('iCost').value = 0;
+    document.getElementById('iMin').value = 100;
+    document.getElementById('iGap').value = 2;
+    document.getElementById('iGst').value = 18;
+}
+
+function updateInvoiceUnitHint() {
+    const id = parseInt(document.getElementById('vItem').value || '0');
+    const it = STOCK_ITEMS_META.find(x => x.id === id);
+    const hint = document.getElementById('unitHint');
+    if (!it) {
+        hint.textContent = 'Select an item above to view its stock unit, balance, and conversion formula.';
+        return;
+    }
+    hint.textContent = `Stock unit: ${it.unit} | Current balance: ${Number(it.balance).toFixed(2)} | Sheet area: ${Number(it.area_per_sheet || 0).toFixed(2)} Sq.ft. | Roll width: ${Number(it.roll_width_m || 0).toFixed(2)} m`;
+}
+
+// Bill-wise Roll Flex Purchase Engine (Feet * Meter * 3.28084 * Qty)
+function addRollPurchaseRow(w, m, q) {
+    const tbody = document.getElementById('rollPurchaseBody');
+    if (!tbody) return;
+    const defVal = document.getElementById('rpDefaultItem')?.value || '';
+    const tr = document.createElement('tr');
+    tr.innerHTML = `
+        <td class="p-1.5"><select class="rItem w-full px-2 py-1.5 bg-white border border-slate-200 rounded-lg font-bold">${ROLL_OPTIONS_HTML}</select></td>
+        <td class="p-1.5"><input class="rWidth w-20 px-2 py-1.5 bg-white border border-slate-200 rounded-lg text-center font-bold" type="number" min="0" step="0.01" value="${w || 0}"></td>
+        <td class="p-1.5"><input class="rLength w-20 px-2 py-1.5 bg-white border border-slate-200 rounded-lg text-center font-bold" type="number" min="0" step="0.01" value="${m || 0}"></td>
+        <td class="p-1.5"><input class="rQty w-16 px-2 py-1.5 bg-white border border-slate-200 rounded-lg text-center font-bold" type="number" min="1" step="1" value="${q || 1}"></td>
+        <td class="rAreaOne p-1.5 text-right font-semibold text-slate-700">0.00</td>
+        <td class="rAreaTotal p-1.5 text-right font-black text-indigo-700">0.00</td>
+        <td class="p-1.5"><input class="rRate w-20 px-2 py-1.5 bg-white border border-slate-200 rounded-lg text-right font-bold" type="number" min="0" step="0.01" value="0"></td>
+        <td class="rAmount p-1.5 text-right font-bold text-slate-900">0.00</td>
+        <td class="p-1.5 text-center"><button type="button" class="text-rose-500 hover:text-rose-700 px-1.5 font-bold" onclick="this.closest('tr').remove(); updateRollPurchaseTotals()">×</button></td>
+    `;
+    const sel = tr.querySelector('.rItem');
+    if (defVal) sel.value = defVal;
+    ['.rWidth', '.rLength', '.rQty', '.rRate'].forEach(c => tr.querySelector(c).addEventListener('input', updateRollPurchaseTotals));
+    tbody.appendChild(tr);
+    updateRollPurchaseTotals();
+}
+
+function applyDefaultRollItem(val) {
+    if (!val) return;
+    document.querySelectorAll('#rollPurchaseBody .rItem').forEach(sel => {
+        if (!sel.value) sel.value = val;
+    });
+}
+
+function updateRollPurchaseTotals() {
+    let rolls = 0, area = 0, amount = 0;
+    document.querySelectorAll('#rollPurchaseBody tr').forEach(tr => {
+        const w = parseFloat(tr.querySelector('.rWidth').value || 0);
+        const m = parseFloat(tr.querySelector('.rLength').value || 0);
+        const q = parseInt(tr.querySelector('.rQty').value || 0);
+        const r = parseFloat(tr.querySelector('.rRate').value || 0);
+        const one = w * m * 3.28084;
+        const tot = one * q;
+        tr.querySelector('.rAreaOne').textContent = one.toFixed(2);
+        tr.querySelector('.rAreaTotal').textContent = tot.toFixed(2);
+        tr.querySelector('.rAmount').textContent = (tot * r).toFixed(2);
+        rolls += q;
+        area += tot;
+        amount += tot * r;
+    });
+    const el = document.getElementById('rollPurchaseTotals');
+    if (el) el.textContent = `Total: ${rolls} Rolls | ${area.toFixed(2)} Sq.ft. | ₹${amount.toFixed(2)}`;
+}
+
+document.getElementById('rollPurchaseForm')?.addEventListener('submit', function(e) {
+    const rows = [];
+    let invalid = false;
+    document.querySelectorAll('#rollPurchaseBody tr').forEach(tr => {
+        const sid = tr.querySelector('.rItem').value;
+        const w = parseFloat(tr.querySelector('.rWidth').value || 0);
+        const m = parseFloat(tr.querySelector('.rLength').value || 0);
+        const q = parseInt(tr.querySelector('.rQty').value || 0);
+        const r = parseFloat(tr.querySelector('.rRate').value || 0);
+        if (sid || w > 0 || m > 0) {
+            if (!sid || w <= 0 || m <= 0 || q <= 0) invalid = true;
+            rows.push({ stock_item_id: sid, width_ft: w, length_m: m, qty_rolls: q, rate: r });
+        }
+    });
+    if (invalid || !rows.length) {
+        e.preventDefault();
+        alert('Select a Roll Item and enter valid Feet/Width, Meter/Length, and Qty for each row.');
+        return;
+    }
+    document.getElementById('roll_rows_json').value = JSON.stringify(rows);
+});
+
+document.addEventListener('DOMContentLoaded', function() {
+    if (document.getElementById('rollPurchaseBody') && !document.getElementById('rollPurchaseBody').children.length) {
+        [[10, 70, 3], [8, 70, 2], [6, 70, 1], [6, 50, 1], [4, 70, 2], [4, 50, 1]].forEach(([w, m, q]) => addRollPurchaseRow(w, m, q));
+    }
+});
+</script>
 {% endblock %}

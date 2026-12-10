@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% block title %}Counter Billing Home - vrishali_Digital_erp{% endblock %}
 {% block content %}
-<div class="max-w-5xl mx-auto py-4 space-y-6">
+<div class="max-w-6xl mx-auto py-4 space-y-6">
     <div class="aesthetic-card p-5 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 bg-gradient-to-r from-white via-pink-50/40 to-indigo-50/40">
         <div>
             <span class="text-[10px] font-extrabold uppercase tracking-widest {{ 'text-indigo-600' if active_company == 'GST' else 'text-amber-600' }}">
@@ -11,6 +11,9 @@
             <p class="text-xs text-slate-500 mt-0.5">Select an action below or use the top bar to switch between Cash / Non-GST and GST Books.</p>
         </div>
         <div class="flex flex-wrap gap-2">
+            <a href="{{ url_for('new_customer') }}" class="px-4 py-2 bg-gradient-to-r from-fuchsia-600 to-pink-600 hover:from-fuchsia-700 hover:to-pink-700 text-white rounded-xl text-xs font-extrabold shadow-sm transition">
+                <i class="fa-solid fa-user-plus mr-1.5"></i> Add Customer
+            </a>
             <button type="button" onclick="openWalkinModal()" class="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-extrabold shadow-sm transition">
                 <i class="fa-solid fa-bolt mr-1.5"></i> Walk-in Quick Bill
             </button>
@@ -20,14 +23,22 @@
         </div>
     </div>
 
-    <!-- 6-Tile Vibrant Counter Billing Grid -->
-    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
+    <!-- 8-Tile Vibrant Counter Billing Grid -->
+    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
         <a href="{{ url_for('new_order') }}" class="rounded-2xl p-6 bg-gradient-to-br from-pink-500 via-rose-500 to-rose-600 text-white shadow-lg shadow-pink-500/25 hover:scale-[1.02] transition group">
             <div class="w-12 h-12 rounded-2xl bg-white/25 text-white flex items-center justify-center text-xl shadow-inner mb-4 group-hover:scale-105 transition">
                 <i class="fa-solid fa-file-invoice"></i>
             </div>
             <h3 class="text-base font-black">New Order / Invoice</h3>
             <p class="text-xs text-pink-100 mt-1">Create Cash or GST Tax Invoice with Flex Sq.Ft, Digital slabs, Design &amp; FIFO adjustments.</p>
+        </a>
+
+        <a href="{{ url_for('new_customer') }}" class="rounded-2xl p-6 bg-gradient-to-br from-fuchsia-600 via-pink-600 to-purple-700 text-white shadow-lg shadow-fuchsia-500/25 hover:scale-[1.02] transition group">
+            <div class="w-12 h-12 rounded-2xl bg-white/25 text-white flex items-center justify-center text-xl shadow-inner mb-4 group-hover:scale-105 transition">
+                <i class="fa-solid fa-user-plus"></i>
+            </div>
+            <h3 class="text-base font-black">Add New Customer</h3>
+            <p class="text-xs text-fuchsia-100 mt-1">Register a new party with mobile, GSTIN, state &amp; special Flex rate in one step.</p>
         </a>
 
         <a href="{{ url_for('orders_list') }}" class="rounded-2xl p-6 bg-gradient-to-br from-blue-500 via-blue-600 to-indigo-600 text-white shadow-lg shadow-blue-500/25 hover:scale-[1.02] transition group">
@@ -68,6 +79,14 @@
             </div>
             <h3 class="text-base font-black">Credit Work Entry</h3>
             <p class="text-xs text-sky-100 mt-1">Log daily unbilled credit jobs quickly and batch-convert into a single Invoice.</p>
+        </a>
+
+        <a href="{{ url_for('extra.price_list_page') }}" class="rounded-2xl p-6 bg-gradient-to-br from-slate-700 via-slate-800 to-indigo-900 text-white shadow-lg shadow-slate-500/25 hover:scale-[1.02] transition group">
+            <div class="w-12 h-12 rounded-2xl bg-white/25 text-white flex items-center justify-center text-xl shadow-inner mb-4 group-hover:scale-105 transition">
+                <i class="fa-solid fa-tags"></i>
+            </div>
+            <h3 class="text-base font-black">Product Price List</h3>
+            <p class="text-xs text-slate-200 mt-1">Quickly check Visiting Card, Pamphlet &amp; Fixed Banner rates for walk-in customers.</p>
         </a>
     </div>
 </div>

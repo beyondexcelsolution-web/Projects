@@ -512,5 +512,202 @@ def test_08_design_charges_four_tabs_and_whatsapp_pdf(client):
         assert cw_obj.amount == 720.0
 
 
+def test_09_inventory_roll_sheet_piece_liquid(client):
+    """Verify Roll/Sheet/Piece/Liquid Inventory module: demo samples, roll bill purchase, physical rolls, unit conversion & exports."""
+    from models import StockItem, PhysicalRoll, StockTransaction
+
+    # 1. Load Demo Sample items (Roll, Sheet, Piece, Liquid)
+    assert client.post("/stock/load-demo", follow_redirects=True).status_code == 200
+    resp = client.get("/stock")
+    assert resp.status_code == 200
+    assert b"Foam Board 5mm" in resp.data
+    assert b"Ink ADOO1 Yellow" in resp.data
+
+    with erp_app.app.app_context():
+        foam = StockItem.query.filter_by(name="Foam Board 5mm").first()
+        flex_roll = StockItem.query.filter_by(name="Normal Flex 240 GSM").first()
+        ink = StockItem.query.filter_by(name="Ink ADOO1 Yellow").first()
+        assert foam is not None and foam.stock_type == "Sheet"
+        assert flex_roll is not None and flex_roll.stock_type == "Roll"
+        assert ink is not None and ink.stock_type == "Liquid"
+        foam_id, roll_id, ink_id = foam.id, flex_roll.id, ink.id
+
+    # 2. Edit Foam Board item cleanly
+    assert client.post("/stock/item/add", data={
+        "edit_item_id": foam_id, "name": "Foam Board 5mm", "stock_type": "Sheet",
+        "category": "Foam Board", "unit": "Sheet", "thickness_mm": "5",
+        "sheet_width_ft": "4", "sheet_length_ft": "8", "opening_qty": "10",
+        "purchase_rate": "480", "min_stock": "5", "hsn_sac": "3921", "gst_rate": "18"
+    }, follow_redirects=True).status_code == 200
+
+    # 3. Invoice consumption: deduct 6 Sq.ft. from 10 sheets (4x8 = 32 sqft/sheet => 0.19 sheet deducted -> 9.81 bal)
+    assert client.post("/stock/consume-invoice", data={
+        "invoice_no": "INV-FOAM-001", "customer_name": "Walk-in", "invoice_date": "2026-12-10",
+        "stock_item_id": foam_id, "consumption_qty": "6", "consumption_unit": "Sq.ft.", "roll_gap_inches": "0",
+        "notes": "Test foam deduction"
+    }, follow_redirects=True).status_code == 200
+
+    # Duplicate invoice must NOT deduct a second time
+    dup_resp = client.post("/stock/consume-invoice", data={
+        "invoice_no": "INV-FOAM-001", "customer_name": "Walk-in", "invoice_date": "2026-12-10",
+        "stock_item_id": foam_id, "consumption_qty": "6", "consumption_unit": "Sq.ft."
+    }, follow_redirects=True)
+    assert b"Duplicate invoice number" in dup_resp.data
+
+    with erp_app.app.app_context():
+        bal = erp_app.services.get_stock_item_metrics(StockItem.query.get(foam_id))["balance"]
+        assert 9.80 <= bal <= 9.82, f"Expected 9.81 sheets remaining, got {bal}"
+
+    # 4. General purchase on Ink (+5 Ltr)
+    assert client.post("/stock/purchase/add", data={
+        "supplier_name": "Ink Depot", "invoice_no": "INK-99", "purchase_date": "2026-12-10",
+        "stock_item_id": ink_id, "quantity": "5", "unit_rate": "500", "gst_rate": "18", "notes": "Yellow Ink"
+    }, follow_redirects=True).status_code == 200
+    with erp_app.app.app_context():
+        assert erp_app.services.get_stock_item_metrics(StockItem.query.get(ink_id))["balance"] == 20.0
+
+    # 5. Bill-wise multi-row Roll Flex Purchase Entry: 10ft x 70m x 2 rolls = 10 * 70 * 3.28084 * 2 = 4593.18 sqft
+    roll_rows = json.dumps([{"stock_item_id": roll_id, "width_ft": 10, "length_m": 70, "qty_rolls": 2, "rate": 3.0}])
+    assert client.post("/stock/roll-purchase/add", data={
+        "supplier_name": "Flex Mills", "dc_bill_no": "DC-818", "bill_date": "2026-12-10",
+        "roll_rows_json": roll_rows
+    }, follow_redirects=True).status_code == 200
+
+    with erp_app.app.app_context():
+        rolls = PhysicalRoll.query.filter_by(dc_bill_no="DC-818").all()
+        assert len(rolls) == 2
+        bal_roll = erp_app.services.get_stock_item_metrics(StockItem.query.get(roll_id))["balance"]
+        assert bal_roll == pytest.approx(3200.0 + 4593.18, abs=0.5)
+
+    # 6. Exports CSV & JSON
+    csv_r = client.get("/stock/export-csv")
+    assert csv_r.status_code == 200 and b"Foam Board 5mm" in csv_r.data
+    json_r = client.get("/stock/export-json")
+    assert json_r.status_code == 200 and json_r.get_json()["physical_rolls"]
+
+
+def test_10_gst_sales_purchase_15_columns(client):
+    """Verify unified 15-column GST Sales & Purchase Registers and Excel/PDF exports."""
+    import export_utils
+    assert client.get("/switch-company/GST", follow_redirects=True).status_code == 200
+    with erp_app.app.app_context():
+        sup = Supplier.query.first()
+        sup_id = sup.id if sup else None
+    assert sup_id is not None
+
+    # Create GST Purchase with HSN, Qty, Rate, Cess, State of supply
+    assert client.post("/purchases/add", data={
+        "supplier_id": sup_id,
+        "purchase_date": "2026-12-10",
+        "bill_ref": "GST-PUR-101",
+        "description": "Star Flex Roll GST",
+        "hsn_sac": "3920",
+        "quantity": "50",
+        "rate": "100",
+        "subtotal": "5000",
+        "gst_rate": "18",
+        "gst_kind": "CGST-SGST",
+        "cess": "25",
+        "state_of_supply": "Gujarat",
+        "other_charges": "0",
+        "paid_amount": "0",
+    }, follow_redirects=True).status_code == 200
+
+    # Check reports page contains exact 15 headers and purchase values
+    rep = client.get("/reports")
+    assert rep.status_code == 200
+    html = rep.data.decode("utf-8")
+    expected_headers = [
+        "Invoice No.", "Customer Name", "GSTIN", "HSN", "Quantity", "Rate",
+        "Invoice Date", "Invoice Value", "Tax Rate(%)", "Taxable value",
+        "IGST", "Central Tax", "State Tax", "Cess", "State of supply"
+    ]
+    for h in expected_headers:
+        assert html.count(h) >= 2, f"Missing header '{h}' in both Sale & Purchase tables"
+    assert "GST-PUR-101" in html and "3920" in html and "Gujarat" in html
+
+    # Check export datasets & endpoints for both gst_sales and gst_purchases
+    with erp_app.app.app_context():
+        _, s_hdr, _, _ = export_utils.get_entity_export_dataset("gst_sales")
+        _, p_hdr, p_rows, _ = export_utils.get_entity_export_dataset("gst_purchases")
+        assert s_hdr == expected_headers
+        assert p_hdr == expected_headers
+        assert any(r[0] == "GST-PUR-101" and r[3] == "3920" and r[14] == "Gujarat" for r in p_rows)
+
+    for ent in ("gst_sales", "gst_purchases"):
+        for fmt in ("excel", "pdf"):
+            rv = client.get(f"/export/{ent}/{fmt}")
+            assert rv.status_code == 200 and len(rv.data) > 200
+
+    assert client.get("/switch-company/CASH", follow_redirects=True).status_code == 200
+
+
+def test_11_non_gst_bill_heading_setting(client):
+    """Verify Non-GST bill heading defaults to ESTIMATE and can be customized from Settings."""
+    import export_utils
+    assert client.get("/switch-company/CASH", follow_redirects=True).status_code == 200
+    with erp_app.app.app_context():
+        cust = Customer.query.first()
+        o = Order(
+            job_number="VD-C-EST-1", company_id="CASH", document_type="Non-GST Invoice",
+            customer_id=cust.id, subtotal=500.0, taxable_amount=500.0,
+            gst_percent=0.0, gst_amount=0.0, grand_total=500.0, balance_amount=500.0
+        )
+        erp_app.db.session.add(o)
+        erp_app.db.session.commit()
+        oid = o.id
+
+    # 1. Default Non-GST bill heading must show ESTIMATE (even for older 'Non-GST Invoice' rows)
+    r1 = client.get(f"/orders/{oid}/invoice")
+    assert r1.status_code == 200
+    html1 = r1.data.decode("utf-8")
+    assert "ESTIMATE" in html1 and "NON-GST INVOICE" not in html1
+
+    # 2. Customize Non-GST Bill Heading via Settings -> CASH MEMO
+    with erp_app.app.app_context():
+        prof = erp_app.CompanyProfile.query.first()
+        comp_name = prof.company_name
+    r_set = client.post("/settings", data={
+        "company_name": comp_name,
+        "non_gst_heading": "CASH MEMO",
+    }, follow_redirects=True)
+    assert r_set.status_code == 200
+
+    r2 = client.get(f"/orders/{oid}/invoice")
+    assert r2.status_code == 200 and b"CASH MEMO" in r2.data
+
+    r_pdf = client.get(f"/orders/{oid}/pdf")
+    assert r_pdf.status_code == 200 and r_pdf.data.startswith(b"%PDF")
+
+    with erp_app.app.app_context():
+        ord_obj = Order.query.get(oid)
+        prof_obj = erp_app.CompanyProfile.query.first()
+        pdf_bytes = export_utils.build_order_invoice_pdf_bytes(ord_obj, company=prof_obj)
+        assert pdf_bytes.startswith(b"%PDF") and len(pdf_bytes) > 500
+
+    # Restore default ESTIMATE
+    client.post("/settings", data={"company_name": comp_name, "non_gst_heading": "ESTIMATE"}, follow_redirects=True)
+
+
+def test_12_new_bill_no_stale_cache_or_prefill(client):
+    """Verify /orders/new, /quotations/new, /credit-work disable BFCache and reset form cleanly."""
+    for url in ("/orders/new", "/quotations/new", "/credit-work"):
+        rv = client.get(url)
+        assert rv.status_code == 200
+        cc = rv.headers.get("Cache-Control", "")
+        assert "no-store" in cc and "no-cache" in cc
+        html = rv.data.decode("utf-8")
+        assert 'autocomplete="off"' in html
+        assert "const PRELOAD_DATA = null" in html
+
+    bh = client.get("/billing-home")
+    assert bh.status_code == 200 and b"Add New Customer" in bh.data and b"/customers/new" in bh.data
+    assert client.get("/set-mode/admin", follow_redirects=True).status_code == 200
+
+
+
+
+
+
 
 

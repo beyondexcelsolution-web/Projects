@@ -1,4 +1,6 @@
 import os
+import io
+import csv
 import json
 import subprocess
 import tempfile
@@ -16,7 +18,7 @@ from models import (
     PaymentReceipt, CustomerPayment, PaymentAllocation,
     CreditWorkEntry, Quotation, QuotationItem,
     Supplier, Purchase, SupplierPayment,
-    StockItem, StockTransaction, RollMediaMapping,
+    StockItem, StockTransaction, RollMediaMapping, PhysicalRoll,
     ExpenseCategory, Expense,
     Employee, Attendance, SalaryPayout,
     WhatsAppTemplate, AuditLog, ImportLog, CompanyProfile, MachineCounterLog, ProductPriceItem
@@ -312,7 +314,7 @@ def api_walkin_quick_bill():
         order = Order(
             job_number=job_no,
             company_id=co,
-            document_type='Tax Invoice' if co == 'GST' else 'Non-GST Invoice',
+            document_type='Tax Invoice' if co == 'GST' else services.get_non_gst_heading(),
             customer_id=walkin.id,
             job_name='Walk-in Retail Sale',
             subtotal=totals['subtotal'],
@@ -1311,7 +1313,7 @@ def convert_quotation(quote_id):
         order = Order(
             job_number=job_no,
             company_id=co,
-            document_type='Tax Invoice' if co == 'GST' else 'Non-GST Invoice',
+            document_type='Tax Invoice' if co == 'GST' else services.get_non_gst_heading(),
             customer_id=qt.customer_id,
             job_name=qt.job_name or f"From {qt.quote_number}",
             subtotal=totals['subtotal'],
@@ -1453,6 +1455,10 @@ def add_purchase():
         p_date_str = request.form.get('purchase_date', '')
         p_date = datetime.strptime(p_date_str, '%Y-%m-%d').date() if p_date_str else date.today()
         sub = float(round2(request.form.get('subtotal', 0) or 0))
+        qty = float(round2(request.form.get('quantity', 0) or 0))
+        rate_val = float(round2(request.form.get('rate', 0) or 0))
+        if sub <= 0 and qty > 0 and rate_val > 0:
+            sub = float(round2(to_dec(qty) * to_dec(rate_val)))
         gst_rate = float(round2(request.form.get('gst_rate', 0) or 0)) if co == 'GST' else 0.0
         gst_kind = request.form.get('gst_kind', 'CGST-SGST')
         gst_amt = float(round2(to_dec(sub) * to_dec(gst_rate) / to_dec(100))) if gst_rate > 0 else 0.0
@@ -1463,14 +1469,21 @@ def add_purchase():
             cgst_v = float(round2(to_dec(gst_amt) / to_dec(2)))
             sgst_v = float(round2(to_dec(gst_amt) - to_dec(cgst_v)))
             igst_v = 0.0
+        cess_val = float(round2(request.form.get('cess', 0) or 0)) if co == 'GST' else 0.0
         other_c = float(round2(request.form.get('other_charges', 0) or 0))
-        grand = float(round2(to_dec(sub) + to_dec(gst_amt) + to_dec(other_c)))
+        grand = float(round2(to_dec(sub) + to_dec(gst_amt) + to_dec(cess_val) + to_dec(other_c)))
         paid_now = float(round2(request.form.get('paid_amount', 0) or 0))
         due = float(round2(max(to_dec(0), to_dec(grand) - to_dec(paid_now))))
 
         stock_item_id = request.form.get('stock_item_id')
         stock_item_id = int(stock_item_id) if stock_item_id else None
         stock_qty = float(round2(request.form.get('stock_qty', 0) or 0))
+        eff_qty = qty if qty > 0 else (stock_qty if stock_qty > 0 else 1.0)
+        eff_rate = rate_val if rate_val > 0 else (float(round2(to_dec(sub) / to_dec(eff_qty))) if eff_qty > 0 else sub)
+        sup_obj = Supplier.query.get(sup_id)
+        default_state = (services.get_book_profile(co) or {}).get('state') or 'Maharashtra'
+        state_sup = request.form.get('state_of_supply', '').strip() or (sup_obj.state if sup_obj and sup_obj.state else default_state)
+        hsn_sac = request.form.get('hsn_sac', '').strip()
 
         p_no = services.get_next_sequence(f"PUR-{co[0]}", Purchase, Purchase.purchase_no)
         pur = Purchase(
@@ -1478,7 +1491,9 @@ def add_purchase():
             bill_ref=request.form.get('bill_ref', '').strip(),
             description=request.form.get('description', '').strip(),
             subtotal=sub, gst_rate=gst_rate, cgst=cgst_v, sgst=sgst_v, igst=igst_v,
-            gst_amount=gst_amt, other_charges=other_c, grand_total=grand,
+            gst_amount=gst_amt, cess=cess_val, hsn_sac=hsn_sac,
+            quantity=eff_qty, rate=eff_rate, state_of_supply=state_sup,
+            other_charges=other_c, grand_total=grand,
             paid_amount=paid_now, due_amount=due,
             stock_item_id=stock_item_id, stock_qty=stock_qty,
             notes=request.form.get('notes', '').strip()
@@ -1551,33 +1566,101 @@ def supplier_ledger(sup_id):
 
 
 # =========================================================
-# 9. STOCK & ROLL MANAGEMENT
+# 9. STOCK & ROLL MANAGEMENT (Full Roll/Sheet/Piece/Liquid Inventory)
 # =========================================================
 @extra_bp.route('/stock')
 def stock_page():
     items = StockItem.query.filter_by(is_active=True).order_by(StockItem.name.asc()).all()
     stock_rows = []
+    roll_items = []
     total_valuation = 0.0
     low_count = 0
+    low_names = []
+    roll_count = sheet_count = piece_count = liquid_count = 0
+    sheet_total_sqft = piece_total_qty = liquid_total_ltr = 0.0
+
     for it in items:
         m = services.get_stock_item_metrics(it)
         total_valuation += m['valuation']
         if m['is_low']:
             low_count += 1
+            low_names.append(it.name)
+        stype = m['stock_type']
+        if stype == 'Roll':
+            roll_count += 1
+            roll_items.append(it)
+        elif stype == 'Sheet':
+            sheet_count += 1
+            sheet_total_sqft += float(m['available_sqft'] or 0.0)
+        elif stype == 'Piece':
+            piece_count += 1
+            piece_total_qty += max(0.0, float(m['balance'] or 0.0))
+        elif stype == 'Liquid':
+            liquid_count += 1
+            liquid_total_ltr += max(0.0, float(m['balance'] or 0.0))
         stock_rows.append({"item": it, **m})
 
-    mappings = RollMediaMapping.query.all()
-    flex_medias = MediaMaster.query.filter_by(category='flex', is_active=True).all()
-    recent_txns = StockTransaction.query.order_by(StockTransaction.id.desc()).limit(30).all()
+    mappings = RollMediaMapping.query.order_by(RollMediaMapping.id.desc()).all()
+    flex_medias = MediaMaster.query.filter_by(is_active=True).order_by(MediaMaster.category.asc(), MediaMaster.name.asc()).all()
+    suppliers = Supplier.query.order_by(Supplier.name.asc()).all()
+    recent_txns = StockTransaction.query.order_by(StockTransaction.id.desc()).limit(100).all()
+    purchase_txns = StockTransaction.query.filter(
+        StockTransaction.source.in_(['PURCHASE', 'PURCHASE_ROLL_BILL'])
+    ).order_by(StockTransaction.id.desc()).limit(60).all()
+    invoice_txns = StockTransaction.query.filter(
+        StockTransaction.source.in_(['ORDER_AUTO', 'INVOICE_CONSUMPTION', 'WALKIN_RETAIL'])
+    ).order_by(StockTransaction.id.desc()).limit(60).all()
+    physical_rolls = PhysicalRoll.query.order_by(PhysicalRoll.id.desc()).limit(120).all()
+
+    stock_items_json = json.dumps([
+        {
+            "id": r["item"].id,
+            "name": r["item"].name,
+            "stock_type": r["stock_type"],
+            "category": r["item"].category or "",
+            "unit": r["stock_unit"],
+            "thickness_mm": float(r["item"].thickness_mm or 0),
+            "sheet_width_ft": float(r["item"].sheet_width_ft or 0),
+            "sheet_length_ft": float(r["item"].sheet_length_ft or 0),
+            "roll_width_m": float(r["item"].roll_width_m or 0),
+            "roll_length_m": float(r["item"].roll_length_m or 0),
+            "opening_qty": float(r["item"].opening_qty or 0),
+            "purchase_rate": float(r["item"].purchase_rate or 0),
+            "min_stock": float(r["item"].min_stock or 0),
+            "roll_gap_inches": float(r["item"].roll_gap_inches or 0),
+            "hsn_sac": r["item"].hsn_sac or "",
+            "gst_rate": float(r["item"].gst_rate if r["item"].gst_rate is not None else 18),
+            "balance": r["balance"],
+            "area_per_sheet": r["area_per_sheet"],
+        }
+        for r in stock_rows
+    ])
+
+    active_tab = request.args.get('tab', 'overview')
     return render_template(
         'stock/list.html',
         stock_rows=stock_rows,
         items=items,
+        roll_items=roll_items,
         mappings=mappings,
         flex_medias=flex_medias,
+        suppliers=suppliers,
         recent_txns=recent_txns,
+        purchase_txns=purchase_txns,
+        invoice_txns=invoice_txns,
+        physical_rolls=physical_rolls,
         total_valuation=total_valuation,
         low_count=low_count,
+        low_names=low_names,
+        roll_count=roll_count,
+        sheet_count=sheet_count,
+        sheet_total_sqft=sheet_total_sqft,
+        piece_count=piece_count,
+        piece_total_qty=piece_total_qty,
+        liquid_count=liquid_count,
+        liquid_total_ltr=liquid_total_ltr,
+        stock_items_json=stock_items_json,
+        active_tab=active_tab,
         today=date.today().strftime('%Y-%m-%d')
     )
 
@@ -1586,31 +1669,218 @@ def stock_page():
 def add_stock_item():
     try:
         co = services.get_active_company_id()
-        it = StockItem(
-            company_id=co,
-            name=request.form.get('name', '').strip(),
-            category=request.form.get('category', 'Flex Roll').strip(),
-            unit=request.form.get('unit', 'sqft').strip(),
-            opening_qty=float(round2(request.form.get('opening_qty', 0) or 0)),
-            purchase_rate=float(round2(request.form.get('purchase_rate', 0) or 0)),
-            min_stock=float(round2(request.form.get('min_stock', 100) or 0)),
-            roll_gap_inches=float(round2(request.form.get('roll_gap_inches', 0) or 0))
-        )
-        db.session.add(it)
-        services.log_audit("ADD_STOCK_ITEM", "StockItem", it.name, f"Book:{co}, Opening {it.opening_qty} {it.unit}")
-        db.session.commit()
-        flash(f"Stock item '{it.name}' added!", "success")
+        edit_id = request.form.get('edit_item_id', '').strip()
+        name = request.form.get('name', '').strip()
+        if not name:
+            raise ValueError("Item Name is required.")
+        stype = (request.form.get('stock_type') or 'Roll').strip().title()
+        if stype not in ('Roll', 'Sheet', 'Piece', 'Liquid'):
+            stype = 'Roll'
+        default_unit = 'Sheet' if stype == 'Sheet' else ('Piece' if stype == 'Piece' else ('Litre' if stype == 'Liquid' else 'Sq.ft.'))
+        unit = (request.form.get('unit') or default_unit).strip() or default_unit
+
+        if edit_id and edit_id.isdigit():
+            it = StockItem.query.get_or_404(int(edit_id))
+            it.name = name
+            it.stock_type = stype
+            it.category = request.form.get('category', 'Flex Roll').strip()
+            it.unit = unit
+            it.thickness_mm = float(round2(request.form.get('thickness_mm', 0) or 0))
+            it.sheet_width_ft = float(round2(request.form.get('sheet_width_ft', 0) or 0))
+            it.sheet_length_ft = float(round2(request.form.get('sheet_length_ft', 0) or 0))
+            it.roll_width_m = float(round2(request.form.get('roll_width_m', 0) or 0))
+            it.roll_length_m = float(round2(request.form.get('roll_length_m', 0) or 0))
+            it.opening_qty = float(round2(request.form.get('opening_qty', it.opening_qty) or 0))
+            it.purchase_rate = float(round2(request.form.get('purchase_rate', 0) or 0))
+            it.min_stock = float(round2(request.form.get('min_stock', 0) or 0))
+            it.roll_gap_inches = float(round2(request.form.get('roll_gap_inches', 0) or 0))
+            it.hsn_sac = request.form.get('hsn_sac', '').strip()
+            it.gst_rate = float(round2(request.form.get('gst_rate', 18) or 0))
+            services.log_audit("EDIT_STOCK_ITEM", "StockItem", it.name, f"Type:{stype}, Unit:{unit}")
+            db.session.commit()
+            flash(f"Updated stock item '{it.name}'!", "success")
+        else:
+            it = StockItem(
+                company_id=co,
+                name=name,
+                stock_type=stype,
+                category=request.form.get('category', 'Flex Roll').strip(),
+                unit=unit,
+                thickness_mm=float(round2(request.form.get('thickness_mm', 0) or 0)),
+                sheet_width_ft=float(round2(request.form.get('sheet_width_ft', 0) or 0)),
+                sheet_length_ft=float(round2(request.form.get('sheet_length_ft', 0) or 0)),
+                roll_width_m=float(round2(request.form.get('roll_width_m', 0) or 0)),
+                roll_length_m=float(round2(request.form.get('roll_length_m', 0) or 0)),
+                opening_qty=float(round2(request.form.get('opening_qty', 0) or 0)),
+                purchase_rate=float(round2(request.form.get('purchase_rate', 0) or 0)),
+                min_stock=float(round2(request.form.get('min_stock', 100) or 0)),
+                roll_gap_inches=float(round2(request.form.get('roll_gap_inches', 0) or 0)),
+                hsn_sac=request.form.get('hsn_sac', '').strip(),
+                gst_rate=float(round2(request.form.get('gst_rate', 18) or 0)),
+            )
+            db.session.add(it)
+            services.log_audit("ADD_STOCK_ITEM", "StockItem", it.name, f"Book:{co}, Type:{stype}, Opening {it.opening_qty} {it.unit}")
+            db.session.commit()
+            flash(f"Stock item '{it.name}' added!", "success")
     except Exception as e:
         db.session.rollback()
-        flash(f"Error adding stock item: {str(e)}", "danger")
-    return redirect(url_for('extra.stock_page'))
+        flash(f"Error saving stock item: {str(e)}", "danger")
+    return redirect(url_for('extra.stock_page', tab=request.form.get('return_tab', 'items')))
+
+
+@extra_bp.route('/stock/item/<int:item_id>/delete', methods=['POST'])
+def delete_stock_item(item_id):
+    it = StockItem.query.get_or_404(item_id)
+    it.is_active = False
+    db.session.commit()
+    flash(f"Stock item '{it.name}' deactivated.", "info")
+    return redirect(url_for('extra.stock_page', tab='items'))
+
+
+@extra_bp.route('/stock/purchase/add', methods=['POST'])
+def add_stock_purchase():
+    try:
+        co = services.get_active_company_id()
+        supplier_name = request.form.get('supplier_name', '').strip() or 'General Supplier'
+        inv_no = request.form.get('invoice_no', '').strip() or f"PUR-{date.today().strftime('%d%m')}"
+        p_date_str = request.form.get('purchase_date', '').strip()
+        p_date = datetime.strptime(p_date_str, '%Y-%m-%d').date() if p_date_str else date.today()
+        item_id = int(request.form.get('stock_item_id'))
+        qty = float(round2(request.form.get('quantity', 0) or 0))
+        rate = float(round2(request.form.get('unit_rate', 0) or 0))
+        gst_pct = float(round2(request.form.get('gst_rate', 18) or 0))
+        notes = request.form.get('notes', '').strip()
+
+        it = StockItem.query.get_or_404(item_id)
+        if qty <= 0:
+            raise ValueError("Purchase quantity must be greater than zero.")
+
+        cost_amt = float(round2(to_dec(qty) * to_dec(rate)))
+        grand_tot = float(round2(to_dec(cost_amt) * (to_dec(1) + to_dec(gst_pct) / to_dec(100))))
+
+        db.session.add(StockTransaction(
+            company_id=it.company_id or co,
+            stock_item_id=it.id,
+            txn_type='IN',
+            quantity=qty,
+            unit_cost=rate,
+            cost_amount=cost_amt,
+            source='PURCHASE',
+            ref_no=inv_no,
+            notes=f"{supplier_name} | {notes}".strip(" |"),
+            txn_date=p_date,
+        ))
+        if rate > 0:
+            it.purchase_rate = rate
+
+        sup = Supplier.query.filter(db.func.lower(Supplier.name) == supplier_name.lower()).first()
+        if sup:
+            db.session.add(Purchase(
+                company_id=co, supplier_id=sup.id, invoice_no=inv_no, purchase_date=p_date,
+                item_description=f"{it.name} ({qty} {it.unit})", stock_item_id=it.id,
+                quantity=qty, rate=rate, subtotal=cost_amt, gst_rate=gst_pct,
+                gst_amount=float(round2(to_dec(grand_tot) - to_dec(cost_amt))),
+                grand_total=grand_tot, amount_paid=0.0, balance_due=grand_tot,
+                payment_mode='Credit', notes=notes,
+            ))
+            services.sync_supplier_balance(sup.id)
+
+        services.log_audit("STOCK_PURCHASE", "StockItem", it.name, f"+{qty} @ Rs.{rate} from {supplier_name}")
+        db.session.commit()
+        flash(f"Purchase saved & +{qty} added to '{it.name}'!", "success")
+    except Exception as e:
+        db.session.rollback()
+        flash(f"Error saving purchase: {str(e)}", "danger")
+    return redirect(url_for('extra.stock_page', tab='purchase'))
+
+
+@extra_bp.route('/stock/roll-purchase/add', methods=['POST'])
+def add_roll_purchase():
+    """Bill-wise multi-row Roll Flex Purchase Entry: Area = Feet * Meter * 3.28084 * Qty Rolls."""
+    try:
+        co = services.get_active_company_id()
+        supplier_name = request.form.get('supplier_name', '').strip()
+        if not supplier_name:
+            raise ValueError("Supplier Name is required.")
+        dc_no = request.form.get('dc_bill_no', '').strip() or f"DC-{datetime.now().strftime('%H%M')}"
+        bill_date_str = request.form.get('bill_date', '').strip()
+        bill_date = datetime.strptime(bill_date_str, '%Y-%m-%d').date() if bill_date_str else date.today()
+
+        rows = json.loads(request.form.get('roll_rows_json', '[]') or '[]')
+        if not rows:
+            raise ValueError("Add at least one roll row.")
+
+        total_rolls = 0
+        total_area = to_dec(0)
+        total_amount = to_dec(0)
+        ts_suffix = datetime.now().strftime("%y%m%d%H%M")
+
+        for idx, r in enumerate(rows, start=1):
+            it_id = int(r.get('stock_item_id') or 0)
+            w_ft = to_dec(r.get('width_ft') or 0)
+            l_m = to_dec(r.get('length_m') or 0)
+            q_rolls = int(float(to_dec(r.get('qty_rolls') or 0)))
+            rate = to_dec(r.get('rate') or 0)
+            it = StockItem.query.get(it_id)
+            if not it or w_ft <= to_dec(0) or l_m <= to_dec(0) or q_rolls <= 0:
+                raise ValueError("Each row needs a valid Roll Item, Feet/Width (>0), Meter/Length (>0), and Qty (>=1).")
+
+            area_one = round2(w_ft * l_m * to_dec('3.28084'))
+            area_row = round2(area_one * to_dec(q_rolls))
+            amt_row = round2(area_row * rate)
+
+            for n in range(1, q_rolls + 1):
+                roll_no = f"{dc_no}-{ts_suffix[-4:]}-{idx}-{n}"
+                db.session.add(PhysicalRoll(
+                    company_id=it.company_id or co,
+                    roll_no=roll_no,
+                    received_date=bill_date,
+                    supplier_name=supplier_name,
+                    dc_bill_no=dc_no,
+                    stock_item_id=it.id,
+                    width_ft=float(w_ft),
+                    original_length_m=float(l_m),
+                    remaining_length_m=float(l_m),
+                    qty_rolls=1,
+                    area_sqft=float(area_one),
+                    rate_per_sqft=float(rate),
+                    amount=float(round2(area_one * rate)),
+                    notes=f"{w_ft:g} ft × {l_m:g} m",
+                ))
+
+            db.session.add(StockTransaction(
+                company_id=it.company_id or co,
+                stock_item_id=it.id,
+                txn_type='IN',
+                quantity=float(area_row),
+                unit_cost=float(rate),
+                cost_amount=float(amt_row),
+                source='PURCHASE_ROLL_BILL',
+                ref_no=dc_no,
+                notes=f"{supplier_name} | {w_ft:g} ft × {l_m:g} m × {q_rolls} rolls",
+                txn_date=bill_date,
+            ))
+            if rate > to_dec(0):
+                it.purchase_rate = float(rate)
+
+            total_rolls += q_rolls
+            total_area += area_row
+            total_amount += amt_row
+
+        services.log_audit("ROLL_PURCHASE_BILL", "PhysicalRoll", dc_no, f"{total_rolls} rolls, {float(total_area):,.2f} Sq.ft.")
+        db.session.commit()
+        flash(f"Roll purchase saved: {total_rolls} rolls added ({float(total_area):,.2f} Sq.ft. added to stock)!", "success")
+    except Exception as e:
+        db.session.rollback()
+        flash(f"Roll purchase error: {str(e)}", "danger")
+    return redirect(url_for('extra.stock_page', tab='purchase'))
 
 
 @extra_bp.route('/stock/txn/add', methods=['POST'])
 def add_stock_txn():
     try:
         item_id = int(request.form.get('stock_item_id'))
-        txn_type = request.form.get('txn_type', 'IN').upper()
+        raw_type = request.form.get('txn_type', 'IN').strip()
         qty = float(round2(request.form.get('quantity', 0) or 0))
         unit_cost = float(round2(request.form.get('unit_cost', 0) or 0))
         notes = request.form.get('notes', '').strip()
@@ -1618,33 +1888,95 @@ def add_stock_txn():
         it = StockItem.query.get_or_404(item_id)
         metrics = services.get_stock_item_metrics(it)
 
-        if txn_type == 'OUT':
-            if qty <= 0:
-                raise ValueError("Quantity must be greater than zero.")
-            if metrics['balance'] < qty:
-                raise ValueError(f"Insufficient stock! Available balance: {metrics['balance']} {it.unit}")
+        type_map = {
+            'IN': ('IN', 1), 'STOCK IN': ('IN', 1),
+            'OUT': ('OUT', -1), 'STOCK OUT': ('OUT', -1),
+            'ADJUST': ('ADJUST', 1),
+            'ADJUSTMENT (+)': ('ADJUST', 1),
+            'ADJUSTMENT (-)': ('ADJUST', -1),
+        }
+        txn_type, sign = type_map.get(raw_type.upper(), ('IN', 1))
+
+        if qty <= 0 and txn_type != 'ADJUST':
+            raise ValueError("Quantity must be greater than zero.")
+        effective_qty = qty * sign if txn_type == 'ADJUST' else qty
+
+        if txn_type == 'OUT' or (txn_type == 'ADJUST' and effective_qty < 0):
+            need = abs(effective_qty)
+            if metrics['balance'] < need:
+                raise ValueError(f"Insufficient stock! Available balance: {metrics['balance']} {metrics['stock_unit']}")
             if unit_cost <= 0:
                 unit_cost = metrics['weighted_avg_cost']
         elif txn_type == 'IN':
-            if qty <= 0:
-                raise ValueError("Quantity must be greater than zero.")
             if unit_cost <= 0:
                 unit_cost = it.purchase_rate
 
-        cost_amt = float(round2(abs(to_dec(qty)) * to_dec(unit_cost)))
+        cost_amt = float(round2(abs(to_dec(effective_qty)) * to_dec(unit_cost)))
         db.session.add(StockTransaction(
             company_id=it.company_id or services.get_active_company_id(),
-            stock_item_id=it.id, txn_type=txn_type, quantity=qty,
+            stock_item_id=it.id, txn_type=txn_type, quantity=effective_qty,
             unit_cost=unit_cost, cost_amount=cost_amt,
-            source='MANUAL', notes=notes, txn_date=date.today()
+            source='MANUAL', ref_no='MANUAL', notes=notes, txn_date=date.today()
         ))
-        services.log_audit("STOCK_TXN", "StockItem", it.name, f"{txn_type} {qty} {it.unit}")
+        services.log_audit("STOCK_TXN", "StockItem", it.name, f"{txn_type} {effective_qty} {metrics['stock_unit']}")
         db.session.commit()
-        flash(f"Stock {txn_type} entry recorded for {it.name}!", "success")
+        flash(f"Stock {raw_type} entry recorded for {it.name}!", "success")
     except Exception as e:
         db.session.rollback()
         flash(f"Stock error: {str(e)}", "danger")
-    return redirect(url_for('extra.stock_page'))
+    return redirect(url_for('extra.stock_page', tab=request.form.get('return_tab', 'movement')))
+
+
+@extra_bp.route('/stock/consume-invoice', methods=['POST'])
+def consume_invoice_stock():
+    """Invoice stock consumption with unit conversion (Sheet<->Sq.ft., Roll Meter<->Sq.ft. + Roll Gap) & duplicate/negative guards."""
+    try:
+        co = services.get_active_company_id()
+        inv_no = request.form.get('invoice_no', '').strip()
+        customer_name = request.form.get('customer_name', '').strip() or 'Walk-in Customer'
+        inv_date_str = request.form.get('invoice_date', '').strip()
+        inv_date = datetime.strptime(inv_date_str, '%Y-%m-%d').date() if inv_date_str else date.today()
+        item_id = int(request.form.get('stock_item_id'))
+        qty = float(round2(request.form.get('consumption_qty', 0) or 0))
+        unit = request.form.get('consumption_unit', 'Sq.ft.').strip()
+        gap = float(round2(request.form.get('roll_gap_inches', 0) or 0))
+        notes = request.form.get('notes', '').strip()
+
+        if not inv_no or qty <= 0:
+            raise ValueError("Invoice number, item, and valid consumption quantity (> 0) are required.")
+        dup = StockTransaction.query.filter_by(source='INVOICE_CONSUMPTION', ref_no=inv_no).first()
+        if dup:
+            raise ValueError(f"Duplicate invoice number '{inv_no}' already consumed stock.")
+
+        it = StockItem.query.get_or_404(item_id)
+        metrics = services.get_stock_item_metrics(it)
+        required = services.convert_consumption_to_stock_units(it, qty, unit, roll_gap_inches=gap)
+        if metrics['balance'] < required:
+            raise ValueError(f"Insufficient stock! Required: {required:.2f} {metrics['stock_unit']}, Available: {metrics['balance']:.2f} {metrics['stock_unit']}.")
+
+        u_cost = metrics['weighted_avg_cost']
+        c_amt = float(round2(to_dec(required) * to_dec(u_cost)))
+        db.session.add(StockTransaction(
+            company_id=it.company_id or co,
+            stock_item_id=it.id,
+            txn_type='OUT',
+            quantity=required,
+            unit_cost=u_cost,
+            cost_amount=c_amt,
+            source='INVOICE_CONSUMPTION',
+            ref_no=inv_no,
+            consumption_qty=qty,
+            consumption_unit=unit,
+            notes=f"{customer_name} | {notes}".strip(" |"),
+            txn_date=inv_date,
+        ))
+        services.log_audit("INVOICE_STOCK_CONSUME", "StockItem", it.name, f"{inv_no}: -{required} {metrics['stock_unit']} (from {qty} {unit})")
+        db.session.commit()
+        flash(f"Invoice {inv_no} saved. Deducted {required:.2f} {metrics['stock_unit']} from '{it.name}'!", "success")
+    except Exception as e:
+        db.session.rollback()
+        flash(f"Invoice consumption error: {str(e)}", "danger")
+    return redirect(url_for('extra.stock_page', tab='invoice'))
 
 
 @extra_bp.route('/stock/mapping/add', methods=['POST'])
@@ -1652,14 +1984,21 @@ def add_roll_mapping():
     co = services.get_active_company_id()
     media_name = request.form.get('media_name', '').strip()
     stock_item_id = int(request.form.get('stock_item_id'))
+    basis = request.form.get('consumption_basis', 'Sq.ft.').strip() or 'Sq.ft.'
+    waste = float(round2(request.form.get('waste_percent', 0) or 0))
     existing = RollMediaMapping.query.filter_by(media_name=media_name, company_id=co).first()
     if existing:
         existing.stock_item_id = stock_item_id
+        existing.consumption_basis = basis
+        existing.waste_percent = waste
     else:
-        db.session.add(RollMediaMapping(company_id=co, media_name=media_name, stock_item_id=stock_item_id))
+        db.session.add(RollMediaMapping(
+            company_id=co, media_name=media_name, stock_item_id=stock_item_id,
+            consumption_basis=basis, waste_percent=waste
+        ))
     db.session.commit()
-    flash(f"Mapped '{media_name}' to roll stock!", "success")
-    return redirect(url_for('extra.stock_page'))
+    flash(f"Mapped '{media_name}' to stock item!", "success")
+    return redirect(url_for('extra.stock_page', tab='mapping'))
 
 
 @extra_bp.route('/stock/mapping/<int:map_id>/delete', methods=['POST'])
@@ -1668,7 +2007,78 @@ def delete_roll_mapping(map_id):
     db.session.delete(m)
     db.session.commit()
     flash("Roll mapping removed.", "info")
-    return redirect(url_for('extra.stock_page'))
+    return redirect(url_for('extra.stock_page', tab='mapping'))
+
+
+@extra_bp.route('/stock/load-demo', methods=['POST'])
+def load_stock_demo():
+    co = services.get_active_company_id()
+    samples = [
+        {"name": "Normal Flex 240 GSM", "stock_type": "Roll", "category": "Flex", "unit": "Sq.ft.", "roll_width_m": 3.2, "roll_length_m": 50, "opening_qty": 3200, "purchase_rate": 2.8, "min_stock": 200, "roll_gap_inches": 2, "hsn_sac": "3920", "gst_rate": 18},
+        {"name": "MC Vinyl Premium", "stock_type": "Roll", "category": "Vinyl", "unit": "Sq.ft.", "roll_width_m": 1.32, "roll_length_m": 50, "opening_qty": 710, "purchase_rate": 7.8, "min_stock": 100, "roll_gap_inches": 2, "hsn_sac": "3919", "gst_rate": 18},
+        {"name": "Foam Board 5mm", "stock_type": "Sheet", "category": "Foam Board", "unit": "Sheet", "thickness_mm": 5, "sheet_width_ft": 4, "sheet_length_ft": 8, "opening_qty": 10, "purchase_rate": 480, "min_stock": 5, "hsn_sac": "3921", "gst_rate": 18},
+        {"name": "Foam Board 3mm", "stock_type": "Sheet", "category": "Foam Board", "unit": "Sheet", "thickness_mm": 3, "sheet_width_ft": 4, "sheet_length_ft": 8, "opening_qty": 5, "purchase_rate": 420, "min_stock": 5, "hsn_sac": "3921", "gst_rate": 18},
+        {"name": "Pasting Tube", "stock_type": "Piece", "category": "Consumable", "unit": "Piece", "opening_qty": 100, "purchase_rate": 45, "min_stock": 20, "hsn_sac": "3506", "gst_rate": 18},
+        {"name": "Ink ADOO1 Yellow", "stock_type": "Liquid", "category": "Ink", "unit": "Litre", "opening_qty": 15, "purchase_rate": 515, "min_stock": 5, "hsn_sac": "32151990", "gst_rate": 18},
+    ]
+    added = 0
+    for s in samples:
+        if not StockItem.query.filter_by(name=s["name"], is_active=True).first():
+            it = StockItem(company_id=co, is_active=True, **s)
+            db.session.add(it)
+            db.session.flush()
+            if s["name"] == "Normal Flex 240 GSM" and not RollMediaMapping.query.filter_by(media_name="Normal Flex 240 GSM").first():
+                db.session.add(RollMediaMapping(company_id=co, media_name="Normal Flex 240 GSM", stock_item_id=it.id, consumption_basis="Sq.ft.", waste_percent=0))
+            added += 1
+    db.session.commit()
+    flash(f"Loaded {added} sample Roll/Sheet/Piece/Liquid inventory item(s)!", "success")
+    return redirect(url_for('extra.stock_page', tab='overview'))
+
+
+@extra_bp.route('/stock/export-csv')
+def export_stock_csv():
+    buf = io.StringIO()
+    w = csv.writer(buf)
+    w.writerow(["Item", "Type", "Category", "Unit", "Specification", "Opening", "In", "Out", "Balance", "Available Sq.ft.", "Avg Cost", "Valuation", "Minimum", "Status"])
+    for it in StockItem.query.filter_by(is_active=True).order_by(StockItem.name.asc()).all():
+        m = services.get_stock_item_metrics(it)
+        w.writerow([
+            it.name, m["stock_type"], it.category, m["stock_unit"], m["spec"],
+            m["opening"], m["in_qty"], m["out_qty"], m["balance"],
+            m["available_sqft"] if m["available_sqft"] is not None else "-",
+            m["weighted_avg_cost"], m["valuation"], it.min_stock,
+            "LOW" if m["is_low"] else "OK"
+        ])
+    return Response(
+        buf.getvalue(),
+        mimetype="text/csv",
+        headers={"Content-Disposition": "attachment; filename=vrishali_stock.csv"}
+    )
+
+
+@extra_bp.route('/stock/export-json')
+def export_stock_json():
+    items = []
+    for it in StockItem.query.filter_by(is_active=True).all():
+        m = services.get_stock_item_metrics(it)
+        items.append({"id": it.id, "name": it.name, **m})
+    txns = [
+        {"id": t.id, "date": t.txn_date.isoformat() if t.txn_date else "", "item_id": t.stock_item_id,
+         "type": t.txn_type, "source": t.source, "ref_no": t.ref_no, "qty": t.quantity, "cost": t.unit_cost, "notes": t.notes}
+        for t in StockTransaction.query.order_by(StockTransaction.id.desc()).limit(500).all()
+    ]
+    rolls = [
+        {"roll_no": r.roll_no, "date": r.received_date.isoformat() if r.received_date else "",
+         "supplier": r.supplier_name, "dc": r.dc_bill_no, "width_ft": r.width_ft,
+         "length_m": r.original_length_m, "area_sqft": r.area_sqft, "rate": r.rate_per_sqft}
+        for r in PhysicalRoll.query.order_by(PhysicalRoll.id.desc()).all()
+    ]
+    payload = json.dumps({"items": items, "transactions": txns, "physical_rolls": rolls}, indent=2)
+    return Response(
+        payload,
+        mimetype="application/json",
+        headers={"Content-Disposition": "attachment; filename=vrishali_inventory_backup.json"}
+    )
 
 
 # =========================================================
