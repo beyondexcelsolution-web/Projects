@@ -25,6 +25,7 @@ except Exception:
     HAS_TRAY = False
 
 DEFAULT_PORT = 9191
+DISCOVERY_PORT = 9192
 APP_NAME = "Kirana Print Bridge"
 
 
@@ -364,6 +365,30 @@ def add_firewall_rule(port: int) -> tuple[bool, str]:
                 text=True,
                 creationflags=0x08000000,
             )
+        subprocess.run(
+            ["netsh", "advfirewall", "firewall", "delete", "rule", "name=KiranaPrintBridgeUDP"],
+            capture_output=True,
+            text=True,
+            creationflags=0x08000000,
+        )
+        subprocess.run(
+            [
+                "netsh",
+                "advfirewall",
+                "firewall",
+                "add",
+                "rule",
+                "name=KiranaPrintBridgeUDP",
+                "dir=in",
+                "action=allow",
+                "protocol=UDP",
+                f"localport={DISCOVERY_PORT}",
+                "profile=any",
+            ],
+            capture_output=True,
+            text=True,
+            creationflags=0x08000000,
+        )
         if res.returncode == 0:
             return True, f"Windows Firewall opened on Port {port} (Private + Public)."
         msg = (res.stderr or res.stdout or "").strip()
@@ -412,6 +437,8 @@ def make_handler(state: BridgeState):
                         "ok": True,
                         "app": APP_NAME,
                         "ip": get_local_ip(),
+                        "ips": get_all_local_ips(),
+                        "hostname": socket.gethostname(),
                         "port": port,
                         "billPrinter": bill_p,
                         "barcodePrinter": bar_p,
@@ -839,14 +866,41 @@ class KiranaBridgeApp:
         if changed:
             self._append_log(f"Network IP updated automatically -> {ip}:{port} (All: {all_ips})")
 
+    def _start_udp_discovery_responder(self, http_port: int):
+        def _worker():
+            try:
+                sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+                sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+                sock.setsockopt(socket.SOL_SOCKET, socket.SO_BROADCAST, 1)
+                sock.bind(("0.0.0.0", DISCOVERY_PORT))
+                while True:
+                    try:
+                        data, addr = sock.recvfrom(1024)
+                        if b"KIRANA_DISCOVER" in (data or b""):
+                            reply = json.dumps({
+                                "ok": True,
+                                "app": APP_NAME,
+                                "ip": get_local_ip(),
+                                "ips": get_all_local_ips(),
+                                "port": http_port,
+                            }).encode("utf-8")
+                            sock.sendto(reply, addr)
+                    except Exception:
+                        pass
+            except Exception:
+                pass
+
+        threading.Thread(target=_worker, daemon=True).start()
+
     def _start_server(self):
         port = int(self.config.get("port", DEFAULT_PORT))
+        self._start_udp_discovery_responder(port)
         try:
             handler_cls = make_handler(self.state)
             self.server = ThreadingHTTPServer(("0.0.0.0", port), handler_cls)
             threading.Thread(target=self.server.serve_forever, daemon=True).start()
             self.status_badge.configure(text=f"ONLINE • PORT {port}", bg="#C8E6C9", fg="#1B5E20")
-            self._append_log(f"Print Bridge started on port {port}. Ready for Mobile POS!")
+            self._append_log(f"Print Bridge started on port {port} (Auto-Discovery UDP {DISCOVERY_PORT}). Ready for Mobile POS!")
         except OSError as e:
             self.status_badge.configure(text="PORT BUSY / ERROR", bg="#FFCDD2", fg="#B71C1C")
             self._append_log(f"Could not start on port {port}: {e}")

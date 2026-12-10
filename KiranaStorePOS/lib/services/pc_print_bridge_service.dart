@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import '../database/db_helper.dart';
@@ -52,10 +53,12 @@ class PcPingResult {
 
 class PcPrintBridgeService {
   static const int defaultPort = 9191;
+  static const int discoveryPort = 9192;
 
   static const String keyBillPrintMode = 'print_mode_bill'; // 'PC' | 'BLUETOOTH'
   static const String keyBarcodePrintMode = 'print_mode_barcode'; // 'PC' | 'BLUETOOTH'
   static const String keyPcIp = 'pc_bridge_ip';
+  static const String keyPcAllIps = 'pc_bridge_all_ips';
   static const String keyPcPort = 'pc_bridge_port';
   static const String keyPcBillPrinter = 'pc_bridge_bill_printer';
   static const String keyPcBarcodePrinter = 'pc_bridge_barcode_printer';
@@ -176,7 +179,7 @@ class PcPrintBridgeService {
     return (ip: parsed.ips.first, port: parsed.port);
   }
 
-  static Future<({bool ok, String ip, int port, String billPrinter, String barcodePrinter, List<String> printers, String error})>
+  static Future<({bool ok, String ip, List<String> allIps, int port, String billPrinter, String barcodePrinter, List<String> printers, String error})>
       _probeSingleHost(String ip, int port, {Duration timeout = const Duration(seconds: 4)}) async {
     HttpClient? client;
     try {
@@ -189,6 +192,7 @@ class PcPrintBridgeService {
         return (
           ok: false,
           ip: ip,
+          allIps: const <String>[],
           port: port,
           billPrinter: '',
           barcodePrinter: '',
@@ -203,6 +207,7 @@ class PcPrintBridgeService {
         return (
           ok: false,
           ip: ip,
+          allIps: const <String>[],
           port: port,
           billPrinter: '',
           barcodePrinter: '',
@@ -211,9 +216,22 @@ class PcPrintBridgeService {
         );
       }
 
+      final allIps = <String>[ip];
+      if (decoded['ips'] is List) {
+        for (final x in (decoded['ips'] as List)) {
+          final s = x.toString().trim();
+          if (s.isNotEmpty && !allIps.contains(s)) allIps.add(s);
+        }
+      }
+      final host = (decoded['hostname']?.toString() ?? '').trim();
+      if (host.isNotEmpty && !allIps.contains(host)) {
+        allIps.add(host);
+      }
+
       return (
         ok: true,
         ip: ip,
+        allIps: allIps,
         port: port,
         billPrinter: (decoded['billPrinter']?.toString() ?? '').trim(),
         barcodePrinter: (decoded['barcodePrinter']?.toString() ?? '').trim(),
@@ -226,6 +244,7 @@ class PcPrintBridgeService {
       return (
         ok: false,
         ip: ip,
+        allIps: const <String>[],
         port: port,
         billPrinter: '',
         barcodePrinter: '',
@@ -238,20 +257,24 @@ class PcPrintBridgeService {
   }
 
   static Future<PcPingResult> _saveProbeSuccess(
-    ({bool ok, String ip, int port, String billPrinter, String barcodePrinter, List<String> printers, String error}) hit, {
+    ({bool ok, String ip, List<String> allIps, int port, String billPrinter, String barcodePrinter, List<String> printers, String error}) hit, {
     required bool activateBill,
     required bool activateBarcode,
+    bool preserveModes = false,
   }) async {
     final db = DatabaseHelper.instance;
     await db.setSetting(keyPcIp, hit.ip);
+    await db.setSetting(keyPcAllIps, hit.allIps.join(','));
     await db.setSetting(keyPcPort, '${hit.port}');
     await db.setSetting(keyPcBillPrinter, hit.billPrinter);
     await db.setSetting(keyPcBarcodePrinter, hit.barcodePrinter);
-    if (activateBill) {
-      await db.setSetting(keyBillPrintMode, 'PC');
-    }
-    if (activateBarcode) {
-      await db.setSetting(keyBarcodePrintMode, 'PC');
+    if (!preserveModes) {
+      if (activateBill) {
+        await db.setSetting(keyBillPrintMode, 'PC');
+      }
+      if (activateBarcode) {
+        await db.setSetting(keyBarcodePrintMode, 'PC');
+      }
     }
     return PcPingResult(
       success: true,
@@ -312,13 +335,102 @@ class PcPrintBridgeService {
     );
   }
 
-  /// Auto-discovers KiranaPrintBridge.exe on the phone's current Wi-Fi / Hotspot subnet!
+  /// Instant ~500ms UDP broadcast discovery across any Wi-Fi / Hotspot subnet.
+  static Future<List<String>> _discoverViaUdpBroadcast() async {
+    final found = <String>{};
+    RawDatagramSocket? sock;
+    try {
+      sock = await RawDatagramSocket.bind(InternetAddress.anyIPv4, 0);
+      sock.broadcastEnabled = true;
+
+      sock.listen((event) {
+        if (event != RawSocketEvent.read) return;
+        final dg = sock?.receive();
+        if (dg == null) return;
+        found.add(dg.address.address);
+        try {
+          final parsed = jsonDecode(utf8.decode(dg.data));
+          if (parsed is Map && parsed['ok'] == true) {
+            final primary = (parsed['ip']?.toString() ?? '').trim();
+            if (primary.isNotEmpty) found.add(primary);
+            if (parsed['ips'] is List) {
+              for (final x in (parsed['ips'] as List)) {
+                final s = x.toString().trim();
+                if (s.isNotEmpty) found.add(s);
+              }
+            }
+          }
+        } catch (_) {}
+      });
+
+      final targets = <InternetAddress>{InternetAddress('255.255.255.255')};
+      try {
+        final ifaces = await NetworkInterface.list(type: InternetAddressType.IPv4, includeLoopback: false);
+        for (final iface in ifaces) {
+          for (final addr in iface.addresses) {
+            final parts = addr.address.split('.');
+            if (parts.length == 4 && !addr.address.startsWith('127.') && !addr.address.startsWith('169.254.')) {
+              targets.add(InternetAddress('${parts[0]}.${parts[1]}.${parts[2]}.255'));
+            }
+          }
+        }
+      } catch (_) {}
+
+      final msg = utf8.encode('KIRANA_DISCOVER');
+      for (final target in targets) {
+        try {
+          sock.send(msg, target, discoveryPort);
+        } catch (_) {}
+      }
+      await Future.delayed(const Duration(milliseconds: 350));
+      for (final target in targets) {
+        try {
+          sock.send(msg, target, discoveryPort);
+        } catch (_) {}
+      }
+      await Future.delayed(const Duration(milliseconds: 350));
+    } catch (_) {
+    } finally {
+      sock?.close();
+    }
+    return found.where((ip) => _isValidIpv4OrHost(ip)).toList();
+  }
+
+  /// Auto-discovers KiranaPrintBridge.exe via fast UDP Broadcast first, then HTTP /24 subnet scan.
   static Future<PcPingResult> discoverBridgeOnLan({
     int port = defaultPort,
     bool activateBill = true,
     bool activateBarcode = true,
+    bool preserveModes = false,
   }) async {
+    // Stage 1: Instant UDP broadcast discovery (~700ms) + previously seen alternate IPs
+    final udpCandidates = await _discoverViaUdpBroadcast();
+    final savedAllRaw = await DatabaseHelper.instance.getSetting(keyPcAllIps);
+    final quickCandidates = <String>{
+      ...udpCandidates,
+      ...savedAllRaw.split(',').map((e) => e.trim()).where((e) => e.isNotEmpty),
+      '192.168.137.1',
+    }.toList();
+
+    if (quickCandidates.isNotEmpty) {
+      final quickProbes = await Future.wait(
+        quickCandidates.map((ip) => _probeSingleHost(ip, port, timeout: const Duration(milliseconds: 1500))),
+      );
+      for (final hit in quickProbes) {
+        if (hit.ok) {
+          return await _saveProbeSuccess(
+            hit,
+            activateBill: activateBill,
+            activateBarcode: activateBarcode,
+            preserveModes: preserveModes,
+          );
+        }
+      }
+    }
+
+    // Stage 2: HTTP /24 subnet scan on all active phone Wi-Fi / Hotspot interfaces
     final candidateIps = <String>{};
+    final phoneIps = <String>[];
     try {
       final ifaces = await NetworkInterface.list(
         type: InternetAddressType.IPv4,
@@ -328,10 +440,10 @@ class PcPrintBridgeService {
         for (final addr in iface.addresses) {
           final ip = addr.address;
           if (ip.startsWith('127.') || ip.startsWith('169.254.')) continue;
+          phoneIps.add(ip);
           final parts = ip.split('.');
           if (parts.length == 4) {
             final prefix = '${parts[0]}.${parts[1]}.${parts[2]}';
-            // Prioritize router / hotspot gateway .1 and full /24 range
             candidateIps.add('$prefix.1');
             for (var host = 2; host <= 254; host++) {
               final target = '$prefix.$host';
@@ -341,9 +453,6 @@ class PcPrintBridgeService {
         }
       }
     } catch (_) {}
-
-    // Common Windows Mobile Hotspot IP fallback
-    candidateIps.add('192.168.137.1');
 
     if (candidateIps.isEmpty) {
       return const PcPingResult(
@@ -370,6 +479,7 @@ class PcPrintBridgeService {
             hit,
             activateBill: activateBill,
             activateBarcode: activateBarcode,
+            preserveModes: preserveModes,
           );
         }
       }
@@ -383,8 +493,47 @@ class PcPrintBridgeService {
       barcodePrinter: '',
       printers: const [],
       message:
-          'Wi-Fi par koi Computer Bridge nahi mila (Port $port).\nCheck karein ki PC me "KiranaPrintBridge.exe" open hai aur Firewall allowed hai.',
+          'Wi-Fi par Computer Bridge nahi mila (Phone IP: ${phoneIps.join(", ")}, Port $port).\nCheck karein:\n1) PC me naya KiranaPrintBridge.exe open hai\n2) PC me "Allow Windows Firewall" dabaya hai\n3) Phone aur PC ek hi Wi-Fi/Hotspot par hain.',
     );
+  }
+
+  static Future<({bool reachable, BtPrintResult result})> _sendSinglePost({
+    required String ip,
+    required int port,
+    required List<int> bodyBytes,
+  }) async {
+    HttpClient? client;
+    try {
+      client = HttpClient()..connectionTimeout = const Duration(seconds: 3);
+      final uri = Uri.parse('http://$ip:$port/print-raw');
+      final req = await client.postUrl(uri).timeout(const Duration(seconds: 4));
+      req.headers.contentType = ContentType.json;
+      req.contentLength = bodyBytes.length;
+      req.add(bodyBytes);
+
+      final resp = await req.close().timeout(const Duration(seconds: 12));
+      final body = await resp.transform(utf8.decoder).join();
+      final decoded = jsonDecode(body);
+
+      if (resp.statusCode == HttpStatus.ok && decoded is Map<String, dynamic> && decoded['ok'] == true) {
+        final msg = decoded['message']?.toString() ?? 'Printed on Computer Printer!';
+        return (reachable: true, result: BtPrintResult(success: true, message: msg));
+      }
+
+      final err = (decoded is Map<String, dynamic> ? decoded['error']?.toString() : null) ??
+          'PC Print error HTTP ${resp.statusCode}';
+      return (reachable: true, result: BtPrintResult(success: false, message: err));
+    } catch (_) {
+      return (
+        reachable: false,
+        result: BtPrintResult(
+          success: false,
+          message: 'Computer Printer ($ip:$port) reach nahi hua. Check karein ki PC aur Bridge ON hain.',
+        ),
+      );
+    } finally {
+      client?.close(force: true);
+    }
   }
 
   static Future<BtPrintResult> _postRawToPc({
@@ -394,40 +543,27 @@ class PcPrintBridgeService {
     required List<int> bytes,
     required String fallbackText,
   }) async {
-    HttpClient? client;
-    try {
-      client = HttpClient()..connectionTimeout = const Duration(seconds: 4);
-      final uri = Uri.parse('http://$ip:$port/print-raw');
-      final bodyBytes = utf8.encode(jsonEncode({
-        'role': role,
-        'data_base64': base64Encode(bytes),
-        'fallback_text': fallbackText,
-      }));
-      final req = await client.postUrl(uri).timeout(const Duration(seconds: 5));
-      req.headers.contentType = ContentType.json;
-      req.contentLength = bodyBytes.length;
-      req.add(bodyBytes);
+    final bodyBytes = utf8.encode(jsonEncode({
+      'role': role,
+      'data_base64': base64Encode(bytes),
+      'fallback_text': fallbackText,
+    }));
 
-      final resp = await req.close().timeout(const Duration(seconds: 10));
-      final body = await resp.transform(utf8.decoder).join();
-      final decoded = jsonDecode(body);
+    // 1. Fast direct try to saved IP
+    final direct = await _sendSinglePost(ip: ip, port: port, bodyBytes: bodyBytes);
+    if (direct.reachable) return direct.result;
 
-      if (resp.statusCode == HttpStatus.ok && decoded is Map<String, dynamic> && decoded['ok'] == true) {
-        final msg = decoded['message']?.toString() ?? 'Printed on Computer Printer!';
-        return BtPrintResult(success: true, message: msg);
-      }
-
-      final err = (decoded is Map<String, dynamic> ? decoded['error']?.toString() : null) ??
-          'PC Print error HTTP ${resp.statusCode}';
-      return BtPrintResult(success: false, message: err);
-    } catch (e) {
-      return BtPrintResult(
-        success: false,
-        message: 'Computer Printer ($ip:$port) reach nahi hua. Check karein ki PC aur Bridge ON hain.',
-      );
-    } finally {
-      client?.close(force: true);
+    // 2. Self-healing: PC's DHCP/Hotspot IP may have changed -> auto-discover & retry silently!
+    final rediscovered = await discoverBridgeOnLan(
+      port: port,
+      preserveModes: true,
+    );
+    if (rediscovered.success && rediscovered.ip.isNotEmpty) {
+      final retry = await _sendSinglePost(ip: rediscovered.ip, port: port, bodyBytes: bodyBytes);
+      if (retry.reachable) return retry.result;
     }
+
+    return direct.result;
   }
 
   static Future<BtPrintResult> sendBillToPc({

@@ -1,14 +1,14 @@
 {
     "app_name": "Kirana Store POS",
-    "version": "1.4.4",
-    "version_code": 11,
-    "release_date": "09-Dec-2026",
+    "version": "1.4.5",
+    "version_code": 12,
+    "release_date": "10-Dec-2026",
     "changes": [
-        "Fixed 'APK_NOT_FOUND' error in In-App Updater by saving update APK in persistent storage with fallback path search",
-        "Store / Company Name prints in dark BOLD & extra-clear header on Thermal Bills, PDF, and Screen Receipt",
-        "Added MRP & Sale Price columns plus MRP TOTAL, GRAND TOTAL, and highlighted YOU SAVE on every bill"
+        "Auto-Healing PC Print Bridge: if shop PC / Hotspot IP changes daily (e.g. 10.254.x.x / 192.168.x.x), mobile app automatically rediscovers PC and prints without 'reach nahi hua' error",
+        "Instant ~500ms UDP Broadcast Discovery (Port 9192) added in both KiranaPrintBridge.exe and Mobile App",
+        "Includes Bold Company Name, MRP & Sale Price columns, MRP TOTAL, GRAND TOTAL, YOU SAVE & APK_NOT_FOUND fix"
     ],
     "download_url": "https://raw.githubusercontent.com/beyondexcelsolution-web/Projects/main/KiranaStorePOS/installer_output/KiranaStore_Demo.apk",
-    "filesize_bytes": 53799747,
+    "filesize_bytes": 53813176,
     "filesize_mb": "51.3 MB"
 }
