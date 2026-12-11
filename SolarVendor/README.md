@@ -1,5 +1,5 @@
 # SolarPulse ERP - Professional Solar EPC Management System
-**Version:** 2.0.0 (Production Release)
+**Version:** 2.2.0 (Production Release - 1-Month Demo)
 **Developer:** Beyond Excel Solution
 **Target OS:** Windows 10 / 11 (64-bit)
 
@@ -20,7 +20,7 @@ Comprehensive ERP and CRM designed specifically for Solar EPC Vendors and Instal
 
 ## Direct Installer Download
 The standalone, pre-compiled Windows setup wizard is located at:
-`dist_installer/SolarPulse_ERP_Setup_7Day_Demo.exe`
+`dist_installer/SolarPulse_ERP_Setup_1Month_Demo.exe`
 
 ## Building from Source
 1. Install dependencies:

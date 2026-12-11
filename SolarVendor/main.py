@@ -187,7 +187,7 @@ class CompanySettingsUpdate(BaseModel):
 
 class UpdateDownloadRequest(BaseModel):
     download_url: str
-    installer_name: Optional[str] = "SolarPulse_ERP_Setup_7Day_Demo.exe"
+    installer_name: Optional[str] = "SolarPulse_ERP_Setup_1Month_Demo.exe"
     target_version: Optional[str] = ""
 
 class UpdateInstallRequest(BaseModel):
@@ -1174,7 +1174,7 @@ def render_trial_expired_html(trial_info):
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>SolarPulse ERP - 7-Day Demo Expired</title>
+  <title>SolarPulse ERP - 1-Month Demo Expired</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://unpkg.com/lucide@latest"></script>
 </head>
@@ -1190,14 +1190,14 @@ def render_trial_expired_html(trial_info):
       </div>
       
       <div>
-        <span class="bg-amber-500/20 text-amber-300 text-xs font-bold px-3 py-1 rounded-full uppercase tracking-wider border border-amber-500/30">7-Day Demo Period Concluded</span>
+        <span class="bg-amber-500/20 text-amber-300 text-xs font-bold px-3 py-1 rounded-full uppercase tracking-wider border border-amber-500/30">1-Month Demo Period Concluded</span>
         <h1 class="text-2xl font-black text-white mt-2">Evaluation Trial Expired</h1>
         <p class="text-xs text-slate-400 mt-1">First Installed: <b>{trial_info.get('first_run_str', 'N/A')}</b> • Expired On: <b>{trial_info.get('expires_str', 'N/A')}</b></p>
       </div>
 
       <div class="bg-slate-800/80 border border-slate-700/80 rounded-xl p-4 text-left text-xs space-y-2">
         <p class="text-slate-300">
-          Aapka <b>7-din ka demo evaluation trial</b> complete ho chuka hai. Is Solar Vendor ERP & CRM system ko aage use karne ya <b>Full Lifetime Commercial License</b> khareedne ke liye sampark karein:
+          Aapka <b>1-month (30-din) ka demo evaluation trial</b> complete ho chuka hai. Is Solar Vendor ERP & CRM system ko aage use karne ya <b>Full Lifetime Commercial License</b> khareedne ke liye sampark karein:
         </p>
         <div class="pt-2 border-t border-slate-700/80 space-y-1 text-slate-200">
           <div class="flex items-center space-x-2">
@@ -1264,7 +1264,7 @@ def render_trial_expired_html(trial_info):
 
 @app.get("/")
 def serve_index():
-    # Check 7-day trial status
+    # Check 1-month (30-day) trial status
     trial = check_trial_status()
     if trial.get("is_expired"):
         return HTMLResponse(render_trial_expired_html(trial))

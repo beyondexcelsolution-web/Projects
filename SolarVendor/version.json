@@ -1,20 +1,17 @@
 {
   "app_name": "SolarPulse ERP",
-  "version": "2.0.0",
-  "version_code": 20000,
-  "release_date": "2026-11-27",
+  "version": "2.2.0",
+  "version_code": 20200,
+  "release_date": "2026-12-11",
   "min_required_version": "2.0.0",
   "release_notes": [
+    "Demo evaluation period extended from 7 days to 1 Full Month (30 Days)",
+    "Improved 1-Click In-App Auto-Update progress tracking and silent auto-restart",
     "PM Surya Ghar + Odisha State Subsidy updated to Rs 1,38,000 (Combined DBT)",
-    "Manual Gross System Cost input for customized vendor rates",
-    "Strict 5.0% Solar Equipment GST rate applied",
-    "Net Meter Cost & Transportation Cost added without GST",
-    "Quotation Delete option & 1-click WhatsApp proposal sharing",
-    "Separate Invoicing Categories: Proforma Invoices (PI) and GST Tax Invoices (TI)",
-    "3-Way Payments Ledger: Payment In, Payment Out, and Project Site Expenses",
-    "Professional 1-Click In-App Auto-Update System"
+    "Manual Gross System Cost, 5.0% Solar GST, Net Meter & Transportation Cost support",
+    "Separate Proforma Invoices (PI) & GST Tax Invoices (TI) + 3-Way Payments Ledger"
   ],
-  "download_url": "https://raw.githubusercontent.com/beyondexcelsolution-web/Projects/main/SolarVendor/dist_installer/SolarPulse_ERP_Setup_7Day_Demo.exe",
-  "installer_name": "SolarPulse_ERP_Setup_7Day_Demo.exe",
+  "download_url": "https://raw.githubusercontent.com/beyondexcelsolution-web/Projects/main/SolarVendor/dist_installer/SolarPulse_ERP_Setup_1Month_Demo.exe",
+  "installer_name": "SolarPulse_ERP_Setup_1Month_Demo.exe",
   "mandatory": false
 }

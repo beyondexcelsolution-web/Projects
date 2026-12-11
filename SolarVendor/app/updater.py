@@ -15,9 +15,9 @@ import subprocess
 from datetime import datetime
 from typing import Dict, Any, Optional
 
-CURRENT_VERSION = "2.0.0"
-VERSION_CODE = 20000
-BUILD_DATE = "2026-11-27"
+CURRENT_VERSION = "2.2.0"
+VERSION_CODE = 20200
+BUILD_DATE = "2026-12-11"
 
 # GitHub Raw Manifest URL
 GITHUB_OWNER = "beyondexcelsolution-web"
@@ -96,7 +96,7 @@ def check_for_updates() -> Dict[str, Any]:
             "release_date": manifest.get("release_date", ""),
             "release_notes": manifest.get("release_notes", []),
             "download_url": manifest.get("download_url", ""),
-            "installer_name": manifest.get("installer_name", "SolarPulse_ERP_Setup_7Day_Demo.exe"),
+            "installer_name": manifest.get("installer_name", "SolarPulse_ERP_Setup_1Month_Demo.exe"),
             "mandatory": manifest.get("mandatory", False),
             "manifest_url": UPDATE_MANIFEST_URL
         }
@@ -206,11 +206,16 @@ def launch_installer(silent: bool = False, installer_path: Optional[str] = None)
     with download_lock:
         target_path = installer_path or download_state.get("installer_path")
 
-        # Fallback: check standard update cache directory
+        # Fallback: check standard update cache directory for latest setup exe
         if not target_path or not os.path.exists(target_path):
-            expected = os.path.join(UPDATE_DIR, "SolarPulse_ERP_Setup_7Day_Demo.exe")
-            if os.path.exists(expected) and os.path.getsize(expected) > 5 * 1024 * 1024:
-                target_path = expected
+            candidates = [
+                os.path.join(UPDATE_DIR, "SolarPulse_ERP_Setup_1Month_Demo.exe"),
+                os.path.join(UPDATE_DIR, "SolarPulse_ERP_Setup_7Day_Demo.exe"),
+            ]
+            for expected in candidates:
+                if os.path.exists(expected) and os.path.getsize(expected) > 5 * 1024 * 1024:
+                    target_path = expected
+                    break
 
         if not target_path or not os.path.exists(target_path):
             return {

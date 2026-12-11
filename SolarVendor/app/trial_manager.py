@@ -1,5 +1,5 @@
 """
-7-Day Demo & License Trial Manager for SolarPulse ERP.
+1-Month (30-Day) Demo & License Trial Manager for SolarPulse ERP.
 Includes machine-bound signature verification, clock tamper detection,
 and master activation key unlocking.
 """
@@ -13,7 +13,7 @@ import hashlib
 import hmac
 from datetime import datetime, timedelta
 
-TRIAL_DAYS = 7
+TRIAL_DAYS = 30
 SECRET_SALT = b"SolarPulse-Trial-Secured-Salt-2026-v2"
 MASTER_KEYS = ["SOLARPULSE-LIFETIME-2026", "SUNPOWER-FULL-PRO-99", "SOLAR-PRAMOD-UNLIMITED"]
 
@@ -146,7 +146,7 @@ def check_trial_status():
     except Exception:
         pass
 
-    # Calculate expiration (7 days = 7 * 86400 seconds)
+    # Calculate expiration (30 days / 1 month = 30 * 86400 seconds)
     trial_duration = TRIAL_DAYS * 86400
     elapsed_seconds = now_ts - first_run
     remaining_seconds = max(0, trial_duration - elapsed_seconds)
@@ -165,7 +165,7 @@ def check_trial_status():
         "hours_left": int(hours_left),
         "first_run_str": first_run_dt.strftime("%d-%b-%Y %I:%M %p"),
         "expires_str": expires_dt.strftime("%d-%b-%Y %I:%M %p"),
-        "error_msg": "Your 7-day evaluation trial has ended." if is_expired else ""
+        "error_msg": "Your 1-month (30-day) evaluation trial has ended." if is_expired else ""
     }
 
 def activate_license(key_str: str) -> bool:

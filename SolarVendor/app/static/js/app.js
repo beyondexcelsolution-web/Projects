@@ -51,7 +51,7 @@ async function loadTrialStatus() {
         badgeText.innerText = "Demo Expired (Locked)";
       } else {
         badge.className = "bg-amber-100 text-amber-800 text-[10px] font-bold px-2 py-0.5 rounded-full border border-amber-300 flex items-center space-x-1";
-        badgeText.innerText = `7-Day Demo: ${data.days_left} Days Left`;
+        badgeText.innerText = `1-Month Demo: ${data.days_left} Days Left`;
       }
     }
   } catch (err) {
@@ -1766,7 +1766,8 @@ async function startAutoUpdate() {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         download_url: updateCheckResult.download_url,
-        version: updateCheckResult.latest_version
+        installer_name: updateCheckResult.installer_name || "SolarPulse_ERP_Setup_1Month_Demo.exe",
+        target_version: updateCheckResult.latest_version
       })
     });
     const data = await res.json();
@@ -1800,7 +1801,7 @@ async function pollDownloadProgress() {
     const speedText = document.getElementById("downloadSpeedText");
     const statusLabel = document.getElementById("downloadStatusLabel");
 
-    const percent = Math.min(100, Math.max(0, Math.round(info.progress || 0)));
+    const percent = Math.min(100, Math.max(0, Math.round(info.progress_pct ?? info.progress ?? 0)));
 
     if (bar) bar.style.width = `${percent}%`;
     if (pct) pct.innerText = `${percent}%`;
@@ -1825,11 +1826,11 @@ async function pollDownloadProgress() {
       lucide.createIcons();
 
       showToast("✅ Update Package Download Complete! Ready to install.", "success");
-    } else if (info.status === "failed") {
+    } else if (info.status === "failed" || info.status === "error") {
       clearInterval(updatePollInterval);
       updatePollInterval = null;
 
-      showToast("Download failed: " + (info.error || "Connection terminated"), "error");
+      showToast("Download failed: " + (info.error_message || info.error || "Connection terminated"), "error");
       const btnStart = document.getElementById("btnStartUpdate");
       const progressBox = document.getElementById("downloadProgressBox");
       if (btnStart) btnStart.classList.remove("hidden");

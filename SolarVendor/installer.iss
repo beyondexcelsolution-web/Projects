@@ -1,15 +1,15 @@
-; Inno Setup 6 Script for SolarPulse ERP (7-Day Demo Evaluation)
+; Inno Setup 6 Script for SolarPulse ERP (1-Month / 30-Day Demo Evaluation)
 ; Produces a modern, professional Windows Setup Wizard with custom icons and shortcuts.
 
 #define MyAppName "SolarPulse ERP"
-#define MyAppVersion "2.0"
+#define MyAppVersion "2.2"
 #define MyAppPublisher "SuryaTech Clean Energy Solutions"
 #define MyAppURL "https://www.suryatechenergy.com"
 #define MyAppExeName "SolarPulse_ERP.exe"
 
 [Setup]
 AppId={{5E4B2819-B129-4A7B-9E38-C1827A9F42A1}
-AppName={#MyAppName} (7-Day Demo)
+AppName={#MyAppName} (1-Month Demo)
 AppVersion={#MyAppVersion}
 AppPublisher={#MyAppPublisher}
 AppPublisherURL={#MyAppURL}
@@ -20,18 +20,18 @@ DefaultGroupName={#MyAppName}
 DisableProgramGroupPage=yes
 LicenseFile=trial_license_agreement.txt
 OutputDir=dist_installer
-OutputBaseFilename=SolarPulse_ERP_Setup_7Day_Demo
+OutputBaseFilename=SolarPulse_ERP_Setup_1Month_Demo
 SetupIconFile=app_icon.ico
 Compression=lzma2/max
 SolidCompression=yes
 WizardStyle=modern
 PrivilegesRequired=lowest
-ArchitecturesInstallIn64BitMode=x64
+ArchitecturesInstallIn64BitMode=x64compatible
 UninstallDisplayIcon={app}\app_icon.ico
-VersionInfoVersion=2.0.0.0
+VersionInfoVersion=2.2.0.0
 VersionInfoCompany=SuryaTech Clean Energy Solutions
-VersionInfoDescription=SolarPulse ERP - 7-Day Demo Setup
-VersionInfoProductTextVersion=2.0 Demo
+VersionInfoDescription=SolarPulse ERP - 1-Month (30-Day) Demo Setup
+VersionInfoProductTextVersion=2.2 Demo
 
 [Languages]
 Name: "english"; MessagesFile: "compiler:Default.isl"
@@ -49,4 +49,4 @@ Name: "{group}\{cm:UninstallProgram,{#MyAppName}}"; Filename: "{uninstallexe}"
 Name: "{autodesktop}\{#MyAppName} Demo"; Filename: "{app}\{#MyAppExeName}"; Tasks: desktopicon; IconFilename: "{app}\app_icon.ico"
 
 [Run]
-Filename: "{app}\{#MyAppExeName}"; Description: "{cm:LaunchProgram,{#StringChange(MyAppName, '&', '&&')}} (7-Day Demo)"; Flags: nowait postinstall
+Filename: "{app}\{#MyAppExeName}"; Description: "{cm:LaunchProgram,{#StringChange(MyAppName, '&', '&&')}} (1-Month Demo)"; Flags: nowait postinstall
