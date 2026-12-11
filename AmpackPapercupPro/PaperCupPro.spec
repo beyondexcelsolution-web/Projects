@@ -1,11 +1,13 @@
 # -*- mode: python ; coding: utf-8 -*-
+import os
 from PyInstaller.utils.hooks import collect_data_files
 
 extra_datas = [
     ('templates', 'templates'),
-    ('static', 'static'),
     ('app_icon.ico', '.'),
 ]
+if os.path.isdir('static'):
+    extra_datas.append(('static', 'static'))
 extra_datas += collect_data_files('certifi')
 extra_datas += collect_data_files('googleapiclient')
 
