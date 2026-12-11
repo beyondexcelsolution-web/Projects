@@ -29,6 +29,15 @@ class KiranaStoreApp extends StatelessWidget {
     return MaterialApp(
       title: 'Kirana Store POS',
       debugShowCheckedModeBanner: false,
+      builder: (context, child) {
+        // Keep text legible & prevent button/layout clipping on 5-inch / budget phones with large system font settings
+        final media = MediaQuery.of(context);
+        final clampedScaler = media.textScaler.clamp(minScaleFactor: 0.85, maxScaleFactor: 1.15);
+        return MediaQuery(
+          data: media.copyWith(textScaler: clampedScaler),
+          child: child ?? const SizedBox.shrink(),
+        );
+      },
       theme: ThemeData(
         useMaterial3: true,
         colorScheme: ColorScheme.fromSeed(

@@ -1,14 +1,14 @@
 {
     "app_name": "Kirana Store POS",
-    "version": "1.4.5",
-    "version_code": 12,
-    "release_date": "10-Dec-2026",
+    "version": "1.4.6",
+    "version_code": 13,
+    "release_date": "11-Dec-2026",
     "changes": [
-        "Auto-Healing PC Print Bridge: if shop PC / Hotspot IP changes daily (e.g. 10.254.x.x / 192.168.x.x), mobile app automatically rediscovers PC and prints without 'reach nahi hua' error",
-        "Instant ~500ms UDP Broadcast Discovery (Port 9192) added in both KiranaPrintBridge.exe and Mobile App",
-        "Includes Bold Company Name, MRP & Sale Price columns, MRP TOTAL, GRAND TOTAL, YOU SAVE & APK_NOT_FOUND fix"
+        "Added Lock / Unlock Scanner Toggle + Center Frame Scan Window on Purchase Entry, Add Product, and POS Billing (prevents accidental scanning of nearby packets)",
+        "Added built-in 'Install App on Staff / Another Phone' QR Code & WhatsApp share helper with clear setup checklist",
+        "Optimized UI scaling & memory (largeHeap + clamped font scaling) so app runs clearly & smoothly on small / budget Android phones"
     ],
     "download_url": "https://raw.githubusercontent.com/beyondexcelsolution-web/Projects/main/KiranaStorePOS/installer_output/KiranaStore_Demo.apk",
-    "filesize_bytes": 53813176,
+    "filesize_bytes": 53833496,
     "filesize_mb": "51.3 MB"
 }

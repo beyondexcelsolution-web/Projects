@@ -50,6 +50,7 @@ class _PosBillingScreenState extends State<PosBillingScreen> {
 
   final List<InvoiceItem> _cartItems = [];
   bool _isCameraActive = true;
+  bool _isUserScannerLocked = false; // Manual Lock/Unlock toggle so idle table products never scan unintentionally
   bool _isTorchOn = false;
   DateTime _lastScannedTime = DateTime.fromMillisecondsSinceEpoch(0);
   bool _isScanLocked = false;
@@ -1982,76 +1983,148 @@ class _PosBillingScreenState extends State<PosBillingScreen> {
       ),
       body: Column(
         children: [
-          // 1. Camera Barcode Scanner Viewport
+          // 1. Camera Barcode Scanner Viewport (with Lock/Unlock Toggle + Center scanWindow)
           if (_isCameraActive)
             SizedBox(
               height: 165,
-              child: Stack(
-                children: [
-                  MobileScanner(
-                    controller: _scannerController,
-                    errorBuilder: (context, error, child) {
-                      return Container(
-                        color: Colors.black87,
-                        alignment: Alignment.center,
-                        padding: const EdgeInsets.all(12),
-                        child: const Column(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            Icon(Icons.videocam_off, color: Colors.amber, size: 28),
-                            SizedBox(height: 6),
-                            Text(
-                              'Camera permission required for scanner',
-                              style: TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.bold),
+              child: LayoutBuilder(
+                builder: (boxCtx, constraints) {
+                  const boxW = 220.0;
+                  const boxH = 95.0;
+                  final scanRect = Rect.fromCenter(
+                    center: Offset(constraints.maxWidth / 2, constraints.maxHeight / 2),
+                    width: boxW,
+                    height: boxH,
+                  );
+                  return Stack(
+                    children: [
+                      MobileScanner(
+                        controller: _scannerController,
+                        scanWindow: scanRect,
+                        errorBuilder: (context, error, child) {
+                          return Container(
+                            color: Colors.black87,
+                            alignment: Alignment.center,
+                            padding: const EdgeInsets.all(12),
+                            child: const Column(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                Icon(Icons.videocam_off, color: Colors.amber, size: 28),
+                                SizedBox(height: 6),
+                                Text(
+                                  'Camera permission required for scanner',
+                                  style: TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.bold),
+                                ),
+                                SizedBox(height: 4),
+                                Text(
+                                  'Please grant Camera permission in Settings, or use manual barcode / product search below.',
+                                  style: TextStyle(color: Colors.white70, fontSize: 11),
+                                  textAlign: TextAlign.center,
+                                ),
+                              ],
                             ),
-                            SizedBox(height: 4),
-                            Text(
-                              'Please grant Camera permission in Settings, or use manual barcode / product search below.',
-                              style: TextStyle(color: Colors.white70, fontSize: 11),
-                              textAlign: TextAlign.center,
+                          );
+                        },
+                        onDetect: (capture) {
+                          if (_isUserScannerLocked ||
+                              _isScanLocked ||
+                              DateTime.now().difference(_lastScannedTime).inMilliseconds < 2000) {
+                            return; // Ignore when locked or within 2-second buffer
+                          }
+                          final barcodes = capture.barcodes;
+                          for (final b in barcodes) {
+                            if (b.rawValue != null && b.rawValue!.trim().isNotEmpty) {
+                              _handleBarcode(b.rawValue!);
+                              break;
+                            }
+                          }
+                        },
+                      ),
+                      Center(
+                        child: Container(
+                          width: boxW,
+                          height: boxH,
+                          decoration: BoxDecoration(
+                            border: Border.all(
+                              color: _isUserScannerLocked ? Colors.amber : Colors.redAccent,
+                              width: 2,
                             ),
-                          ],
+                            borderRadius: BorderRadius.circular(8),
+                          ),
                         ),
-                      );
-                    },
-                    onDetect: (capture) {
-                      if (_isScanLocked || DateTime.now().difference(_lastScannedTime).inMilliseconds < 2000) {
-                        return; // Completely silent 2-second buffer/pause
-                      }
-                      final barcodes = capture.barcodes;
-                      for (final b in barcodes) {
-                        if (b.rawValue != null && b.rawValue!.trim().isNotEmpty) {
-                          _handleBarcode(b.rawValue!);
-                          break;
-                        }
-                      }
-                    },
-                  ),
-                  Center(
-                    child: Container(
-                      width: 220,
-                      height: 95,
-                      decoration: BoxDecoration(
-                        border: Border.all(color: Colors.redAccent, width: 2),
-                        borderRadius: BorderRadius.circular(8),
                       ),
-                    ),
-                  ),
-                  Positioned(
-                    bottom: 4,
-                    left: 0,
-                    right: 0,
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(vertical: 2),
-                      color: Colors.black54,
-                      child: const Text(
-                        'Align barcode inside red frame to scan',
-                        style: TextStyle(color: Colors.white, fontSize: 11),
-                        textAlign: TextAlign.center,
+                      if (_isUserScannerLocked)
+                        Container(
+                          color: Colors.black.withOpacity(0.45),
+                          alignment: Alignment.center,
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
+                            decoration: BoxDecoration(
+                              color: Colors.orange.shade900.withOpacity(0.92),
+                              borderRadius: BorderRadius.circular(20),
+                            ),
+                            child: const Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(Icons.lock, color: Colors.white, size: 16),
+                                SizedBox(width: 6),
+                                Text(
+                                  'SCANNER LOCKED • Tap Unlock',
+                                  style: TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.bold),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      Positioned(
+                        top: 6,
+                        right: 8,
+                        child: InkWell(
+                          onTap: () => setState(() => _isUserScannerLocked = !_isUserScannerLocked),
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                            decoration: BoxDecoration(
+                              color: _isUserScannerLocked ? Colors.orange.shade800 : Colors.green.shade700,
+                              borderRadius: BorderRadius.circular(18),
+                              border: Border.all(color: Colors.white70, width: 1),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(
+                                  _isUserScannerLocked ? Icons.lock : Icons.lock_open,
+                                  color: Colors.white,
+                                  size: 14,
+                                ),
+                                const SizedBox(width: 4),
+                                Text(
+                                  _isUserScannerLocked ? 'Locked (Unlock)' : 'Scan ON (Lock)',
+                                  style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.bold),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
                       ),
-                    ),
-                  ),
-                ],
+                      Positioned(
+                        bottom: 4,
+                        left: 0,
+                        right: 0,
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(vertical: 2),
+                          color: Colors.black54,
+                          child: Text(
+                            _isUserScannerLocked
+                                ? 'Scanner Locked — Aas-paas ke items scan nahi honge'
+                                : 'Align barcode inside red frame to scan',
+                            style: const TextStyle(color: Colors.white, fontSize: 11),
+                            textAlign: TextAlign.center,
+                          ),
+                        ),
+                      ),
+                    ],
+                  );
+                },
               ),
             ),
 
@@ -2084,13 +2157,16 @@ class _PosBillingScreenState extends State<PosBillingScreen> {
                             mainAxisAlignment: MainAxisAlignment.center,
                             children: [
                               Icon(Icons.qr_code_2, size: 16, color: _inputMode == 'barcode' ? Colors.white : Colors.black87),
-                              const SizedBox(width: 6),
-                              Text(
-                                'Type Barcode (Ghasa)',
-                                style: TextStyle(
-                                  fontSize: 11,
-                                  fontWeight: FontWeight.bold,
-                                  color: _inputMode == 'barcode' ? Colors.white : Colors.black87,
+                              const SizedBox(width: 4),
+                              Flexible(
+                                child: Text(
+                                  'Barcode (Ghasa)',
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.bold,
+                                    color: _inputMode == 'barcode' ? Colors.white : Colors.black87,
+                                  ),
                                 ),
                               ),
                             ],
@@ -2118,13 +2194,16 @@ class _PosBillingScreenState extends State<PosBillingScreen> {
                             mainAxisAlignment: MainAxisAlignment.center,
                             children: [
                               Icon(Icons.search, size: 16, color: _inputMode == 'name' ? Colors.white : Colors.black87),
-                              const SizedBox(width: 6),
-                              Text(
-                                'Search Name (Fata Packet)',
-                                style: TextStyle(
-                                  fontSize: 11,
-                                  fontWeight: FontWeight.bold,
-                                  color: _inputMode == 'name' ? Colors.white : Colors.black87,
+                              const SizedBox(width: 4),
+                              Flexible(
+                                child: Text(
+                                  'Search (Fata Packet)',
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.bold,
+                                    color: _inputMode == 'name' ? Colors.white : Colors.black87,
+                                  ),
                                 ),
                               ),
                             ],

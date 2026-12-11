@@ -109,55 +109,110 @@ class _AddEditProductScreenState extends State<AddEditProductScreen> {
   }
 
   void _openBarcodeScannerModal() {
+    final scannerCtrl = MobileScannerController(detectionSpeed: DetectionSpeed.normal);
+    bool isLocked = true;
+
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
       shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(16))),
-      builder: (ctx) => SizedBox(
-        height: 380,
-        child: Column(
-          children: [
-            AppBar(
-              title: const Text('Scan Company Packet Barcode'),
-              automaticallyImplyLeading: false,
-              actions: [
-                IconButton(icon: const Icon(Icons.close), onPressed: () => Navigator.pop(ctx)),
-              ],
-            ),
-            Expanded(
-              child: Stack(
-                children: [
-                  MobileScanner(
-                    onDetect: (capture) {
-                      final barcodes = capture.barcodes;
-                      for (final b in barcodes) {
-                        if (b.rawValue != null && b.rawValue!.isNotEmpty) {
-                          final code = b.rawValue!.trim();
-                          Navigator.pop(ctx);
-                          _barcodeController.text = code;
-                          _lookupBarcodeAndAutofill(code);
-                          break;
-                        }
-                      }
-                    },
-                  ),
-                  Center(
-                    child: Container(
-                      width: 240,
-                      height: 120,
-                      decoration: BoxDecoration(
-                        border: Border.all(color: Colors.redAccent, width: 2),
-                        borderRadius: BorderRadius.circular(8),
-                      ),
-                    ),
-                  ),
+      builder: (ctx) => StatefulBuilder(
+        builder: (modalCtx, setScannerState) => SizedBox(
+          height: 420,
+          child: Column(
+            children: [
+              AppBar(
+                title: const Text('Scan Packet Barcode', style: TextStyle(fontSize: 16)),
+                automaticallyImplyLeading: false,
+                actions: [
+                  IconButton(icon: const Icon(Icons.close), onPressed: () => Navigator.pop(ctx)),
                 ],
               ),
-            ),
-          ],
+              Expanded(
+                child: LayoutBuilder(
+                  builder: (boxCtx, constraints) {
+                    const boxW = 240.0;
+                    const boxH = 120.0;
+                    final scanRect = Rect.fromCenter(
+                      center: Offset(constraints.maxWidth / 2, constraints.maxHeight / 2),
+                      width: boxW,
+                      height: boxH,
+                    );
+                    return Stack(
+                      children: [
+                        MobileScanner(
+                          controller: scannerCtrl,
+                          scanWindow: scanRect,
+                          onDetect: (capture) {
+                            if (isLocked) return;
+                            final barcodes = capture.barcodes;
+                            for (final b in barcodes) {
+                              if (b.rawValue != null && b.rawValue!.isNotEmpty) {
+                                final code = b.rawValue!.trim();
+                                Navigator.pop(ctx);
+                                _barcodeController.text = code;
+                                _lookupBarcodeAndAutofill(code);
+                                break;
+                              }
+                            }
+                          },
+                        ),
+                        Center(
+                          child: Container(
+                            width: boxW,
+                            height: boxH,
+                            decoration: BoxDecoration(
+                              border: Border.all(
+                                color: isLocked ? Colors.amber : Colors.greenAccent,
+                                width: 2.5,
+                              ),
+                              borderRadius: BorderRadius.circular(8),
+                            ),
+                          ),
+                        ),
+                        if (isLocked)
+                          Center(
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                              decoration: BoxDecoration(
+                                color: Colors.black.withOpacity(0.65),
+                                borderRadius: BorderRadius.circular(20),
+                              ),
+                              child: const Text(
+                                '🔒 LOCKED • Aim Box & Tap Unlock',
+                                style: TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.bold),
+                              ),
+                            ),
+                          ),
+                      ],
+                    );
+                  },
+                ),
+              ),
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.fromLTRB(16, 10, 16, 14),
+                color: Colors.white,
+                child: FilledButton.icon(
+                  style: FilledButton.styleFrom(
+                    backgroundColor: isLocked ? Colors.green.shade700 : Colors.orange.shade800,
+                    padding: const EdgeInsets.symmetric(vertical: 12),
+                  ),
+                  icon: Icon(isLocked ? Icons.lock_open : Icons.lock),
+                  label: Text(
+                    isLocked ? '🔓 Unlock & Scan Barcode' : '🔒 Lock Scanner',
+                    style: const TextStyle(fontSize: 14, fontWeight: FontWeight.bold),
+                  ),
+                  onPressed: () => setScannerState(() => isLocked = !isLocked),
+                ),
+              ),
+            ],
+          ),
         ),
       ),
-    );
+    ).whenComplete(() {
+      scannerCtrl.dispose();
+    });
   }
 
   double get _costPrice => double.tryParse(_costPriceController.text) ?? 0.0;

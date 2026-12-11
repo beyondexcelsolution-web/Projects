@@ -1102,95 +1102,184 @@ class _PurchaseBillScannerScreenState extends State<PurchaseBillScannerScreen> {
   // CAMERA BARCODE SCANNER MODAL (FOR 1 PACKET PACKAGING BARCODE)
   // -------------------------------------------------------------
   void _openBarcodeScannerModal(Function(String) onBarcodeScanned) {
+    final scannerCtrl = MobileScannerController(
+      detectionSpeed: DetectionSpeed.normal,
+    );
+    bool isLocked = true; // Safe mode: User aligns red frame on exact packet, then taps Unlock to scan
+
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
       shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(16))),
-      builder: (ctx) => SizedBox(
-        height: 380,
-        child: Column(
-          children: [
-            AppBar(
-              title: const Text('Scan Company Packet Barcode', style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold)),
-              automaticallyImplyLeading: false,
-              actions: [
-                IconButton(icon: const Icon(Icons.close), onPressed: () => Navigator.pop(ctx)),
-              ],
-            ),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-              color: Colors.blue.shade50,
-              child: const Row(
-                children: [
-                  Icon(Icons.info_outline, size: 18, color: Colors.blue),
-                  SizedBox(width: 8),
-                  Expanded(
-                    child: Text(
-                      'Point camera at the barcode on 1 packet. This barcode applies to all units!',
-                      style: TextStyle(fontSize: 12, color: Colors.blue, fontWeight: FontWeight.bold),
+      builder: (ctx) => StatefulBuilder(
+        builder: (modalCtx, setScannerState) => SizedBox(
+          height: 440,
+          child: Column(
+            children: [
+              AppBar(
+                title: const Text('Scan Packet Barcode', style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold)),
+                automaticallyImplyLeading: false,
+                actions: [
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 8),
+                    child: FilledButton.icon(
+                      style: FilledButton.styleFrom(
+                        backgroundColor: isLocked ? Colors.orange.shade800 : Colors.green.shade700,
+                        padding: const EdgeInsets.symmetric(horizontal: 10),
+                      ),
+                      icon: Icon(isLocked ? Icons.lock : Icons.lock_open, size: 15),
+                      label: Text(
+                        isLocked ? 'Locked' : 'Scanning',
+                        style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold),
+                      ),
+                      onPressed: () => setScannerState(() => isLocked = !isLocked),
                     ),
                   ),
+                  IconButton(icon: const Icon(Icons.close), onPressed: () => Navigator.pop(ctx)),
                 ],
               ),
-            ),
-            Expanded(
-              child: Stack(
-                children: [
-                  MobileScanner(
-                    errorBuilder: (context, error, child) {
-                      return Container(
-                        color: Colors.black87,
-                        alignment: Alignment.center,
-                        padding: const EdgeInsets.all(16),
-                        child: const Column(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            Icon(Icons.videocam_off, color: Colors.amber, size: 32),
-                            SizedBox(height: 8),
-                            Text(
-                              'Camera permission required',
-                              style: TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.bold),
-                            ),
-                            SizedBox(height: 4),
-                            Text(
-                              'Please enable Camera permission in Settings, or type the barcode numbers manually.',
-                              style: TextStyle(color: Colors.white70, fontSize: 11),
-                              textAlign: TextAlign.center,
-                            ),
-                          ],
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                color: isLocked ? Colors.amber.shade50 : Colors.green.shade50,
+                child: Row(
+                  children: [
+                    Icon(
+                      isLocked ? Icons.lock_outline : Icons.qr_code_scanner,
+                      size: 18,
+                      color: isLocked ? Colors.orange.shade900 : Colors.green.shade800,
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        isLocked
+                            ? 'Safe Mode: Packet red box me set karke neeche UNLOCK dabayein (aas-paas ke packets scan nahi honge).'
+                            : 'Scanner Unlocked! Sirf red box ke andar wala barcode scan hoga.',
+                        style: TextStyle(
+                          fontSize: 11.5,
+                          color: isLocked ? Colors.orange.shade900 : Colors.green.shade900,
+                          fontWeight: FontWeight.w600,
                         ),
-                      );
-                    },
-                    onDetect: (capture) {
-                      final barcodes = capture.barcodes;
-                      for (final b in barcodes) {
-                        if (b.rawValue != null && b.rawValue!.isNotEmpty) {
-                          final code = b.rawValue!.trim();
-                          ScannerFeedbackService.playScanSuccess();
-                          Navigator.pop(ctx);
-                          onBarcodeScanned(code);
-                          break;
-                        }
-                      }
-                    },
-                  ),
-                  Center(
-                    child: Container(
-                      width: 240,
-                      height: 120,
-                      decoration: BoxDecoration(
-                        border: Border.all(color: Colors.redAccent, width: 2),
-                        borderRadius: BorderRadius.circular(8),
                       ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
-            ),
-          ],
+              Expanded(
+                child: LayoutBuilder(
+                  builder: (boxCtx, constraints) {
+                    const boxW = 240.0;
+                    const boxH = 120.0;
+                    final scanRect = Rect.fromCenter(
+                      center: Offset(constraints.maxWidth / 2, constraints.maxHeight / 2),
+                      width: boxW,
+                      height: boxH,
+                    );
+                    return Stack(
+                      children: [
+                        MobileScanner(
+                          controller: scannerCtrl,
+                          scanWindow: scanRect,
+                          errorBuilder: (context, error, child) {
+                            return Container(
+                              color: Colors.black87,
+                              alignment: Alignment.center,
+                              padding: const EdgeInsets.all(16),
+                              child: const Column(
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                children: [
+                                  Icon(Icons.videocam_off, color: Colors.amber, size: 32),
+                                  SizedBox(height: 8),
+                                  Text(
+                                    'Camera permission required',
+                                    style: TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.bold),
+                                  ),
+                                  SizedBox(height: 4),
+                                  Text(
+                                    'Please enable Camera permission in Settings, or type the barcode numbers manually.',
+                                    style: TextStyle(color: Colors.white70, fontSize: 11),
+                                    textAlign: TextAlign.center,
+                                  ),
+                                ],
+                              ),
+                            );
+                          },
+                          onDetect: (capture) {
+                            if (isLocked) return;
+                            final barcodes = capture.barcodes;
+                            for (final b in barcodes) {
+                              if (b.rawValue != null && b.rawValue!.isNotEmpty) {
+                                final code = b.rawValue!.trim();
+                                ScannerFeedbackService.playScanSuccess();
+                                Navigator.pop(ctx);
+                                onBarcodeScanned(code);
+                                break;
+                              }
+                            }
+                          },
+                        ),
+                        Center(
+                          child: Container(
+                            width: boxW,
+                            height: boxH,
+                            decoration: BoxDecoration(
+                              border: Border.all(
+                                color: isLocked ? Colors.amber : Colors.greenAccent,
+                                width: 2.5,
+                              ),
+                              borderRadius: BorderRadius.circular(8),
+                            ),
+                          ),
+                        ),
+                        if (isLocked)
+                          Center(
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                              decoration: BoxDecoration(
+                                color: Colors.black.withOpacity(0.65),
+                                borderRadius: BorderRadius.circular(20),
+                              ),
+                              child: const Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Icon(Icons.lock, color: Colors.amber, size: 16),
+                                  SizedBox(width: 6),
+                                  Text(
+                                    'LOCKED • Aim Box First',
+                                    style: TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.bold),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                      ],
+                    );
+                  },
+                ),
+              ),
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.fromLTRB(16, 10, 16, 14),
+                color: Colors.white,
+                child: FilledButton.icon(
+                  style: FilledButton.styleFrom(
+                    backgroundColor: isLocked ? Colors.green.shade700 : Colors.orange.shade800,
+                    padding: const EdgeInsets.symmetric(vertical: 13),
+                  ),
+                  icon: Icon(isLocked ? Icons.lock_open : Icons.lock),
+                  label: Text(
+                    isLocked ? '🔓 Unlock Scanner & Scan Now' : '🔒 Lock Scanner (Stop Scanning)',
+                    style: const TextStyle(fontSize: 14, fontWeight: FontWeight.bold),
+                  ),
+                  onPressed: () => setScannerState(() => isLocked = !isLocked),
+                ),
+              ),
+            ],
+          ),
         ),
       ),
-    );
+    ).whenComplete(() {
+      scannerCtrl.dispose();
+    });
   }
 
   // -------------------------------------------------------------

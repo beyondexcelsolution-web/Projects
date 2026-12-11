@@ -110,6 +110,88 @@ class _SettingsScreenState extends State<SettingsScreen> {
     }
   }
 
+  void _showShareInstallAppDialog() {
+    const apkUrl =
+        'https://raw.githubusercontent.com/beyondexcelsolution-web/Projects/main/KiranaStorePOS/installer_output/KiranaStore_Demo.apk';
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        title: const Row(
+          children: [
+            Icon(Icons.install_mobile, color: Colors.deepPurple),
+            SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                'Install on Staff / Other Phone',
+                style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+              ),
+            ),
+          ],
+        ),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Text(
+                'Phone-to-phone "Share App" ki jagah employee ke camera se ye QR scan karwayein ya WhatsApp link bhejein:',
+                style: TextStyle(fontSize: 12, color: Colors.black87),
+                textAlign: TextAlign.center,
+              ),
+              const SizedBox(height: 12),
+              Container(
+                padding: const EdgeInsets.all(10),
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(color: Colors.deepPurple.shade200),
+                ),
+                child: QrImageView(
+                  data: apkUrl,
+                  version: QrVersions.auto,
+                  size: 170,
+                ),
+              ),
+              const SizedBox(height: 10),
+              Container(
+                padding: const EdgeInsets.all(10),
+                decoration: BoxDecoration(
+                  color: Colors.amber.shade50,
+                  borderRadius: BorderRadius.circular(8),
+                  border: Border.all(color: Colors.amber.shade200),
+                ),
+                child: const Text(
+                  'Install Steps (Employee Phone):\n'
+                  '1. Purana Kirana POS app ho to pehle Uninstall karein.\n'
+                  '2. Download karke Open karein -> "Allow from this source" ON karein.\n'
+                  '3. Play Protect dikhe to "More details -> Install anyway" dabayein.',
+                  style: TextStyle(fontSize: 11, color: Colors.black87, height: 1.35),
+                ),
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Close'),
+          ),
+          FilledButton.icon(
+            style: FilledButton.styleFrom(backgroundColor: Colors.green.shade700),
+            icon: const Icon(Icons.share, size: 17),
+            label: const Text('WhatsApp Link'),
+            onPressed: () {
+              Share.share(
+                'Kirana Store POS App Download Link:\n$apkUrl\n\nInstall Steps:\n1. Agar purani app hai to uninstall karein\n2. Download karke "Allow unknown apps" ON karein\n3. Play Protect dikhe to "More details -> Install anyway" dabayein.',
+                subject: 'Kirana Store POS App Download',
+              );
+            },
+          ),
+        ],
+      ),
+    );
+  }
+
   void _showEditGoogleAccountDialog() {
     final emailCtrl = TextEditingController(text: _googleEmail);
     showDialog(
@@ -1720,6 +1802,42 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   ),
 
                   const SizedBox(height: 18),
+
+                  // SHARE / INSTALL APP ON ANOTHER OR STAFF PHONE CARD
+                  Card(
+                    elevation: 1.5,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                      side: BorderSide(color: Colors.deepPurple.shade200),
+                    ),
+                    color: Colors.deepPurple.shade50.withOpacity(0.35),
+                    child: ListTile(
+                      contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+                      leading: CircleAvatar(
+                        backgroundColor: Colors.deepPurple.shade700,
+                        child: const Icon(Icons.qr_code_2, color: Colors.white),
+                      ),
+                      title: const Text(
+                        'Install App on Staff / Another Phone',
+                        style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13.5),
+                      ),
+                      subtitle: const Text(
+                        'Direct QR & link se share karein (phone-to-phone "Share App" fail nahi hoga)',
+                        style: TextStyle(fontSize: 11),
+                      ),
+                      trailing: FilledButton(
+                        style: FilledButton.styleFrom(
+                          backgroundColor: Colors.deepPurple.shade700,
+                          visualDensity: VisualDensity.compact,
+                        ),
+                        onPressed: _showShareInstallAppDialog,
+                        child: const Text('Share App', style: TextStyle(fontSize: 11.5)),
+                      ),
+                      onTap: _showShareInstallAppDialog,
+                    ),
+                  ),
+
+                  const SizedBox(height: 14),
 
                   // APP UPDATES CARD (1-CLICK CLOUD UPDATE WITHOUT DATA LOSS)
                   Card(
