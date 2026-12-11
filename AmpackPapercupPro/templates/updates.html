@@ -1,0 +1,292 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>PaperCup Pro — Updates & Download Center</title>
+    <!-- Tailwind CSS CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Font Awesome Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&display=swap');
+        body { font-family: 'Plus Jakarta Sans', sans-serif; }
+    </style>
+</head>
+<body class="bg-slate-100 text-slate-800 min-h-screen flex flex-col antialiased">
+
+    <!-- Top Navigation Header -->
+    <header class="bg-white/90 backdrop-blur-md border-b border-slate-200 sticky top-0 z-40 shadow-xs">
+        <div class="max-w-6xl mx-auto px-4 py-3 flex items-center justify-between">
+            <div class="flex items-center space-x-3">
+                <a href="/" class="flex items-center space-x-3 hover:opacity-90 transition">
+                    <div class="w-10 h-10 rounded-xl bg-blue-600 flex items-center justify-center text-white text-xl shadow-md">
+                        <i class="fa-solid fa-mug-hot"></i>
+                    </div>
+                    <div>
+                        <div class="flex items-center space-x-2">
+                            <span class="text-base font-extrabold text-slate-900 tracking-tight">PaperCup<span class="text-blue-600">Pro</span></span>
+                            <span class="text-[10px] uppercase font-black px-2 py-0.5 rounded-full bg-blue-100 text-blue-700 tracking-wider">Update Center</span>
+                        </div>
+                        <p class="text-[11px] text-slate-500 font-semibold">Google Sheet Cloud Synchronization & Deployment</p>
+                    </div>
+                </a>
+            </div>
+
+            <div class="flex items-center space-x-2">
+                <!-- License Mode Badge -->
+                <div class="flex items-center space-x-1.5 px-3 py-1.5 rounded-xl text-xs font-black shadow-2xs border
+                    {% if license_info.mode == 'PROD' %}
+                        bg-emerald-50 text-emerald-800 border-emerald-300
+                    {% elif license_info.mode == 'SUSPENDED' %}
+                        bg-red-50 text-red-800 border-red-300
+                    {% else %}
+                        bg-amber-50 text-amber-800 border-amber-300
+                    {% endif %}">
+                    <i class="fa-solid {% if license_info.mode == 'PROD' %}fa-circle-check text-emerald-600{% elif license_info.mode == 'SUSPENDED' %}fa-circle-xmark text-red-600{% else %}fa-clock text-amber-600{% endif %}"></i>
+                    <span>{{ license_info.badge_text }}</span>
+                </div>
+
+                <a href="/" class="px-3.5 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-bold transition flex items-center space-x-1.5">
+                    <i class="fa-solid fa-arrow-left"></i>
+                    <span>Back to ERP</span>
+                </a>
+            </div>
+        </div>
+    </header>
+
+    <!-- Main Content Container -->
+    <main class="flex-1 max-w-4xl w-full mx-auto p-4 sm:p-6 space-y-6">
+
+        <!-- Status & Sync Header Banner -->
+        <div class="bg-gradient-to-r from-blue-900 via-indigo-900 to-slate-900 text-white rounded-3xl p-6 sm:p-8 shadow-xl relative overflow-hidden">
+            <div class="absolute -right-8 -bottom-8 text-white/5 text-9xl pointer-events-none">
+                <i class="fa-solid fa-cloud-arrow-down"></i>
+            </div>
+            
+            <div class="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-6">
+                <div class="space-y-2">
+                    <div class="inline-flex items-center space-x-2 px-3 py-1 rounded-full bg-white/10 backdrop-blur-xs border border-white/20 text-xs font-bold text-blue-200">
+                        <span class="w-2 h-2 rounded-full {% if cloud_cfg.online %}bg-emerald-400 animate-pulse{% else %}bg-amber-400{% endif %}"></span>
+                        <span>Google Sheet Link: {% if cloud_cfg.online %}Online & Synced{% else %}Offline Cache{% endif %}</span>
+                    </div>
+                    <h1 class="text-2xl sm:text-3xl font-black tracking-tight">Software Updates & Download Page</h1>
+                    <p class="text-xs sm:text-sm text-slate-300 font-medium max-w-xl">
+                        Naye features aur updates yahan automatically push hote hain. Aap direct yahan se naya version download kar sakte hain.
+                    </p>
+                </div>
+
+                <div class="flex flex-col sm:flex-row gap-2 self-start md:self-auto">
+                    <button onclick="triggerSync()" id="syncBtn" class="px-4 py-2.5 bg-white/15 hover:bg-white/25 border border-white/20 text-white rounded-xl text-xs font-bold flex items-center justify-center space-x-2 transition cursor-pointer">
+                        <i class="fa-solid fa-arrows-rotate" id="syncIcon"></i>
+                        <span>Check for Updates</span>
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <!-- Version Status & Action Cards -->
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+            
+            <!-- Current Installed Version -->
+            <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-xs space-y-2">
+                <div class="flex items-center justify-between text-slate-500 text-xs font-bold">
+                    <span>INSTALLED VERSION</span>
+                    <i class="fa-solid fa-laptop-code text-blue-600"></i>
+                </div>
+                <div class="text-2xl font-black text-slate-900">v{{ cloud_cfg.current_version_name }}</div>
+                <div class="text-[11px] text-slate-500 font-semibold">Build #{{ cloud_cfg.current_version_code }} on this PC</div>
+            </div>
+
+            <!-- Cloud Version from Google Sheet -->
+            <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-xs space-y-2">
+                <div class="flex items-center justify-between text-slate-500 text-xs font-bold">
+                    <span>LATEST CLOUD VERSION</span>
+                    <i class="fa-solid fa-cloud text-indigo-600"></i>
+                </div>
+                <div class="text-2xl font-black text-slate-900">v{{ cloud_cfg.remote_version_name }}</div>
+                <div class="text-[11px] text-slate-500 font-semibold">Build #{{ cloud_cfg.remote_version_code }} in Google Sheet</div>
+            </div>
+
+            <!-- License Status -->
+            <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-xs space-y-2">
+                <div class="flex items-center justify-between text-slate-500 text-xs font-bold">
+                    <span>LICENSE CONTROL</span>
+                    <i class="fa-solid fa-shield-halved text-emerald-600"></i>
+                </div>
+                <div class="text-xl font-black {% if license_info.mode == 'PROD' %}text-emerald-700{% elif license_info.mode == 'SUSPENDED' %}text-red-700{% else %}text-amber-700{% endif %}">
+                    {{ license_info.mode }}
+                </div>
+                <div class="text-[11px] text-slate-500 font-semibold">Client ID: {{ cloud_cfg.client_id }} ({{ cloud_cfg.expiry_date }})</div>
+            </div>
+
+        </div>
+
+        <!-- Main Update & Download Call-to-Action -->
+        {% if cloud_cfg.has_update %}
+        <div class="bg-emerald-50 border-2 border-emerald-400 rounded-3xl p-6 sm:p-8 space-y-5 shadow-md">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                <div class="space-y-1">
+                    <div class="inline-flex items-center space-x-1.5 px-3 py-1 rounded-full bg-emerald-600 text-white text-[11px] font-black uppercase tracking-wider">
+                        <i class="fa-solid fa-sparkles"></i>
+                        <span>New Version Available: v{{ cloud_cfg.remote_version_name }}</span>
+                    </div>
+                    <h2 class="text-xl sm:text-2xl font-black text-emerald-950">Update Download Ready!</h2>
+                    <p class="text-xs text-emerald-800 font-semibold">
+                        Aapke application ka naya version ready hai. Niche click karke download karein:
+                    </p>
+                </div>
+
+                <div class="flex flex-col sm:flex-row gap-3">
+                    {% if cloud_cfg.download_url %}
+                    <a href="{{ cloud_cfg.download_url }}" target="_blank" class="px-6 py-3.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-2xl font-black text-sm flex items-center justify-center space-x-2 shadow-lg shadow-emerald-600/25 transition">
+                        <i class="fa-solid fa-download"></i>
+                        <span>Download Update (v{{ cloud_cfg.remote_version_name }})</span>
+                    </a>
+                    {% else %}
+                    <div class="px-4 py-3 bg-amber-100 text-amber-900 border border-amber-300 rounded-2xl text-xs font-bold text-center">
+                        <i class="fa-solid fa-circle-info"></i> Update notified. Download URL will be active shortly.
+                    </div>
+                    {% endif %}
+                </div>
+            </div>
+        </div>
+        {% else %}
+        <div class="bg-white border border-slate-200 rounded-3xl p-6 sm:p-7 flex flex-col sm:flex-row items-center justify-between gap-4 shadow-xs">
+            <div class="flex items-center space-x-4">
+                <div class="w-12 h-12 rounded-2xl bg-emerald-100 text-emerald-600 flex items-center justify-center text-xl shrink-0">
+                    <i class="fa-solid fa-circle-check"></i>
+                </div>
+                <div>
+                    <h3 class="text-base font-extrabold text-slate-900">Aapka App Poori Tarah Up-To-Date Hai!</h3>
+                    <p class="text-xs text-slate-500 font-semibold mt-0.5">Aap version v{{ cloud_cfg.current_version_name }} chala rahe hain. Saare costing formulas aur master settings latest hain.</p>
+                </div>
+            </div>
+            
+            {% if cloud_cfg.download_url %}
+            <a href="{{ cloud_cfg.download_url }}" target="_blank" class="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-bold flex items-center space-x-1.5 transition">
+                <i class="fa-solid fa-download"></i>
+                <span>Re-download Setup</span>
+            </a>
+            {% endif %}
+        </div>
+        {% endif %}
+
+        <!-- Release Notes / Changelog List (Client Requirement: "jisme isko pura list me mile ki kya changes aa raha hai") -->
+        <div class="bg-white rounded-3xl border border-slate-200 p-6 sm:p-7 space-y-4 shadow-xs">
+            <div class="flex items-center justify-between pb-3 border-b border-slate-200">
+                <div class="space-y-0.5">
+                    <h2 class="text-lg font-black text-slate-900 flex items-center space-x-2">
+                        <i class="fa-solid fa-clipboard-list text-blue-600"></i>
+                        <span>Detailed Changelog & New Features List</span>
+                    </h2>
+                    <p class="text-xs text-slate-500 font-semibold">Yeh saari updates is version mein shamil hain:</p>
+                </div>
+                <span class="text-xs font-bold px-3 py-1 rounded-full bg-blue-50 text-blue-700 border border-blue-200">
+                    v{{ cloud_cfg.remote_version_name }}
+                </span>
+            </div>
+
+            <!-- Changelog Items List -->
+            <div class="space-y-3 pt-2">
+                {% if cloud_cfg.release_notes and cloud_cfg.release_notes|length > 0 %}
+                    {% for note in cloud_cfg.release_notes %}
+                    <div class="flex items-start space-x-3 p-3.5 bg-slate-50 hover:bg-blue-50/50 rounded-2xl border border-slate-200 transition">
+                        <div class="w-6 h-6 rounded-lg bg-blue-600 text-white flex items-center justify-center text-xs shrink-0 mt-0.5">
+                            <i class="fa-solid fa-check"></i>
+                        </div>
+                        <div class="text-xs sm:text-sm font-bold text-slate-800 leading-relaxed">
+                            {{ note }}
+                        </div>
+                    </div>
+                    {% endfor %}
+                {% else %}
+                    <div class="text-xs text-slate-500 font-semibold p-4 text-center bg-slate-50 rounded-2xl border border-slate-200">
+                        No specific release notes provided in Google Sheet.
+                    </div>
+                {% endif %}
+            </div>
+        </div>
+
+        <!-- 3-Step Installation Guide -->
+        <div class="bg-white rounded-3xl border border-slate-200 p-6 sm:p-7 space-y-4 shadow-xs">
+            <h3 class="text-sm font-black text-slate-900 uppercase tracking-wider flex items-center space-x-2">
+                <i class="fa-solid fa-circle-question text-indigo-600"></i>
+                <span>Naya Version Kaise Install Karein? (3 Easy Steps)</span>
+            </h3>
+
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-4 pt-1">
+                <div class="p-4 bg-slate-50 rounded-2xl border border-slate-200 space-y-1.5">
+                    <div class="w-7 h-7 rounded-full bg-blue-100 text-blue-700 font-black flex items-center justify-center text-xs">1</div>
+                    <h4 class="text-xs font-extrabold text-slate-900">Download Setup</h4>
+                    <p class="text-[11px] text-slate-600 font-semibold">Upar diye gaye Download button par click karein aur setup file save karein.</p>
+                </div>
+
+                <div class="p-4 bg-slate-50 rounded-2xl border border-slate-200 space-y-1.5">
+                    <div class="w-7 h-7 rounded-full bg-blue-100 text-blue-700 font-black flex items-center justify-center text-xs">2</div>
+                    <h4 class="text-xs font-extrabold text-slate-900">Run Installer</h4>
+                    <p class="text-[11px] text-slate-600 font-semibold">Setup file open karke 'Next' click karein. Existing PaperCup Pro band rakhein.</p>
+                </div>
+
+                <div class="p-4 bg-slate-50 rounded-2xl border border-slate-200 space-y-1.5">
+                    <div class="w-7 h-7 rounded-full bg-blue-100 text-blue-700 font-black flex items-center justify-center text-xs">3</div>
+                    <h4 class="text-xs font-extrabold text-slate-900">Launch & Enjoy</h4>
+                    <p class="text-[11px] text-slate-600 font-semibold">App open karein. Aapka pura purana data aur masters 100% surakshit rahenge.</p>
+                </div>
+            </div>
+        </div>
+
+        <!-- Google Sheet Remote Control Information -->
+        <div class="p-4 bg-blue-50/60 rounded-2xl border border-blue-200 text-xs text-slate-600 font-semibold flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div class="flex items-center space-x-2.5">
+                <i class="fa-solid fa-table text-blue-600 text-base"></i>
+                <span>Cloud Control: Google Sheet row <b>{{ cloud_cfg.client_id }}</b> se Demo/Prod aur updates manage hoti hain.</span>
+            </div>
+            <div class="text-[11px] text-slate-500 font-bold">
+                Last Synced: {{ cloud_cfg.last_checked }}
+            </div>
+        </div>
+
+    </main>
+
+    <!-- Toast Notification Container -->
+    <div id="toast" class="fixed bottom-6 right-6 z-50 transform transition-all duration-300 translate-y-20 opacity-0 pointer-events-none">
+        <div class="bg-slate-900 text-white px-5 py-3 rounded-2xl shadow-2xl flex items-center space-x-3 text-xs font-bold border border-slate-700">
+            <i class="fa-solid fa-circle-check text-emerald-400"></i>
+            <span id="toastMsg">Synced successfully</span>
+        </div>
+    </div>
+
+    <script>
+        async function triggerSync() {
+            const btn = document.getElementById('syncBtn');
+            const icon = document.getElementById('syncIcon');
+            icon.classList.add('fa-spin');
+            btn.disabled = true;
+
+            try {
+                const res = await fetch('/api/cloud-sync', { method: 'POST' });
+                const data = await res.json();
+                showToast(data.message || 'Synced with Google Sheet successfully!');
+                setTimeout(() => {
+                    window.location.reload();
+                }, 1000);
+            } catch (err) {
+                showToast('Sync failed: Could not connect to Google Sheet.');
+            } finally {
+                icon.classList.remove('fa-spin');
+                btn.disabled = false;
+            }
+        }
+
+        function showToast(msg) {
+            const toast = document.getElementById('toast');
+            document.getElementById('toastMsg').innerText = msg;
+            toast.classList.remove('translate-y-20', 'opacity-0', 'pointer-events-none');
+            setTimeout(() => {
+                toast.classList.add('translate-y-20', 'opacity-0', 'pointer-events-none');
+            }, 3000);
+        }
+    </script>
+</body>
+</html>
