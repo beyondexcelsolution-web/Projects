@@ -10,7 +10,9 @@ import '../../services/trial_service.dart';
 import '../../state/app_session.dart';
 import 'admin_settings_screen.dart';
 import 'app_update_screen.dart';
+import 'approval_queue_screen.dart';
 import 'backup_restore_screen.dart';
+import 'client_site_screen.dart';
 import 'employee_form_screen.dart';
 import 'employee_search_screen.dart';
 import 'left_employee_screen.dart';
@@ -143,11 +145,49 @@ class _DashboardScreenState extends State<DashboardScreen> {
       if (user.canEntryNew)
         _ModuleItem(
           title: 'Entry New Employee',
-          subtitle: 'Bio-data, KYC docs & auto ID (${settings.idPrefix}...)',
+          subtitle: 'Bio-data, Client/Site & KYC -> Submit for Approval',
           icon: Icons.person_add_alt_1_rounded,
           color: AppTheme.primaryNavy,
           bg: const Color(0xFFDBEAFE),
           onTap: () => _navigate(EmployeeFormScreen(session: widget.session)),
+        ),
+      if (user.canApproveEmployees)
+        _ModuleItem(
+          title: 'Employee Approvals',
+          subtitle: stats.pendingApprovals > 0
+              ? '${stats.pendingApprovals} pending review • Duplicate check & ID gen'
+              : 'Review submissions, check duplicates & approve',
+          icon: Icons.fact_check_outlined,
+          color: stats.pendingApprovals > 0
+              ? AppTheme.warningAmber
+              : AppTheme.primaryNavy,
+          bg: stats.pendingApprovals > 0
+              ? AppTheme.warningBg
+              : const Color(0xFFDBEAFE),
+          onTap: () => _navigate(ApprovalQueueScreen(session: widget.session)),
+        )
+      else if (user.canEntryNew)
+        _ModuleItem(
+          title: 'My Submissions & IDs',
+          subtitle: 'Track Admin approval status & generated IDs',
+          icon: Icons.assignment_turned_in_outlined,
+          color: AppTheme.primaryBlue,
+          bg: const Color(0xFFE0E7FF),
+          onTap: () => _navigate(
+            ApprovalQueueScreen(
+              session: widget.session,
+              mySubmissionsOnly: true,
+            ),
+          ),
+        ),
+      if (user.canManageClients)
+        _ModuleItem(
+          title: 'Add / Edit Client & Site',
+          subtitle: 'Company-wise Clients, Banks & Client-wise Sites',
+          icon: Icons.domain_add_outlined,
+          color: const Color(0xFF0F766E),
+          bg: const Color(0xFFCCFBF1),
+          onTap: () => _navigate(ClientSiteScreen(session: widget.session)),
         ),
       if (user.canUpdateEmployee)
         _ModuleItem(
@@ -442,13 +482,13 @@ class _DashboardScreenState extends State<DashboardScreen> {
               children: [
                 Expanded(
                   child: _MiniKpiCard(
-                    label: 'Certs Alert (6m)',
-                    value: '${stats.expiringOrInvalidCerts}',
-                    icon: Icons.verified_user_outlined,
-                    color: stats.expiringOrInvalidCerts > 0
+                    label: 'Pending Approval',
+                    value: '${stats.pendingApprovals}',
+                    icon: Icons.hourglass_top_rounded,
+                    color: stats.pendingApprovals > 0
                         ? AppTheme.warningAmber
                         : AppTheme.successGreen,
-                    bg: stats.expiringOrInvalidCerts > 0
+                    bg: stats.pendingApprovals > 0
                         ? AppTheme.warningBg
                         : AppTheme.successBg,
                   ),

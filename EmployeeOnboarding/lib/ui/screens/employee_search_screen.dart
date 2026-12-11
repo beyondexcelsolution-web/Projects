@@ -136,15 +136,21 @@ class _EmployeeSearchScreenState extends State<EmployeeSearchScreen> {
               ],
             ),
             const Divider(height: 24),
+            _infoRow('Entered By', '@${emp.createdBy}'),
+            if (emp.companyName.isNotEmpty)
+              _infoRow('Company', emp.companyName),
+            if (emp.clientName.isNotEmpty || emp.siteName.isNotEmpty)
+              _infoRow('Client / Site', '${emp.clientName} / ${emp.siteName}'),
             _infoRow('Mobile', emp.mobileNumber),
             _infoRow('Aadhar', emp.aadharNumber),
             _infoRow('DOB / Age',
                 '${SecurityUtils.formatDisplayDate(emp.dob)} (${emp.age} yrs)'),
             _infoRow('Father Name', emp.fatherName),
+            _infoRow('EPF UAN / EPF No', '${emp.epfUan} / ${emp.epfNo}'),
             _infoRow('Nominee',
                 '${emp.nomineeName} (${emp.nomineeRelation}) - ${emp.nomineeMobile}'),
-            _infoRow('Bank',
-                '${emp.bankName} • ${emp.bankAccountNo} (${emp.bankIfsc})'),
+            _infoRow('Bank & UPI',
+                '${emp.bankName} • ${emp.bankAccountNo} (${emp.bankIfsc})${emp.upiId.isNotEmpty ? ' • UPI: ${emp.upiId}' : ''}'),
             _infoRow(
               'Medical Valid',
               SecurityUtils.isWithinSixMonths(emp.medicalIssuedDate)

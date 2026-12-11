@@ -1,16 +1,17 @@
 {
-    "app_name":  "PG Corporate HR Onboarding",
-    "version":  "1.0.1",
-    "version_code":  2,
-    "release_date":  "06-Dec-2026",
+    "app_name":  "PROBITY GROUP - Operations",
+    "version":  "1.0.2",
+    "version_code":  3,
+    "release_date":  "11-Dec-2026",
     "changes":  [
-                    "Added 15-Day Client Demo Trial mode with countdown banner",
-                    "Automatic lock screen after 15 days with safe data preservation \u0026 ZIP backup export",
-                    "Instant Activation Key support (unlock unlimited full version or extend demo without losing data)",
-                    "Clock-rollback tamper protection for client demo evaluation",
-                    "Seamless in-place upgrade from v1.0.0 with automatic pre-update backup"
+                    "Admin Approval Queue: User submissions wait for Admin approval before ID generation \u0026 track Entered By user",
+                    "Duplicate Aadhaar Control: Flags duplicate Aadhaar errors in Admin Approval Queue so duplicates can be rejected",
+                    "Multi-Company Profiles (Add +) with per-company Logo, Branches \u0026 Bank details using shared PG ID format",
+                    "Company-wise Clients \u0026 Client-wise Sites (Add / Edit Client \u0026 Site module + cascading dropdowns in Onboarding)",
+                    "Reports Upgrade: Company selector for ID Card \u0026 Bio-Data PDFs + All Employees Data (PDF \u0026 Excel .xlsx export)",
+                    "User Portal Updates: PROBITY GROUP Operations branding, Present Address first (Area/Village*), 2-of-4 References*, EPF No, UPI ID, optional Medical/BGV, Half-size Photo \u0026 Full Review"
                 ],
     "download_url":  "https://raw.githubusercontent.com/beyondexcelsolution-web/Projects/main/EmployeeOnboarding/installer_output/Corporate_HR_Onboarding.apk",
-    "filesize_bytes":  26257706,
-    "filesize_mb":  "25 MB"
+    "filesize_bytes":  26547161,
+    "filesize_mb":  "25.3 MB"
 }

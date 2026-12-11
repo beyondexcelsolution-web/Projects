@@ -5,6 +5,8 @@ import 'package:printing/printing.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/utils/security_utils.dart';
 import '../../data/db/app_database.dart';
+import '../../data/models/client_site.dart';
+import '../../data/models/company_profile.dart';
 import '../../data/models/employee.dart';
 import '../../data/models/master_option.dart';
 import '../../services/attachment_service.dart';
@@ -36,9 +38,11 @@ class _EmployeeFormScreenState extends State<EmployeeFormScreen> {
   bool _loadingMasters = true;
   bool _saving = false;
   late String _draftFolderKey;
-  String _previewId = '';
 
-  // Master lists
+  // Master lists & Company / Client / Site cascades
+  List<CompanyProfile> _companies = [];
+  List<ClientRecord> _clients = [];
+  List<ClientSite> _allSites = [];
   List<String> _religions = [];
   List<String> _bloodGroups = [];
   List<String> _motherTongues = [];
@@ -46,6 +50,10 @@ class _EmployeeFormScreenState extends State<EmployeeFormScreen> {
   List<String> _relations = [];
   List<String> _designations = [];
   List<String> _leavingReasons = [];
+
+  int? _companyId;
+  int? _clientId;
+  int? _siteId;
 
   // Step 1: Personal
   final _nameCtrl = TextEditingController();
@@ -69,10 +77,10 @@ class _EmployeeFormScreenState extends State<EmployeeFormScreen> {
   String _bloodGroup = '';
   String _designation = '';
 
-  // Step 2: Addresses
-  bool _samePresentAddress = false;
-  late _AddressControllers _permCtrls;
+  // Step 2: Addresses (Point 18 = Present Address FIRST, Point 19 = Permanent Address)
+  bool _samePermanentAsPresent = false;
   late _AddressControllers _presCtrls;
+  late _AddressControllers _permCtrls;
 
   // Step 3: Work Experience (1-4) & Nominee
   late List<_WorkExpControllers> _expCtrls;
@@ -83,7 +91,7 @@ class _EmployeeFormScreenState extends State<EmployeeFormScreen> {
   String _nomineeDob = '';
   final _nomineeMobileCtrl = TextEditingController();
 
-  // Step 4: References, Statutory, Insurance & Bank
+  // Step 4: References (Any 2 must*), Statutory (+ EPF No), Insurance & Bank (+ UPI)
   final _fam1NameCtrl = TextEditingController();
   String _fam1Rel = '';
   final _fam1MobCtrl = TextEditingController();
@@ -97,7 +105,8 @@ class _EmployeeFormScreenState extends State<EmployeeFormScreen> {
   final _friendMobCtrl = TextEditingController();
   final _friendAddrCtrl = TextEditingController();
 
-  final _epfCtrl = TextEditingController();
+  final _epfUanCtrl = TextEditingController();
+  final _epfNoCtrl = TextEditingController();
   final _esiCtrl = TextEditingController();
   final _insCompCtrl = TextEditingController();
   final _insNoCtrl = TextEditingController();
@@ -107,8 +116,9 @@ class _EmployeeFormScreenState extends State<EmployeeFormScreen> {
   final _bankHolderCtrl = TextEditingController();
   final _bankIfscCtrl = TextEditingController();
   final _bankBranchCtrl = TextEditingController();
+  final _upiCtrl = TextEditingController();
 
-  // Step 5: Medical, BGV & Attachments
+  // Step 5: Medical, BGV (now optional!) & Attachments
   String _medicalDate = '';
   String _bgvDate = '';
   Map<String, EmployeeAttachment> _attachments = {};
@@ -125,8 +135,8 @@ class _EmployeeFormScreenState extends State<EmployeeFormScreen> {
   @override
   void initState() {
     super.initState();
-    _permCtrls = _AddressControllers();
     _presCtrls = _AddressControllers();
+    _permCtrls = _AddressControllers();
     _expCtrls = List.generate(4, (i) => _WorkExpControllers(i + 1));
     _draftFolderKey = widget.existingEmployee?.employeeId ??
         'draft_${DateTime.now().millisecondsSinceEpoch}';
@@ -134,6 +144,9 @@ class _EmployeeFormScreenState extends State<EmployeeFormScreen> {
   }
 
   Future<void> _initData() async {
+    final companies = await _db.getAllCompanyProfiles();
+    final clients = await _db.getClients();
+    final sites = await _db.getSites();
     final religions = await _db.getMasterOptions(MasterCategories.religion);
     final bloods = await _db.getMasterOptions(MasterCategories.bloodGroup);
     final tongues = await _db.getMasterOptions(MasterCategories.motherTongue);
@@ -141,11 +154,15 @@ class _EmployeeFormScreenState extends State<EmployeeFormScreen> {
     final rels = await _db.getMasterOptions(MasterCategories.relation);
     final desigs = await _db.getMasterOptions(MasterCategories.designation);
     final reasons = await _db.getMasterOptions(MasterCategories.leavingReason);
-    final nextId = widget.existingEmployee?.employeeId ??
-        await _db.previewNextEmployeeId();
 
     if (!mounted) return;
     setState(() {
+      _companies = companies;
+      _clients = clients;
+      _allSites = sites;
+      if (companies.isNotEmpty && _companyId == null) {
+        _companyId = companies.first.id;
+      }
       _religions = religions.map((e) => e.label).toList();
       _bloodGroups = bloods.map((e) => e.label).toList();
       _motherTongues = tongues.map((e) => e.label).toList();
@@ -153,7 +170,6 @@ class _EmployeeFormScreenState extends State<EmployeeFormScreen> {
       _relations = rels.map((e) => e.label).toList();
       _designations = desigs.map((e) => e.label).toList();
       _leavingReasons = reasons.map((e) => e.label).toList();
-      _previewId = nextId;
       _loadingMasters = false;
     });
 
@@ -165,6 +181,10 @@ class _EmployeeFormScreenState extends State<EmployeeFormScreen> {
   }
 
   void _populateFromEmployee(Employee emp) {
+    _companyId = emp.companyId ?? (_companies.isNotEmpty ? _companies.first.id : null);
+    _clientId = emp.clientId;
+    _siteId = emp.siteId;
+
     _nameCtrl.text = emp.fullName;
     _gender = emp.gender;
     _maritalStatus = emp.maritalStatus;
@@ -186,9 +206,9 @@ class _EmployeeFormScreenState extends State<EmployeeFormScreen> {
     _idMark2Ctrl.text = emp.identificationMark2;
     _designation = emp.designation;
 
-    _samePresentAddress = emp.samePresentAddress;
-    _permCtrls.fill(emp.permanentAddress);
+    _samePermanentAsPresent = emp.samePresentAddress;
     _presCtrls.fill(emp.presentAddress);
+    _permCtrls.fill(emp.permanentAddress);
 
     for (final exp in emp.workExperiences) {
       final idx = exp.slotIndex - 1;
@@ -219,7 +239,8 @@ class _EmployeeFormScreenState extends State<EmployeeFormScreen> {
     _friendMobCtrl.text = emp.friendMobile;
     _friendAddrCtrl.text = emp.friendAddress;
 
-    _epfCtrl.text = emp.epfUan;
+    _epfUanCtrl.text = emp.epfUan;
+    _epfNoCtrl.text = emp.epfNo;
     _esiCtrl.text = emp.esiNumber;
     _insCompCtrl.text = emp.insuranceCompany;
     _insNoCtrl.text = emp.insuranceNumber;
@@ -230,6 +251,7 @@ class _EmployeeFormScreenState extends State<EmployeeFormScreen> {
     _bankHolderCtrl.text = emp.bankHolderName;
     _bankIfscCtrl.text = emp.bankIfsc;
     _bankBranchCtrl.text = emp.bankBranch;
+    _upiCtrl.text = emp.upiId;
 
     _medicalDate = emp.medicalIssuedDate;
     _bgvDate = emp.bgvIssuedDate;
@@ -250,8 +272,8 @@ class _EmployeeFormScreenState extends State<EmployeeFormScreen> {
     _weightCtrl.dispose();
     _idMark1Ctrl.dispose();
     _idMark2Ctrl.dispose();
-    _permCtrls.dispose();
     _presCtrls.dispose();
+    _permCtrls.dispose();
     for (final e in _expCtrls) {
       e.dispose();
     }
@@ -268,7 +290,8 @@ class _EmployeeFormScreenState extends State<EmployeeFormScreen> {
     _friendNameCtrl.dispose();
     _friendMobCtrl.dispose();
     _friendAddrCtrl.dispose();
-    _epfCtrl.dispose();
+    _epfUanCtrl.dispose();
+    _epfNoCtrl.dispose();
     _esiCtrl.dispose();
     _insCompCtrl.dispose();
     _insNoCtrl.dispose();
@@ -277,6 +300,7 @@ class _EmployeeFormScreenState extends State<EmployeeFormScreen> {
     _bankHolderCtrl.dispose();
     _bankIfscCtrl.dispose();
     _bankBranchCtrl.dispose();
+    _upiCtrl.dispose();
     super.dispose();
   }
 
@@ -286,6 +310,54 @@ class _EmployeeFormScreenState extends State<EmployeeFormScreen> {
   int get _optionalAttachedCount => DocumentKeys.optionalSupportingKeys
       .where((k) => _attachments.containsKey(k))
       .length;
+
+  int get _filledReferenceCount {
+    int count = 0;
+    if (_fam1NameCtrl.text.trim().isNotEmpty &&
+        SecurityUtils.isValidMobile(_fam1MobCtrl.text)) {
+      count++;
+    }
+    if (_fam2NameCtrl.text.trim().isNotEmpty &&
+        SecurityUtils.isValidMobile(_fam2MobCtrl.text)) {
+      count++;
+    }
+    if (_neighbourNameCtrl.text.trim().isNotEmpty &&
+        SecurityUtils.isValidMobile(_neighbourMobCtrl.text)) {
+      count++;
+    }
+    if (_friendNameCtrl.text.trim().isNotEmpty &&
+        SecurityUtils.isValidMobile(_friendMobCtrl.text)) {
+      count++;
+    }
+    return count;
+  }
+
+  List<ClientRecord> get _filteredClients {
+    if (_companyId == null) return _clients;
+    final matching =
+        _clients.where((c) => c.companyId == _companyId).toList();
+    return matching.isNotEmpty ? matching : _clients;
+  }
+
+  List<ClientSite> get _filteredSites {
+    if (_clientId == null) return [];
+    return _allSites.where((s) => s.clientId == _clientId).toList();
+  }
+
+  String _selectedCompanyName() {
+    final m = _companies.where((c) => c.id == _companyId).toList();
+    return m.isNotEmpty ? m.first.companyName : '';
+  }
+
+  String _selectedClientName() {
+    final m = _clients.where((c) => c.id == _clientId).toList();
+    return m.isNotEmpty ? m.first.clientName : '';
+  }
+
+  String _selectedSiteName() {
+    final m = _allSites.where((s) => s.id == _siteId).toList();
+    return m.isNotEmpty ? m.first.unitName : '';
+  }
 
   String? _validateCurrentStep(int step) {
     final formState = _formKeys[step].currentState;
@@ -298,19 +370,17 @@ class _EmployeeFormScreenState extends State<EmployeeFormScreen> {
       if (_motherTongue.isEmpty) return 'Please select Mother Tongue.';
     } else if (step == 2) {
       if (_nomineeDob.isEmpty) return 'Please select Nominee Date of Birth.';
+    } else if (step == 3) {
+      if (_filledReferenceCount < 2) {
+        return 'At least 2 Reference Contacts (Name + 10-digit Mobile) are required (Point 25). Currently: $_filledReferenceCount/2.';
+      }
     } else if (step == 4) {
       if (!_attachments.containsKey(DocumentKeys.employeePhoto)) {
-        return 'Employee Photo* is mandatory.';
+        return 'Employee Half size Photo (for ID Card)* is mandatory.';
       }
       if (!_attachments.containsKey(DocumentKeys.aadharFront) ||
           !_attachments.containsKey(DocumentKeys.aadharBack)) {
         return 'Both Aadhar Card Frontside* & Backside* are mandatory.';
-      }
-      if (!_attachments.containsKey(DocumentKeys.medicalCert)) {
-        return 'Medical Certificate Attachment* is mandatory.';
-      }
-      if (!_attachments.containsKey(DocumentKeys.bgvCert)) {
-        return 'Police (BGV) Verification Attachment* is mandatory.';
       }
       if (_optionalAttachedCount < 2) {
         return 'At least 2 supporting documents are required (Item 32). Currently attached: $_optionalAttachedCount/2.';
@@ -321,7 +391,9 @@ class _EmployeeFormScreenState extends State<EmployeeFormScreen> {
 
   List<String> _validateAllBeforeSubmit() {
     final errors = <String>[];
-    if (_nameCtrl.text.trim().isEmpty) errors.add('Employee Name* missing');
+    if (_nameCtrl.text.trim().isEmpty) {
+      errors.add('Employee Full Name (as per Aadhar Card)* missing');
+    }
     if (_fatherCtrl.text.trim().isEmpty) errors.add('Father\'s Name* missing');
     if (_needsHusbandName && _husbandCtrl.text.trim().isEmpty) {
       errors.add('Husband\'s Name* required (Female & Married)');
@@ -334,10 +406,22 @@ class _EmployeeFormScreenState extends State<EmployeeFormScreen> {
     }
     if (_dob.isEmpty) errors.add('Date of Birth* missing');
     if (_motherTongue.isEmpty) errors.add('Mother Tongue* missing');
-    if (_permCtrls.pinCode.text.trim().isEmpty ||
-        _permCtrls.state.text.trim().isEmpty) {
-      errors.add('Permanent Address* (State & Pin Code) missing');
+
+    if (_presCtrls.area.text.trim().isEmpty ||
+        _presCtrls.village.text.trim().isEmpty ||
+        _presCtrls.state.text.trim().isEmpty ||
+        !SecurityUtils.isValidPinCode(_presCtrls.pinCode.text)) {
+      errors.add(
+          'Present Address* (Area/Locality*, Village/City*, State* & Pin Code*) missing');
     }
+
+    if (!_samePermanentAsPresent &&
+        (_permCtrls.area.text.trim().isEmpty ||
+            _permCtrls.village.text.trim().isEmpty)) {
+      errors.add(
+          'Permanent Address (Area/Locality* & Village/City*) missing');
+    }
+
     if (_nomineeNameCtrl.text.trim().isEmpty ||
         _nomineeRelation.isEmpty ||
         !SecurityUtils.isValidAadhar(_nomineeAadharCtrl.text) ||
@@ -345,21 +429,22 @@ class _EmployeeFormScreenState extends State<EmployeeFormScreen> {
         !SecurityUtils.isValidMobile(_nomineeMobileCtrl.text)) {
       errors.add('Complete Nominee Details* missing or invalid');
     }
+
+    if (_filledReferenceCount < 2) {
+      errors.add(
+          'Minimum 2 Reference Contacts* required ($_filledReferenceCount/2)');
+    }
+
     if (!_attachments.containsKey(DocumentKeys.employeePhoto)) {
-      errors.add('Employee Photo* missing');
+      errors.add('Employee Half size Photo (for ID Card)* missing');
     }
     if (!_attachments.containsKey(DocumentKeys.aadharFront) ||
         !_attachments.containsKey(DocumentKeys.aadharBack)) {
       errors.add('Aadhar Frontside* & Backside* missing');
     }
-    if (!_attachments.containsKey(DocumentKeys.medicalCert)) {
-      errors.add('Medical Certificate Attachment* missing');
-    }
-    if (!_attachments.containsKey(DocumentKeys.bgvCert)) {
-      errors.add('Police (BGV) Attachment* missing');
-    }
     if (_optionalAttachedCount < 2) {
-      errors.add('Minimum 2 supporting attachments required ($_optionalAttachedCount/2)');
+      errors.add(
+          'Minimum 2 supporting attachments required ($_optionalAttachedCount/2)');
     }
     return errors;
   }
@@ -368,8 +453,8 @@ class _EmployeeFormScreenState extends State<EmployeeFormScreen> {
     String finalEmpId,
     Map<String, EmployeeAttachment> finalAttachments,
   ) {
-    final perm = _permCtrls.toAddress();
-    final pres = _samePresentAddress ? perm : _presCtrls.toAddress();
+    final pres = _presCtrls.toAddress();
+    final perm = _samePermanentAsPresent ? pres : _permCtrls.toAddress();
     final computedAge = SecurityUtils.calculateAge(_dob) ?? 0;
 
     return Employee(
@@ -394,9 +479,9 @@ class _EmployeeFormScreenState extends State<EmployeeFormScreen> {
       bloodGroup: _bloodGroup,
       identificationMark1: _idMark1Ctrl.text.trim(),
       identificationMark2: _idMark2Ctrl.text.trim(),
-      samePresentAddress: _samePresentAddress,
-      permanentAddress: perm,
+      samePresentAddress: _samePermanentAsPresent,
       presentAddress: pres,
+      permanentAddress: perm,
       workExperiences: _expCtrls
           .take(_visibleExpCount)
           .map((c) => c.toWorkExperience(finalEmpId))
@@ -419,7 +504,8 @@ class _EmployeeFormScreenState extends State<EmployeeFormScreen> {
       friendName: _friendNameCtrl.text.trim(),
       friendMobile: _friendMobCtrl.text.trim(),
       friendAddress: _friendAddrCtrl.text.trim(),
-      epfUan: _epfCtrl.text.trim(),
+      epfUan: _epfUanCtrl.text.trim(),
+      epfNo: _epfNoCtrl.text.trim(),
       esiNumber: _esiCtrl.text.trim(),
       insuranceCompany: _insCompCtrl.text.trim(),
       insuranceNumber: _insNoCtrl.text.trim(),
@@ -429,12 +515,24 @@ class _EmployeeFormScreenState extends State<EmployeeFormScreen> {
       bankHolderName: _bankHolderCtrl.text.trim(),
       bankIfsc: _bankIfscCtrl.text.trim().toUpperCase(),
       bankBranch: _bankBranchCtrl.text.trim(),
+      upiId: _upiCtrl.text.trim(),
       medicalIssuedDate: _medicalDate,
       bgvIssuedDate: _bgvDate,
       attachments: finalAttachments,
+      companyId: _companyId,
+      companyName: _selectedCompanyName(),
+      clientId: _clientId,
+      clientName: _selectedClientName(),
+      siteId: _siteId,
+      siteName: _selectedSiteName(),
       designation: _designation,
       joiningDate: _joiningDate,
       status: widget.existingEmployee?.status ?? 'active',
+      approvalStatus: widget.existingEmployee?.approvalStatus ?? 'pending',
+      submissionRef: widget.existingEmployee?.submissionRef ?? '',
+      approvedBy: widget.existingEmployee?.approvedBy ?? '',
+      approvedAt: widget.existingEmployee?.approvedAt ?? '',
+      rejectedReason: widget.existingEmployee?.rejectedReason ?? '',
       leftDate: widget.existingEmployee?.leftDate ?? '',
       leftReason: widget.existingEmployee?.leftReason ?? '',
       fnfStatus: widget.existingEmployee?.fnfStatus ?? 'Pending',
@@ -452,23 +550,25 @@ class _EmployeeFormScreenState extends State<EmployeeFormScreen> {
         context: context,
         builder: (ctx) => AlertDialog(
           title: const Text('Incomplete Mandatory Fields'),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: errors
-                .map((e) => Padding(
-                      padding: const EdgeInsets.only(bottom: 6),
-                      child: Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          const Icon(Icons.error_outline,
-                              color: AppTheme.dangerRed, size: 17),
-                          const SizedBox(width: 8),
-                          Expanded(child: Text(e)),
-                        ],
-                      ),
-                    ))
-                .toList(),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: errors
+                  .map((e) => Padding(
+                        padding: const EdgeInsets.only(bottom: 6),
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const Icon(Icons.error_outline,
+                                color: AppTheme.dangerRed, size: 17),
+                            const SizedBox(width: 8),
+                            Expanded(child: Text(e)),
+                          ],
+                        ),
+                      ))
+                  .toList(),
+            ),
           ),
           actions: [
             ElevatedButton(
@@ -496,12 +596,14 @@ class _EmployeeFormScreenState extends State<EmployeeFormScreen> {
         final emp = _buildEmployeeObject(empId, finalAtts);
         saved = await _db.updateEmployee(emp, performedBy: performer);
       } else {
-        // Reserve & generate Employee ID via DB transaction
         final draft = _buildEmployeeObject('', _attachments);
-        saved = await _db.insertEmployee(draft, performedBy: performer);
+        saved = await _db.submitEmployeeForApproval(
+          draft,
+          performedBy: performer,
+        );
         final finalAtts =
             await AttachmentService.instance.finalizeDraftAttachments(
-          employeeId: saved.employeeId,
+          employeeId: saved.submissionRef,
           draftMap: _attachments,
         );
         if (finalAtts.isNotEmpty) {
@@ -515,8 +617,9 @@ class _EmployeeFormScreenState extends State<EmployeeFormScreen> {
       await widget.session.refresh();
       if (!mounted) return;
 
-      final canDownload =
-          widget.session.currentUser?.canDownloadBiodata ?? false;
+      final canDownload = widget.isEditMode &&
+          saved.isApproved &&
+          (widget.session.currentUser?.canDownloadBiodata ?? false);
 
       await showDialog<void>(
         context: context,
@@ -524,14 +627,21 @@ class _EmployeeFormScreenState extends State<EmployeeFormScreen> {
         builder: (ctx) => AlertDialog(
           title: Row(
             children: [
-              const Icon(Icons.check_circle_rounded,
-                  color: AppTheme.successGreen, size: 26),
+              Icon(
+                widget.isEditMode
+                    ? Icons.check_circle_rounded
+                    : Icons.hourglass_top_rounded,
+                color: widget.isEditMode
+                    ? AppTheme.successGreen
+                    : AppTheme.primaryNavy,
+                size: 26,
+              ),
               const SizedBox(width: 8),
               Expanded(
                 child: Text(
                   widget.isEditMode
                       ? 'Employee Updated'
-                      : 'Onboarding Submitted',
+                      : 'Sent for Admin Approval',
                 ),
               ),
             ],
@@ -551,21 +661,23 @@ class _EmployeeFormScreenState extends State<EmployeeFormScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Text(
-                      'Generated Employee ID',
-                      style: TextStyle(
+                    Text(
+                      widget.isEditMode
+                          ? 'Employee ID'
+                          : 'Submission Reference (Pending Approval)',
+                      style: const TextStyle(
                         fontSize: 12,
                         color: AppTheme.textSecondary,
                       ),
                     ),
                     const SizedBox(height: 2),
                     Text(
-                      saved.employeeId,
+                      saved.displayCode,
                       style: const TextStyle(
-                        fontSize: 22,
+                        fontSize: 21,
                         fontWeight: FontWeight.w800,
                         color: AppTheme.primaryNavy,
-                        letterSpacing: 1,
+                        letterSpacing: 0.8,
                       ),
                     ),
                     const SizedBox(height: 4),
@@ -576,6 +688,13 @@ class _EmployeeFormScreenState extends State<EmployeeFormScreen> {
                         fontWeight: FontWeight.w600,
                       ),
                     ),
+                    Text(
+                      'Entered by: @$performer',
+                      style: const TextStyle(
+                        fontSize: 12,
+                        color: AppTheme.textSecondary,
+                      ),
+                    ),
                   ],
                 ),
               ),
@@ -583,7 +702,7 @@ class _EmployeeFormScreenState extends State<EmployeeFormScreen> {
               Text(
                 widget.isEditMode
                     ? 'All changes have been saved to the SQLite database.'
-                    : 'Employee bio-data and documents have been saved to SQLite.',
+                    : 'Employee data has been submitted to Admin Portal for review. Employee ID Number will be generated automatically once Admin approves.',
                 style: const TextStyle(
                   fontSize: 13,
                   color: AppTheme.textSecondary,
@@ -650,35 +769,14 @@ class _EmployeeFormScreenState extends State<EmployeeFormScreen> {
       appBar: AppBar(
         title: Text(
           widget.isEditMode
-              ? 'Update ${widget.existingEmployee!.employeeId}'
+              ? 'Update ${widget.existingEmployee!.displayCode}'
               : 'New Employee Entry',
         ),
-        actions: [
-          if (_previewId.isNotEmpty)
-            Container(
-              margin: const EdgeInsets.only(right: 14),
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-              decoration: BoxDecoration(
-                color: AppTheme.surfaceTint,
-                borderRadius: BorderRadius.circular(8),
-                border: Border.all(color: AppTheme.borderSlate),
-              ),
-              child: Text(
-                _previewId,
-                style: const TextStyle(
-                  color: AppTheme.primaryNavy,
-                  fontWeight: FontWeight.w700,
-                  fontSize: 12.5,
-                ),
-              ),
-            ),
-        ],
       ),
       body: _loadingMasters
           ? const Center(child: CircularProgressIndicator())
           : Column(
               children: [
-                // Horizontal Step Bar
                 Container(
                   color: AppTheme.surfaceWhite,
                   padding: const EdgeInsets.symmetric(vertical: 10),
@@ -753,16 +851,12 @@ class _EmployeeFormScreenState extends State<EmployeeFormScreen> {
                   ),
                 ),
                 const Divider(height: 1),
-
-                // Step Content
                 Expanded(
                   child: SingleChildScrollView(
                     padding: const EdgeInsets.all(16),
                     child: _buildStepBody(_currentStep),
                   ),
                 ),
-
-                // Bottom Action Bar
                 Container(
                   padding: const EdgeInsets.fromLTRB(16, 10, 16, 16),
                   decoration: const BoxDecoration(
@@ -809,7 +903,7 @@ class _EmployeeFormScreenState extends State<EmployeeFormScreen> {
                                       : const Icon(Icons.check_circle_outline),
                                   label: Text(widget.isEditMode
                                       ? 'SAVE CHANGES'
-                                      : 'SUBMIT & GENERATE ID'),
+                                      : 'SUBMIT FOR APPROVAL'),
                                 ),
                         ),
                       ],
@@ -840,13 +934,15 @@ class _EmployeeFormScreenState extends State<EmployeeFormScreen> {
 
   Widget _buildStep1Personal() {
     final computedAge = SecurityUtils.calculateAge(_dob);
+    final clientList = _filteredClients;
+    final siteList = _filteredSites;
 
     return Form(
       key: _formKeys[0],
       child: Column(
         children: [
           SectionCard(
-            title: 'Basic Identity & Joining Details',
+            title: 'Basic Identity, Client & Site Details',
             subtitle: 'Fields marked * are mandatory (as per Aadhar Card)',
             icon: Icons.badge_outlined,
             child: Column(
@@ -855,10 +951,86 @@ class _EmployeeFormScreenState extends State<EmployeeFormScreen> {
                   controller: _nameCtrl,
                   textCapitalization: TextCapitalization.words,
                   decoration: const InputDecoration(
-                    labelText: '1. Employee Name (as per Aadhar Card) *',
+                    labelText: '1. Employee Full Name (as per Aadhar Card) *',
                   ),
                   validator: (v) =>
                       (v == null || v.trim().isEmpty) ? 'Required' : null,
+                ),
+                const SizedBox(height: 12),
+                if (_companies.length > 1) ...[
+                  DropdownButtonFormField<int?>(
+                    value: _companies.any((c) => c.id == _companyId)
+                        ? _companyId
+                        : null,
+                    isExpanded: true,
+                    decoration:
+                        const InputDecoration(labelText: 'Company Under'),
+                    items: _companies
+                        .map((c) => DropdownMenuItem<int?>(
+                              value: c.id,
+                              child: Text(c.companyName),
+                            ))
+                        .toList(),
+                    onChanged: (v) {
+                      setState(() {
+                        _companyId = v;
+                        _clientId = null;
+                        _siteId = null;
+                      });
+                    },
+                  ),
+                  const SizedBox(height: 12),
+                ],
+                Row(
+                  children: [
+                    Expanded(
+                      child: DropdownButtonFormField<int?>(
+                        value: clientList.any((c) => c.id == _clientId)
+                            ? _clientId
+                            : null,
+                        isExpanded: true,
+                        decoration:
+                            const InputDecoration(labelText: '2. Client Name'),
+                        items: clientList
+                            .map((c) => DropdownMenuItem<int?>(
+                                  value: c.id,
+                                  child: Text(c.clientName,
+                                      overflow: TextOverflow.ellipsis),
+                                ))
+                            .toList(),
+                        onChanged: (v) {
+                          final selected =
+                              clientList.where((c) => c.id == v).toList();
+                          setState(() {
+                            _clientId = v;
+                            if (selected.isNotEmpty) {
+                              _companyId = selected.first.companyId;
+                            }
+                            _siteId = null;
+                          });
+                        },
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: DropdownButtonFormField<int?>(
+                        value: siteList.any((s) => s.id == _siteId)
+                            ? _siteId
+                            : null,
+                        isExpanded: true,
+                        decoration:
+                            const InputDecoration(labelText: '3. Site Name'),
+                        items: siteList
+                            .map((s) => DropdownMenuItem<int?>(
+                                  value: s.id,
+                                  child: Text(s.unitName,
+                                      overflow: TextOverflow.ellipsis),
+                                ))
+                            .toList(),
+                        onChanged: (v) => setState(() => _siteId = v),
+                      ),
+                    ),
+                  ],
                 ),
                 const SizedBox(height: 12),
                 Row(
@@ -886,7 +1058,7 @@ class _EmployeeFormScreenState extends State<EmployeeFormScreen> {
                   children: [
                     Expanded(
                       child: LabeledDropdown(
-                        label: '2. Gender',
+                        label: 'Gender',
                         isRequired: true,
                         value: _gender,
                         items: const ['Male', 'Female', 'Others'],
@@ -896,7 +1068,7 @@ class _EmployeeFormScreenState extends State<EmployeeFormScreen> {
                     const SizedBox(width: 12),
                     Expanded(
                       child: LabeledDropdown(
-                        label: '3. Marital Status',
+                        label: 'Marital Status',
                         isRequired: true,
                         value: _maritalStatus,
                         items: const [
@@ -1114,40 +1286,44 @@ class _EmployeeFormScreenState extends State<EmployeeFormScreen> {
     );
   }
 
+  /// User Portal #5, #6, #7: Present Address (18) comes FIRST, then Permanent Address (19).
+  /// Both have Area/Locality* and Village/City* mandatory.
   Widget _buildStep2Addresses() {
     return Form(
       key: _formKeys[1],
       child: Column(
         children: [
           SectionCard(
-            title: '18. Permanent Address *',
-            icon: Icons.home_work_outlined,
+            title: '18. Present Address *',
+            subtitle: 'Area/Locality* and Village/City* are mandatory',
+            icon: Icons.location_on_outlined,
             child: _AddressFieldsGroup(
-              ctrls: _permCtrls,
-              isRequired: true,
+              ctrls: _presCtrls,
+              isFullRequired: true,
+              requireAreaAndVillage: true,
             ),
           ),
           SectionCard(
-            title: '19. Present Address',
-            icon: Icons.location_on_outlined,
+            title: '19. Permanent Address',
+            icon: Icons.home_work_outlined,
             trailing: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
                 const Text('Same', style: TextStyle(fontSize: 12.5)),
                 Switch(
-                  value: _samePresentAddress,
+                  value: _samePermanentAsPresent,
                   onChanged: (val) {
                     setState(() {
-                      _samePresentAddress = val;
+                      _samePermanentAsPresent = val;
                       if (val) {
-                        _presCtrls.fill(_permCtrls.toAddress());
+                        _permCtrls.fill(_presCtrls.toAddress());
                       }
                     });
                   },
                 ),
               ],
             ),
-            child: _samePresentAddress
+            child: _samePermanentAsPresent
                 ? Container(
                     width: double.infinity,
                     padding: const EdgeInsets.all(12),
@@ -1156,7 +1332,7 @@ class _EmployeeFormScreenState extends State<EmployeeFormScreen> {
                       borderRadius: BorderRadius.circular(10),
                     ),
                     child: const Text(
-                      'Present address will be saved identical to Permanent Address.',
+                      'Permanent address will be saved identical to Present Address.',
                       style: TextStyle(
                         fontSize: 13,
                         color: AppTheme.primaryNavy,
@@ -1165,8 +1341,9 @@ class _EmployeeFormScreenState extends State<EmployeeFormScreen> {
                     ),
                   )
                 : _AddressFieldsGroup(
-                    ctrls: _presCtrls,
-                    isRequired: false,
+                    ctrls: _permCtrls,
+                    isFullRequired: false,
+                    requireAreaAndVillage: true,
                   ),
           ),
         ],
@@ -1377,13 +1554,34 @@ class _EmployeeFormScreenState extends State<EmployeeFormScreen> {
   }
 
   Widget _buildStep4ReferencesAndBank() {
+    final refCount = _filledReferenceCount;
+
     return Form(
       key: _formKeys[3],
       child: Column(
         children: [
           SectionCard(
-            title: '25. Reference Contact Details',
+            title: '25. Reference Contact Details (Any two must*)',
+            subtitle:
+                'Fill Name + 10-digit Mobile for any 2 references ($refCount/2 complete)',
             icon: Icons.contacts_outlined,
+            trailing: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+              decoration: BoxDecoration(
+                color: refCount >= 2 ? AppTheme.successBg : AppTheme.warningBg,
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Text(
+                '$refCount/2',
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w700,
+                  color: refCount >= 2
+                      ? AppTheme.successGreen
+                      : AppTheme.warningAmber,
+                ),
+              ),
+            ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -1392,6 +1590,7 @@ class _EmployeeFormScreenState extends State<EmployeeFormScreen> {
                 const SizedBox(height: 8),
                 TextFormField(
                   controller: _fam1NameCtrl,
+                  onChanged: (_) => setState(() {}),
                   decoration: const InputDecoration(labelText: 'Relative Name'),
                 ),
                 const SizedBox(height: 8),
@@ -1409,6 +1608,7 @@ class _EmployeeFormScreenState extends State<EmployeeFormScreen> {
                     Expanded(
                       child: TextFormField(
                         controller: _fam1MobCtrl,
+                        onChanged: (_) => setState(() {}),
                         keyboardType: TextInputType.phone,
                         inputFormatters: [
                           FilteringTextInputFormatter.digitsOnly,
@@ -1426,6 +1626,7 @@ class _EmployeeFormScreenState extends State<EmployeeFormScreen> {
                 const SizedBox(height: 8),
                 TextFormField(
                   controller: _fam2NameCtrl,
+                  onChanged: (_) => setState(() {}),
                   decoration: const InputDecoration(labelText: 'Relative Name'),
                 ),
                 const SizedBox(height: 8),
@@ -1443,6 +1644,7 @@ class _EmployeeFormScreenState extends State<EmployeeFormScreen> {
                     Expanded(
                       child: TextFormField(
                         controller: _fam2MobCtrl,
+                        onChanged: (_) => setState(() {}),
                         keyboardType: TextInputType.phone,
                         inputFormatters: [
                           FilteringTextInputFormatter.digitsOnly,
@@ -1463,6 +1665,7 @@ class _EmployeeFormScreenState extends State<EmployeeFormScreen> {
                     Expanded(
                       child: TextFormField(
                         controller: _neighbourNameCtrl,
+                        onChanged: (_) => setState(() {}),
                         decoration:
                             const InputDecoration(labelText: 'Neighbour Name'),
                       ),
@@ -1471,6 +1674,7 @@ class _EmployeeFormScreenState extends State<EmployeeFormScreen> {
                     Expanded(
                       child: TextFormField(
                         controller: _neighbourMobCtrl,
+                        onChanged: (_) => setState(() {}),
                         keyboardType: TextInputType.phone,
                         inputFormatters: [
                           FilteringTextInputFormatter.digitsOnly,
@@ -1497,6 +1701,7 @@ class _EmployeeFormScreenState extends State<EmployeeFormScreen> {
                     Expanded(
                       child: TextFormField(
                         controller: _friendNameCtrl,
+                        onChanged: (_) => setState(() {}),
                         decoration:
                             const InputDecoration(labelText: 'Friend Name'),
                       ),
@@ -1505,6 +1710,7 @@ class _EmployeeFormScreenState extends State<EmployeeFormScreen> {
                     Expanded(
                       child: TextFormField(
                         controller: _friendMobCtrl,
+                        onChanged: (_) => setState(() {}),
                         keyboardType: TextInputType.phone,
                         inputFormatters: [
                           FilteringTextInputFormatter.digitsOnly,
@@ -1526,7 +1732,7 @@ class _EmployeeFormScreenState extends State<EmployeeFormScreen> {
             ),
           ),
           SectionCard(
-            title: '26–28. EPF, ESI & Health Insurance',
+            title: '26–28. EPF UAN, EPF No, ESI & Health Insurance',
             icon: Icons.health_and_safety_outlined,
             child: Column(
               children: [
@@ -1534,20 +1740,26 @@ class _EmployeeFormScreenState extends State<EmployeeFormScreen> {
                   children: [
                     Expanded(
                       child: TextFormField(
-                        controller: _epfCtrl,
-                        decoration:
-                            const InputDecoration(labelText: '26. EPF UAN Number'),
+                        controller: _epfUanCtrl,
+                        decoration: const InputDecoration(
+                            labelText: '26. EPF UAN Number'),
                       ),
                     ),
                     const SizedBox(width: 10),
                     Expanded(
                       child: TextFormField(
-                        controller: _esiCtrl,
-                        decoration:
-                            const InputDecoration(labelText: '27. ESI Number'),
+                        controller: _epfNoCtrl,
+                        decoration: const InputDecoration(
+                            labelText: 'EPF No'),
                       ),
                     ),
                   ],
+                ),
+                const SizedBox(height: 12),
+                TextFormField(
+                  controller: _esiCtrl,
+                  decoration:
+                      const InputDecoration(labelText: '27. ESI Number'),
                 ),
                 const SizedBox(height: 12),
                 TextFormField(
@@ -1592,7 +1804,7 @@ class _EmployeeFormScreenState extends State<EmployeeFormScreen> {
             ),
           ),
           SectionCard(
-            title: '29. Bank Account Details',
+            title: '29. Bank Account & UPI Details',
             icon: Icons.account_balance_outlined,
             child: Column(
               children: [
@@ -1635,6 +1847,14 @@ class _EmployeeFormScreenState extends State<EmployeeFormScreen> {
                     ),
                   ],
                 ),
+                const SizedBox(height: 12),
+                TextFormField(
+                  controller: _upiCtrl,
+                  decoration: const InputDecoration(
+                    labelText: 'UPI No / ID (Optional)',
+                    hintText: 'e.g. 9876543210@upi or name@okaxis',
+                  ),
+                ),
               ],
             ),
           ),
@@ -1652,8 +1872,8 @@ class _EmployeeFormScreenState extends State<EmployeeFormScreen> {
       child: Column(
         children: [
           SectionCard(
-            title: '30–31. Medical & Police (BGV) Verification',
-            subtitle: 'Certificates are valid only for 6 months from issued date',
+            title: '30–31. Medical & Police (BGV) Verification (Optional)',
+            subtitle: 'Certificates are valid for 6 months from issued date',
             icon: Icons.verified_user_outlined,
             child: Column(
               children: [
@@ -1675,7 +1895,7 @@ class _EmployeeFormScreenState extends State<EmployeeFormScreen> {
                   const SizedBox(height: 10),
                 DocumentUploadTile(
                   label: 'Medical Certificate Attachment',
-                  isRequired: true,
+                  isRequired: false,
                   docKey: DocumentKeys.medicalCert,
                   folderKey: _draftFolderKey,
                   attachment: _attachments[DocumentKeys.medicalCert],
@@ -1703,7 +1923,7 @@ class _EmployeeFormScreenState extends State<EmployeeFormScreen> {
                   const SizedBox(height: 10),
                 DocumentUploadTile(
                   label: 'Police (BGV) Attachment',
-                  isRequired: true,
+                  isRequired: false,
                   docKey: DocumentKeys.bgvCert,
                   folderKey: _draftFolderKey,
                   attachment: _attachments[DocumentKeys.bgvCert],
@@ -1721,7 +1941,7 @@ class _EmployeeFormScreenState extends State<EmployeeFormScreen> {
             child: Column(
               children: [
                 DocumentUploadTile(
-                  label: '33. Employee Photo',
+                  label: '33. Employee Half size Photo (for ID Card)',
                   isRequired: true,
                   docKey: DocumentKeys.employeePhoto,
                   folderKey: _draftFolderKey,
@@ -1799,9 +2019,17 @@ class _EmployeeFormScreenState extends State<EmployeeFormScreen> {
     );
   }
 
+  /// User Portal #13: Full Detailed Review before submitting for Admin Approval.
   Widget _buildStep6Review() {
     final errors = _validateAllBeforeSubmit();
     final age = SecurityUtils.calculateAge(_dob);
+    final pres = _presCtrls.toAddress();
+    final perm = _samePermanentAsPresent ? pres : _permCtrls.toAddress();
+    final exps = _expCtrls
+        .take(_visibleExpCount)
+        .map((c) => c.toWorkExperience(''))
+        .where((e) => e.hasAnyValue)
+        .toList();
 
     return Column(
       children: [
@@ -1821,7 +2049,7 @@ class _EmployeeFormScreenState extends State<EmployeeFormScreen> {
                       SizedBox(width: 10),
                       Expanded(
                         child: Text(
-                          'All mandatory fields, verifications, and attachments are complete and ready to submit.',
+                          'All mandatory fields and attachments are complete. Ready to submit for Admin Approval.',
                           style: TextStyle(
                             color: AppTheme.successGreen,
                             fontWeight: FontWeight.w600,
@@ -1859,28 +2087,119 @@ class _EmployeeFormScreenState extends State<EmployeeFormScreen> {
                 ),
         ),
         SectionCard(
-          title: 'Employee Summary',
-          icon: Icons.summarize_outlined,
+          title: '1–17. Full Personal & Client Details',
+          icon: Icons.person_outline_rounded,
           child: Column(
             children: [
-              _summaryRow('Employee ID', _previewId),
-              _summaryRow('Name (Aadhar)', _nameCtrl.text),
+              _summaryRow('Full Name (Aadhar)', _nameCtrl.text),
+              _summaryRow('Company Under', _selectedCompanyName()),
+              _summaryRow('Client Name', _selectedClientName()),
+              _summaryRow('Site / Unit Name', _selectedSiteName()),
+              _summaryRow('Designation', _designation),
+              _summaryRow(
+                  'Joining Date', SecurityUtils.formatDisplayDate(_joiningDate)),
               _summaryRow('Gender / Marital', '$_gender / $_maritalStatus'),
               _summaryRow('Father Name', _fatherCtrl.text),
               if (_needsHusbandName)
                 _summaryRow('Husband Name', _husbandCtrl.text),
+              _summaryRow('Mother Name', _motherCtrl.text),
               _summaryRow('Aadhar Number', _aadharCtrl.text),
-              _summaryRow('Mobile Number', _mobileCtrl.text),
+              _summaryRow('Mobile / Email', '${_mobileCtrl.text} | ${_emailCtrl.text}'),
               _summaryRow('DOB / Age',
                   '${SecurityUtils.formatDisplayDate(_dob)} (${age ?? '-'} yrs)'),
-              _summaryRow('Permanent Address',
-                  _permCtrls.toAddress().formattedSingleLine()),
-              _summaryRow('Nominee',
-                  '${_nomineeNameCtrl.text} ($_nomineeRelation) - ${_nomineeMobileCtrl.text}'),
-              _summaryRow('Bank Account',
-                  '${_bankNameCtrl.text} (${_bankAccountDisplay()})'),
+              _summaryRow('Education', _education),
+              _summaryRow('Mother Tongue / Religion', '$_motherTongue / $_religion'),
+              _summaryRow('Height / Weight / Blood',
+                  '${_heightCtrl.text} / ${_weightCtrl.text} / $_bloodGroup'),
+              _summaryRow('ID Mark 1', _idMark1Ctrl.text),
+              _summaryRow('ID Mark 2', _idMark2Ctrl.text),
+            ],
+          ),
+        ),
+        SectionCard(
+          title: '18–19. Present & Permanent Addresses',
+          icon: Icons.location_on_outlined,
+          child: Column(
+            children: [
+              _summaryRow('Present Address', pres.formattedSingleLine()),
+              _summaryRow('Pres. Police Station', pres.policeStation),
+              _summaryRow('Pres. Stay Period', '${pres.stayFrom} to ${pres.stayTo}'),
+              const Divider(height: 16),
               _summaryRow(
-                  'Attachments', '${_attachments.length} documents uploaded'),
+                  'Permanent Address',
+                  _samePermanentAsPresent
+                      ? 'Same as Present Address'
+                      : perm.formattedSingleLine()),
+              _summaryRow('Perm. Police Station', perm.policeStation),
+              _summaryRow('Perm. Stay Period', '${perm.stayFrom} to ${perm.stayTo}'),
+            ],
+          ),
+        ),
+        SectionCard(
+          title: '20–24. Work Experience & Nominee',
+          icon: Icons.work_outline,
+          child: Column(
+            children: [
+              if (exps.isEmpty)
+                _summaryRow('Work Experience', 'Fresher / None')
+              else
+                ...exps.map((w) => _summaryRow(
+                      'Experience ${w.slotIndex}',
+                      '${w.organisationName} (${w.designation}, ${w.fromDate} to ${w.toDate}, Take Home: ${w.takeHomeSalary})',
+                    )),
+              const Divider(height: 16),
+              _summaryRow('Nominee Name', _nomineeNameCtrl.text),
+              _summaryRow('Nominee Relation', _nomineeRelation),
+              _summaryRow('Nominee Aadhar', _nomineeAadharCtrl.text),
+              _summaryRow(
+                  'Nominee DOB', SecurityUtils.formatDisplayDate(_nomineeDob)),
+              _summaryRow('Nominee Mobile', _nomineeMobileCtrl.text),
+            ],
+          ),
+        ),
+        SectionCard(
+          title: '25–29. References, Statutory & Bank/UPI',
+          icon: Icons.account_balance_outlined,
+          child: Column(
+            children: [
+              _summaryRow('Family Ref 1',
+                  '${_fam1NameCtrl.text} ($_fam1Rel) - ${_fam1MobCtrl.text}'),
+              _summaryRow('Family Ref 2',
+                  '${_fam2NameCtrl.text} ($_fam2Rel) - ${_fam2MobCtrl.text}'),
+              _summaryRow('Neighbour Ref',
+                  '${_neighbourNameCtrl.text} - ${_neighbourMobCtrl.text} (${_neighbourAddrCtrl.text})'),
+              _summaryRow('Friend Ref',
+                  '${_friendNameCtrl.text} - ${_friendMobCtrl.text} (${_friendAddrCtrl.text})'),
+              const Divider(height: 16),
+              _summaryRow('EPF UAN / EPF No',
+                  '${_epfUanCtrl.text} / ${_epfNoCtrl.text}'),
+              _summaryRow('ESI Number', _esiCtrl.text),
+              _summaryRow('Health Insurance',
+                  '${_insCompCtrl.text} • ${_insNoCtrl.text} (Exp: ${SecurityUtils.formatDisplayDate(_insExpiry)})'),
+              _summaryRow('Bank Name & Branch',
+                  '${_bankNameCtrl.text} (${_bankBranchCtrl.text})'),
+              _summaryRow('Bank AC & IFSC',
+                  '${_bankAcCtrl.text} • ${_bankIfscCtrl.text}'),
+              _summaryRow('Account Holder', _bankHolderCtrl.text),
+              _summaryRow('UPI No / ID', _upiCtrl.text),
+            ],
+          ),
+        ),
+        SectionCard(
+          title: '30–40. Verifications & Uploaded Documents',
+          icon: Icons.folder_open_outlined,
+          child: Column(
+            children: [
+              _summaryRow('Medical Date',
+                  SecurityUtils.formatDisplayDate(_medicalDate)),
+              _summaryRow(
+                  'BGV Date', SecurityUtils.formatDisplayDate(_bgvDate)),
+              _summaryRow(
+                'Attached Docs (${_attachments.length})',
+                _attachments.keys
+                    .map((k) => DocumentKeys.labels[k] ?? k)
+                    .join(', '),
+              ),
             ],
           ),
         ),
@@ -1888,24 +2207,18 @@ class _EmployeeFormScreenState extends State<EmployeeFormScreen> {
     );
   }
 
-  String _bankAccountDisplay() {
-    final ac = _bankAcCtrl.text.trim();
-    if (ac.isEmpty) return '-';
-    return ac;
-  }
-
   Widget _summaryRow(String label, String value) {
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 5),
+      padding: const EdgeInsets.symmetric(vertical: 4),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           SizedBox(
-            width: 130,
+            width: 132,
             child: Text(
               label,
               style: const TextStyle(
-                fontSize: 12.5,
+                fontSize: 12,
                 color: AppTheme.textSecondary,
                 fontWeight: FontWeight.w500,
               ),
@@ -1915,7 +2228,7 @@ class _EmployeeFormScreenState extends State<EmployeeFormScreen> {
             child: Text(
               value.trim().isEmpty ? '-' : value,
               style: const TextStyle(
-                fontSize: 13,
+                fontSize: 12.5,
                 color: AppTheme.textPrimary,
                 fontWeight: FontWeight.w600,
               ),
@@ -1938,7 +2251,8 @@ class _ValidityBanner extends StatelessWidget {
     final expiry = SecurityUtils.sixMonthExpiryDate(issuedDate);
     final expiryStr = expiry == null
         ? '-'
-        : SecurityUtils.formatDisplayDate(expiry.toIso8601String().split('T').first);
+        : SecurityUtils.formatDisplayDate(
+            expiry.toIso8601String().split('T').first);
 
     return Container(
       width: double.infinity,
@@ -2034,11 +2348,13 @@ class _AddressControllers {
 class _AddressFieldsGroup extends StatefulWidget {
   const _AddressFieldsGroup({
     required this.ctrls,
-    required this.isRequired,
+    required this.isFullRequired,
+    this.requireAreaAndVillage = true,
   });
 
   final _AddressControllers ctrls;
-  final bool isRequired;
+  final bool isFullRequired;
+  final bool requireAreaAndVillage;
 
   @override
   State<_AddressFieldsGroup> createState() => _AddressFieldsGroupState();
@@ -2080,7 +2396,15 @@ class _AddressFieldsGroupState extends State<_AddressFieldsGroup> {
             Expanded(
               child: TextFormField(
                 controller: c.area,
-                decoration: const InputDecoration(labelText: 'Area / Locality'),
+                decoration: InputDecoration(
+                  labelText: widget.requireAreaAndVillage
+                      ? 'Area / Locality *'
+                      : 'Area / Locality',
+                ),
+                validator: widget.requireAreaAndVillage
+                    ? (v) =>
+                        (v == null || v.trim().isEmpty) ? 'Required' : null
+                    : null,
               ),
             ),
           ],
@@ -2091,7 +2415,15 @@ class _AddressFieldsGroupState extends State<_AddressFieldsGroup> {
             Expanded(
               child: TextFormField(
                 controller: c.village,
-                decoration: const InputDecoration(labelText: 'Village / City'),
+                decoration: InputDecoration(
+                  labelText: widget.requireAreaAndVillage
+                      ? 'Village / City *'
+                      : 'Village / City',
+                ),
+                validator: widget.requireAreaAndVillage
+                    ? (v) =>
+                        (v == null || v.trim().isEmpty) ? 'Required' : null
+                    : null,
               ),
             ),
             const SizedBox(width: 10),
@@ -2117,10 +2449,11 @@ class _AddressFieldsGroupState extends State<_AddressFieldsGroup> {
               child: TextFormField(
                 controller: c.state,
                 decoration: InputDecoration(
-                  labelText: widget.isRequired ? 'State *' : 'State',
+                  labelText: widget.isFullRequired ? 'State *' : 'State',
                 ),
-                validator: widget.isRequired
-                    ? (v) => (v == null || v.trim().isEmpty) ? 'Required' : null
+                validator: widget.isFullRequired
+                    ? (v) =>
+                        (v == null || v.trim().isEmpty) ? 'Required' : null
                     : null,
               ),
             ),
@@ -2138,9 +2471,9 @@ class _AddressFieldsGroupState extends State<_AddressFieldsGroup> {
                   LengthLimitingTextInputFormatter(6),
                 ],
                 decoration: InputDecoration(
-                  labelText: widget.isRequired ? 'Pin Code *' : 'Pin Code',
+                  labelText: widget.isFullRequired ? 'Pin Code *' : 'Pin Code',
                 ),
-                validator: widget.isRequired
+                validator: widget.isFullRequired
                     ? (v) => SecurityUtils.isValidPinCode(v ?? '')
                         ? null
                         : '6-digit PIN required'

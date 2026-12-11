@@ -151,7 +151,7 @@ class _LoginScreenState extends State<LoginScreen> {
                                   ),
                                   const SizedBox(height: 2),
                                   const Text(
-                                    'Employee Onboarding & HR Suite',
+                                    'Operations & Onboarding Suite',
                                     style: TextStyle(
                                       color: Color(0xFFDBEAFE),
                                       fontSize: 12.5,

@@ -4,6 +4,7 @@ import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 
 import '../core/utils/security_utils.dart';
+import '../data/models/company_profile.dart';
 import '../data/models/company_settings.dart';
 import '../data/models/employee.dart';
 import 'attachment_service.dart';
@@ -33,11 +34,27 @@ class PdfService {
     return pw.MemoryImage(bytes);
   }
 
-  /// Generates the A4 Corporate Employee Bio-Data PDF (Slide 2 Download).
+  CompanySettings _effectiveSettings(
+    CompanySettings base,
+    CompanyProfile? override,
+  ) {
+    if (override == null) return base;
+    return base.copyWith(
+      companyName: override.companyName,
+      logoPath: override.logoPath,
+      companyAddress: override.officeAddress,
+      companyPhone: override.mobileNumber,
+      companyEmail: override.email,
+    );
+  }
+
+  /// Generates the A4 Corporate Employee Bio-Data PDF.
   Future<Uint8List> generateBioDataPdf(
     Employee emp,
-    CompanySettings settings,
-  ) async {
+    CompanySettings baseSettings, {
+    CompanyProfile? companyOverride,
+  }) async {
+    final settings = _effectiveSettings(baseSettings, companyOverride);
     final doc = pw.Document();
     final photo = await _loadMemoryImage(emp.photoRelativePath);
     final logo = await _loadMemoryImage(settings.logoPath);
@@ -146,9 +163,12 @@ class PdfService {
           ),
           pw.SizedBox(height: 12),
 
-          _sectionTitle('1. Personal Details'),
+          _sectionTitle('1. Personal, Client & Site Details'),
           _twoColTable([
-            ['Employee Name (Aadhar)', emp.fullName],
+            ['Employee Full Name (Aadhar)', emp.fullName],
+            ['Client Name', emp.clientName],
+            ['Site / Unit Name', emp.siteName],
+            ['Entered By (User)', emp.createdBy],
             ['Gender', emp.gender],
             ['Marital Status', emp.maritalStatus],
             ['Father\'s Name', emp.fatherName],
@@ -165,24 +185,24 @@ class PdfService {
           ]),
           pw.SizedBox(height: 10),
 
-          _sectionTitle('2. Address Details'),
+          _sectionTitle('2. Present & Permanent Address Details'),
           _twoColTable([
-            ['Permanent Address', emp.permanentAddress.formattedSingleLine()],
-            ['Perm. Police Station', emp.permanentAddress.policeStation],
-            [
-              'Perm. Stay Period',
-              '${emp.permanentAddress.stayFrom} to ${emp.permanentAddress.stayTo}'
-            ],
-            [
-              'Present Address',
-              emp.samePresentAddress
-                  ? 'Same as Permanent Address'
-                  : emp.presentAddress.formattedSingleLine()
-            ],
+            ['Present Address', emp.presentAddress.formattedSingleLine()],
             ['Pres. Police Station', emp.presentAddress.policeStation],
             [
               'Pres. Stay Period',
               '${emp.presentAddress.stayFrom} to ${emp.presentAddress.stayTo}'
+            ],
+            [
+              'Permanent Address',
+              emp.samePresentAddress
+                  ? 'Same as Present Address'
+                  : emp.permanentAddress.formattedSingleLine()
+            ],
+            ['Perm. Police Station', emp.permanentAddress.policeStation],
+            [
+              'Perm. Stay Period',
+              '${emp.permanentAddress.stayFrom} to ${emp.permanentAddress.stayTo}'
             ],
           ]),
           pw.SizedBox(height: 10),
@@ -248,9 +268,10 @@ class PdfService {
           ]),
           pw.SizedBox(height: 10),
 
-          _sectionTitle('5. Statutory, Insurance & Bank Details'),
+          _sectionTitle('5. Statutory, Insurance, Bank & UPI Details'),
           _twoColTable([
             ['EPF UAN Number', emp.epfUan],
+            ['EPF No', emp.epfNo],
             ['ESI Number', emp.esiNumber],
             ['Health Insurance Co.', emp.insuranceCompany],
             ['Policy Number', emp.insuranceNumber],
@@ -263,6 +284,7 @@ class PdfService {
             ['Account Holder Name', emp.bankHolderName],
             ['IFSC Code', emp.bankIfsc],
             ['Branch Name', emp.bankBranch],
+            ['UPI No / ID', emp.upiId],
           ]),
           pw.SizedBox(height: 10),
 
@@ -305,8 +327,10 @@ class PdfService {
   /// Generates Corporate ID Card PDF (Front & Back on A4 sheet for clean printing).
   Future<Uint8List> generateIdCardPdf(
     Employee emp,
-    CompanySettings settings,
-  ) async {
+    CompanySettings baseSettings, {
+    CompanyProfile? companyOverride,
+  }) async {
+    final settings = _effectiveSettings(baseSettings, companyOverride);
     final doc = pw.Document();
     final photo = await _loadMemoryImage(emp.photoRelativePath);
     final logo = await _loadMemoryImage(settings.logoPath);
@@ -587,11 +611,13 @@ class PdfService {
     return doc.save();
   }
 
-  /// Generates Full & Final (F&F) Settlement PDF for Left Employees (Slide 1 Report #5).
+  /// Generates Full & Final (F&F) Settlement PDF for Left Employees.
   Future<Uint8List> generateFnfPdf(
     Employee emp,
-    CompanySettings settings,
-  ) async {
+    CompanySettings baseSettings, {
+    CompanyProfile? companyOverride,
+  }) async {
+    final settings = _effectiveSettings(baseSettings, companyOverride);
     final doc = pw.Document();
     final logo = await _loadMemoryImage(settings.logoPath);
 
@@ -658,6 +684,77 @@ class PdfService {
             ),
           ],
         ),
+      ),
+    );
+
+    return doc.save();
+  }
+
+  /// Generates All Employees Register PDF in A4 Landscape (Admin Portal #4.3).
+  Future<Uint8List> generateAllEmployeesPdf(
+    List<Employee> employees,
+    CompanySettings baseSettings, {
+    CompanyProfile? companyOverride,
+  }) async {
+    final settings = _effectiveSettings(baseSettings, companyOverride);
+    final doc = pw.Document();
+    final logo = await _loadMemoryImage(settings.logoPath);
+
+    doc.addPage(
+      pw.MultiPage(
+        pageFormat: PdfPageFormat.a4.landscape,
+        margin: const pw.EdgeInsets.all(20),
+        header: (ctx) => _buildHeader(
+          title: 'ALL EMPLOYEES MASTER REGISTER (${employees.length})',
+          settings: settings,
+          logo: logo,
+          rightBadge: 'OPERATIONS',
+        ),
+        footer: (ctx) => pw.Align(
+          alignment: pw.Alignment.centerRight,
+          child: pw.Text(
+            'Page ${ctx.pageNumber} of ${ctx.pagesCount}',
+            style: const pw.TextStyle(fontSize: 8, color: _textMuted),
+          ),
+        ),
+        build: (ctx) => [
+          pw.TableHelper.fromTextArray(
+            headerStyle: pw.TextStyle(
+              fontSize: 8,
+              fontWeight: pw.FontWeight.bold,
+              color: PdfColors.white,
+            ),
+            headerDecoration: const pw.BoxDecoration(color: _navy),
+            cellStyle: const pw.TextStyle(fontSize: 7.5, color: _textDark),
+            border: pw.TableBorder.all(color: _border, width: 0.5),
+            cellPadding:
+                const pw.EdgeInsets.symmetric(horizontal: 4, vertical: 3),
+            headers: [
+              'Emp ID',
+              'Full Name',
+              'Client / Site',
+              'Designation',
+              'Mobile',
+              'Aadhaar',
+              'Joined',
+              'Entered By',
+              'Status',
+            ],
+            data: employees
+                .map((e) => [
+                      e.displayCode,
+                      e.fullName,
+                      '${e.clientName}${e.siteName.isNotEmpty ? ' / ${e.siteName}' : ''}',
+                      e.designation.isEmpty ? '-' : e.designation,
+                      e.mobileNumber,
+                      e.aadharNumber,
+                      SecurityUtils.formatDisplayDate(e.joiningDate),
+                      e.createdBy,
+                      e.status.toUpperCase(),
+                    ])
+                .toList(),
+          ),
+        ],
       ),
     );
 

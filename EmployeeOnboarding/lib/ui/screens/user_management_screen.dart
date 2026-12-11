@@ -79,6 +79,8 @@ class _UserManagementScreenState extends State<UserManagementScreen> {
                   if (u.canAdminSettings) 'Settings',
                   if (u.canBackupRestore) 'Backup',
                   if (u.canManageUsers) 'Users',
+                  if (u.canApproveEmployees) 'Approvals',
+                  if (u.canManageClients) 'Clients/Sites',
                 ];
 
                 return Card(
@@ -218,6 +220,8 @@ class _UserEditorDialogState extends State<_UserEditorDialog> {
   bool _canAdminSettings = false;
   bool _canBackupRestore = false;
   bool _canManageUsers = false;
+  bool _canApproveEmployees = false;
+  bool _canManageClients = false;
   bool _saving = false;
 
   @override
@@ -239,6 +243,8 @@ class _UserEditorDialogState extends State<_UserEditorDialog> {
       _canAdminSettings = e.canAdminSettings;
       _canBackupRestore = e.canBackupRestore;
       _canManageUsers = e.canManageUsers;
+      _canApproveEmployees = e.canApproveEmployees;
+      _canManageClients = e.canManageClients;
     }
   }
 
@@ -254,6 +260,8 @@ class _UserEditorDialogState extends State<_UserEditorDialog> {
       _canAdminSettings = isAdmin;
       _canBackupRestore = isAdmin;
       _canManageUsers = isAdmin;
+      _canApproveEmployees = isAdmin;
+      _canManageClients = isAdmin;
     });
   }
 
@@ -278,6 +286,8 @@ class _UserEditorDialogState extends State<_UserEditorDialog> {
           canAdminSettings: _canAdminSettings,
           canBackupRestore: _canBackupRestore,
           canManageUsers: _canManageUsers,
+          canApproveEmployees: _canApproveEmployees,
+          canManageClients: _canManageClients,
           performedBy: widget.performedBy,
         );
       } else {
@@ -295,6 +305,8 @@ class _UserEditorDialogState extends State<_UserEditorDialog> {
           canAdminSettings: _role == 'admin' ? true : _canAdminSettings,
           canBackupRestore: _role == 'admin' ? true : _canBackupRestore,
           canManageUsers: _role == 'admin' ? true : _canManageUsers,
+          canApproveEmployees: _role == 'admin' ? true : _canApproveEmployees,
+          canManageClients: _role == 'admin' ? true : _canManageClients,
         );
         await db.updateUser(
           updated,
@@ -455,6 +467,22 @@ class _UserEditorDialogState extends State<_UserEditorDialog> {
                   value: _canBackupRestore,
                   onChanged: (v) =>
                       setState(() => _canBackupRestore = v ?? false),
+                ),
+                CheckboxListTile(
+                  dense: true,
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('Employee Approvals'),
+                  value: _canApproveEmployees,
+                  onChanged: (v) =>
+                      setState(() => _canApproveEmployees = v ?? false),
+                ),
+                CheckboxListTile(
+                  dense: true,
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('Add / Edit Client & Site'),
+                  value: _canManageClients,
+                  onChanged: (v) =>
+                      setState(() => _canManageClients = v ?? false),
                 ),
               ],
             ],

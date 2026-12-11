@@ -70,7 +70,7 @@ class AttachmentService {
     final ext = p.extension(sourceFilePath).isEmpty
         ? '.png'
         : p.extension(sourceFilePath).toLowerCase();
-    final fileName = 'company_logo$ext';
+    final fileName = 'company_logo_${DateTime.now().millisecondsSinceEpoch}$ext';
     final dest = File(p.join(brandingDir.path, fileName));
     await File(sourceFilePath).copy(dest.path);
     return p.join('branding', fileName);

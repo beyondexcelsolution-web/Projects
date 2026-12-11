@@ -216,11 +216,11 @@ class DocumentKeys {
   ];
 
   static const Map<String, String> labels = {
-    employeePhoto: 'Employee Photo*',
+    employeePhoto: 'Employee Half size Photo (for ID Card)*',
     aadharFront: 'Aadhar Card Frontside*',
     aadharBack: 'Aadhar Card Backside*',
-    medicalCert: 'Medical Certificate*',
-    bgvCert: 'Police (BGV) Verification*',
+    medicalCert: 'Medical Certificate',
+    bgvCert: 'Police (BGV) Verification',
     insurancePolicy: 'Health Insurance Policy Copy',
     currentBill: 'Current Bill',
     educationCert: 'Education Certificate',
@@ -321,6 +321,7 @@ class Employee {
     this.friendMobile = '',
     this.friendAddress = '',
     this.epfUan = '',
+    this.epfNo = '',
     this.esiNumber = '',
     this.insuranceCompany = '',
     this.insuranceNumber = '',
@@ -330,12 +331,24 @@ class Employee {
     this.bankHolderName = '',
     this.bankIfsc = '',
     this.bankBranch = '',
+    this.upiId = '',
     this.medicalIssuedDate = '',
     this.bgvIssuedDate = '',
     this.attachments = const {},
+    this.companyId,
+    this.companyName = '',
+    this.clientId,
+    this.clientName = '',
+    this.siteId,
+    this.siteName = '',
     this.designation = '',
     this.joiningDate = '',
     this.status = 'active',
+    this.approvalStatus = 'pending',
+    this.submissionRef = '',
+    this.approvedBy = '',
+    this.approvedAt = '',
+    this.rejectedReason = '',
     this.leftDate = '',
     this.leftReason = '',
     this.fnfStatus = 'Pending',
@@ -390,6 +403,7 @@ class Employee {
   final String friendMobile;
   final String friendAddress;
   final String epfUan;
+  final String epfNo;
   final String esiNumber;
   final String insuranceCompany;
   final String insuranceNumber;
@@ -399,12 +413,24 @@ class Employee {
   final String bankHolderName;
   final String bankIfsc;
   final String bankBranch;
+  final String upiId;
   final String medicalIssuedDate;
   final String bgvIssuedDate;
   final Map<String, EmployeeAttachment> attachments;
+  final int? companyId;
+  final String companyName;
+  final int? clientId;
+  final String clientName;
+  final int? siteId;
+  final String siteName;
   final String designation;
   final String joiningDate;
   final String status; // 'active' | 'left'
+  final String approvalStatus; // 'pending' | 'approved' | 'rejected'
+  final String submissionRef;
+  final String approvedBy;
+  final String approvedAt;
+  final String rejectedReason;
   final String leftDate;
   final String leftReason;
   final String fnfStatus; // 'Pending' | 'Processed' | 'Settled'
@@ -416,6 +442,27 @@ class Employee {
   final String updatedAt;
 
   bool get isLeft => status.toLowerCase() == 'left';
+  bool get isPendingApproval => approvalStatus.toLowerCase() == 'pending';
+  bool get isApproved => approvalStatus.toLowerCase() == 'approved';
+  bool get isRejected => approvalStatus.toLowerCase() == 'rejected';
+  String get displayCode => employeeId.isNotEmpty ? employeeId : submissionRef;
+
+  int get referenceContactCount {
+    int count = 0;
+    if (family1Name.trim().isNotEmpty && family1Mobile.trim().isNotEmpty) {
+      count++;
+    }
+    if (family2Name.trim().isNotEmpty && family2Mobile.trim().isNotEmpty) {
+      count++;
+    }
+    if (neighbourName.trim().isNotEmpty && neighbourMobile.trim().isNotEmpty) {
+      count++;
+    }
+    if (friendName.trim().isNotEmpty && friendMobile.trim().isNotEmpty) {
+      count++;
+    }
+    return count;
+  }
 
   String? get photoRelativePath => attachments[DocumentKeys.employeePhoto]?.relativePath;
 
@@ -467,6 +514,7 @@ class Employee {
     String? friendMobile,
     String? friendAddress,
     String? epfUan,
+    String? epfNo,
     String? esiNumber,
     String? insuranceCompany,
     String? insuranceNumber,
@@ -476,12 +524,24 @@ class Employee {
     String? bankHolderName,
     String? bankIfsc,
     String? bankBranch,
+    String? upiId,
     String? medicalIssuedDate,
     String? bgvIssuedDate,
     Map<String, EmployeeAttachment>? attachments,
+    int? companyId,
+    String? companyName,
+    int? clientId,
+    String? clientName,
+    int? siteId,
+    String? siteName,
     String? designation,
     String? joiningDate,
     String? status,
+    String? approvalStatus,
+    String? submissionRef,
+    String? approvedBy,
+    String? approvedAt,
+    String? rejectedReason,
     String? leftDate,
     String? leftReason,
     String? fnfStatus,
@@ -536,6 +596,7 @@ class Employee {
       friendMobile: friendMobile ?? this.friendMobile,
       friendAddress: friendAddress ?? this.friendAddress,
       epfUan: epfUan ?? this.epfUan,
+      epfNo: epfNo ?? this.epfNo,
       esiNumber: esiNumber ?? this.esiNumber,
       insuranceCompany: insuranceCompany ?? this.insuranceCompany,
       insuranceNumber: insuranceNumber ?? this.insuranceNumber,
@@ -545,12 +606,24 @@ class Employee {
       bankHolderName: bankHolderName ?? this.bankHolderName,
       bankIfsc: bankIfsc ?? this.bankIfsc,
       bankBranch: bankBranch ?? this.bankBranch,
+      upiId: upiId ?? this.upiId,
       medicalIssuedDate: medicalIssuedDate ?? this.medicalIssuedDate,
       bgvIssuedDate: bgvIssuedDate ?? this.bgvIssuedDate,
       attachments: attachments ?? this.attachments,
+      companyId: companyId ?? this.companyId,
+      companyName: companyName ?? this.companyName,
+      clientId: clientId ?? this.clientId,
+      clientName: clientName ?? this.clientName,
+      siteId: siteId ?? this.siteId,
+      siteName: siteName ?? this.siteName,
       designation: designation ?? this.designation,
       joiningDate: joiningDate ?? this.joiningDate,
       status: status ?? this.status,
+      approvalStatus: approvalStatus ?? this.approvalStatus,
+      submissionRef: submissionRef ?? this.submissionRef,
+      approvedBy: approvedBy ?? this.approvedBy,
+      approvedAt: approvedAt ?? this.approvedAt,
+      rejectedReason: rejectedReason ?? this.rejectedReason,
       leftDate: leftDate ?? this.leftDate,
       leftReason: leftReason ?? this.leftReason,
       fnfStatus: fnfStatus ?? this.fnfStatus,
@@ -607,6 +680,7 @@ class Employee {
       'friend_mobile': friendMobile,
       'friend_address': friendAddress,
       'epf_uan': epfUan,
+      'epf_no': epfNo,
       'esi_number': esiNumber,
       'insurance_company': insuranceCompany,
       'insurance_number': insuranceNumber,
@@ -616,11 +690,23 @@ class Employee {
       'bank_holder_name': bankHolderName,
       'bank_ifsc': bankIfsc,
       'bank_branch': bankBranch,
+      'upi_id': upiId,
       'medical_issued_date': medicalIssuedDate,
       'bgv_issued_date': bgvIssuedDate,
+      'company_id': companyId,
+      'company_name': companyName,
+      'client_id': clientId,
+      'client_name': clientName,
+      'site_id': siteId,
+      'site_name': siteName,
       'designation': designation,
       'joining_date': joiningDate,
       'status': status,
+      'approval_status': approvalStatus,
+      'submission_ref': submissionRef,
+      'approved_by': approvedBy,
+      'approved_at': approvedAt,
+      'rejected_reason': rejectedReason,
       'left_date': leftDate,
       'left_reason': leftReason,
       'fnf_status': fnfStatus,
@@ -682,6 +768,7 @@ class Employee {
       friendMobile: (map['friend_mobile'] ?? '') as String,
       friendAddress: (map['friend_address'] ?? '') as String,
       epfUan: (map['epf_uan'] ?? '') as String,
+      epfNo: (map['epf_no'] ?? '') as String,
       esiNumber: (map['esi_number'] ?? '') as String,
       insuranceCompany: (map['insurance_company'] ?? '') as String,
       insuranceNumber: (map['insurance_number'] ?? '') as String,
@@ -691,12 +778,24 @@ class Employee {
       bankHolderName: (map['bank_holder_name'] ?? '') as String,
       bankIfsc: (map['bank_ifsc'] ?? '') as String,
       bankBranch: (map['bank_branch'] ?? '') as String,
+      upiId: (map['upi_id'] ?? '') as String,
       medicalIssuedDate: (map['medical_issued_date'] ?? '') as String,
       bgvIssuedDate: (map['bgv_issued_date'] ?? '') as String,
       attachments: attachments,
+      companyId: map['company_id'] as int?,
+      companyName: (map['company_name'] ?? '') as String,
+      clientId: map['client_id'] as int?,
+      clientName: (map['client_name'] ?? '') as String,
+      siteId: map['site_id'] as int?,
+      siteName: (map['site_name'] ?? '') as String,
       designation: (map['designation'] ?? '') as String,
       joiningDate: (map['joining_date'] ?? '') as String,
       status: (map['status'] ?? 'active') as String,
+      approvalStatus: (map['approval_status'] ?? 'approved') as String,
+      submissionRef: (map['submission_ref'] ?? '') as String,
+      approvedBy: (map['approved_by'] ?? '') as String,
+      approvedAt: (map['approved_at'] ?? '') as String,
+      rejectedReason: (map['rejected_reason'] ?? '') as String,
       leftDate: (map['left_date'] ?? '') as String,
       leftReason: (map['left_reason'] ?? '') as String,
       fnfStatus: (map['fnf_status'] ?? 'Pending') as String,

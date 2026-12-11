@@ -46,6 +46,8 @@ class MasterCategories {
   static const relation = 'relation';
   static const designation = 'designation';
   static const leavingReason = 'leaving_reason';
+  static const clientSegment = 'client_segment';
+  static const serviceType = 'service_type';
 
   static const Map<String, String> labels = {
     religion: 'Religions',
@@ -55,5 +57,7 @@ class MasterCategories {
     relation: 'Nominee / Family Relations',
     designation: 'Designations',
     leavingReason: 'Left / Resignation Reasons',
+    clientSegment: 'Client Segments',
+    serviceType: 'Services',
   };
 }

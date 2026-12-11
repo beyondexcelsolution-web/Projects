@@ -39,7 +39,7 @@ class _CorporateOnboardingAppState extends State<CorporateOnboardingApp> {
       animation: _session,
       builder: (context, _) {
         return MaterialApp(
-          title: 'Corporate HR Onboarding',
+          title: 'PROBITY GROUP - Operations',
           debugShowCheckedModeBanner: false,
           theme: AppTheme.lightTheme,
           themeMode: ThemeMode.light,

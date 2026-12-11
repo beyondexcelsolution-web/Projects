@@ -18,6 +18,8 @@ class AppUser {
     this.canAdminSettings = false,
     this.canBackupRestore = false,
     this.canManageUsers = false,
+    this.canApproveEmployees = false,
+    this.canManageClients = false,
     required this.createdAt,
   });
 
@@ -38,6 +40,8 @@ class AppUser {
   final bool canAdminSettings;
   final bool canBackupRestore;
   final bool canManageUsers;
+  final bool canApproveEmployees;
+  final bool canManageClients;
   final String createdAt;
 
   bool get isAdmin => role.toLowerCase() == 'admin';
@@ -60,6 +64,8 @@ class AppUser {
     bool? canAdminSettings,
     bool? canBackupRestore,
     bool? canManageUsers,
+    bool? canApproveEmployees,
+    bool? canManageClients,
     String? createdAt,
   }) {
     return AppUser(
@@ -80,6 +86,8 @@ class AppUser {
       canAdminSettings: canAdminSettings ?? this.canAdminSettings,
       canBackupRestore: canBackupRestore ?? this.canBackupRestore,
       canManageUsers: canManageUsers ?? this.canManageUsers,
+      canApproveEmployees: canApproveEmployees ?? this.canApproveEmployees,
+      canManageClients: canManageClients ?? this.canManageClients,
       createdAt: createdAt ?? this.createdAt,
     );
   }
@@ -103,18 +111,22 @@ class AppUser {
       'can_admin_settings': canAdminSettings ? 1 : 0,
       'can_backup_restore': canBackupRestore ? 1 : 0,
       'can_manage_users': canManageUsers ? 1 : 0,
+      'can_approve_employees': canApproveEmployees ? 1 : 0,
+      'can_manage_clients': canManageClients ? 1 : 0,
       'created_at': createdAt,
     };
   }
 
   factory AppUser.fromMap(Map<String, dynamic> map) {
+    final role = (map['role'] ?? 'user') as String;
+    final isAdm = role.toLowerCase() == 'admin';
     return AppUser(
       id: map['id'] as int?,
       username: (map['username'] ?? '') as String,
       fullName: (map['full_name'] ?? '') as String,
       mobile: (map['mobile'] ?? '') as String,
       designation: (map['designation'] ?? '') as String,
-      role: (map['role'] ?? 'user') as String,
+      role: role,
       passwordHash: (map['password_hash'] ?? '') as String,
       salt: (map['salt'] ?? '') as String,
       isActive: (map['is_active'] ?? 1) == 1,
@@ -126,6 +138,14 @@ class AppUser {
       canAdminSettings: (map['can_admin_settings'] ?? 0) == 1,
       canBackupRestore: (map['can_backup_restore'] ?? 0) == 1,
       canManageUsers: (map['can_manage_users'] ?? 0) == 1,
+      canApproveEmployees:
+          map.containsKey('can_approve_employees')
+              ? (map['can_approve_employees'] ?? 0) == 1
+              : isAdm,
+      canManageClients:
+          map.containsKey('can_manage_clients')
+              ? (map['can_manage_clients'] ?? 0) == 1
+              : isAdm,
       createdAt: (map['created_at'] ?? '') as String,
     );
   }
