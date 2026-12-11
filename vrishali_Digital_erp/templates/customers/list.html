@@ -68,6 +68,7 @@
                         </td>
                         <td class="py-3 px-4 text-right space-x-1 whitespace-nowrap">
                             <a href="{{ url_for('extra.customer_ledger', cust_id=c.id) }}" class="px-2.5 py-1 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 rounded-lg font-bold text-[11px]">Ledger</a>
+                            <a href="{{ url_for('extra.customer_media_rates', cust_id=c.id, next='customers') }}" class="px-2.5 py-1 bg-teal-50 hover:bg-teal-100 text-teal-700 rounded-lg font-bold text-[11px]" title="Set Custom Media Rates">Rates</a>
                             <a href="{{ url_for('new_order', customer_id=c.id) }}" class="px-2.5 py-1 bg-pink-50 hover:bg-pink-100 text-pink-700 rounded-lg font-bold text-[11px]">+ Bill</a>
                             <a href="{{ url_for('extra.payments_page', customer_id=c.id) }}" class="px-2.5 py-1 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 rounded-lg font-bold text-[11px]">Pay</a>
                             <a href="{{ url_for('edit_customer', id=c.id) }}" class="p-1.5 text-slate-400 hover:text-indigo-700" title="Edit Customer"><i class="fa-solid fa-pen"></i></a>

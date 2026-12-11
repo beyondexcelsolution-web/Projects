@@ -695,14 +695,68 @@ def customer_ledger_print(cust_id):
     return render_template('customers/ledger_print.html', summary=summary, company=company, book=book, ledger_book=co, today=date.today())
 
 
+def _ordered_active_medias(cat='all'):
+    mq = MediaMaster.query.filter_by(is_active=True)
+    if cat in ('flex', 'digital', 'offset', 'other'):
+        mq = mq.filter_by(category=cat)
+    cat_rank = {'flex': 0, 'digital': 1, 'offset': 2, 'other': 3}
+    return sorted(mq.all(), key=lambda m: (cat_rank.get((m.category or '').lower(), 9), (m.name or '').lower()))
+
+
+@extra_bp.route('/media-rates/customers')
+def customer_rates_matrix():
+    q = request.args.get('q', '').strip()
+    cat = request.args.get('category', 'all').strip().lower()
+
+    cq = Customer.query
+    if q:
+        like_q = f"%{q}%"
+        cq = cq.filter(db.or_(
+            Customer.name.ilike(like_q),
+            Customer.company_name.ilike(like_q),
+            Customer.phone.ilike(like_q),
+        ))
+    customers = cq.order_by(Customer.name.asc()).all()
+    medias = _ordered_active_medias(cat)
+
+    all_rates = CustomerMediaRate.query.all()
+    rate_map = {}
+    date_map = {}
+    for r in all_rates:
+        rate_map.setdefault(r.customer_id, {})[r.media_name] = r.custom_rate
+        if r.updated_at:
+            cur_dt = date_map.get(r.customer_id)
+            if cur_dt is None or r.updated_at > cur_dt:
+                date_map[r.customer_id] = r.updated_at
+
+    return render_template(
+        'customer_rates_matrix.html',
+        customers=customers,
+        medias=medias,
+        rate_map=rate_map,
+        date_map=date_map,
+        search=q,
+        active_cat=cat,
+    )
+
+
 @extra_bp.route('/customers/<int:cust_id>/media-rates', methods=['GET', 'POST'])
 def customer_media_rates(cust_id):
     cust = Customer.query.get_or_404(cust_id)
-    flex_medias = MediaMaster.query.filter_by(category='flex', is_active=True).all()
+    medias = _ordered_active_medias('all')
+    next_dest = (request.values.get('next') or 'matrix').strip()
 
     if request.method == 'POST':
+        now_ts = datetime.utcnow()
         CustomerMediaRate.query.filter_by(customer_id=cust.id).delete()
-        for m in flex_medias:
+        if 'custom_flex_rate' in request.form:
+            cfr = request.form.get('custom_flex_rate', '').strip()
+            try:
+                cust.custom_flex_rate = float(round2(cfr)) if cfr else None
+            except Exception:
+                pass
+        saved_cnt = 0
+        for m in medias:
             val = request.form.get(f"rate_{m.id}", "").strip()
             if val:
                 try:
@@ -711,17 +765,95 @@ def customer_media_rates(cust_id):
                         db.session.add(CustomerMediaRate(
                             customer_id=cust.id,
                             media_name=m.name,
-                            custom_rate=rate_f
+                            custom_rate=rate_f,
+                            updated_at=now_ts,
                         ))
+                        saved_cnt += 1
                 except Exception:
                     pass
-        services.log_audit("UPDATE_MEDIA_RATES", "Customer", cust.id, f"Updated selective media rates for {cust.name}")
+        services.log_audit("UPDATE_MEDIA_RATES", "Customer", cust.id, f"Updated {saved_cnt} custom media rates for {cust.name}")
         db.session.commit()
-        flash(f"Custom media rates saved for {cust.name}!", "success")
-        return redirect(url_for('customers_list'))
+        flash(f"Custom media rates saved for {cust.name} ({saved_cnt} media rates active)!", "success")
+        if next_dest == 'customers':
+            return redirect(url_for('customers_list'))
+        return redirect(url_for('extra.customer_rates_matrix'))
 
     existing_map = {r.media_name: r.custom_rate for r in cust.media_rates}
-    return render_template('customers/media_rates.html', customer=cust, flex_medias=flex_medias, existing_map=existing_map)
+    return render_template(
+        'customers/media_rates.html',
+        customer=cust,
+        medias=medias,
+        existing_map=existing_map,
+        next_dest=next_dest,
+    )
+
+
+@extra_bp.route('/api/customers/<int:cust_id>/media-rates', methods=['GET', 'POST'])
+def api_customer_media_rates(cust_id):
+    """AJAX API used by the billing Set Rates modal to read & save per-media customer rates live."""
+    cust = Customer.query.get_or_404(cust_id)
+    medias = _ordered_active_medias('all')
+
+    if request.method == 'POST':
+        data = request.get_json() or {}
+        now_ts = datetime.utcnow()
+        cfr_raw = data.get('custom_flex_rate')
+        if cfr_raw in (None, ''):
+            cust.custom_flex_rate = None
+        else:
+            try:
+                val = float(round2(cfr_raw))
+                cust.custom_flex_rate = val if val > 0 else None
+            except Exception:
+                pass
+
+        CustomerMediaRate.query.filter_by(customer_id=cust.id).delete()
+        rates_dict = data.get('rates') or {}
+        saved_map = {}
+        for m in medias:
+            raw_r = rates_dict.get(m.name)
+            if raw_r not in (None, ''):
+                try:
+                    rate_f = float(round2(raw_r))
+                    if rate_f > 0:
+                        db.session.add(CustomerMediaRate(
+                            customer_id=cust.id,
+                            media_name=m.name,
+                            custom_rate=rate_f,
+                            updated_at=now_ts,
+                        ))
+                        saved_map[m.name] = rate_f
+                except Exception:
+                    pass
+        services.log_audit("UPDATE_MEDIA_RATES", "Customer", cust.id, f"Quick-set {len(saved_map)} media rates for {cust.name}")
+        db.session.commit()
+        return jsonify({
+            'success': True,
+            'customer_id': cust.id,
+            'customer_name': cust.name,
+            'custom_flex_rate': cust.custom_flex_rate,
+            'media_rates': saved_map,
+        })
+
+    existing_map = {r.media_name: r.custom_rate for r in cust.media_rates}
+    return jsonify({
+        'success': True,
+        'customer_id': cust.id,
+        'customer_name': cust.name,
+        'custom_flex_rate': cust.custom_flex_rate,
+        'media_rates': existing_map,
+        'medias': [
+            {
+                'id': m.id,
+                'name': m.name,
+                'category': m.category,
+                'unit': m.unit,
+                'default_rate': m.default_rate,
+                'custom_rate': existing_map.get(m.name),
+            }
+            for m in medias
+        ],
+    })
 
 
 # =========================================================

@@ -272,8 +272,14 @@
                     <p class="bg-slate-50/80 p-3 rounded-2xl border border-slate-200 text-slate-800 font-medium">{{ order.notes }}</p>
                 {% endif %}
                 {% if current_user.role == 'ADMIN' and (order.total_cost or 0) > 0 %}
+                {% set net_rev = (order.taxable_amount or order.subtotal or 0) %}
+                {% set est_margin = net_rev - (order.total_cost or 0) %}
                 <div class="p-3 rounded-2xl bg-gradient-to-br from-emerald-50 to-blue-50 border border-emerald-200 space-y-1">
-                    <span class="text-[10px] font-extrabold uppercase text-emerald-800 block">Production Cost vs Selling Summary</span>
+                    <div class="flex items-center justify-between gap-2">
+                        <span class="text-[10px] font-extrabold uppercase text-emerald-800">Production Cost vs Selling Summary</span>
+                        <a href="{{ url_for('settings') }}" class="text-[10px] font-bold text-indigo-600 hover:underline">Adjust Rates &rarr;</a>
+                    </div>
+                    <div class="flex justify-between"><span>Net Selling Value (Excl. GST):</span><strong class="text-slate-800">₹{{ "{:,.2f}".format(net_rev) }}</strong></div>
                     <div class="flex justify-between"><span>Media Cost (with Roll Gap):</span><strong>₹{{ "{:,.2f}".format(order.media_cost or 0) }}</strong></div>
                     <div class="flex justify-between"><span>Print Cost:</span><strong>₹{{ "{:,.2f}".format(order.printing_cost or 0) }}</strong></div>
                     {% set est_ink = (order.total_cost or 0) - (order.media_cost or 0) - (order.printing_cost or 0) %}
@@ -281,7 +287,7 @@
                     <div class="flex justify-between"><span>Ink Cost:</span><strong>₹{{ "{:,.2f}".format(est_ink) }}</strong></div>
                     {% endif %}
                     <div class="flex justify-between border-t border-emerald-200 pt-1 text-rose-700"><span>Total Production Cost:</span><strong>₹{{ "{:,.2f}".format(order.total_cost or 0) }}</strong></div>
-                    <div class="flex justify-between text-emerald-700 font-black"><span>Net Est. Margin:</span><span>₹{{ "{:,.2f}".format((order.taxable_amount or order.subtotal or 0) - (order.total_cost or 0)) }}</span></div>
+                    <div class="flex justify-between font-black {{ 'text-emerald-700' if est_margin >= 0 else 'text-rose-700' }}"><span>Net Est. Margin:</span><span>₹{{ "{:,.2f}".format(est_margin) }}</span></div>
                 </div>
                 {% endif %}
             </div>

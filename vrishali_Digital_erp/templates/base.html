@@ -170,7 +170,7 @@
                 <p class="px-3 text-[10px] font-extrabold uppercase tracking-widest text-sky-300/70 mb-1.5">Customers & Accounts</p>
                 <div class="space-y-0.5 text-xs font-semibold">
                     {% if has_perm('customers') %}
-                    <a href="{{ url_for('customers_list') }}" class="flex items-center px-3 py-2 rounded-xl transition {% if 'customer' in ep %}bg-gradient-to-r from-blue-600 to-indigo-600 text-white font-extrabold shadow-md{% else %}text-slate-200 hover:bg-white/10 hover:text-white{% endif %}">
+                    <a href="{{ url_for('customers_list') }}" class="flex items-center px-3 py-2 rounded-xl transition {% if ep in ('customers_list', 'new_customer', 'edit_customer', 'extra.customer_ledger', 'extra.customer_ledger_print') %}bg-gradient-to-r from-blue-600 to-indigo-600 text-white font-extrabold shadow-md{% else %}text-slate-200 hover:bg-white/10 hover:text-white{% endif %}">
                         <i class="fa-solid fa-users w-5 text-teal-400"></i> Customers & Ledgers
                     </a>
                     {% endif %}
@@ -201,8 +201,11 @@
                 <p class="px-3 text-[10px] font-extrabold uppercase tracking-widest text-sky-300/70 mb-1.5">Masters & Workshop</p>
                 <div class="space-y-0.5 text-xs font-semibold">
                     {% if has_perm('media') %}
-                    <a href="{{ url_for('extra.media_master_page') }}" class="flex items-center px-3 py-2 rounded-xl transition {% if 'media' in ep %}bg-gradient-to-r from-blue-600 to-indigo-600 text-white font-extrabold shadow-md{% else %}text-slate-200 hover:bg-white/10 hover:text-white{% endif %}">
+                    <a href="{{ url_for('extra.media_master_page') }}" class="flex items-center px-3 py-2 rounded-xl transition {% if ep == 'extra.media_master_page' %}bg-gradient-to-r from-blue-600 to-indigo-600 text-white font-extrabold shadow-md{% else %}text-slate-200 hover:bg-white/10 hover:text-white{% endif %}">
                         <i class="fa-solid fa-layer-group w-5 text-pink-400"></i> Media & Rate Master
+                    </a>
+                    <a href="{{ url_for('extra.customer_rates_matrix') }}" class="flex items-center px-3 py-2 rounded-xl transition {% if ep in ('extra.customer_rates_matrix', 'extra.customer_media_rates') %}bg-gradient-to-r from-blue-600 to-indigo-600 text-white font-extrabold shadow-md{% else %}text-slate-200 hover:bg-white/10 hover:text-white{% endif %}">
+                        <i class="fa-solid fa-tags w-5 text-emerald-400"></i> Customer Rate List
                     </a>
                     {% endif %}
                     {% if has_perm('stock') %}

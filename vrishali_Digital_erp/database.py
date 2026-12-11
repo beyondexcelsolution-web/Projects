@@ -33,6 +33,7 @@ def _safe_add_columns():
         ("customers", "opening_gst_type", "VARCHAR(20) DEFAULT 'COLLECT'"),
         ("customers", "opening_gst_advance_used", "FLOAT DEFAULT 0.0"),
         ("customers", "legacy_ledger_balance_shown", "FLOAT"),
+        ("customer_media_rates", "updated_at", "DATETIME"),
         ("customers", "notes", "VARCHAR(255) DEFAULT ''"),
         ("media_masters", "gst_rate", "FLOAT DEFAULT 18.0"),
         ("media_masters", "hsn_sac", "VARCHAR(30) DEFAULT '4911'"),
@@ -123,8 +124,8 @@ def _safe_add_columns():
         ("company_profile", "state", "VARCHAR(80) DEFAULT 'Maharashtra'"),
         ("company_profile", "bank_details", "TEXT DEFAULT ''"),
         ("company_profile", "invoice_prefix", "VARCHAR(20) DEFAULT 'VD-C'"),
-        ("company_profile", "printing_cost_per_sqft", "FLOAT DEFAULT 2.5"),
-        ("company_profile", "ink_cost_per_sqft", "FLOAT DEFAULT 1.5"),
+        ("company_profile", "printing_cost_per_sqft", "FLOAT DEFAULT 1.0"),
+        ("company_profile", "ink_cost_per_sqft", "FLOAT DEFAULT 0.75"),
         ("company_profile", "active_company", "VARCHAR(10) DEFAULT 'CASH'"),
         ("company_profile", "default_gst_rate", "FLOAT DEFAULT 18.0"),
         ("company_profile", "gst_company_name", "VARCHAR(150) DEFAULT 'Vrishali Digital (GST)'"),
@@ -133,7 +134,7 @@ def _safe_add_columns():
         ("company_profile", "gst_state", "VARCHAR(80) DEFAULT 'Maharashtra'"),
         ("company_profile", "gst_invoice_prefix", "VARCHAR(20) DEFAULT 'VD-G'"),
         ("company_profile", "gst_bank_details", "TEXT DEFAULT ''"),
-        ("company_profile", "gst_printing_cost_per_sqft", "FLOAT DEFAULT 2.5"),
+        ("company_profile", "gst_printing_cost_per_sqft", "FLOAT DEFAULT 1.0"),
         ("company_profile", "non_gst_heading", "VARCHAR(150) DEFAULT 'ESTIMATE'"),
         ("company_profile", "quote_heading", "VARCHAR(150) DEFAULT 'QUOTATION / BUDGET ESTIMATE'"),
         ("company_profile", "quote_validity_days", "INTEGER DEFAULT 15"),
@@ -152,6 +153,25 @@ def _safe_add_columns():
                 db.session.commit()
         except Exception:
             db.session.rollback()
+
+    # One-time normalization of inflated v2.4.x untouched demo defaults (2.5 print + 1.5 ink -> 1.0 print + 0.75 ink)
+    try:
+        from models import Order, FlexOrderItem
+        prof = CompanyProfile.query.first()
+        if prof and prof.printing_cost_per_sqft == 2.5 and prof.ink_cost_per_sqft == 1.5 and (prof.gst_printing_cost_per_sqft in (None, 2.5)):
+            prof.printing_cost_per_sqft = 1.0
+            prof.gst_printing_cost_per_sqft = 1.0
+            prof.ink_cost_per_sqft = 0.75
+            for o in Order.query.all():
+                sqft = sum(float(fi.total_sqft or 0) for fi in (o.flex_items or []))
+                if sqft > 0 and abs((o.printing_cost or 0) - round(sqft * 2.5, 2)) < 0.05:
+                    new_print = round(sqft * 1.0, 2)
+                    new_ink = round(sqft * 0.75, 2)
+                    o.printing_cost = new_print
+                    o.total_cost = round((o.media_cost or 0) + new_print + new_ink, 2)
+            db.session.commit()
+    except Exception:
+        db.session.rollback()
 
 
 def init_db(app):
@@ -203,7 +223,9 @@ def seed_initial_data():
             upi_id="demoprinter@upi",
             terms="1. 50% advance along with order confirmation.\n2. Customer is responsible for design proof approval.\n3. Delivery against full payment settlement only.",
             invoice_prefix="VD",
-            printing_cost_per_sqft=2.5,
+            printing_cost_per_sqft=1.0,
+            gst_printing_cost_per_sqft=1.0,
+            ink_cost_per_sqft=0.75,
             require_login=False,
             github_repo="beyondexcelsolution-web/vrishali_Digital_erp"
         )

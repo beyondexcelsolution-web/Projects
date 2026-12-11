@@ -197,4 +197,40 @@
         </div>
     </div>
 </div>
+
+<!-- Quick Set Customer Media Rates Modal -->
+<div id="customerRatesModal" class="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-50 flex items-center justify-center hidden p-4">
+    <div class="bg-white rounded-3xl border border-slate-200 shadow-2xl max-w-3xl w-full max-h-[88vh] flex flex-col overflow-hidden">
+        <div class="p-4 bg-gradient-to-r from-emerald-700 via-teal-700 to-indigo-800 text-white flex justify-between items-center shrink-0">
+            <div>
+                <h3 class="font-extrabold text-sm flex items-center">
+                    <i class="fa-solid fa-tags mr-2 text-amber-300"></i>
+                    Set Custom Media Rates — <span id="rates_modal_cust_name" class="ml-1 underline">Customer</span>
+                </h3>
+                <p class="text-[11px] text-emerald-100 mt-0.5">Rates saved here auto-fill immediately on this bill and all future bills for this customer.</p>
+            </div>
+            <button type="button" onclick="closeCustomerRatesModal()" class="text-white/80 hover:text-white px-2"><i class="fa-solid fa-xmark text-base"></i></button>
+        </div>
+
+        <div class="p-4 border-b border-slate-100 bg-slate-50/70 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 text-xs shrink-0">
+            <input type="text" id="rates_modal_search" oninput="filterCustomerRatesModal(this.value)" placeholder="Search media name (e.g. Normal Flex, Star Flex, Vinyl)..." class="flex-1 px-3 py-1.5 bg-white border border-slate-200 rounded-xl font-medium outline-none focus:border-emerald-500">
+            <div class="flex items-center gap-2 bg-amber-50 border border-amber-200 px-2.5 py-1 rounded-xl">
+                <label class="text-[10px] font-extrabold text-amber-900 uppercase whitespace-nowrap">Fallback Flex ₹</label>
+                <input type="number" step="0.01" id="rates_modal_custom_flex" placeholder="Default" class="w-20 px-2 py-0.5 bg-white border border-amber-300 rounded-lg text-right font-black text-amber-900 outline-none">
+            </div>
+        </div>
+
+        <div id="rates_modal_grid" class="p-4 overflow-y-auto grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 text-xs flex-1"></div>
+
+        <div class="p-3.5 border-t border-slate-100 bg-slate-50 flex items-center justify-between gap-3 shrink-0 text-xs">
+            <span class="text-[11px] text-slate-500">Leave blank to use Master Rate.</span>
+            <div class="flex items-center gap-2">
+                <button type="button" onclick="closeCustomerRatesModal()" class="px-4 py-2 bg-white border border-slate-200 rounded-xl font-bold text-slate-700 hover:bg-slate-100">Cancel</button>
+                <button type="button" id="rates_modal_save_btn" onclick="saveCustomerRatesModalAJAX()" class="px-5 py-2 bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 text-white font-extrabold rounded-xl shadow-md transition">
+                    <i class="fa-solid fa-check mr-1.5"></i> Save &amp; Apply to Bill
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
 {% endmacro %}

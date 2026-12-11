@@ -729,9 +729,9 @@ def new_order():
     offset_bulk = OffsetBulkRate.query.all()
     groups = CustomerGroup.query.all()
 
-    # Check if loading from Credit Work Register
+    # Check if loading from Credit Work Register or direct ?customer_id= link
     credit_work_ids_str = request.args.get('credit_work_ids', '').strip()
-    preload_customer_id = None
+    preload_customer_id = request.args.get('customer_id', type=int)
     preload_data = None
     if credit_work_ids_str:
         cw_ids = [int(x) for x in credit_work_ids_str.split(',') if x.strip().isdigit()]
@@ -1053,9 +1053,13 @@ def settings():
         profile.bank_details = request.form.get('bank_details', '').strip()
         profile.terms = request.form.get('terms', '').strip()
         profile.invoice_prefix = (request.form.get('invoice_prefix', 'VD-C') or 'VD-C').strip().upper()
-        profile.printing_cost_per_sqft = float(round2(request.form.get('printing_cost_per_sqft', 2.5) or 0))
+        profile.printing_cost_per_sqft = float(round2(request.form.get('printing_cost_per_sqft', 1.0) or 0))
+        if 'gst_printing_cost_per_sqft' in request.form:
+            profile.gst_printing_cost_per_sqft = float(round2(request.form.get('gst_printing_cost_per_sqft', 1.0) or 0))
+        else:
+            profile.gst_printing_cost_per_sqft = profile.printing_cost_per_sqft
         if 'ink_cost_per_sqft' in request.form:
-            profile.ink_cost_per_sqft = float(round2(request.form.get('ink_cost_per_sqft', 1.5) or 0))
+            profile.ink_cost_per_sqft = float(round2(request.form.get('ink_cost_per_sqft', 0.75) or 0))
         # Optional GST Book profile & quote settings
         profile.default_gst_rate = float(round2(request.form.get('default_gst_rate', 18.0) or 18.0))
         if 'gst_company_name' in request.form:

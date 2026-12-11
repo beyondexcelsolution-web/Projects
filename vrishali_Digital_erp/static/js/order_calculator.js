@@ -17,6 +17,45 @@ function getFlexRateForMedia(mediaName) {
     return m ? parseFloat(m.rate) : 10.0;
 }
 
+function getCustomOrOtherRate(itemName) {
+    if (!itemName) return null;
+    if (typeof currentCustomerMediaRates !== 'undefined' && currentCustomerMediaRates && currentCustomerMediaRates[itemName]) {
+        return parseFloat(currentCustomerMediaRates[itemName]);
+    }
+    if (typeof OTHER_MEDIAS !== 'undefined' && OTHER_MEDIAS) {
+        const m = OTHER_MEDIAS.find(item => item.name === itemName);
+        if (m) return parseFloat(m.rate);
+    }
+    return null;
+}
+
+function reapplyCustomerRatesToRows() {
+    flexRows.forEach(r => {
+        if (!r._manual_rate) {
+            r.rate_per_sqft = getFlexRateForMedia(r.media_name);
+            r.base_amount = Math.round((r.total_sqft * r.rate_per_sqft) * 100) / 100;
+            const extra = (r.design_charges || 0) + (r.rivet_charges || 0) + (r.framing_charges || 0) + (r.other_charges || 0);
+            r.total_amount = Math.round((r.base_amount + extra) * 100) / 100;
+        }
+    });
+    digitalRows.forEach(r => {
+        if (!r._manual_rate) calculateDigitalRow(r);
+    });
+    otherRows.forEach(r => {
+        if (!r._manual_rate) {
+            const customR = getCustomOrOtherRate(r.item_name);
+            if (customR !== null) {
+                r.rate_per_unit = customR;
+                r.total_amount = Math.round(((r.quantity || 0) * r.rate_per_unit + (parseFloat(r.design_charges) || 0)) * 100) / 100;
+            }
+        }
+    });
+    renderFlexRows();
+    renderDigitalRows();
+    renderOtherRows();
+    recalculateGrandTotal();
+}
+
 let currentActiveSection = 'flex';
 
 // Tab switcher
@@ -51,6 +90,7 @@ function onCustomerSelected(customerId) {
         currentCustomerCustomRate = null;
         currentCustomerMediaRates = {};
         currentCustomerAdvance = 0.0;
+        reapplyCustomerRatesToRows();
         return;
     }
 
@@ -96,18 +136,8 @@ function onCustomerSelected(customerId) {
                 document.getElementById('cust_rate_banner').classList.add('hidden');
             }
 
-            // Update existing flex rows with customer selective rate (unless editing preloaded rows)
-            flexRows.forEach(r => {
-                const targetRate = getFlexRateForMedia(r.media_name);
-                if (currentCustomerMediaRates[r.media_name] || currentCustomerCustomRate) {
-                    r.rate_per_sqft = targetRate;
-                    r.base_amount = Math.round((r.total_sqft * r.rate_per_sqft) * 100) / 100;
-                    const extra = (r.design_charges || 0) + (r.rivet_charges || 0) + (r.framing_charges || 0) + (r.other_charges || 0);
-                    r.total_amount = Math.round((r.base_amount + extra) * 100) / 100;
-                }
-            });
-            renderFlexRows();
-            recalculateGrandTotal();
+            // Update existing flex, digital & custom rows with customer selective rates (unless manually overridden)
+            reapplyCustomerRatesToRows();
         })
         .catch(err => console.error("Error loading customer data:", err));
 }
@@ -152,6 +182,139 @@ function saveNewCustomerAJAX() {
         }
     })
     .catch(err => alert("Error: " + err));
+}
+
+// Quick Set Customer Media Rates Modal (live during billing)
+let _ratesModalCustomerId = null;
+function openCustomerRatesModal() {
+    const sel = document.getElementById('customer_id');
+    const custId = sel ? sel.value : '';
+    if (!custId) {
+        alert("Please select a customer first.");
+        if (sel) sel.focus();
+        return;
+    }
+    _ratesModalCustomerId = custId;
+    const modal = document.getElementById('customerRatesModal');
+    const grid = document.getElementById('rates_modal_grid');
+    if (!modal || !grid) return;
+
+    const searchInp = document.getElementById('rates_modal_search');
+    if (searchInp) searchInp.value = '';
+    grid.innerHTML = '<div class="col-span-3 py-8 text-center text-slate-400 font-bold">Loading media rates...</div>';
+    modal.classList.remove('hidden');
+
+    const activeMedias = new Set([
+        ...flexRows.map(r => r.media_name),
+        ...digitalRows.map(r => r.media_name),
+        ...otherRows.map(r => r.item_name)
+    ].filter(Boolean));
+
+    fetch(`/api/customers/${custId}/media-rates`)
+        .then(r => r.json())
+        .then(res => {
+            if (!res.success) {
+                alert(res.message || "Could not load rates.");
+                closeCustomerRatesModal();
+                return;
+            }
+            document.getElementById('rates_modal_cust_name').innerText = res.customer_name || 'Customer';
+            const fbInp = document.getElementById('rates_modal_custom_flex');
+            if (fbInp) fbInp.value = res.custom_flex_rate != null ? res.custom_flex_rate : '';
+
+            const medias = (res.medias || []).slice().sort((a, b) => {
+                const aIn = activeMedias.has(a.name) ? 0 : 1;
+                const bIn = activeMedias.has(b.name) ? 0 : 1;
+                return aIn - bIn;
+            });
+
+            grid.innerHTML = medias.map(m => {
+                const inBill = activeMedias.has(m.name);
+                const val = m.custom_rate != null ? m.custom_rate : '';
+                const catCls = m.category === 'flex'
+                    ? 'bg-pink-100 text-pink-700'
+                    : (m.category === 'digital' ? 'bg-indigo-100 text-indigo-700' : 'bg-slate-200 text-slate-700');
+                return `
+                <div class="rate-modal-card p-3 rounded-xl border ${inBill ? 'border-emerald-400 bg-emerald-50/60 ring-2 ring-emerald-200' : 'border-slate-200 bg-slate-50/60'} space-y-1.5" data-media-search="${escAttr((m.name + ' ' + m.category).toLowerCase())}">
+                    <div class="flex items-center justify-between gap-1.5">
+                        <span class="font-extrabold text-slate-800 truncate" title="${escAttr(m.name)}">${escAttr(m.name)}</span>
+                        <div class="flex items-center gap-1 shrink-0">
+                            ${inBill ? '<span class="px-1.5 py-0.5 rounded bg-emerald-600 text-white text-[9px] font-black uppercase">In Bill</span>' : ''}
+                            <span class="px-1.5 py-0.5 rounded text-[9px] font-extrabold uppercase ${catCls}">${escAttr(m.category)}</span>
+                        </div>
+                    </div>
+                    <input type="number" step="0.01" min="0" data-media-name="${escAttr(m.name)}" value="${escAttr(val)}" placeholder="Master: ₹${m.default_rate}/${escAttr(m.unit)}" class="rate-modal-input w-full px-2.5 py-1.5 bg-white border border-slate-300 rounded-lg font-bold text-slate-900 outline-none focus:border-emerald-500">
+                </div>`;
+            }).join('') || '<div class="col-span-3 py-8 text-center text-slate-400">No active media items found.</div>';
+        })
+        .catch(err => {
+            alert("Error loading customer media rates: " + err);
+            closeCustomerRatesModal();
+        });
+}
+
+function closeCustomerRatesModal() {
+    const modal = document.getElementById('customerRatesModal');
+    if (modal) modal.classList.add('hidden');
+}
+
+function filterCustomerRatesModal(q) {
+    const term = (q || '').trim().toLowerCase();
+    document.querySelectorAll('#rates_modal_grid .rate-modal-card').forEach(card => {
+        const hay = card.getAttribute('data-media-search') || '';
+        card.classList.toggle('hidden', !!term && !hay.includes(term));
+    });
+}
+
+function saveCustomerRatesModalAJAX() {
+    if (!_ratesModalCustomerId) return;
+    const btn = document.getElementById('rates_modal_save_btn');
+    if (btn) { btn.disabled = true; btn.innerText = 'Saving...'; }
+
+    const rates = {};
+    document.querySelectorAll('#rates_modal_grid .rate-modal-input').forEach(inp => {
+        const name = inp.getAttribute('data-media-name');
+        const val = inp.value.trim();
+        if (name && val !== '') rates[name] = val;
+    });
+    const fbInp = document.getElementById('rates_modal_custom_flex');
+    const custom_flex_rate = fbInp ? fbInp.value.trim() : '';
+
+    fetch(`/api/customers/${_ratesModalCustomerId}/media-rates`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ custom_flex_rate, rates })
+    })
+    .then(r => r.json())
+    .then(res => {
+        if (res.success) {
+            currentCustomerMediaRates = res.media_rates || {};
+            currentCustomerCustomRate = res.custom_flex_rate || null;
+            const cnt = Object.keys(currentCustomerMediaRates).length;
+            const banner = document.getElementById('cust_rate_banner');
+            const bannerVal = document.getElementById('cust_special_rate_val');
+            if (banner && bannerVal) {
+                if (cnt > 0 || currentCustomerCustomRate) {
+                    bannerVal.innerText = cnt > 0 ? `${cnt} Custom Media Rates` : `₹${Number(currentCustomerCustomRate).toFixed(2)}`;
+                    banner.classList.remove('hidden');
+                } else {
+                    banner.classList.add('hidden');
+                }
+            }
+            // Clear manual overrides so active bill rows immediately apply newly saved rates
+            flexRows.forEach(r => { r._manual_rate = false; });
+            digitalRows.forEach(r => { r._manual_rate = false; });
+            otherRows.forEach(r => { r._manual_rate = false; });
+            reapplyCustomerRatesToRows();
+            closeCustomerRatesModal();
+        } else {
+            alert(res.message || "Could not save rates.");
+        }
+    })
+    .catch(err => alert("Error saving rates: " + err))
+    .finally(() => {
+        if (btn) { btn.disabled = false; btn.innerHTML = '<i class="fa-solid fa-check mr-1.5"></i> Save &amp; Apply to Bill'; }
+    });
 }
 
 // ----------------- 1. FLEX ITEMS ENGINE -----------------
@@ -224,6 +387,7 @@ function updateFlexRow(id, field, value) {
 
     if (field === 'media_name') {
         row.media_name = value;
+        row._manual_rate = false;
         row.rate_per_sqft = getFlexRateForMedia(value);
         const mappedRoll = getDefaultStockRollForMedia(value);
         if (mappedRoll) row.stock_item_id = mappedRoll;
@@ -231,6 +395,9 @@ function updateFlexRow(id, field, value) {
         if (rateInp) rateInp.value = row.rate_per_sqft;
         const stockSel = document.getElementById(`flex_stock_${idx}`);
         if (stockSel && mappedRoll) stockSel.value = mappedRoll;
+    } else if (field === 'rate_per_sqft') {
+        row.rate_per_sqft = parseFloat(value) || 0;
+        row._manual_rate = true;
     } else if (field === 'other_charges') {
         row.rivet_charges = 0;
         row.framing_charges = 0;
@@ -316,10 +483,10 @@ function renderFlexRows() {
                 <input type="text" placeholder="Job/Board title" value="${escAttr(r.job_name || '')}" oninput="updateFlexRow(${r.id}, 'job_name', this.value)" class="w-full text-xs p-1 bg-white border border-slate-200 rounded">
             </td>
             <td class="p-1.5">
-                <input type="number" step="0.1" value="${r.width}" oninput="updateFlexRow(${r.id}, 'width', this.value)" class="w-full text-xs p-1 bg-white border border-slate-200 rounded text-center font-bold">
+                <input type="number" step="any" value="${r.width}" oninput="updateFlexRow(${r.id}, 'width', this.value)" class="w-full text-xs p-1 bg-white border border-slate-200 rounded text-center font-bold">
             </td>
             <td class="p-1.5">
-                <input type="number" step="0.1" value="${r.height}" oninput="updateFlexRow(${r.id}, 'height', this.value)" class="w-full text-xs p-1 bg-white border border-slate-200 rounded text-center font-bold">
+                <input type="number" step="any" value="${r.height}" oninput="updateFlexRow(${r.id}, 'height', this.value)" class="w-full text-xs p-1 bg-white border border-slate-200 rounded text-center font-bold">
             </td>
             <td class="p-1.5">
                 <select onchange="updateFlexRow(${r.id}, 'unit', this.value)" class="w-full text-xs p-1 bg-white border border-slate-200 rounded font-semibold text-indigo-700">
@@ -337,13 +504,13 @@ function renderFlexRows() {
                 <span class="text-[9px] text-slate-400 block">sq.ft</span>
             </td>
             <td class="p-1.5">
-                <input id="flex_rate_${idx}" type="number" step="0.5" value="${r.rate_per_sqft}" oninput="updateFlexRow(${r.id}, 'rate_per_sqft', this.value)" class="w-full text-xs p-1 bg-white border border-slate-200 rounded text-right font-bold text-indigo-600">
+                <input id="flex_rate_${idx}" type="number" step="any" value="${r.rate_per_sqft}" oninput="updateFlexRow(${r.id}, 'rate_per_sqft', this.value)" class="w-full text-xs p-1 bg-white border border-slate-200 rounded text-right font-bold text-indigo-600">
             </td>
             <td class="p-1.5">
-                <input type="number" step="10" placeholder="Extra" value="${extraVal}" oninput="updateFlexRow(${r.id}, 'other_charges', this.value)" class="w-full text-xs p-1 bg-white border border-slate-200 rounded text-right">
+                <input type="number" step="any" placeholder="Extra" value="${extraVal}" oninput="updateFlexRow(${r.id}, 'other_charges', this.value)" class="w-full text-xs p-1 bg-white border border-slate-200 rounded text-right">
             </td>
             <td class="p-1.5">
-                <input type="number" step="10" placeholder="Design" value="${r.design_charges || 0}" oninput="updateFlexRow(${r.id}, 'design_charges', this.value)" class="w-full text-xs p-1 bg-white border border-slate-200 rounded text-right" data-field="design">
+                <input type="number" step="any" placeholder="Design" value="${r.design_charges || 0}" oninput="updateFlexRow(${r.id}, 'design_charges', this.value)" class="w-full text-xs p-1 bg-white border border-slate-200 rounded text-right" data-field="design">
             </td>
             <td id="flex_total_${idx}" class="p-1.5 text-right font-bold text-slate-900 text-xs whitespace-nowrap">
                 ₹${r.total_amount.toLocaleString('en-IN', {minimumFractionDigits: 2})}
@@ -391,20 +558,24 @@ function calculateDigitalRow(row) {
 
     let rate = parseFloat(row.rate_per_unit) || 0;
     if (!row._manual_rate) {
-        rate = 15.0;
-        const matchingSlabs = DIGITAL_SLABS.filter(s => s.media_name === row.media_name);
-        if (matchingSlabs.length > 0) {
-            const found = matchingSlabs.find(s => q >= s.min_qty && q <= s.max_qty);
-            if (found) {
-                rate = row.print_side === 'both' ? found.both : found.single;
-            } else {
-                const last = matchingSlabs[matchingSlabs.length - 1];
-                rate = row.print_side === 'both' ? last.both : last.single;
-            }
+        if (typeof currentCustomerMediaRates !== 'undefined' && currentCustomerMediaRates && currentCustomerMediaRates[row.media_name]) {
+            rate = parseFloat(currentCustomerMediaRates[row.media_name]);
         } else {
-            const m = DIGITAL_MEDIAS.find(item => item.name === row.media_name);
-            rate = m ? m.rate : 15.0;
-            if (row.print_side === 'both') rate = rate * 1.6;
+            rate = 15.0;
+            const matchingSlabs = DIGITAL_SLABS.filter(s => s.media_name === row.media_name);
+            if (matchingSlabs.length > 0) {
+                const found = matchingSlabs.find(s => q >= s.min_qty && q <= s.max_qty);
+                if (found) {
+                    rate = row.print_side === 'both' ? found.both : found.single;
+                } else {
+                    const last = matchingSlabs[matchingSlabs.length - 1];
+                    rate = row.print_side === 'both' ? last.both : last.single;
+                }
+            } else {
+                const m = DIGITAL_MEDIAS.find(item => item.name === row.media_name);
+                rate = m ? m.rate : 15.0;
+                if (row.print_side === 'both') rate = rate * 1.6;
+            }
         }
         row.rate_per_unit = rate;
     }
@@ -492,10 +663,10 @@ function renderDigitalRows() {
                 <span class="text-[9px] text-slate-400 block">clicks</span>
             </td>
             <td class="p-1.5">
-                <input id="digital_rate_${idx}" type="number" step="0.5" value="${(r.rate_per_unit || 0).toFixed(2)}" oninput="updateDigitalRow(${r.id}, 'rate_per_unit', this.value)" class="w-full text-xs p-1 bg-white border border-slate-200 rounded text-right font-bold text-indigo-600">
+                <input id="digital_rate_${idx}" type="number" step="any" value="${(r.rate_per_unit || 0).toFixed(2)}" oninput="updateDigitalRow(${r.id}, 'rate_per_unit', this.value)" class="w-full text-xs p-1 bg-white border border-slate-200 rounded text-right font-bold text-indigo-600">
             </td>
             <td class="p-1.5">
-                <input type="number" step="10" placeholder="Design" value="${r.design_charges || 0}" oninput="updateDigitalRow(${r.id}, 'design_charges', this.value)" class="w-full text-xs p-1 bg-white border border-slate-200 rounded text-right" data-field="design">
+                <input type="number" step="any" placeholder="Design" value="${r.design_charges || 0}" oninput="updateDigitalRow(${r.id}, 'design_charges', this.value)" class="w-full text-xs p-1 bg-white border border-slate-200 rounded text-right" data-field="design">
             </td>
             <td id="digital_total_${idx}" class="p-1.5 text-right font-bold text-slate-900 text-xs whitespace-nowrap">
                 ₹${r.total_amount.toLocaleString('en-IN', {minimumFractionDigits: 2})}
@@ -607,7 +778,7 @@ function renderOffsetRows() {
                 </select>
             </td>
             <td class="p-1.5">
-                <input type="number" step="10" placeholder="Design" value="${r.design_charges || 0}" oninput="updateOffsetRow(${r.id}, 'design_charges', this.value)" class="w-full text-xs p-1 bg-white border border-slate-200 rounded text-right" data-field="design">
+                <input type="number" step="any" placeholder="Design" value="${r.design_charges || 0}" oninput="updateOffsetRow(${r.id}, 'design_charges', this.value)" class="w-full text-xs p-1 bg-white border border-slate-200 rounded text-right" data-field="design">
             </td>
             <td id="offset_total_${idx}" class="p-1.5 text-right font-bold text-slate-900 text-xs whitespace-nowrap">
                 ₹${r.total_amount.toLocaleString('en-IN', {minimumFractionDigits: 2})}
@@ -651,8 +822,19 @@ function updateOtherRow(id, field, value) {
 
     if (field === 'quantity') {
         row.quantity = parseInt(value) || 0;
-    } else if (field === 'rate_per_unit' || field === 'design_charges') {
-        row[field] = parseFloat(value) || 0;
+    } else if (field === 'rate_per_unit') {
+        row.rate_per_unit = parseFloat(value) || 0;
+        row._manual_rate = true;
+    } else if (field === 'design_charges') {
+        row.design_charges = parseFloat(value) || 0;
+    } else if (field === 'item_name') {
+        row.item_name = value;
+        const matched = getCustomOrOtherRate(value);
+        if (matched !== null && !row._manual_rate) {
+            row.rate_per_unit = matched;
+            const rtEl = document.getElementById(`other_rate_${idx}`);
+            if (rtEl) rtEl.value = matched;
+        }
     } else {
         row[field] = value;
     }
@@ -681,7 +863,7 @@ function renderOtherRows() {
         html += `
         <tr class="hover:bg-slate-50/70 border-b border-slate-100">
             <td class="p-1.5">
-                <input type="text" placeholder="Item Name" value="${escAttr(r.item_name || '')}" oninput="updateOtherRow(${r.id}, 'item_name', this.value)" class="w-full text-xs p-1 bg-white border border-slate-200 rounded font-medium">
+                <input type="text" list="otherMediaDatalist" placeholder="Item Name" value="${escAttr(r.item_name || '')}" oninput="updateOtherRow(${r.id}, 'item_name', this.value)" class="w-full text-xs p-1 bg-white border border-slate-200 rounded font-medium">
             </td>
             <td class="p-1.5">
                 <input type="text" placeholder="Event / Client Ref" value="${escAttr(r.job_name || '')}" oninput="updateOtherRow(${r.id}, 'job_name', this.value)" class="w-full text-xs p-1 bg-white border border-slate-200 rounded">
@@ -693,10 +875,10 @@ function renderOtherRows() {
                 <input type="number" min="1" value="${r.quantity}" oninput="updateOtherRow(${r.id}, 'quantity', this.value)" class="w-full text-xs p-1 bg-white border border-slate-200 rounded text-center font-bold">
             </td>
             <td class="p-1.5">
-                <input type="number" step="10" value="${r.rate_per_unit}" oninput="updateOtherRow(${r.id}, 'rate_per_unit', this.value)" class="w-full text-xs p-1 bg-white border border-slate-200 rounded text-right font-bold text-indigo-700">
+                <input id="other_rate_${idx}" type="number" step="any" value="${r.rate_per_unit}" oninput="updateOtherRow(${r.id}, 'rate_per_unit', this.value)" class="w-full text-xs p-1 bg-white border border-slate-200 rounded text-right font-bold text-indigo-700">
             </td>
             <td class="p-1.5">
-                <input type="number" step="10" placeholder="Design" value="${r.design_charges || 0}" oninput="updateOtherRow(${r.id}, 'design_charges', this.value)" class="w-full text-xs p-1 bg-white border border-slate-200 rounded text-right" data-field="design">
+                <input type="number" step="any" placeholder="Design" value="${r.design_charges || 0}" oninput="updateOtherRow(${r.id}, 'design_charges', this.value)" class="w-full text-xs p-1 bg-white border border-slate-200 rounded text-right" data-field="design">
             </td>
             <td id="other_total_${idx}" class="p-1.5 text-right font-bold text-slate-900 text-xs whitespace-nowrap">
                 ₹${r.total_amount.toLocaleString('en-IN', {minimumFractionDigits: 2})}
@@ -943,6 +1125,12 @@ window.addEventListener('pageshow', function(e) {
 
 // Initialize on page load (handles Edit Order, Credit Work Preload, or Fresh Order)
 document.addEventListener('DOMContentLoaded', function() {
+    if (!document.getElementById('otherMediaDatalist') && typeof OTHER_MEDIAS !== 'undefined' && OTHER_MEDIAS.length) {
+        const dl = document.createElement('datalist');
+        dl.id = 'otherMediaDatalist';
+        dl.innerHTML = OTHER_MEDIAS.map(m => `<option value="${escAttr(m.name)}">`).join('');
+        document.body.appendChild(dl);
+    }
     if (typeof PRELOAD_DATA !== 'undefined' && PRELOAD_DATA) {
         if (typeof PRELOAD_CUSTOMER_ID !== 'undefined' && PRELOAD_CUSTOMER_ID) {
             const sel = document.getElementById('customer_id');

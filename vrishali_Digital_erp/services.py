@@ -45,9 +45,13 @@ def get_book_profile(company_id: str = None) -> dict:
             "bank_details": "",
             "terms": "",
             "prefix": "VD-G" if co == "GST" else "VD-C",
-            "printing_cost_per_sqft": 2.5,
+            "printing_cost_per_sqft": 1.0,
+            "ink_cost_per_sqft": 0.75,
             "default_gst_rate": 18.0,
         }
+    cash_print_cost = float(prof.printing_cost_per_sqft) if prof.printing_cost_per_sqft is not None else 1.0
+    gst_print_cost = float(prof.gst_printing_cost_per_sqft) if prof.gst_printing_cost_per_sqft is not None else cash_print_cost
+    ink_cost = float(prof.ink_cost_per_sqft) if getattr(prof, "ink_cost_per_sqft", None) is not None else 0.75
     if co == "GST":
         return {
             "company_id": "GST",
@@ -62,9 +66,9 @@ def get_book_profile(company_id: str = None) -> dict:
             "bank_details": prof.gst_bank_details or prof.bank_details or "",
             "terms": prof.terms or "",
             "prefix": (prof.gst_invoice_prefix or "VD-G").strip().upper(),
-            "printing_cost_per_sqft": float(prof.gst_printing_cost_per_sqft or prof.printing_cost_per_sqft or 2.5),
-            "ink_cost_per_sqft": float(getattr(prof, "ink_cost_per_sqft", 1.5) or 0.0),
-            "default_gst_rate": float(prof.default_gst_rate or 18.0),
+            "printing_cost_per_sqft": gst_print_cost,
+            "ink_cost_per_sqft": ink_cost,
+            "default_gst_rate": float(prof.default_gst_rate if prof.default_gst_rate is not None else 18.0),
         }
     return {
         "company_id": "CASH",
@@ -79,8 +83,8 @@ def get_book_profile(company_id: str = None) -> dict:
         "bank_details": prof.bank_details or "",
         "terms": prof.terms or "",
         "prefix": (prof.invoice_prefix or "VD-C").strip().upper(),
-        "printing_cost_per_sqft": float(prof.printing_cost_per_sqft or 2.5),
-        "ink_cost_per_sqft": float(getattr(prof, "ink_cost_per_sqft", 1.5) or 0.0),
+        "printing_cost_per_sqft": cash_print_cost,
+        "ink_cost_per_sqft": ink_cost,
         "default_gst_rate": 0.0,
     }
 

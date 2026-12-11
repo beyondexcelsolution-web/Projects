@@ -107,7 +107,7 @@ def test_03_order_roll_consumption_fifo_and_void(client):
         assert order.balance_amount == 700.0
         assert order.payment_status == "PARTIALLY_PAID"
         assert order.media_cost > 0
-        assert order.printing_cost == 250.0  # 100 sqft * 2.5
+        assert order.printing_cost == 100.0  # 100 sqft * 1.0 (default printing cost)
 
         # Stock should have dropped by ~101.67 sqft (with 2" roll gap)
         roll = StockItem.query.filter(StockItem.name.like("%Star Flex%")).first()
@@ -703,6 +703,88 @@ def test_12_new_bill_no_stale_cache_or_prefill(client):
     bh = client.get("/billing-home")
     assert bh.status_code == 200 and b"Add New Customer" in bh.data and b"/customers/new" in bh.data
     assert client.get("/set-mode/admin", follow_redirects=True).status_code == 200
+
+
+def test_13_customer_rate_matrix_and_autofill(client):
+    """Verify Customer Rate Matrix, multi-media rate editing, and API auto-fill payload."""
+    with erp_app.app.app_context():
+        cust = Customer.query.first()
+        cid = cust.id
+        flex_m = erp_app.MediaMaster.query.filter_by(category="flex", is_active=True).first()
+        dig_m = erp_app.MediaMaster.query.filter_by(category="digital", is_active=True).first()
+        assert flex_m is not None
+        post_data = {"next": "matrix", f"rate_{flex_m.id}": "6.50"}
+        if dig_m:
+            post_data[f"rate_{dig_m.id}"] = "11.00"
+        flex_name = flex_m.name
+
+    # Matrix page renders
+    mx1 = client.get("/media-rates/customers")
+    assert mx1.status_code == 200 and b"Customer Media Rate Matrix" in mx1.data
+
+    # Customer rate editor renders & saves
+    ed = client.get(f"/customers/{cid}/media-rates")
+    assert ed.status_code == 200
+    sv = client.post(f"/customers/{cid}/media-rates", data=post_data, follow_redirects=True)
+    assert sv.status_code == 200
+    assert b"6.50" in sv.data
+
+    # API exposes saved rates for billing auto-fill
+    api_r = client.get(f"/api/customers/{cid}")
+    assert api_r.status_code == 200
+    payload = api_r.get_json()
+    assert payload["media_rates"].get(flex_name) == 6.5
+
+    # Billing modal AJAX API: GET & live POST update
+    get_mr = client.get(f"/api/customers/{cid}/media-rates")
+    assert get_mr.status_code == 200 and get_mr.get_json()["success"] is True
+    post_mr = client.post(
+        f"/api/customers/{cid}/media-rates",
+        json={"custom_flex_rate": "8.0", "rates": {flex_name: "7.25"}},
+    )
+    assert post_mr.status_code == 200
+    mr_json = post_mr.get_json()
+    assert mr_json["success"] is True and mr_json["media_rates"].get(flex_name) == 7.25
+
+    # Verify Set Rates button exists across Invoice, Quotation & Credit Work pages
+    for url in ("/orders/new", "/quotations/new", "/credit-work"):
+        assert b"openCustomerRatesModal()" in client.get(url).data
+
+    # Verify realistic cost defaults -> positive margin on Rs.6/sqft Flex + Rs.150 Design (even GST Inclusive)
+    # and verify printing_cost_per_sqft=0 is respected (not overridden to 2.5) on GST Book
+    with erp_app.app.app_context():
+        cust = Customer.query.first()
+        prof = erp_app.CompanyProfile.query.first()
+        comp_name = prof.company_name
+    client.post("/settings", data={
+        "company_name": comp_name,
+        "printing_cost_per_sqft": "1.0",
+        "ink_cost_per_sqft": "0.75",
+    }, follow_redirects=True)
+    with erp_app.app.app_context():
+        b_gst = erp_app.services.get_book_profile("GST")
+        assert b_gst["printing_cost_per_sqft"] == 1.0 and b_gst["ink_cost_per_sqft"] == 0.75
+    client.get("/switch-company/GST", follow_redirects=True)
+    client.post("/orders/new", data={
+        "customer_id": cust.id, "company_id": "GST",
+        "flex_items_json": json.dumps([{"media_name": "Normal Flex (240 GSM)", "width": 10, "height": 10, "unit": "ft", "quantity": 1, "rate_per_sqft": 6.0, "design_charges": 150.0}]),
+        "digital_items_json": "[]", "offset_items_json": "[]", "other_items_json": "[]",
+        "discount": "0", "gst_percent": "18", "gst_treatment": "Inclusive", "gst_kind": "CGST-SGST", "advance_paid": "750"
+    }, follow_redirects=True)
+    with erp_app.app.app_context():
+        o_last = Order.query.order_by(Order.id.desc()).first()
+        margin = (o_last.taxable_amount or o_last.subtotal) - (o_last.total_cost or 0)
+        assert margin > 0, f"Expected positive margin, got {margin} (cost={o_last.total_cost})"
+    client.post("/settings", data={
+        "company_name": comp_name, "printing_cost_per_sqft": "0", "ink_cost_per_sqft": "0"
+    }, follow_redirects=True)
+    with erp_app.app.app_context():
+        assert erp_app.services.get_book_profile("GST")["printing_cost_per_sqft"] == 0.0
+    client.post("/settings", data={
+        "company_name": comp_name, "printing_cost_per_sqft": "1.0", "ink_cost_per_sqft": "0.75"
+    }, follow_redirects=True)
+    client.get("/switch-company/CASH", follow_redirects=True)
+
 
 
 

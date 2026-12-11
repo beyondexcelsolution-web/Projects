@@ -1,0 +1,99 @@
+{% extends 'base.html' %}
+{% block title %}Customer Rate Matrix - vrishali_Digital_erp{% endblock %}
+{% block content %}
+<div class="space-y-5">
+    <!-- Header Banner -->
+    <div class="aesthetic-card p-5 bg-gradient-to-r from-white via-indigo-50/40 to-pink-50/30 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div>
+            <span class="px-2.5 py-0.5 rounded-full bg-indigo-50 border border-indigo-200 text-indigo-700 text-[10px] font-extrabold uppercase">
+                Party-Wise Custom Pricing · Auto-Applied on Billing
+            </span>
+            <h1 class="text-2xl font-black text-slate-900 mt-1">Customer Media Rate Matrix</h1>
+            <p class="text-xs text-slate-500 mt-0.5">Click any customer name to set their custom rates per media. Selected rates automatically pre-fill when creating Invoices, Quotations &amp; Credit Work.</p>
+        </div>
+        <div class="flex flex-wrap items-center gap-2 text-xs">
+            <a href="{{ url_for('extra.media_master_page') }}" class="px-3.5 py-2 bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 font-bold rounded-xl shadow-sm">
+                <i class="fa-solid fa-layer-group mr-1 text-pink-600"></i> Media Catalog
+            </a>
+            <a href="{{ url_for('new_customer') }}" class="px-3.5 py-2 bg-gradient-to-r from-pink-600 to-indigo-600 text-white font-extrabold rounded-xl shadow-md">
+                <i class="fa-solid fa-user-plus mr-1"></i> Add Customer
+            </a>
+        </div>
+    </div>
+
+    <!-- Search & Category Filter Strip -->
+    <div class="aesthetic-card p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
+        <form method="GET" class="flex flex-1 gap-2">
+            <input type="hidden" name="category" value="{{ active_cat }}">
+            <input type="text" name="q" value="{{ search or '' }}" placeholder="Search customer by name, shop or mobile..." class="flex-1 px-3.5 py-2 bg-slate-50 border border-slate-200 rounded-xl font-medium outline-none focus:bg-white">
+            <button type="submit" class="px-4 py-2 bg-slate-900 text-white font-bold rounded-xl">Search</button>
+            {% if search %}<a href="{{ url_for('extra.customer_rates_matrix', category=active_cat) }}" class="px-3 py-2 bg-slate-100 text-slate-600 font-bold rounded-xl">Clear</a>{% endif %}
+        </form>
+        <div class="flex flex-wrap items-center gap-1.5 font-bold">
+            {% for key, label in [('all', 'All Media'), ('flex', 'Flex'), ('digital', 'Digital'), ('offset', 'Offset'), ('other', 'Other')] %}
+            <a href="{{ url_for('extra.customer_rates_matrix', q=search, category=key) }}" class="px-3 py-1.5 rounded-xl transition {{ 'bg-gradient-to-r from-indigo-600 to-purple-600 text-white shadow' if active_cat == key else 'bg-slate-100 text-slate-700 hover:bg-slate-200' }}">
+                {{ label }}
+            </a>
+            {% endfor %}
+        </div>
+    </div>
+
+    <!-- Party-Wise Matrix Table (Matches Client Rate Section Matrix) -->
+    <div class="aesthetic-card overflow-hidden">
+        <div class="overflow-x-auto">
+            <table class="w-full text-left border-collapse text-xs">
+                <thead>
+                    <tr class="bg-slate-100/90 border-b border-slate-200 text-slate-700 font-extrabold text-[10px] uppercase">
+                        <th class="py-3 px-3 w-10 text-center sticky left-0 bg-slate-100 z-10">No</th>
+                        <th class="py-3 px-3 min-w-[175px] sticky left-10 bg-slate-100 z-10 border-r border-slate-200">Customer Name</th>
+                        <th class="py-3 px-3 min-w-[115px] whitespace-nowrap">Date</th>
+                        {% for m in medias %}
+                        <th class="py-3 px-2.5 text-center min-w-[100px]">
+                            <span class="block text-slate-800 leading-tight">{{ m.name }}</span>
+                            <span class="text-[9px] font-semibold text-slate-400 normal-case">Std ₹{{ "{:g}".format(m.default_rate) }}</span>
+                        </th>
+                        {% endfor %}
+                        <th class="py-3 px-3 text-right whitespace-nowrap">Edit</th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-100">
+                    {% for c in customers %}
+                    {% set c_rates = rate_map.get(c.id, {}) %}
+                    {% set c_dt = date_map.get(c.id) %}
+                    <tr class="hover:bg-indigo-50/25 group">
+                        <td class="py-2.5 px-3 text-center text-slate-500 font-bold sticky left-0 bg-white group-hover:bg-indigo-50/40 z-10">{{ loop.index }}</td>
+                        <td class="py-2.5 px-3 sticky left-10 bg-white group-hover:bg-indigo-50/40 z-10 border-r border-slate-100">
+                            <a href="{{ url_for('extra.customer_media_rates', cust_id=c.id, next='matrix') }}" class="font-extrabold text-indigo-700 hover:text-pink-600 hover:underline block">
+                                {{ c.name }}
+                            </a>
+                            {% if c.company_name %}<span class="text-[10px] text-slate-400 block">{{ c.company_name }}</span>{% endif %}
+                            {% if c.custom_flex_rate %}<span class="inline-block mt-0.5 px-1.5 py-0.2 rounded bg-amber-50 text-amber-700 text-[9px] font-bold">Default Flex: ₹{{ "{:g}".format(c.custom_flex_rate) }}</span>{% endif %}
+                        </td>
+                        <td class="py-2.5 px-3 text-[11px] text-slate-500 whitespace-nowrap">
+                            {{ c_dt.strftime('%d/%m/%Y %I:%M %p') if c_dt else '-' }}
+                        </td>
+                        {% for m in medias %}
+                        {% set val = c_rates.get(m.name) %}
+                        <td class="py-2.5 px-2.5 text-center whitespace-nowrap">
+                            {% if val %}
+                            <span class="px-2 py-0.5 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-800 font-extrabold">{{ "{:,.2f}".format(val) }}</span>
+                            {% else %}
+                            <span class="text-slate-300 font-bold">-</span>
+                            {% endif %}
+                        </td>
+                        {% endfor %}
+                        <td class="py-2.5 px-3 text-right whitespace-nowrap">
+                            <a href="{{ url_for('extra.customer_media_rates', cust_id=c.id, next='matrix') }}" class="px-2.5 py-1 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 rounded-lg font-bold text-[11px]">
+                                Set Rates
+                            </a>
+                        </td>
+                    </tr>
+                    {% else %}
+                    <tr><td colspan="{{ medias|length + 4 }}" class="py-10 text-center text-slate-400">No customers found.</td></tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+{% endblock %}

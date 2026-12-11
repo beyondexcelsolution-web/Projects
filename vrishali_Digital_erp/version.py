@@ -1,13 +1,13 @@
 APP_NAME = "vrishali_Digital_erp"
 APP_DISPLAY_NAME = "vrishali_Digital_erp"
-APP_VERSION = "2.5.0"
+APP_VERSION = "2.5.1"
 DEFAULT_GITHUB_REPO = "beyondexcelsolution-web/Projects"
 RELEASE_TAG_PREFIX = "vderp-v"
 INSTALLER_ASSET_KEYWORD = "vrishali_Digital_erp"
 
 CURRENT_VERSION_CHANGES = [
-    "New Inventory & Stock Management module (7 clean tabs: Stock Overview, Item Master, Purchase / Stock In, Stock Out / Adjust, Invoice Consumption, Stock Ledger, and Reports) with Roll, Sheet, Piece & Liquid support and auto roll-gap consumption.",
-    "Unified 15-Column GST Sales Register & GST Purchase Register (Invoice No., Customer Name, GSTIN, HSN, Quantity, Rate, Invoice Date, Invoice Value, Tax Rate(%), Taxable value, IGST, Central Tax, State Tax, Cess, State of supply) plus matching Excel & PDF exports and Purchase form fields.",
-    "Customizable Non-GST Bill Heading setting in Settings & Profile (defaults to ESTIMATE on all Non-GST bill prints & PDFs instead of NON-GST INVOICE, with presets or custom text).",
-    "Added Add New Customer button & tile directly in Counter Billing Workspace, plus fixed New Invoice/Quotation/Credit Work stale form cache on Back navigation and fixed Credit Work Saved Register selection bar overlap.",
+    "Added Customer Media Rate Matrix page (Sidebar -> Customer Rate List & Media Master -> Customer Rate List) with multi-media custom rates per customer and automatic billing rate fill across Flex, Digital & Custom items.",
+    "Added quick Set Rates button right next to + Quick Add on New Invoice, Quotation & Credit Work pages to set customer rates for the selected media live without leaving the bill.",
+    "Fixed Production Cost vs Selling Margin calculation (realistic Rs.1.00/sqft Print + Rs.0.75/sqft Ink defaults, synced Cash & GST book rates, fixed zero-rate Settings bug, and fixed decimal step validation on billing rate inputs).",
+    "Includes all v2.5.0 features (Inventory module, 15-col GST registers, ESTIMATE heading setting, Counter Billing Add Customer tile, no-cache New Bill, Credit Work bar fix) cleanly preserving existing data.",
 ]

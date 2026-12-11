@@ -14,6 +14,9 @@
             <p class="text-xs text-slate-500 mt-0.5">All item rates, HSN/SAC codes, Digital quantity slabs, and Offset tiers configured here apply across both Cash / Non-GST and GST Books.</p>
         </div>
         <div class="flex flex-wrap items-center gap-2">
+            <a href="{{ url_for('extra.customer_rates_matrix') }}" class="inline-flex items-center px-3.5 py-2 bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 text-white font-extrabold text-xs rounded-xl shadow-sm transition">
+                <i class="fa-solid fa-tags mr-1.5"></i> Customer Rate List
+            </a>
             {{ export_buttons('media') }}
         </div>
     </div>

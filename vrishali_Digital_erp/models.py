@@ -73,6 +73,7 @@ class CustomerMediaRate(db.Model):
     customer_id = db.Column(db.Integer, db.ForeignKey('customers.id'), nullable=False)
     media_name = db.Column(db.String(150), nullable=False)
     custom_rate = db.Column(db.Float, nullable=False)
+    updated_at = db.Column(db.DateTime, default=datetime.utcnow)
 
 
 # ----------------- DESIGNERS & SHARED MEDIA MASTERS -----------------
@@ -659,8 +660,8 @@ class CompanyProfile(db.Model):
     bank_details = db.Column(db.Text, default='')
     terms = db.Column(db.Text, default='1. 50% Advance with order confirmation.\n2. Design proof approval is customer responsibility.\n3. Goods delivery subject to full balance clearance.')
     invoice_prefix = db.Column(db.String(20), default='VD-C')
-    printing_cost_per_sqft = db.Column(db.Float, default=2.5)
-    ink_cost_per_sqft = db.Column(db.Float, default=1.5)
+    printing_cost_per_sqft = db.Column(db.Float, default=1.0)
+    ink_cost_per_sqft = db.Column(db.Float, default=0.75)
 
     # Optional GST Book Profile & Controls
     active_company = db.Column(db.String(10), default='CASH')  # Default book, client switches freely
@@ -671,7 +672,7 @@ class CompanyProfile(db.Model):
     gst_state = db.Column(db.String(80), default='Maharashtra')
     gst_invoice_prefix = db.Column(db.String(20), default='VD-G')
     gst_bank_details = db.Column(db.Text, default='')
-    gst_printing_cost_per_sqft = db.Column(db.Float, default=2.5)
+    gst_printing_cost_per_sqft = db.Column(db.Float, default=1.0)
 
     # Quotation, Non-GST Bill & System Settings
     non_gst_heading = db.Column(db.String(150), default='ESTIMATE')
