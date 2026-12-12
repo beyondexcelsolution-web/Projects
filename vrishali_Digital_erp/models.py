@@ -167,6 +167,9 @@ class Order(db.Model):
 
     # Costing snapshot for Operational P&L
     media_cost = db.Column(db.Float, default=0.0)
+    media_gst_cost = db.Column(db.Float, default=0.0)
+    gap_cost = db.Column(db.Float, default=0.0)
+    ink_cost = db.Column(db.Float, default=0.0)
     printing_cost = db.Column(db.Float, default=0.0)
     total_cost = db.Column(db.Float, default=0.0)
     costing_complete = db.Column(db.Boolean, default=True)
@@ -211,6 +214,7 @@ class FlexOrderItem(db.Model):
     hsn_sac = db.Column(db.String(30), default='4911')
 
     total_amount = db.Column(db.Float, default=0.0)
+    stock_item = db.relationship('StockItem', lazy=True)
 
 
 class DigitalOrderItem(db.Model):
@@ -466,12 +470,16 @@ class StockItem(db.Model):
     name = db.Column(db.String(150), nullable=False)
     stock_type = db.Column(db.String(30), default='Roll')  # Roll, Sheet, Piece, Liquid
     category = db.Column(db.String(80), default='Flex Roll')
+    specification = db.Column(db.String(120), default='')
     unit = db.Column(db.String(30), default='sqft')
     thickness_mm = db.Column(db.Float, default=0.0)
     sheet_width_ft = db.Column(db.Float, default=0.0)
     sheet_length_ft = db.Column(db.Float, default=0.0)
     roll_width_m = db.Column(db.Float, default=0.0)
     roll_length_m = db.Column(db.Float, default=0.0)
+    pack_size_ltr = db.Column(db.Float, default=1.0)
+    opening_pack_qty = db.Column(db.Float, default=0.0)
+    unit_price = db.Column(db.Float, default=0.0)
     opening_qty = db.Column(db.Float, default=0.0)
     purchase_rate = db.Column(db.Float, default=0.0)
     min_stock = db.Column(db.Float, default=100.0)
@@ -660,8 +668,8 @@ class CompanyProfile(db.Model):
     bank_details = db.Column(db.Text, default='')
     terms = db.Column(db.Text, default='1. 50% Advance with order confirmation.\n2. Design proof approval is customer responsibility.\n3. Goods delivery subject to full balance clearance.')
     invoice_prefix = db.Column(db.String(20), default='VD-C')
-    printing_cost_per_sqft = db.Column(db.Float, default=1.0)
-    ink_cost_per_sqft = db.Column(db.Float, default=0.75)
+    printing_cost_per_sqft = db.Column(db.Float, default=0.0)
+    ink_cost_per_sqft = db.Column(db.Float, default=0.0)
 
     # Optional GST Book Profile & Controls
     active_company = db.Column(db.String(10), default='CASH')  # Default book, client switches freely
@@ -672,7 +680,7 @@ class CompanyProfile(db.Model):
     gst_state = db.Column(db.String(80), default='Maharashtra')
     gst_invoice_prefix = db.Column(db.String(20), default='VD-G')
     gst_bank_details = db.Column(db.Text, default='')
-    gst_printing_cost_per_sqft = db.Column(db.Float, default=1.0)
+    gst_printing_cost_per_sqft = db.Column(db.Float, default=0.0)
 
     # Quotation, Non-GST Bill & System Settings
     non_gst_heading = db.Column(db.String(150), default='ESTIMATE')

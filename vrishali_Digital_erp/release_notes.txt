@@ -1,4 +1,4 @@
-- Added uniform Design ₹ (Design Charges) column right before Total across all 4 print tabs (Flex, Digital, Offset, Custom/Other), Quotations, Credit Work, and A4 PDF/Prints.
-- Redesigned New Invoice, New Quotation, and Credit Work entry pages into an identical 100% zero-scroll layout with instant 1-screen access to Save & Print buttons.
-- Added 1-click WhatsApp + PDF sharing across Invoices & Quotations: auto-generates A4 PDF to Downloads/vrishali_PDFs, copies PDF to Windows Clipboard (Ctrl+V to attach), and opens customer WhatsApp chat.
-- All previous v2.3.0 colourful Dashboard, Sq.Ft printing metrics, Roll stock deduction, Price List, and Advance Deposit features included cleanly without touching existing database data.
+- Simplified 3-Tab Stock & Roll Master: 4-category Quick Entry (Roll Stock, Sheet Stock, Piece, Ink Stock) with Pack QTY (1, 2...), ft or Meter widths (1.02M, 1.30M -> exact Sq.Ft.), per-Roll/per-sqf pricing, live GST + Landed Cost Incl. GST preview, +QTY quick increment & auto-repair guard for legacy rates.
+- Supplier Roll Purchase Invoice Format: multi-row Meter/ft Roll bill entry (per sqf + per Roll mix), HSN, CGST+SGST/IGST, Round Off, auto StockItem creation & automatic Purchase Register payable sync.
+- Smart Roll Width Fit & End-to-End Costing: billing auto-suggests fitting Roll size (or lets user pick any Roll), deducts Print + Trim Waste + Cutting Gap, displays live Media + Waste + Purchase GST + Ink/Print Cost & Net Profit, with Extra Rs. and Design Rs. preserved.
+- Upgraded Media Master & Actionable Dashboard: newest-first product sorting, instant live Search, Stock Roll linking, Low Stock Reorder Alerts (Dashboard, Top Bar, Sidebar & Invoice save) & FIFO PhysicalRoll deduction/restoration.

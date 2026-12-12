@@ -9,10 +9,10 @@ from models import (
     DigitalSlabRate, OffsetBulkRate, Order, FlexOrderItem,
     DigitalOrderItem, OffsetOrderItem, OtherOrderItem,
     PaymentReceipt, CustomerPayment, CreditWorkEntry,
-    StockItem, RollMediaMapping, Supplier, Expense, MachineCounterLog, CompanyProfile, Quotation, ProductPriceItem
+    StockItem, StockTransaction, RollMediaMapping, Supplier, Expense, MachineCounterLog, CompanyProfile, Quotation, ProductPriceItem
 )
 from database import init_db
-from calculations import to_dec, round2, calc_flex_item, calc_order_totals
+from calculations import to_dec, round2, calc_flex_item, calc_order_totals, calc_roll_consumption_breakdown
 import services
 import trial_manager
 from version import APP_NAME, APP_DISPLAY_NAME, APP_VERSION, DEFAULT_GITHUB_REPO
@@ -73,11 +73,12 @@ def inject_globals():
     active_company = services.get_active_company_id()
     book_profile = services.get_book_profile(active_company)
     try:
-        quick_stocks = StockItem.query.filter_by(is_active=True, company_id=active_company).order_by(StockItem.name.asc()).all()
-        if not quick_stocks:
-            quick_stocks = StockItem.query.filter_by(is_active=True).order_by(StockItem.name.asc()).all()
+        all_active_stocks = StockItem.query.filter_by(is_active=True).order_by(StockItem.id.desc()).all()
+        quick_stocks = [s for s in all_active_stocks if s.company_id == active_company] or all_active_stocks
+        low_stock_count = sum(1 for s in all_active_stocks if services.get_stock_item_metrics(s).get('is_low'))
     except Exception:
         quick_stocks = []
+        low_stock_count = 0
     role = session.get('user_role', 'ADMIN')
     perms = session.get('user_permissions') or (['ALL'] if role == 'ADMIN' else ALL_PERMISSION_MODULES)
 
@@ -102,7 +103,8 @@ def inject_globals():
             'role': role,
             'permissions': perms
         },
-        quick_stocks=quick_stocks
+        quick_stocks=quick_stocks,
+        low_stock_count=low_stock_count
     )
 
 
@@ -296,15 +298,60 @@ def dashboard():
             'share': pct,
         })
 
-    # Physical Workshop Stock Valuation & Low Stock Alerts (Shared across Cash & GST books)
-    stock_items = StockItem.query.filter_by(is_active=True).all()
+    # Physical Workshop Stock Valuation, Usage & Low Stock Alerts (Shared across Cash & GST books)
+    stock_items = StockItem.query.filter_by(is_active=True).order_by(StockItem.id.desc()).all()
     stock_valuation = 0.0
     low_stock_items = []
+    stock_health_rows = []
     for si in stock_items:
         m = services.get_stock_item_metrics(si)
         stock_valuation += m['valuation']
+        used_today_q = db.session.query(db.func.sum(StockTransaction.quantity)).filter(
+            StockTransaction.stock_item_id == si.id,
+            StockTransaction.txn_type == 'OUT',
+            StockTransaction.txn_date == today
+        ).scalar() or 0.0
+        used_month_q = db.session.query(db.func.sum(StockTransaction.quantity)).filter(
+            StockTransaction.stock_item_id == si.id,
+            StockTransaction.txn_type == 'OUT',
+            StockTransaction.txn_date >= month_start
+        ).scalar() or 0.0
+        min_s = float(si.min_stock or 0)
+        bal_s = float(m['balance'] or 0)
+        ref_max = max(bal_s + float(used_month_q), min_s * 2.0, 1.0)
+        health_pct = int(min(100, max(0, round((bal_s / ref_max) * 100))))
+        row_info = {
+            "item": si, **m,
+            "used_today": round(float(used_today_q), 2),
+            "used_month": round(float(used_month_q), 2),
+            "health_pct": health_pct,
+        }
+        stock_health_rows.append(row_info)
         if m['is_low']:
-            low_stock_items.append({"item": si, **m})
+            low_stock_items.append(row_info)
+
+    recent_stock_outs = StockTransaction.query.filter_by(txn_type='OUT').order_by(StockTransaction.id.desc()).limit(8).all()
+
+    # Monthly Order Profitability & Costing Breakdown (Media vs Gap vs Ink vs Print)
+    m_net_sales = sum(float(o.taxable_amount or o.subtotal or 0) for o in month_orders)
+    m_media_total = sum(float(o.media_cost or 0) for o in month_orders)
+    m_gap_cost = sum(float(getattr(o, 'gap_cost', 0) or 0) for o in month_orders)
+    m_raw_media = max(0.0, round(m_media_total - m_gap_cost, 2))
+    m_ink_cost = sum(float(getattr(o, 'ink_cost', 0) or 0) for o in month_orders)
+    m_print_cost = sum(float(o.printing_cost or 0) for o in month_orders)
+    m_total_cost = sum(float(o.total_cost or 0) for o in month_orders)
+    m_gross_profit = round(m_net_sales - m_total_cost, 2)
+    m_margin_pct = round((m_gross_profit / m_net_sales * 100.0), 1) if m_net_sales > 0 else 0.0
+    month_cost_summary = {
+        "net_sales": round(m_net_sales, 2),
+        "raw_media": round(m_raw_media, 2),
+        "gap_cost": round(m_gap_cost, 2),
+        "ink_cost": round(m_ink_cost, 2),
+        "printing_cost": round(m_print_cost, 2),
+        "total_cost": round(m_total_cost, 2),
+        "gross_profit": m_gross_profit,
+        "margin_pct": m_margin_pct,
+    }
 
     # Unbilled Credit Work for Active Book
     unbilled_cw_amount = db.session.query(db.func.sum(CreditWorkEntry.amount)).filter_by(status='UNBILLED', company_id=co).scalar() or 0.0
@@ -381,6 +428,9 @@ def dashboard():
         month_media_total=round(month_media_total, 2),
         stock_valuation=stock_valuation,
         low_stock_items=low_stock_items,
+        stock_health_rows=stock_health_rows,
+        recent_stock_outs=recent_stock_outs,
+        month_cost_summary=month_cost_summary,
         unbilled_cw_amount=unbilled_cw_amount,
         unbilled_cw_count=unbilled_cw_count,
         top_pending=top_pending,
@@ -709,6 +759,14 @@ def new_order():
 
             db.session.commit()
             flash(f"Invoice {order.job_number} saved successfully!", "success")
+            # Immediate low-stock reorder alerts for items consumed on this bill
+            for fi_chk in FlexOrderItem.query.filter_by(order_id=order.id).all():
+                if fi_chk.stock_item_id:
+                    st_chk = db.session.get(StockItem, fi_chk.stock_item_id)
+                    if st_chk:
+                        m_chk = services.get_stock_item_metrics(st_chk)
+                        if m_chk.get('is_low'):
+                            flash(f"Low Stock Alert: '{st_chk.name}' is down to {m_chk['balance']} {m_chk['stock_unit']} (Min: {st_chk.min_stock}) — time to reorder!", "warning")
             if request.form.get('save_and_print') == '1':
                 return redirect(url_for('print_invoice', order_id=order.id))
             return redirect(url_for('view_order', order_id=order.id))
@@ -781,11 +839,7 @@ def new_order():
          "qty": o.quantity, "price": o.total_price}
         for o in offset_bulk
     ]
-    stock_rolls = [
-        {"id": st.id, "name": st.name, "gap": float(st.roll_gap_inches or 0),
-         "balance": services.get_stock_item_metrics(st)["balance"]}
-        for st in StockItem.query.filter_by(is_active=True).order_by(StockItem.name.asc()).all()
-    ]
+    stock_rolls = services.get_active_stock_rolls_list()
     roll_map = {m.media_name: m.stock_item_id for m in RollMediaMapping.query.all()}
 
     return render_template(
@@ -822,7 +876,23 @@ def view_order(order_id):
         "due": f"{order.balance_amount:,.2f}",
         "mode": order.payment_mode
     })
-    return render_template('orders/view.html', order=order, company=company, wa_url=wa_url)
+    flex_usage = {}
+    for fi in (order.flex_items or []):
+        st = fi.stock_item
+        if st:
+            rw_ft = round(float(st.roll_width_m or 0) * 3.28084, 2) if (st.roll_width_m or 0) > 0 else 0.0
+            brk = calc_roll_consumption_breakdown(
+                fi.width, fi.height, fi.unit, fi.quantity,
+                roll_gap_inches=(st.roll_gap_inches or 0) if services.infer_stock_type(st) == "Roll" else 0,
+                roll_width_ft=rw_ft
+            )
+            flex_usage[fi.id] = {
+                "roll_name": st.name,
+                "roll_width_ft": rw_ft,
+                "consumed_sqft": float(round2(brk["total_consumed_sqft"])),
+                "waste_sqft": float(round2(brk["total_waste_sqft"])),
+            }
+    return render_template('orders/view.html', order=order, company=company, wa_url=wa_url, flex_usage=flex_usage)
 
 
 @app.route('/orders/<int:order_id>/invoice')
@@ -1053,13 +1123,13 @@ def settings():
         profile.bank_details = request.form.get('bank_details', '').strip()
         profile.terms = request.form.get('terms', '').strip()
         profile.invoice_prefix = (request.form.get('invoice_prefix', 'VD-C') or 'VD-C').strip().upper()
-        profile.printing_cost_per_sqft = float(round2(request.form.get('printing_cost_per_sqft', 1.0) or 0))
+        profile.printing_cost_per_sqft = float(round2(request.form.get('printing_cost_per_sqft', 0.0) or 0))
         if 'gst_printing_cost_per_sqft' in request.form:
-            profile.gst_printing_cost_per_sqft = float(round2(request.form.get('gst_printing_cost_per_sqft', 1.0) or 0))
+            profile.gst_printing_cost_per_sqft = float(round2(request.form.get('gst_printing_cost_per_sqft', 0.0) or 0))
         else:
             profile.gst_printing_cost_per_sqft = profile.printing_cost_per_sqft
         if 'ink_cost_per_sqft' in request.form:
-            profile.ink_cost_per_sqft = float(round2(request.form.get('ink_cost_per_sqft', 0.75) or 0))
+            profile.ink_cost_per_sqft = float(round2(request.form.get('ink_cost_per_sqft', 0.0) or 0))
         # Optional GST Book profile & quote settings
         profile.default_gst_rate = float(round2(request.form.get('default_gst_rate', 18.0) or 18.0))
         if 'gst_company_name' in request.form:
@@ -1074,8 +1144,6 @@ def settings():
             profile.gst_invoice_prefix = (request.form.get('gst_invoice_prefix', 'VD-G') or 'VD-G').strip().upper()
         if 'gst_bank_details' in request.form:
             profile.gst_bank_details = request.form.get('gst_bank_details', '').strip()
-        if 'gst_printing_cost_per_sqft' in request.form:
-            profile.gst_printing_cost_per_sqft = float(round2(request.form.get('gst_printing_cost_per_sqft', 2.5) or 0))
         if 'non_gst_heading' in request.form:
             profile.non_gst_heading = (request.form.get('non_gst_heading', 'ESTIMATE') or 'ESTIMATE').strip()
         if 'quote_heading' in request.form:

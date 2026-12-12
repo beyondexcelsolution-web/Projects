@@ -143,6 +143,13 @@ def _safe_add_columns():
         ("company_profile", "external_backup_path", "VARCHAR(255) DEFAULT ''"),
         ("company_profile", "github_repo", "VARCHAR(200) DEFAULT 'beyondexcelsolution-web/Projects'"),
         ("company_profile", "demo_data_cleared", "BOOLEAN DEFAULT 0"),
+        ("orders", "media_gst_cost", "FLOAT DEFAULT 0.0"),
+        ("orders", "gap_cost", "FLOAT DEFAULT 0.0"),
+        ("orders", "ink_cost", "FLOAT DEFAULT 0.0"),
+        ("stock_items", "specification", "VARCHAR(120) DEFAULT ''"),
+        ("stock_items", "pack_size_ltr", "FLOAT DEFAULT 1.0"),
+        ("stock_items", "opening_pack_qty", "FLOAT DEFAULT 0.0"),
+        ("stock_items", "unit_price", "FLOAT DEFAULT 0.0"),
     ]
     for table_name, col_name, col_def in migrations:
         try:
@@ -154,21 +161,47 @@ def _safe_add_columns():
         except Exception:
             db.session.rollback()
 
-    # One-time normalization of inflated v2.4.x untouched demo defaults (2.5 print + 1.5 ink -> 1.0 print + 0.75 ink)
+    # One-time normalization of legacy assumed Print/Ink overhead defaults (2.5/1.5 or 1.0/0.75 -> 0.0 optional overhead)
     try:
         from models import Order, FlexOrderItem
         prof = CompanyProfile.query.first()
-        if prof and prof.printing_cost_per_sqft == 2.5 and prof.ink_cost_per_sqft == 1.5 and (prof.gst_printing_cost_per_sqft in (None, 2.5)):
-            prof.printing_cost_per_sqft = 1.0
-            prof.gst_printing_cost_per_sqft = 1.0
-            prof.ink_cost_per_sqft = 0.75
+        if prof and (
+            (prof.printing_cost_per_sqft == 2.5 and prof.ink_cost_per_sqft == 1.5)
+            or (prof.printing_cost_per_sqft == 1.0 and prof.ink_cost_per_sqft == 0.75 and prof.gst_printing_cost_per_sqft in (None, 1.0, 2.5))
+        ):
+            prof.printing_cost_per_sqft = 0.0
+            prof.gst_printing_cost_per_sqft = 0.0
+            prof.ink_cost_per_sqft = 0.0
             for o in Order.query.all():
                 sqft = sum(float(fi.total_sqft or 0) for fi in (o.flex_items or []))
-                if sqft > 0 and abs((o.printing_cost or 0) - round(sqft * 2.5, 2)) < 0.05:
-                    new_print = round(sqft * 1.0, 2)
-                    new_ink = round(sqft * 0.75, 2)
-                    o.printing_cost = new_print
-                    o.total_cost = round((o.media_cost or 0) + new_print + new_ink, 2)
+                if sqft > 0 and (
+                    abs((o.printing_cost or 0) - round(sqft * 2.5, 2)) < 0.05
+                    or abs((o.printing_cost or 0) - round(sqft * 1.0, 2)) < 0.05
+                ):
+                    o.printing_cost = 0.0
+                    o.total_cost = round(o.media_cost or 0, 2)
+            db.session.commit()
+    except Exception:
+        db.session.rollback()
+
+    # Auto-repair legacy Roll items where a full-roll price (>= Rs.200) was mistakenly saved as per-Sq.Ft purchase_rate
+    try:
+        from models import StockItem
+        healed_any = False
+        for it in StockItem.query.filter_by(stock_type='Roll', is_active=True).all():
+            if float(it.unit_price or 0) <= 0 and float(it.purchase_rate or 0) >= 200 and (it.roll_width_m or 0) > 0 and (it.roll_length_m or 0) > 0:
+                rw_ft = round(float(it.roll_width_m) * 3.28084, 2)
+                rl_m = float(it.roll_length_m)
+                area_one = round(rw_ft * rl_m * 3.28084, 2)
+                if area_one > 10:
+                    it.unit_price = round(float(it.purchase_rate), 2)
+                    it.purchase_rate = round(it.unit_price / area_one, 2)
+                    if float(it.opening_qty or 0) <= 10:
+                        packs = float(it.opening_qty or 0) if float(it.opening_qty or 0) > 0 else 1.0
+                        it.opening_pack_qty = packs
+                        it.opening_qty = round(packs * area_one, 2)
+                    healed_any = True
+        if healed_any:
             db.session.commit()
     except Exception:
         db.session.rollback()
@@ -223,9 +256,9 @@ def seed_initial_data():
             upi_id="demoprinter@upi",
             terms="1. 50% advance along with order confirmation.\n2. Customer is responsible for design proof approval.\n3. Delivery against full payment settlement only.",
             invoice_prefix="VD",
-            printing_cost_per_sqft=1.0,
-            gst_printing_cost_per_sqft=1.0,
-            ink_cost_per_sqft=0.75,
+            printing_cost_per_sqft=0.0,
+            gst_printing_cost_per_sqft=0.0,
+            ink_cost_per_sqft=0.0,
             require_login=False,
             github_repo="beyondexcelsolution-web/vrishali_Digital_erp"
         )

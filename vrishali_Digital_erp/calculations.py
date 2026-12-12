@@ -75,12 +75,16 @@ def calc_flex_item(width, height, unit, quantity, rate_per_sqft,
     }
 
 
-def calc_roll_consumption_sqft(width, height, unit, quantity, roll_gap_inches=0) -> Decimal:
-    """Mapped Flex media auto-consumes (width_ft + roll_gap_inches / 12) * height_ft * qty."""
+def calc_roll_consumption_breakdown(width, height, unit, quantity, roll_gap_inches=0, roll_width_ft=0) -> dict:
+    """
+    Computes exact roll usage splitting printed area, roll-width trim waste (e.g. 3x4 job on 4ft roll = 16 sqft
+    with 4 sqft trim waste), and machine cutting gap.
+    """
     w = to_dec(width)
     h = to_dec(height)
-    q = to_dec(quantity, "1")
-    gap = to_dec(roll_gap_inches)
+    q = max(D_ZERO, to_dec(quantity, "1"))
+    gap = max(D_ZERO, to_dec(roll_gap_inches))
+    rw = max(D_ZERO, to_dec(roll_width_ft))
     u = (unit or "ft").strip().lower()
 
     if u in ("in", "inch", "inches"):
@@ -93,8 +97,38 @@ def calc_roll_consumption_sqft(width, height, unit, quantity, roll_gap_inches=0)
         w_ft = w
         h_ft = h
 
-    effective_w = w_ft + (gap / D_12)
-    return round4(effective_w * h_ft * q)
+    printed_sqft = round4(w_ft * h_ft * q)
+    w_across = w_ft
+    run_h = h_ft
+    effective_roll_w = w_ft
+
+    if rw > D_ZERO and w_ft > D_ZERO and h_ft > D_ZERO:
+        if w_ft > rw >= h_ft:
+            w_across, run_h = h_ft, w_ft
+        if Decimal("0") < (rw - w_across) <= Decimal("3.0"):
+            effective_roll_w = rw
+        else:
+            effective_roll_w = w_across
+
+    roll_strip_sqft = round4(effective_roll_w * run_h * q)
+    trim_waste_sqft = max(D_ZERO, round4(roll_strip_sqft - printed_sqft))
+    gap_sqft = round4((gap / D_12) * run_h * q) if gap > D_ZERO else D_ZERO
+    total_consumed_sqft = round4(roll_strip_sqft + gap_sqft)
+
+    return {
+        "printed_sqft": printed_sqft,
+        "trim_waste_sqft": trim_waste_sqft,
+        "gap_sqft": gap_sqft,
+        "total_waste_sqft": round4(trim_waste_sqft + gap_sqft),
+        "total_consumed_sqft": total_consumed_sqft,
+    }
+
+
+def calc_roll_consumption_sqft(width, height, unit, quantity, roll_gap_inches=0, roll_width_ft=0) -> Decimal:
+    """Mapped Flex media auto-consumes (effective_roll_w + roll_gap_inches / 12) * run_h * qty."""
+    return calc_roll_consumption_breakdown(
+        width, height, unit, quantity, roll_gap_inches=roll_gap_inches, roll_width_ft=roll_width_ft
+    )["total_consumed_sqft"]
 
 
 def calc_order_totals(subtotal, discount=0, gst_percent=0, bill_design_charges=0,
@@ -172,15 +206,18 @@ def calc_order_totals(subtotal, discount=0, gst_percent=0, bill_design_charges=0
 
 
 def calc_weighted_avg_cost(opening_qty, opening_rate, in_transactions) -> Decimal:
-    """Weighted-average unit cost: (opening_qty * opening_rate + sum(IN cost_amount)) / (opening_qty + sum(IN qty))."""
-    oq = to_dec(opening_qty)
-    or_ = to_dec(opening_rate)
-    total_qty = oq
-    total_cost = oq * or_
+    """Weighted-average unit cost over valued opening stock and valued IN transactions (cost_amount > 0)."""
+    oq = max(D_ZERO, to_dec(opening_qty))
+    or_ = max(D_ZERO, to_dec(opening_rate))
+    total_qty = oq if or_ > D_ZERO else D_ZERO
+    total_cost = (oq * or_) if or_ > D_ZERO else D_ZERO
 
     for qty, cost_amt in in_transactions:
-        total_qty += to_dec(qty)
-        total_cost += to_dec(cost_amt)
+        q_val = to_dec(qty)
+        c_val = to_dec(cost_amt)
+        if q_val > D_ZERO and c_val > D_ZERO:
+            total_qty += q_val
+            total_cost += c_val
 
     if total_qty <= D_ZERO:
         return round2(or_)

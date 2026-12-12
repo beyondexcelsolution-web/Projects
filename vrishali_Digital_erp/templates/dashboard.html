@@ -24,6 +24,25 @@
     </div>
     {% endif %}
 
+    {% if low_stock_items %}
+    <!-- Immediate Low Stock Reorder Alert Banner -->
+    <div class="p-3 rounded-2xl bg-gradient-to-r from-rose-50 via-red-50 to-amber-50 border border-rose-300 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 text-xs shadow-sm">
+        <div class="flex items-start sm:items-center gap-2.5 text-rose-950">
+            <span class="w-7 h-7 rounded-xl bg-rose-600 text-white flex items-center justify-center shrink-0 animate-pulse"><i class="fa-solid fa-triangle-exclamation"></i></span>
+            <div>
+                <strong class="font-extrabold">Low Stock Reorder Alert ({{ low_stock_items|length }} item{{ 's' if low_stock_items|length != 1 else '' }}):</strong>
+                <span class="text-rose-900">
+                    {% for ls in low_stock_items[:4] %}{{ ls.item.name }} (<strong>{{ ls.balance }} {{ ls.stock_unit }}</strong> left / Min {{ ls.item.min_stock }}){% if not loop.last %}, {% endif %}{% endfor %}
+                    {% if low_stock_items|length > 4 %} +{{ low_stock_items|length - 4 }} more{% endif %}
+                </span>
+            </div>
+        </div>
+        <a href="{{ url_for('extra.stock_page', tab='purchase') }}" class="px-3.5 py-1.5 bg-rose-600 hover:bg-rose-700 text-white font-extrabold rounded-xl shadow-sm shrink-0 text-center">
+            <i class="fa-solid fa-cart-plus mr-1"></i> Order / Add Stock
+        </a>
+    </div>
+    {% endif %}
+
     <!-- Book Strip & Export Bar -->
     <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-4 py-2.5 rounded-2xl bg-gradient-to-r from-blue-100/90 via-indigo-50/90 to-pink-100/90 border border-indigo-200/80 shadow-sm">
         <div class="flex flex-wrap items-center gap-2.5">
@@ -156,6 +175,36 @@
             <h4 class="text-xl font-black text-slate-900 mt-0.5">{{ "{:,.2f}".format(month_sqft) }}</h4>
         </div>
     </div>
+
+    {% if current_user.role == 'ADMIN' and month_cost_summary %}
+    <!-- Row 2B: Monthly Job Costing & Gross Margin Strip (Media + Gap + Ink + Print -> Net Profit) -->
+    <div class="rounded-2xl p-3.5 bg-gradient-to-r from-slate-900 via-indigo-950 to-purple-950 text-white shadow-md grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3 items-center text-xs">
+        <div>
+            <span class="text-[10px] font-bold uppercase text-indigo-300 block">Month Net Sales</span>
+            <strong class="text-base font-black text-white">₹{{ "{:,.2f}".format(month_cost_summary.net_sales) }}</strong>
+        </div>
+        <div>
+            <span class="text-[10px] font-bold uppercase text-sky-300 block">Media Cost</span>
+            <strong class="text-sm font-extrabold text-sky-100">₹{{ "{:,.2f}".format(month_cost_summary.raw_media) }}</strong>
+        </div>
+        <div>
+            <span class="text-[10px] font-bold uppercase text-amber-300 block">Roll Gap / Wastage</span>
+            <strong class="text-sm font-extrabold text-amber-100">₹{{ "{:,.2f}".format(month_cost_summary.gap_cost) }}</strong>
+        </div>
+        <div>
+            <span class="text-[10px] font-bold uppercase text-pink-300 block">Ink + Print Overhead</span>
+            <strong class="text-sm font-extrabold text-pink-100">₹{{ "{:,.2f}".format(month_cost_summary.ink_cost + month_cost_summary.printing_cost) }}</strong>
+        </div>
+        <div>
+            <span class="text-[10px] font-bold uppercase text-rose-300 block">Total Job Cost</span>
+            <strong class="text-sm font-extrabold text-rose-200">₹{{ "{:,.2f}".format(month_cost_summary.total_cost) }}</strong>
+        </div>
+        <div class="px-3 py-2 rounded-xl {{ 'bg-emerald-500/20 border border-emerald-400/50' if month_cost_summary.gross_profit >= 0 else 'bg-rose-500/20 border border-rose-400/50' }}">
+            <span class="text-[10px] font-bold uppercase {{ 'text-emerald-300' if month_cost_summary.gross_profit >= 0 else 'text-rose-300' }} block">Gross Job Margin</span>
+            <strong class="text-base font-black {{ 'text-emerald-300' if month_cost_summary.gross_profit >= 0 else 'text-rose-300' }}">₹{{ "{:,.2f}".format(month_cost_summary.gross_profit) }} ({{ month_cost_summary.margin_pct }}%)</strong>
+        </div>
+    </div>
+    {% endif %}
 
     <!-- Row 3: 3 Full-Tint Colorful Analytical Chart Cards -->
     <div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
@@ -375,6 +424,100 @@
                         </tr>
                         {% else %}
                         <tr><td colspan="3" class="py-8 text-center text-emerald-700 font-bold"><i class="fa-solid fa-circle-check mr-1"></i> All rolls &amp; materials above minimum stock!</td></tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <!-- Row 5: Live Roll / Material Usage & Invoice Stock Deductions (Easy-to-Read Inventory Health) -->
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
+        <!-- Material Usage & Remaining Stock -->
+        <div class="lg:col-span-7 rounded-2xl overflow-hidden border border-teal-200 border-t-4 border-t-teal-600 bg-gradient-to-b from-teal-50/90 via-white/95 to-emerald-50/70 shadow-md">
+            <div class="p-3.5 bg-gradient-to-r from-teal-500/15 to-emerald-500/10 border-b border-teal-200/70 flex items-center justify-between">
+                <div>
+                    <h2 class="text-sm font-extrabold text-teal-950"><i class="fa-solid fa-scroll text-teal-600 mr-1.5"></i> Roll &amp; Material Usage vs Remaining Stock</h2>
+                    <span class="text-[11px] text-teal-800">See how much stock was printed Today / This Month and what needs reordering</span>
+                </div>
+                <a href="{{ url_for('extra.stock_page') }}" class="px-2.5 py-1 rounded-lg bg-white text-xs font-bold text-teal-800 border border-teal-200 hover:bg-teal-50">Open Stock &rarr;</a>
+            </div>
+            <div class="overflow-x-auto max-h-72 overflow-y-auto">
+                <table class="w-full text-left text-xs">
+                    <thead class="bg-teal-100/50 text-teal-950 uppercase text-[10px] font-bold sticky top-0">
+                        <tr>
+                            <th class="py-2 px-3">Material / Roll</th>
+                            <th class="py-2 px-3 text-right">Used Today</th>
+                            <th class="py-2 px-3 text-right">Used Month</th>
+                            <th class="py-2 px-3 text-right">Remaining</th>
+                            <th class="py-2 px-3 w-28">Stock Health</th>
+                            <th class="py-2 px-3 text-center">Status</th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y divide-teal-100/70">
+                        {% for sr in stock_health_rows[:12] %}
+                        <tr class="{% if sr.is_low %}bg-rose-50/70{% else %}hover:bg-teal-50/40{% endif %}">
+                            <td class="py-2 px-3">
+                                <span class="font-bold text-slate-900 block">{{ sr.item.name }}</span>
+                                <span class="text-[10px] text-slate-500">{{ sr.stock_type }} · ₹{{ "{:,.2f}".format(sr.weighted_avg_cost) }}/{{ sr.stock_unit }}</span>
+                            </td>
+                            <td class="py-2 px-3 text-right font-semibold text-slate-700">{{ "{:,.1f}".format(sr.used_today) }}</td>
+                            <td class="py-2 px-3 text-right font-bold text-indigo-700">{{ "{:,.1f}".format(sr.used_month) }}</td>
+                            <td class="py-2 px-3 text-right font-black {{ 'text-rose-600' if sr.is_low else 'text-teal-800' }}">{{ "{:,.1f}".format(sr.balance) }} <span class="text-[10px] font-semibold">{{ sr.stock_unit }}</span></td>
+                            <td class="py-2 px-3">
+                                <div class="w-full bg-slate-200 rounded-full h-2 overflow-hidden">
+                                    <div class="h-2 rounded-full {{ 'bg-rose-500' if sr.is_low else 'bg-emerald-500' }}" style="width: {{ sr.health_pct }}%"></div>
+                                </div>
+                                <span class="text-[9px] text-slate-500">Min: {{ sr.item.min_stock }}</span>
+                            </td>
+                            <td class="py-2 px-3 text-center">
+                                {% if sr.is_low %}
+                                <a href="{{ url_for('extra.stock_page', tab='purchase') }}" class="px-2 py-0.5 rounded-full text-[10px] font-black bg-rose-600 text-white hover:bg-rose-700">LOW · Order</a>
+                                {% else %}
+                                <span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-emerald-100 text-emerald-800">OK</span>
+                                {% endif %}
+                            </td>
+                        </tr>
+                        {% else %}
+                        <tr><td colspan="6" class="py-6 text-center text-slate-400">No inventory items yet.</td></tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        <!-- Recent Bill Stock Deductions -->
+        <div class="lg:col-span-5 rounded-2xl overflow-hidden border border-sky-200 border-t-4 border-t-sky-600 bg-gradient-to-b from-sky-50/90 via-white/95 to-indigo-50/70 shadow-md">
+            <div class="p-3.5 bg-gradient-to-r from-sky-500/15 to-indigo-500/10 border-b border-sky-200/70 flex items-center justify-between">
+                <div>
+                    <h2 class="text-sm font-extrabold text-sky-950"><i class="fa-solid fa-scissors text-sky-600 mr-1.5"></i> Recent Bill Stock Deductions</h2>
+                    <span class="text-[11px] text-sky-800">Auto-deducted rolls/sheets per invoice</span>
+                </div>
+                <a href="{{ url_for('extra.stock_page', tab='ledger') }}" class="px-2.5 py-1 rounded-lg bg-white text-xs font-bold text-sky-800 border border-sky-200 hover:bg-sky-50">Ledger &rarr;</a>
+            </div>
+            <div class="overflow-x-auto max-h-72 overflow-y-auto">
+                <table class="w-full text-left text-xs">
+                    <thead class="bg-sky-100/50 text-sky-950 uppercase text-[10px] font-bold sticky top-0">
+                        <tr>
+                            <th class="py-2 px-3">Date / Bill</th>
+                            <th class="py-2 px-3">Stock Item</th>
+                            <th class="py-2 px-3 text-right">Used Qty</th>
+                            <th class="py-2 px-3 text-right">Cost ₹</th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y divide-sky-100/70">
+                        {% for stx in recent_stock_outs %}
+                        <tr class="hover:bg-sky-50/40">
+                            <td class="py-2 px-3">
+                                <span class="font-mono font-bold text-indigo-700 block">{{ stx.ref_no or stx.source }}</span>
+                                <span class="text-[10px] text-slate-500">{{ stx.txn_date }}</span>
+                            </td>
+                            <td class="py-2 px-3 font-bold text-slate-800">{{ stx.stock_item.name if stx.stock_item else '-' }}</td>
+                            <td class="py-2 px-3 text-right font-black text-rose-600">-{{ "{:,.2f}".format(stx.quantity) }}</td>
+                            <td class="py-2 px-3 text-right font-bold text-slate-700">₹{{ "{:,.2f}".format(stx.cost_amount or 0) }}</td>
+                        </tr>
+                        {% else %}
+                        <tr><td colspan="4" class="py-6 text-center text-slate-400">No stock deductions recorded yet.</td></tr>
                         {% endfor %}
                     </tbody>
                 </table>

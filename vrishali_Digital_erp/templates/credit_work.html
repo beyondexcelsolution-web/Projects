@@ -390,5 +390,5 @@
         document.getElementById('convertCwForm').submit();
     }
 </script>
-<script src="{{ url_for('static', filename='js/order_calculator.js') }}"></script>
+<script src="{{ url_for('static', filename='js/order_calculator.js') }}?v={{ app_version }}"></script>
 {% endblock %}

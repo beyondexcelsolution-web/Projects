@@ -35,7 +35,7 @@
         <div class="rounded-2xl p-3.5 bg-gradient-to-br from-blue-600 to-indigo-700 text-white shadow-md">
             <span class="text-[10px] font-extrabold uppercase tracking-wider text-blue-100 block">Roll Stock</span>
             <span class="text-lg font-black mt-1 block">{{ roll_count }} items</span>
-            <span class="text-[10px] text-blue-100">Flex / Vinyl Sq.ft.</span>
+            <span class="text-[10px] text-blue-100">{{ "{:,.2f}".format(roll_total_sqft or 0) }} Sq.ft.</span>
         </div>
         <div class="rounded-2xl p-3.5 bg-gradient-to-br from-emerald-500 to-teal-700 text-white shadow-md">
             <span class="text-[10px] font-extrabold uppercase tracking-wider text-emerald-100 block">Sheet Stock</span>
@@ -59,157 +59,321 @@
         </div>
     </div>
 
-    <!-- 7 Inventory Sub-Navigation Tabs -->
-    <div class="aesthetic-card p-1.5 flex flex-wrap gap-1.5 text-[11px] font-bold bg-white/90">
-        {% set inv_tabs = [
-            ('overview', 'fa-table-cells', 'Stock Overview'),
-            ('items', 'fa-plus-square', 'Item Master'),
-            ('purchase', 'fa-truck-ramp-box', 'Purchase / Stock In'),
-            ('movement', 'fa-arrows-left-right', 'Stock Out / Adjust'),
-            ('invoice', 'fa-file-invoice', 'Invoice Consumption'),
-            ('ledger', 'fa-list-ul', 'Stock Ledger'),
-            ('reports', 'fa-chart-column', 'Reports')
-        ] %}
-        {% set shown_tab = 'overview' if active_tab == 'mapping' else active_tab %}
-        {% for tid, ticon, tlabel in inv_tabs %}
-        <button type="button" onclick="switchInvTab('{{ tid }}')" id="inv_tab_btn_{{ tid }}"
-            class="inv-tab-btn px-3 py-1.5 rounded-xl transition flex items-center space-x-1.5 {{ 'bg-gradient-to-r from-indigo-600 to-blue-600 text-white shadow' if shown_tab == tid else 'bg-slate-100/80 text-slate-700 hover:bg-indigo-50 hover:text-indigo-700' }}">
-            <i class="fa-solid {{ ticon }}"></i>
-            <span>{{ tlabel }}</span>
-        </button>
-        {% endfor %}
+    <!-- Clean 3-Tab Navigation (Simple & Clutter-Free) -->
+    <div class="aesthetic-card p-1.5 flex flex-wrap items-center justify-between gap-2 text-xs font-bold bg-white/90">
+        {% set shown_tab = 'overview' if active_tab in ['mapping', 'overview'] else ('ledger' if active_tab in ['movement', 'invoice', 'reports', 'ledger'] else active_tab) %}
+        <div class="flex flex-wrap gap-1.5">
+            {% set inv_tabs = [
+                ('overview', 'fa-table-cells', '1. My Stock (Add & View)'),
+                ('purchase', 'fa-file-invoice-dollar', '2. Supplier Purchase Bill'),
+                ('ledger', 'fa-clock-rotate-left', '3. History & Reports')
+            ] %}
+            {% for tid, ticon, tlabel in inv_tabs %}
+            <button type="button" onclick="switchInvTab('{{ tid }}')" id="inv_tab_btn_{{ tid }}"
+                class="inv-tab-btn px-3.5 py-2 rounded-xl transition flex items-center space-x-1.5 {{ 'bg-gradient-to-r from-indigo-600 to-blue-600 text-white shadow' if shown_tab == tid else 'bg-slate-100/80 text-slate-700 hover:bg-indigo-50 hover:text-indigo-700' }}">
+                <i class="fa-solid {{ ticon }}"></i>
+                <span>{{ tlabel }}</span>
+            </button>
+            {% endfor %}
+        </div>
+        <div class="flex flex-wrap gap-1.5 text-[11px]">
+            <button type="button" onclick="switchInvTab('movement')" id="inv_tab_btn_movement" class="inv-tab-btn px-2.5 py-1.5 rounded-lg bg-slate-100 text-slate-600 hover:bg-indigo-50">Stock Out / Adjust</button>
+            <button type="button" onclick="switchInvTab('invoice')" id="inv_tab_btn_invoice" class="inv-tab-btn px-2.5 py-1.5 rounded-lg bg-slate-100 text-slate-600 hover:bg-indigo-50">Manual Deduction</button>
+            <button type="button" onclick="switchInvTab('reports')" id="inv_tab_btn_reports" class="inv-tab-btn px-2.5 py-1.5 rounded-lg bg-slate-100 text-slate-600 hover:bg-indigo-50">Valuation Report</button>
+        </div>
     </div>
 
     <!-- ========================================================= -->
-    <!-- TAB 1: STOCK OVERVIEW                                     -->
+    <!-- TAB 1: STOCK OVERVIEW (CLIENT 4-CATEGORY LAYOUT + ENTRY)  -->
     <!-- ========================================================= -->
     <div id="inv_tab_overview" class="inv-tab-pane space-y-4 {{ '' if shown_tab == 'overview' else 'hidden' }}">
+        <!-- Client-Exact 4-Category Quick Inventory Entry Card -->
+        <div class="aesthetic-card p-4 space-y-3 text-xs border-t-4 border-t-indigo-600">
+            <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-2">
+                <div>
+                    <h2 class="font-extrabold text-sm text-slate-900" id="qEntryHeading">
+                        <i class="fa-solid fa-layer-group text-indigo-600 mr-1.5"></i> Quick Inventory Entry (Category-wise · QTY 1, 2, 3 Auto-Calculate)
+                    </h2>
+                    <p class="text-[11px] text-slate-500">Select category below — enter Size, QTY (1, 2...), Price &amp; GST% to auto-calculate GST, Cost &amp; Total Stock.</p>
+                </div>
+                <div class="flex flex-wrap gap-1.5" id="qCatBtns">
+                    <button type="button" onclick="selectQuickCat('Roll')" data-qcat="Roll" class="qcat-btn px-3 py-1.5 rounded-xl font-extrabold bg-blue-600 text-white shadow">Roll Stock</button>
+                    <button type="button" onclick="selectQuickCat('Sheet')" data-qcat="Sheet" class="qcat-btn px-3 py-1.5 rounded-xl font-extrabold bg-slate-100 text-slate-700 hover:bg-emerald-50">Sheet Stock</button>
+                    <button type="button" onclick="selectQuickCat('Piece')" data-qcat="Piece" class="qcat-btn px-3 py-1.5 rounded-xl font-extrabold bg-slate-100 text-slate-700 hover:bg-purple-50">Piece</button>
+                    <button type="button" onclick="selectQuickCat('Liquid')" data-qcat="Liquid" class="qcat-btn px-3 py-1.5 rounded-xl font-extrabold bg-slate-100 text-slate-700 hover:bg-orange-50">Ink Stock</button>
+                </div>
+            </div>
+
+            <form method="POST" action="{{ url_for('extra.add_stock_item') }}" id="quickClientStockForm" class="space-y-2.5">
+                <input type="hidden" name="edit_item_id" id="q_edit_id" value="">
+                <input type="hidden" name="return_tab" value="overview">
+                <input type="hidden" name="stock_type" id="q_stock_type" value="Roll">
+                <input type="hidden" name="unit" id="q_unit" value="Sq.ft.">
+
+                <div class="grid grid-cols-2 sm:grid-cols-6 lg:grid-cols-12 gap-3 items-end">
+                    <div class="col-span-2 sm:col-span-3 lg:col-span-3">
+                        <label class="block text-[10px] font-extrabold text-slate-700 uppercase mb-1">Items Name *</label>
+                        <input type="text" name="name" id="q_name" required placeholder="e.g. Uni Sign L3 - 1.30M" class="w-full px-3 py-2 bg-white border border-slate-300 rounded-xl font-bold text-slate-900 outline-none focus:border-blue-500">
+                    </div>
+
+                    <div class="col-span-2 sm:col-span-3 lg:col-span-3">
+                        <label id="q_spec_lbl" class="block text-[10px] font-extrabold text-slate-700 uppercase mb-1">Specification</label>
+                        <input type="text" name="specification" id="q_spec" placeholder="e.g. 1.30M x 70M / 5 MM" class="w-full px-3 py-2 bg-white border border-slate-300 rounded-xl font-semibold outline-none focus:border-blue-500">
+                    </div>
+
+                    <!-- ROLL ONLY: Roll Size (ft or Mtr) + Length (Mtr) -->
+                    <div class="q-only-roll col-span-1 sm:col-span-2 lg:col-span-2">
+                        <label class="block text-[10px] font-extrabold text-blue-900 uppercase mb-1">Roll Size</label>
+                        <div class="flex">
+                            <input type="number" step="0.01" name="roll_width_ft" id="q_roll_ft" value="10" oninput="recalcQuickClientStock()" class="w-full min-w-[65px] px-2.5 py-2 bg-blue-50/70 border border-blue-200 rounded-l-xl font-bold text-center text-slate-900 outline-none focus:bg-white">
+                            <select name="roll_width_unit" id="q_roll_w_unit" onchange="recalcQuickClientStock()" class="px-2 py-2 bg-blue-100 border border-l-0 border-blue-200 rounded-r-xl font-extrabold text-xs text-blue-900 outline-none shrink-0">
+                                <option value="ft">ft</option>
+                                <option value="m">M</option>
+                            </select>
+                        </div>
+                    </div>
+                    <div class="q-only-roll col-span-1 sm:col-span-2 lg:col-span-2">
+                        <label class="block text-[10px] font-extrabold text-blue-900 uppercase mb-1">Length (MTR)</label>
+                        <input type="number" step="0.01" name="roll_length_m" id="q_roll_m" value="70" oninput="recalcQuickClientStock()" class="w-full px-3 py-2 bg-blue-50/70 border border-blue-200 rounded-xl font-bold text-center text-slate-900 outline-none focus:bg-white">
+                    </div>
+
+                    <!-- SHEET ONLY: Width + Length -->
+                    <div class="q-only-sheet hidden col-span-1 sm:col-span-2 lg:col-span-2">
+                        <label class="block text-[10px] font-extrabold text-emerald-900 uppercase mb-1">Sheet W (ft)</label>
+                        <input type="number" step="0.01" name="sheet_width_ft" id="q_sh_w" value="8" oninput="recalcQuickClientStock()" class="w-full px-3 py-2 bg-emerald-50/70 border border-emerald-200 rounded-xl font-bold text-center text-slate-900 outline-none focus:bg-white">
+                    </div>
+                    <div class="q-only-sheet hidden col-span-1 sm:col-span-2 lg:col-span-2">
+                        <label class="block text-[10px] font-extrabold text-emerald-900 uppercase mb-1">Sheet H (ft)</label>
+                        <input type="number" step="0.01" name="sheet_length_ft" id="q_sh_l" value="4" oninput="recalcQuickClientStock()" class="w-full px-3 py-2 bg-emerald-50/70 border border-emerald-200 rounded-xl font-bold text-center text-slate-900 outline-none focus:bg-white">
+                    </div>
+
+                    <!-- INK ONLY: Unit / Ltr -->
+                    <div class="q-only-ink hidden col-span-2 sm:col-span-4 lg:col-span-4">
+                        <label class="block text-[10px] font-extrabold text-orange-900 uppercase mb-1">Unit / Ltr (per bottle)</label>
+                        <input type="number" step="0.1" name="pack_size_ltr" id="q_ink_ltr" value="5" oninput="recalcQuickClientStock()" class="w-full px-3 py-2 bg-orange-50/70 border border-orange-200 rounded-xl font-bold text-center text-slate-900 outline-none focus:bg-white">
+                    </div>
+
+                    <!-- QTY -->
+                    <div class="col-span-1 sm:col-span-2 lg:col-span-2">
+                        <label class="block text-[10px] font-extrabold text-indigo-800 uppercase mb-1">QTY *</label>
+                        <input type="number" step="0.01" min="0.01" name="opening_pack_qty" id="q_pack_qty" value="1" oninput="recalcQuickClientStock()" class="w-full px-3 py-2 bg-indigo-50 border border-indigo-300 rounded-xl font-black text-center text-indigo-950 outline-none focus:bg-white">
+                    </div>
+                </div>
+
+                <!-- ROW 2: Price + GST% + Total Cost + TOTAL Stock + Save -->
+                <div class="grid grid-cols-2 sm:grid-cols-6 lg:grid-cols-12 gap-3 items-end">
+                    <div class="col-span-2 sm:col-span-3 lg:col-span-3">
+                        <label id="q_price_lbl" class="block text-[10px] font-extrabold text-slate-700 uppercase mb-1">Roll Price ₹</label>
+                        <div class="flex">
+                            <input type="number" step="0.01" name="unit_price" id="q_unit_price" value="0" oninput="recalcQuickClientStock()" class="w-full min-w-[90px] px-3 py-2 bg-white border border-slate-300 rounded-l-xl font-bold text-right text-slate-900 outline-none focus:border-blue-500">
+                            <select name="price_per" id="q_price_per" onchange="recalcQuickClientStock()" class="q-only-roll px-2.5 py-2 bg-slate-100 border border-l-0 border-slate-300 rounded-r-xl font-extrabold text-xs text-slate-700 outline-none shrink-0">
+                                <option value="roll">Roll</option>
+                                <option value="sqf">sqf</option>
+                            </select>
+                        </div>
+                    </div>
+                    <div class="col-span-1 sm:col-span-1 lg:col-span-2">
+                        <label class="block text-[10px] font-extrabold text-slate-700 uppercase mb-1">GST %</label>
+                        <input type="number" step="0.01" name="gst_rate" id="q_gst_pct" value="18" oninput="recalcQuickClientStock()" class="w-full px-3 py-2 bg-white border border-slate-300 rounded-xl font-bold text-center text-slate-900 outline-none focus:border-blue-500">
+                    </div>
+                    <div class="col-span-1 sm:col-span-2 lg:col-span-3 bg-slate-50 px-3 py-2 rounded-xl border border-slate-200">
+                        <span class="text-[9px] font-bold text-slate-500 uppercase block">GST ₹ / Cost ₹ (Incl. GST)</span>
+                        <strong id="q_cost_preview" class="text-xs font-black text-slate-900 whitespace-nowrap">₹0.00</strong>
+                    </div>
+                    <div class="col-span-2 sm:col-span-6 lg:col-span-4 bg-teal-50 px-3.5 py-2 rounded-xl border border-teal-200 flex items-center justify-between gap-3">
+                        <div>
+                            <span id="q_tot_lbl" class="text-[9px] font-extrabold text-teal-800 uppercase block">TOTAL Sq/ft Stock</span>
+                            <strong id="q_tot_preview" class="text-sm font-black text-teal-950 whitespace-nowrap">2,296.59 sq.ft</strong>
+                        </div>
+                        <button type="submit" class="px-5 py-2 bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 text-white font-extrabold rounded-xl shadow shrink-0">+ Save</button>
+                    </div>
+                </div>
+
+                <div class="flex flex-wrap items-center gap-3 pt-1 text-[11px] text-slate-600">
+                    <div class="flex items-center gap-1.5">
+                        <span class="font-bold uppercase text-[10px]">Quality / Group:</span>
+                        <input type="text" name="category" id="q_category" value="Flex Roll" placeholder="e.g. Uni Sign L3 / Black Back" class="w-36 px-2 py-1 bg-slate-50 border border-slate-200 rounded-lg font-bold text-xs">
+                    </div>
+                    <div class="flex items-center gap-1.5">
+                        <span class="font-bold uppercase text-[10px]">HSN:</span>
+                        <input type="text" name="hsn_sac" id="q_hsn" placeholder="39219026" class="w-24 px-2 py-1 bg-slate-50 border border-slate-200 rounded-lg font-mono text-xs">
+                    </div>
+                    <div class="q-only-roll flex items-center gap-1.5">
+                        <span class="font-bold uppercase text-[10px]">Cutting Gap (in):</span>
+                        <input type="number" step="0.5" name="roll_gap_inches" id="q_gap" value="2" class="w-16 px-2 py-1 bg-slate-50 border border-slate-200 rounded-lg font-bold text-xs text-center">
+                    </div>
+                    <div class="flex items-center gap-1.5">
+                        <span class="font-bold uppercase text-[10px]">Low Alert At:</span>
+                        <input type="number" step="1" name="min_stock" id="q_min" value="200" class="w-20 px-2 py-1 bg-slate-50 border border-slate-200 rounded-lg font-bold text-xs text-center">
+                    </div>
+                    <span id="q_per_sqft_hint" class="font-bold text-indigo-700 bg-indigo-50 px-2.5 py-0.5 rounded-lg">Rate: ₹0.00 / sq.ft</span>
+                    <button type="button" id="q_cancel_edit_btn" onclick="resetQuickClientForm()" class="hidden text-rose-600 font-bold hover:underline">Cancel Edit</button>
+                </div>
+            </form>
+        </div>
+
         <div class="flex flex-wrap items-center justify-between gap-2">
             <div class="flex flex-wrap gap-1.5 text-xs font-bold">
-                {% for ftype in ['All', 'Roll', 'Sheet', 'Piece', 'Liquid'] %}
+                {% for ftype, flbl in [('All', 'All Stock'), ('Roll', 'Roll Stock'), ('Sheet', 'Sheet Stock'), ('Piece', 'Piece'), ('Liquid', 'Ink Stock')] %}
                 <button type="button" onclick="filterInvType('{{ ftype }}', this)" class="inv-filter-btn px-3.5 py-1.5 rounded-xl border transition {{ 'bg-blue-600 text-white border-blue-600 shadow' if ftype == 'All' else 'bg-white text-slate-700 border-slate-200 hover:bg-indigo-50' }}">
-                    {{ 'All Stock' if ftype == 'All' else ftype }}
+                    {{ flbl }}
                 </button>
                 {% endfor %}
             </div>
-            <button type="button" onclick="switchInvTab('items')" class="px-4 py-2 bg-gradient-to-r from-teal-600 to-emerald-600 hover:from-teal-700 hover:to-emerald-700 text-white font-extrabold text-xs rounded-xl shadow">
-                <i class="fa-solid fa-plus mr-1"></i> + Add Stock Item
-            </button>
+            <div class="relative">
+                <i class="fa-solid fa-magnifying-glass text-slate-400 absolute left-3 top-2.5 text-xs"></i>
+                <input type="text" id="invSearchOverview" oninput="filterInvRows()" placeholder="Search item, spec, HSN..." class="pl-8 pr-3 py-1.5 bg-white border border-slate-200 rounded-xl text-xs font-semibold text-slate-800 w-56 outline-none focus:border-indigo-400">
+            </div>
         </div>
 
         {{ bulk_bar('stock', allow_edit=True, allow_delete=(current_user.role == 'ADMIN')) }}
 
-        <div class="aesthetic-card overflow-hidden">
-            <div class="p-3.5 border-b border-slate-100 font-extrabold text-sm text-slate-900 flex justify-between items-center">
-                <span>Live Stock Balances &amp; Valuation</span>
-                <span class="text-xs text-slate-500 font-semibold">Showing {{ stock_rows|length }} active items</span>
+        <!-- 4 CLEAN GROUPED CLIENT STOCK TABLES -->
+        {% set grouped_sections = [
+            ('Roll', 'Roll Stock', 'from-blue-600 to-indigo-700', 'Roll Size', 'Unit', 'Roll Price', 'TOTAL Sq/ft Stock', roll_rows),
+            ('Sheet', 'Sheet Stock', 'from-emerald-600 to-teal-700', 'Sheet Size', 'Unit', 'Sheet Price', 'TOTAL Sq/ft Stock', sheet_rows),
+            ('Piece', 'Piece', 'from-violet-600 to-purple-700', 'Size', 'Unit', 'Price', 'TOTAL Stock', piece_rows),
+            ('Liquid', 'Ink Stock', 'from-orange-500 to-amber-600', 'Unit / Ltr', 'Pack', 'Price', 'TOTAL Ink Stock Ltr', ink_rows),
+        ] %}
+        {% for sec_type, sec_title, sec_grad, col_size, col_unit, col_price, col_tot, sec_rows in grouped_sections %}
+        <div class="inv-cat-section aesthetic-card overflow-hidden" data-stype="{{ sec_type }}">
+            <div class="px-4 py-2.5 bg-gradient-to-r {{ sec_grad }} text-white flex justify-between items-center">
+                <span class="font-extrabold text-sm tracking-wide">{{ sec_title }} ({{ sec_rows|length }})</span>
+                <button type="button" onclick="selectQuickCat('{{ sec_type }}'); document.getElementById('q_name').focus();" class="px-2.5 py-1 bg-white/20 hover:bg-white/30 text-white font-bold rounded-lg text-[11px]">+ Add {{ sec_title }}</button>
             </div>
             <div class="overflow-x-auto">
                 <table class="w-full text-left text-xs border-collapse">
                     <thead>
-                        <tr class="text-white uppercase text-[10px] font-bold">
-                            <th class="py-2.5 px-3 w-8 text-center"><input type="checkbox" id="selectAllCb" onchange="toggleSelectAllRows(this)" class="w-4 h-4 rounded text-pink-600"></th>
-                            <th class="py-2.5 px-3">Item</th>
-                            <th class="py-2.5 px-3">Type</th>
-                            <th class="py-2.5 px-3">Category</th>
-                            <th class="py-2.5 px-3">Specification</th>
-                            <th class="py-2.5 px-3">Unit</th>
-                            <th class="py-2.5 px-3 text-right">Opening</th>
-                            <th class="py-2.5 px-3 text-right">In</th>
-                            <th class="py-2.5 px-3 text-right">Out</th>
-                            <th class="py-2.5 px-3 text-right">Balance</th>
-                            <th class="py-2.5 px-3 text-right">Avail Sq.ft.</th>
-                            <th class="py-2.5 px-3 text-right">Avg Cost ₹</th>
-                            <th class="py-2.5 px-3 text-right">Valuation ₹</th>
-                            <th class="py-2.5 px-3 text-right">Min</th>
-                            <th class="py-2.5 px-3 text-center">Status</th>
+                        <tr class="bg-slate-100 text-slate-700 uppercase text-[10px] font-extrabold border-b border-slate-200">
+                            <th class="py-2 px-2.5 w-7 text-center"><input type="checkbox" onchange="toggleSelectAllRows(this)" class="w-3.5 h-3.5 rounded text-pink-600"></th>
+                            <th class="py-2 px-2.5">Items Name</th>
+                            <th class="py-2 px-2.5">Specification</th>
+                            <th class="py-2 px-2.5">{{ col_size }}</th>
+                            <th class="py-2 px-2.5">{{ col_unit }}</th>
+                            <th class="py-2 px-2.5 text-center">QTY</th>
+                            <th class="py-2 px-2.5 text-right">{{ col_price }}</th>
+                            <th class="py-2 px-2.5 text-right">GST ({{ sec_rows[0].item.gst_rate|int if sec_rows else 18 }}%)</th>
+                            <th class="py-2 px-2.5 text-right">Cost ₹</th>
+                            <th class="py-2 px-2.5 text-right">{{ col_tot }}</th>
+                            <th class="py-2 px-2.5 text-center">Status</th>
+                            <th class="py-2 px-2.5 text-right">Add QTY / Edit</th>
                         </tr>
                     </thead>
                     <tbody class="divide-y divide-slate-100">
-                        {% for r in stock_rows %}
-                        <tr class="inv-stock-row {% if r.is_low %}bg-rose-50/40{% endif %}" data-stype="{{ r.stock_type }}">
-                            <td class="py-2.5 px-3 text-center"><input type="checkbox" class="row-select-cb w-4 h-4 rounded text-pink-600" value="{{ r.item.id }}" onchange="onRowSelectChange(this)"></td>
-                            <td class="py-2.5 px-3 font-bold text-slate-900">{{ r.item.name }}</td>
-                            <td class="py-2.5 px-3"><span class="px-2 py-0.5 rounded-md text-[10px] font-extrabold bg-indigo-50 text-indigo-700">{{ r.stock_type }}</span></td>
-                            <td class="py-2.5 px-3 text-slate-600">{{ r.item.category or '—' }}</td>
-                            <td class="py-2.5 px-3 text-slate-600 font-mono text-[11px]">{{ r.spec }}</td>
-                            <td class="py-2.5 px-3 font-semibold">{{ r.stock_unit }}</td>
-                            <td class="py-2.5 px-3 text-right">{{ "{:,.2f}".format(r.opening) }}</td>
-                            <td class="py-2.5 px-3 text-right text-emerald-700 font-semibold">{{ "{:,.2f}".format(r.in_qty) }}</td>
-                            <td class="py-2.5 px-3 text-right text-rose-600 font-semibold">{{ "{:,.2f}".format(r.out_qty) }}</td>
-                            <td class="py-2.5 px-3 text-right font-black {% if r.is_low %}text-rose-600{% else %}text-teal-700{% endif %}">{{ "{:,.2f}".format(r.balance) }}</td>
-                            <td class="py-2.5 px-3 text-right font-bold text-indigo-700">{% if r.available_sqft is not none %}{{ "{:,.2f}".format(r.available_sqft) }}{% else %}—{% endif %}</td>
-                            <td class="py-2.5 px-3 text-right">₹{{ "{:,.2f}".format(r.weighted_avg_cost) }}</td>
-                            <td class="py-2.5 px-3 text-right font-black text-slate-900">₹{{ "{:,.2f}".format(r.valuation) }}</td>
-                            <td class="py-2.5 px-3 text-right text-slate-500">{{ r.item.min_stock }}</td>
-                            <td class="py-2.5 px-3 text-center">
+                        {% for r in sec_rows %}
+                        <tr class="inv-stock-row hover:bg-slate-50/70 {% if r.is_low %}bg-rose-50/50{% endif %}" data-stype="{{ r.stock_type }}" data-search="{{ (r.item.name ~ ' ' ~ r.spec_disp ~ ' ' ~ (r.item.hsn_sac or '') ~ ' ' ~ r.stock_type)|lower }}">
+                            <td class="py-2 px-2.5 text-center"><input type="checkbox" class="row-select-cb w-3.5 h-3.5 rounded text-pink-600" value="{{ r.item.id }}" onchange="onRowSelectChange(this)"></td>
+                            <td class="py-2 px-2.5 font-bold text-slate-900">{{ r.item.name }}</td>
+                            <td class="py-2 px-2.5 text-slate-700 font-medium">{{ r.spec_disp }}</td>
+                            <td class="py-2 px-2.5 font-semibold text-slate-700">{{ r.size_disp }}</td>
+                            <td class="py-2 px-2.5 text-slate-600">{{ r.unit_disp }}</td>
+                            <td class="py-2 px-2.5 text-center font-black text-indigo-800">{{ "%g"|format(r.qty_disp) }}</td>
+                            <td class="py-2 px-2.5 text-right font-semibold">₹{{ "{:,.2f}".format(r.unit_price) }}</td>
+                            <td class="py-2 px-2.5 text-right text-slate-600">₹{{ "{:,.2f}".format(r.gst_amt) }}</td>
+                            <td class="py-2 px-2.5 text-right">
+                                <span class="font-extrabold text-slate-900 block">₹{{ "{:,.2f}".format(r.total_cost_incl) }}</span>
+                                <span class="text-[9px] font-bold text-indigo-700 block">₹{{ "{:,.2f}".format(r.landed_cost_incl_gst) }}/{{ 'sqft' if r.stock_type in ['Roll', 'Sheet'] else r.unit_disp }} incl. GST</span>
+                            </td>
+                            <td class="py-2 px-2.5 text-right font-black {{ 'text-rose-600' if r.is_low else 'text-teal-700' }}">{{ r.total_stock_disp }}</td>
+                            <td class="py-2 px-2.5 text-center">
                                 {% if r.is_low %}<span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-rose-100 text-rose-700">LOW</span>
                                 {% else %}<span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-emerald-100 text-emerald-700">OK</span>{% endif %}
                             </td>
+                            <td class="py-2 px-2.5 text-right whitespace-nowrap">
+                                <form method="POST" action="{{ url_for('extra.quick_add_stock_qty', item_id=r.item.id) }}" class="inline-flex items-center gap-1 mr-1">
+                                    <input type="number" step="1" min="1" name="add_qty" value="1" class="w-11 px-1 py-0.5 bg-emerald-50 border border-emerald-200 rounded text-center font-bold text-[11px]" title="QTY to add">
+                                    <button type="submit" class="px-2 py-0.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded text-[10px] font-extrabold" title="Add QTY to Stock">+QTY</button>
+                                </form>
+                                <button type="button" onclick="editQuickClientStock({{ r.item.id }})" class="px-2 py-0.5 bg-indigo-50 text-indigo-700 hover:bg-indigo-100 rounded font-bold text-[11px]" title="Edit"><i class="fa-solid fa-pen"></i></button>
+                            </td>
                         </tr>
                         {% else %}
-                        <tr><td colspan="15" class="py-8 text-center text-slate-400">No stock items found. Click "+ Add Stock Item" or "Load Sample Stock".</td></tr>
+                        <tr><td colspan="12" class="py-4 text-center text-slate-400">No {{ sec_title }} items added yet. Select "{{ sec_title }}" above to add one!</td></tr>
                         {% endfor %}
                     </tbody>
                 </table>
             </div>
         </div>
-
-        <div class="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
-            <div class="aesthetic-card p-4 space-y-2">
-                <h3 class="font-extrabold text-sm text-slate-900"><i class="fa-solid fa-shield-halved text-indigo-600 mr-1.5"></i> Stock &amp; Roll Rules</h3>
-                <ul class="list-disc pl-5 space-y-1 text-slate-600">
-                    <li>Purchase (General or Roll Bill) adds stock to the selected item and updates cost.</li>
-                    <li>Invoice consumption deducts stock using exact unit conversions (Sheet &harr; Sq.ft., Roll Meter &harr; Sq.ft. + Roll Cutting Gap).</li>
-                    <li>Every opening balance, purchase bill, adjustment, and invoice usage is recorded in the Stock Ledger.</li>
-                    <li>Negative manual/invoice stock deductions are blocked by default.</li>
-                </ul>
-            </div>
-            <div class="aesthetic-card p-4 bg-gradient-to-br from-emerald-50/60 to-teal-50/40 flex flex-col justify-between">
-                <div>
-                    <h3 class="font-extrabold text-sm text-emerald-950"><i class="fa-solid fa-flask text-emerald-600 mr-1.5"></i> Quick Scenario: Unit Conversion &amp; Deduction</h3>
-                    <p class="text-slate-600 mt-1">Load Sample Stock (or add 10 sheets of Foam Board 5mm, 4×8 ft = 32 Sq.ft./sheet), then deduct 6 Sq.ft. under <strong>Invoice Consumption</strong> — balance reduces by 0.19 sheets cleanly!</p>
-                </div>
-                <div class="pt-3 flex gap-2">
-                    <button type="button" onclick="switchInvTab('invoice')" class="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold rounded-xl shadow">Test Invoice Deduction</button>
-                    <button type="button" onclick="switchInvTab('purchase')" class="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white font-extrabold rounded-xl shadow">Roll Bill Purchase</button>
-                </div>
-            </div>
-        </div>
+        {% endfor %}
     </div>
 
     <!-- ========================================================= -->
-    <!-- TAB 2: ITEM MASTER (ADD / EDIT 15 FIELDS + LIST)          -->
+    <!-- TAB 2: GUIDED ITEM MASTER (SIMPLE BY PRODUCT TYPE)        -->
     <!-- ========================================================= -->
     <div id="inv_tab_items" class="inv-tab-pane space-y-4 {{ '' if active_tab == 'items' else 'hidden' }}">
-        <div class="aesthetic-card p-5 space-y-3 text-xs">
-            <div class="flex justify-between items-center border-b border-slate-100 pb-2">
-                <h2 class="font-extrabold text-sm text-slate-900" id="itemFormHeading"><i class="fa-solid fa-box-open text-teal-600 mr-1.5"></i> Add / Edit Stock Item</h2>
+        <div class="aesthetic-card p-5 space-y-3 text-xs border-t-4 border-t-teal-600">
+            <div class="flex flex-wrap justify-between items-center gap-2 border-b border-slate-100 pb-2">
+                <div>
+                    <h2 class="font-extrabold text-sm text-slate-900" id="itemFormHeading"><i class="fa-solid fa-box-open text-teal-600 mr-1.5"></i> Add / Edit Stock Item (Simple Guided Entry)</h2>
+                    <p class="text-[11px] text-slate-500">Pick Product Type first — only the matching size &amp; cost fields are shown.</p>
+                </div>
                 <button type="button" onclick="clearStockItemForm()" class="px-3 py-1 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold rounded-lg">Clear Form</button>
             </div>
             <form method="POST" action="{{ url_for('extra.add_stock_item') }}" class="space-y-3" id="stockItemForm">
                 <input type="hidden" name="edit_item_id" id="edit_item_id" value="">
                 <input type="hidden" name="return_tab" value="items">
+                <input type="hidden" name="roll_width_m" id="iRollWidth" value="0">
+
                 <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
                     <div>
-                        <label class="block text-[10px] font-extrabold text-slate-700 uppercase mb-1">Item Name *</label>
-                        <input type="text" name="name" id="iName" required placeholder="e.g. Foam Board 5mm / Normal Flex" class="w-full px-3 py-2 bg-white border border-slate-300 rounded-xl font-bold text-slate-900 outline-none">
-                    </div>
-                    <div>
-                        <label class="block text-[10px] font-extrabold text-slate-700 uppercase mb-1">Stock Type *</label>
-                        <select name="stock_type" id="iType" onchange="syncUnitByType()" class="w-full px-3 py-2 bg-white border border-slate-300 rounded-xl font-bold text-slate-900 outline-none">
-                            <option value="Roll">Roll</option>
-                            <option value="Sheet">Sheet</option>
-                            <option value="Piece">Piece</option>
-                            <option value="Liquid">Liquid</option>
+                        <label class="block text-[10px] font-extrabold text-slate-700 uppercase mb-1">1. Product Type *</label>
+                        <select name="stock_type" id="iType" onchange="syncUnitByType()" class="w-full px-3 py-2 bg-indigo-50 border border-indigo-200 rounded-xl font-extrabold text-indigo-950 outline-none">
+                            <option value="Roll">Flex / Vinyl Roll (Sq.ft.)</option>
+                            <option value="Sheet">Sheet / Sunboard (4×8 ft)</option>
+                            <option value="Piece">Piece / Consumable</option>
+                            <option value="Liquid">Ink / Liquid (Litre)</option>
                         </select>
+                    </div>
+                    <div class="sm:col-span-2">
+                        <label class="block text-[10px] font-extrabold text-slate-700 uppercase mb-1">2. Product / Roll Name *</label>
+                        <input type="text" name="name" id="iName" required placeholder="e.g. Flex 200 GSM (10ft Roll) / Foam Board 5mm" class="w-full px-3 py-2 bg-white border border-slate-300 rounded-xl font-bold text-slate-900 outline-none">
                     </div>
                     <div>
                         <label class="block text-[10px] font-extrabold text-slate-700 uppercase mb-1">Category</label>
-                        <input type="text" name="category" id="iCat" value="Flex Roll" placeholder="Foam Board / Flex / Ink" class="w-full px-3 py-2 bg-white border border-slate-300 rounded-xl text-slate-900 outline-none">
+                        <input type="text" name="category" id="iCat" value="Flex Roll" placeholder="Flex / Star / Vinyl / Ink" class="w-full px-3 py-2 bg-white border border-slate-300 rounded-xl text-slate-900 outline-none">
+                    </div>
+                </div>
+
+                <!-- ROLL SPECIFIC SIZE & WASTAGE -->
+                <div id="typeFieldsRoll" class="p-3 rounded-2xl bg-blue-50/60 border border-blue-200 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                    <div>
+                        <label class="block text-[10px] font-extrabold text-blue-900 uppercase mb-1">Roll Width (Feet)</label>
+                        <input type="number" step="0.01" name="roll_width_ft" id="iRollWidthFt" placeholder="e.g. 10, 8, 6, 4" oninput="recalcGuidedRollPreview()" class="w-full px-3 py-2 bg-white border border-blue-200 rounded-xl font-bold outline-none">
                     </div>
                     <div>
-                        <label class="block text-[10px] font-extrabold text-slate-700 uppercase mb-1">Unit</label>
+                        <label class="block text-[10px] font-extrabold text-blue-900 uppercase mb-1">Roll Length (Meters)</label>
+                        <input type="number" step="0.01" name="roll_length_m" id="iRollLength" placeholder="e.g. 50 or 70" oninput="recalcGuidedRollPreview()" class="w-full px-3 py-2 bg-white border border-blue-200 rounded-xl font-bold outline-none">
+                    </div>
+                    <div>
+                        <label class="block text-[10px] font-extrabold text-blue-900 uppercase mb-1">Cutting Gap / Wastage (Inch)</label>
+                        <input type="number" step="0.1" name="roll_gap_inches" id="iGap" value="2" class="w-full px-3 py-2 bg-white border border-blue-200 rounded-xl font-bold outline-none">
+                    </div>
+                    <div class="flex flex-col justify-center px-3 py-2 bg-white/80 rounded-xl border border-blue-200">
+                        <span class="text-[10px] font-extrabold text-blue-700 uppercase">1 Roll Area Preview</span>
+                        <span id="iRollAreaPreview" class="text-sm font-black text-blue-950">0.00 Sq.ft.</span>
+                    </div>
+                </div>
+
+                <!-- SHEET SPECIFIC SIZE -->
+                <div id="typeFieldsSheet" class="hidden p-3 rounded-2xl bg-emerald-50/60 border border-emerald-200 grid grid-cols-1 sm:grid-cols-3 gap-3">
+                    <div>
+                        <label class="block text-[10px] font-extrabold text-emerald-900 uppercase mb-1">Thickness (mm)</label>
+                        <input type="number" step="0.1" name="thickness_mm" id="iThick" placeholder="5" class="w-full px-3 py-2 bg-white border border-emerald-200 rounded-xl outline-none">
+                    </div>
+                    <div>
+                        <label class="block text-[10px] font-extrabold text-emerald-900 uppercase mb-1">Sheet Width (ft)</label>
+                        <input type="number" step="0.01" name="sheet_width_ft" id="iWidth" placeholder="4" class="w-full px-3 py-2 bg-white border border-emerald-200 rounded-xl outline-none">
+                    </div>
+                    <div>
+                        <label class="block text-[10px] font-extrabold text-emerald-900 uppercase mb-1">Sheet Length (ft)</label>
+                        <input type="number" step="0.01" name="sheet_length_ft" id="iLength" placeholder="8" class="w-full px-3 py-2 bg-white border border-emerald-200 rounded-xl outline-none">
+                    </div>
+                </div>
+
+                <!-- COMMON STOCK, COST, HSN, GST, LOW ALERT -->
+                <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3">
+                    <div>
+                        <label class="block text-[10px] font-extrabold text-slate-700 uppercase mb-1">Tracking Unit</label>
                         <select name="unit" id="iUnit" class="w-full px-3 py-2 bg-white border border-slate-300 rounded-xl font-bold text-slate-900 outline-none">
                             <option value="Sq.ft.">Sq.ft.</option>
                             <option value="Sheet">Sheet</option>
@@ -219,59 +383,42 @@
                         </select>
                     </div>
                     <div>
-                        <label class="block text-[10px] font-extrabold text-slate-700 uppercase mb-1">Thickness (mm)</label>
-                        <input type="number" step="0.1" name="thickness_mm" id="iThick" placeholder="5" class="w-full px-3 py-2 bg-white border border-slate-300 rounded-xl outline-none">
-                    </div>
-                    <div>
-                        <label class="block text-[10px] font-extrabold text-slate-700 uppercase mb-1">Sheet Width (ft)</label>
-                        <input type="number" step="0.01" name="sheet_width_ft" id="iWidth" placeholder="4" class="w-full px-3 py-2 bg-white border border-slate-300 rounded-xl outline-none">
-                    </div>
-                    <div>
-                        <label class="block text-[10px] font-extrabold text-slate-700 uppercase mb-1">Sheet Length (ft)</label>
-                        <input type="number" step="0.01" name="sheet_length_ft" id="iLength" placeholder="8" class="w-full px-3 py-2 bg-white border border-slate-300 rounded-xl outline-none">
-                    </div>
-                    <div>
-                        <label class="block text-[10px] font-extrabold text-slate-700 uppercase mb-1">Roll Width (m)</label>
-                        <input type="number" step="0.01" name="roll_width_m" id="iRollWidth" placeholder="1.32" class="w-full px-3 py-2 bg-white border border-slate-300 rounded-xl outline-none">
-                    </div>
-                    <div>
-                        <label class="block text-[10px] font-extrabold text-slate-700 uppercase mb-1">Roll Length (m)</label>
-                        <input type="number" step="0.01" name="roll_length_m" id="iRollLength" placeholder="50" class="w-full px-3 py-2 bg-white border border-slate-300 rounded-xl outline-none">
-                    </div>
-                    <div>
                         <label class="block text-[10px] font-extrabold text-slate-700 uppercase mb-1">Opening Qty</label>
                         <input type="number" step="0.01" name="opening_qty" id="iOpening" value="0" class="w-full px-3 py-2 bg-white border border-slate-300 rounded-xl font-bold outline-none">
                     </div>
                     <div>
                         <label class="block text-[10px] font-extrabold text-slate-700 uppercase mb-1">Purchase Cost (₹ / unit)</label>
-                        <input type="number" step="0.01" name="purchase_rate" id="iCost" value="0" class="w-full px-3 py-2 bg-white border border-slate-300 rounded-xl font-bold outline-none">
+                        <input type="number" step="0.01" name="purchase_rate" id="iCost" value="0" class="w-full px-3 py-2 bg-white border border-slate-300 rounded-xl font-bold text-indigo-700 outline-none">
                     </div>
                     <div>
-                        <label class="block text-[10px] font-extrabold text-slate-700 uppercase mb-1">Minimum Alert Qty</label>
-                        <input type="number" step="0.01" name="min_stock" id="iMin" value="100" class="w-full px-3 py-2 bg-white border border-slate-300 rounded-xl outline-none">
-                    </div>
-                    <div>
-                        <label class="block text-[10px] font-extrabold text-slate-700 uppercase mb-1">Roll Cutting Gap (inch)</label>
-                        <input type="number" step="0.1" name="roll_gap_inches" id="iGap" value="2" class="w-full px-3 py-2 bg-white border border-slate-300 rounded-xl outline-none">
+                        <label class="block text-[10px] font-extrabold text-slate-700 uppercase mb-1">Low Stock Alert At</label>
+                        <input type="number" step="0.01" name="min_stock" id="iMin" value="100" class="w-full px-3 py-2 bg-white border border-slate-300 rounded-xl font-bold text-rose-700 outline-none">
                     </div>
                     <div>
                         <label class="block text-[10px] font-extrabold text-slate-700 uppercase mb-1">HSN / SAC</label>
-                        <input type="text" name="hsn_sac" id="iHsn" placeholder="3920 / 32151990" class="w-full px-3 py-2 bg-white border border-slate-300 rounded-xl outline-none">
+                        <input type="text" name="hsn_sac" id="iHsn" placeholder="3920 / 3215" class="w-full px-3 py-2 bg-white border border-slate-300 rounded-xl font-mono outline-none">
                     </div>
                     <div>
                         <label class="block text-[10px] font-extrabold text-slate-700 uppercase mb-1">GST Rate (%)</label>
                         <input type="number" step="0.01" name="gst_rate" id="iGst" value="18" class="w-full px-3 py-2 bg-white border border-slate-300 rounded-xl outline-none">
                     </div>
                 </div>
-                <div class="pt-1 flex gap-2">
+                <div class="pt-1 flex flex-wrap items-center gap-2">
                     <button type="submit" class="px-5 py-2.5 bg-gradient-to-r from-teal-600 to-emerald-600 hover:from-teal-700 hover:to-emerald-700 text-white font-extrabold rounded-xl shadow">Save Stock Item</button>
                     <button type="button" onclick="clearStockItemForm()" class="px-4 py-2.5 bg-slate-100 text-slate-700 font-bold rounded-xl">Reset</button>
+                    <span id="iRollOpeningHelper" class="hidden text-[11px] font-semibold text-teal-800 bg-teal-50 px-3 py-1.5 rounded-xl border border-teal-200 cursor-pointer" onclick="fillRollOpeningFromOne()">Click to set Opening = 1 Roll Sq.ft.</span>
                 </div>
             </form>
         </div>
 
         <div class="aesthetic-card overflow-hidden">
-            <div class="p-3.5 border-b border-slate-100 font-extrabold text-sm text-slate-900">Item Master</div>
+            <div class="p-3.5 border-b border-slate-100 font-extrabold text-sm text-slate-900 flex flex-wrap justify-between items-center gap-2">
+                <span>Item Master (Newest Added First)</span>
+                <div class="relative">
+                    <i class="fa-solid fa-magnifying-glass text-slate-400 absolute left-3 top-2.5 text-xs"></i>
+                    <input type="text" id="invSearchMaster" oninput="filterMasterRows(this.value)" placeholder="Search item name or HSN..." class="pl-8 pr-3 py-1.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold text-slate-800 w-56 outline-none focus:bg-white">
+                </div>
+            </div>
             <div class="overflow-x-auto">
                 <table class="w-full text-left text-xs border-collapse">
                     <thead>
@@ -291,7 +438,7 @@
                     </thead>
                     <tbody class="divide-y divide-slate-100">
                         {% for r in stock_rows %}
-                        <tr>
+                        <tr class="inv-master-row" data-search="{{ (r.item.name ~ ' ' ~ (r.item.category or '') ~ ' ' ~ (r.item.hsn_sac or '') ~ ' ' ~ r.stock_type)|lower }}">
                             <td class="py-2.5 px-3 font-bold text-slate-900">{{ r.item.name }}</td>
                             <td class="py-2.5 px-3">{{ r.stock_type }}</td>
                             <td class="py-2.5 px-3 text-slate-600">{{ r.item.category }}</td>
@@ -323,7 +470,7 @@
         <!-- 3A. General Item Supplier Purchase -->
         <div class="aesthetic-card p-5 space-y-3 text-xs">
             <h2 class="font-extrabold text-sm text-slate-900 border-b border-slate-100 pb-2"><i class="fa-solid fa-truck text-indigo-600 mr-1.5"></i> Supplier Purchase / Stock In</h2>
-            <form method="POST" action="{{ url_for('extra.add_stock_purchase') }}" class="space-y-3">
+            <form method="POST" action="{{ url_for('extra.add_stock_purchase') }}" id="stockPurchaseForm" class="space-y-3">
                 <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
                     <div>
                         <label class="block text-[10px] font-extrabold text-slate-700 uppercase mb-1">Supplier Name *</label>
@@ -340,57 +487,79 @@
                     </div>
                     <div>
                         <label class="block text-[10px] font-extrabold text-slate-700 uppercase mb-1">Item *</label>
-                        <select name="stock_item_id" required class="w-full px-3 py-2 bg-white border border-slate-300 rounded-xl font-bold outline-none">
+                        <select name="stock_item_id" id="spItem" required onchange="updateStockPurchasePreview()" class="w-full px-3 py-2 bg-white border border-slate-300 rounded-xl font-bold outline-none">
                             <option value="">-- Select Item --</option>
-                            {% for r in stock_rows %}<option value="{{ r.item.id }}">{{ r.item.name }} · {{ r.stock_type }} · {{ r.stock_unit }}</option>{% endfor %}
+                            {% for r in stock_rows %}<option value="{{ r.item.id }}" data-stype="{{ r.stock_type }}" data-unit="{{ r.stock_unit }}">{{ r.item.name }} · {{ r.stock_type }} · {{ r.stock_unit }}</option>{% endfor %}
                         </select>
                     </div>
                     <div>
-                        <label class="block text-[10px] font-extrabold text-slate-700 uppercase mb-1">Quantity *</label>
-                        <input type="number" step="0.01" name="quantity" value="1" required class="w-full px-3 py-2 bg-white border border-slate-300 rounded-xl font-bold outline-none">
+                        <label class="block text-[10px] font-extrabold text-slate-700 uppercase mb-1">Quantity (in Item Unit) *</label>
+                        <input type="number" step="0.01" name="quantity" id="spQty" value="1" required oninput="updateStockPurchasePreview()" class="w-full px-3 py-2 bg-white border border-slate-300 rounded-xl font-bold outline-none">
                     </div>
                     <div>
-                        <label class="block text-[10px] font-extrabold text-slate-700 uppercase mb-1">Unit Rate (₹)</label>
-                        <input type="number" step="0.01" name="unit_rate" value="0" class="w-full px-3 py-2 bg-white border border-slate-300 rounded-xl font-bold outline-none">
+                        <label class="block text-[10px] font-extrabold text-slate-700 uppercase mb-1">Enter Price By</label>
+                        <select name="rate_mode" id="spRateMode" onchange="toggleStockPurchaseRateMode()" class="w-full px-3 py-2 bg-indigo-50 border border-indigo-200 rounded-xl font-bold text-indigo-900 outline-none">
+                            <option value="unit">Per Unit / Sq.ft. Rate (₹)</option>
+                            <option value="total">Total Bill Subtotal (₹)</option>
+                        </select>
+                    </div>
+                    <div id="spUnitRateWrap">
+                        <label class="block text-[10px] font-extrabold text-slate-700 uppercase mb-1">Unit Rate (₹ / unit)</label>
+                        <input type="number" step="0.01" name="unit_rate" id="spRate" value="0" oninput="updateStockPurchasePreview()" class="w-full px-3 py-2 bg-white border border-slate-300 rounded-xl font-bold outline-none">
+                    </div>
+                    <div id="spTotalAmtWrap" class="hidden">
+                        <label class="block text-[10px] font-extrabold text-slate-700 uppercase mb-1">Total Subtotal (₹ Excl. GST)</label>
+                        <input type="number" step="0.01" name="total_amount" id="spTotalAmt" value="0" oninput="updateStockPurchasePreview()" class="w-full px-3 py-2 bg-emerald-50 border border-emerald-300 rounded-xl font-black outline-none">
                     </div>
                     <div>
                         <label class="block text-[10px] font-extrabold text-slate-700 uppercase mb-1">GST (%)</label>
                         <input type="number" step="0.01" name="gst_rate" value="18" class="w-full px-3 py-2 bg-white border border-slate-300 rounded-xl outline-none">
                     </div>
-                    <div>
+                    <div class="lg:col-span-3">
                         <label class="block text-[10px] font-extrabold text-slate-700 uppercase mb-1">Notes</label>
                         <input type="text" name="notes" placeholder="Purchase details" class="w-full px-3 py-2 bg-white border border-slate-300 rounded-xl outline-none">
                     </div>
                 </div>
+                <p id="spPreview" class="text-[11px] font-semibold text-indigo-800 bg-indigo-50 px-3 py-1.5 rounded-xl border border-indigo-200">Select item and enter Quantity + Rate (or Total Bill Amount) to see exact cost per unit.</p>
                 <button type="submit" class="px-5 py-2.5 bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 text-white font-extrabold rounded-xl shadow">Save Purchase &amp; Add Stock</button>
             </form>
         </div>
 
-        <!-- 3B. Bill-wise Multiple Roll Sizes Purchase -->
+        <!-- 3B. Bill-wise Multiple Roll Sizes Purchase (Supplier Tax Invoice Format) -->
         <div class="aesthetic-card p-5 space-y-3 text-xs border-t-4 border-t-indigo-600">
-            <div>
-                <h2 class="font-extrabold text-sm text-slate-900"><i class="fa-solid fa-scroll text-pink-600 mr-1.5"></i> Roll Flex Purchase Entry – Bill-wise Multiple Roll Sizes</h2>
-                <p class="text-[11px] text-slate-500">Enter each bill row separately. Feet = roll width in feet; Meter = roll length; Qty = number of physical rolls. Formula: Sq.ft. = Feet × Meter × 3.28084 × Qty.</p>
+            <div class="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                    <h2 class="font-extrabold text-sm text-slate-900"><i class="fa-solid fa-scroll text-pink-600 mr-1.5"></i> Supplier Roll Purchase Invoice (Bill-wise Multiple Sizes + GST + Supplier Payable)</h2>
+                    <p class="text-[11px] text-slate-500">Enter width in <strong>Mtr</strong> (e.g. 1.02M, 1.30M, 2.54M → auto sq.ft = <code>W×L×10.7639</code> rounded) or <strong>ft</strong>, Rate <strong>per sqf</strong> or <strong>per Roll</strong>, HSN, GST &amp; Round Off!</p>
+                </div>
+                <button type="button" onclick="loadSampleRollBillRows()" class="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold rounded-xl text-[11px]">Load Invoice Sample (Mtr)</button>
             </div>
             <form method="POST" action="{{ url_for('extra.add_roll_purchase') }}" id="rollPurchaseForm" class="space-y-3">
                 <input type="hidden" name="roll_rows_json" id="roll_rows_json" value="[]">
-                <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
                     <div>
                         <label class="block text-[10px] font-extrabold text-slate-700 uppercase mb-1">Supplier Name *</label>
-                        <input type="text" name="supplier_name" id="rpSupplier" list="supNamesList" required placeholder="Supplier name" class="w-full px-3 py-2 bg-white border border-slate-300 rounded-xl font-bold outline-none">
+                        <input type="text" name="supplier_name" id="rpSupplier" list="supNamesList" required placeholder="e.g. M/s PV Media Vision Pvt.Ltd" class="w-full px-3 py-2 bg-white border border-slate-300 rounded-xl font-bold outline-none">
                     </div>
                     <div>
-                        <label class="block text-[10px] font-extrabold text-slate-700 uppercase mb-1">DC / Bill No.</label>
-                        <input type="text" name="dc_bill_no" id="rpNo" placeholder="DC-818" class="w-full px-3 py-2 bg-white border border-slate-300 rounded-xl outline-none">
+                        <label class="block text-[10px] font-extrabold text-slate-700 uppercase mb-1">Invoice / DC No.</label>
+                        <input type="text" name="dc_bill_no" id="rpNo" placeholder="KO/26-27/01603" class="w-full px-3 py-2 bg-white border border-slate-300 rounded-xl outline-none">
                     </div>
                     <div>
                         <label class="block text-[10px] font-extrabold text-slate-700 uppercase mb-1">Bill Date</label>
                         <input type="date" name="bill_date" id="rpDate" value="{{ today }}" class="w-full px-3 py-2 bg-white border border-slate-300 rounded-xl font-bold outline-none">
                     </div>
                     <div>
+                        <label class="block text-[10px] font-extrabold text-slate-700 uppercase mb-1">Book (Purchase Register)</label>
+                        <select name="book_id" class="w-full px-3 py-2 bg-indigo-50 border border-indigo-200 rounded-xl font-bold text-indigo-900 outline-none">
+                            <option value="GST" {% if active_company == 'GST' %}selected{% endif %}>GST Purchase Book</option>
+                            <option value="CASH" {% if active_company != 'GST' %}selected{% endif %}>Cash / Non-GST Book</option>
+                        </select>
+                    </div>
+                    <div>
                         <label class="block text-[10px] font-extrabold text-slate-700 uppercase mb-1">Default Roll Item</label>
                         <select id="rpDefaultItem" onchange="applyDefaultRollItem(this.value)" class="w-full px-3 py-2 bg-white border border-slate-300 rounded-xl font-bold outline-none">
-                            <option value="">-- Select Roll --</option>
+                            <option value="">-- Select or Auto-Create --</option>
                             {% for ri in roll_items %}<option value="{{ ri.id }}">{{ ri.name }}</option>{% endfor %}
                         </select>
                     </div>
@@ -400,13 +569,14 @@
                     <table class="w-full text-left text-xs border-collapse">
                         <thead>
                             <tr class="text-white uppercase text-[10px] font-bold">
-                                <th class="py-2 px-2.5">Roll Item</th>
-                                <th class="py-2 px-2">Feet / Width</th>
-                                <th class="py-2 px-2">Meter / Length</th>
+                                <th class="py-2 px-2">Roll Stock Item (or New Name)</th>
+                                <th class="py-2 px-2">HSN</th>
+                                <th class="py-2 px-2">Width (Mtr/ft)</th>
+                                <th class="py-2 px-2">Len (Mtr)</th>
                                 <th class="py-2 px-2">Qty Rolls</th>
-                                <th class="py-2 px-2 text-right">Area / Roll Sq.ft.</th>
-                                <th class="py-2 px-2 text-right">Total Sq.ft.</th>
-                                <th class="py-2 px-2">Rate ₹/Sq.ft.</th>
+                                <th class="py-2 px-2 text-right">Sq.ft / Roll</th>
+                                <th class="py-2 px-2 text-right">Total Sq.ft</th>
+                                <th class="py-2 px-2">Rate (per sqf/Roll)</th>
                                 <th class="py-2 px-2 text-right">Amount ₹</th>
                                 <th class="py-2 px-2 text-center">Del</th>
                             </tr>
@@ -415,12 +585,24 @@
                     </table>
                 </div>
 
-                <div class="flex flex-wrap items-center justify-between gap-2">
+                <div class="flex flex-wrap items-center justify-between gap-3 bg-slate-50 p-3 rounded-xl border border-slate-200">
                     <div class="flex flex-wrap items-center gap-2">
-                        <button type="button" onclick="addRollPurchaseRow(0,0,1)" class="px-3.5 py-2 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 font-bold rounded-xl">+ Add Roll Row</button>
-                        <button type="submit" class="px-5 py-2 bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 text-white font-extrabold rounded-xl shadow">Save Roll Purchase &amp; Add Stock</button>
+                        <button type="button" onclick="addRollPurchaseRow('','',1,0)" class="px-3.5 py-2 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 font-bold rounded-xl">+ Add Roll Row</button>
+                        <button type="submit" class="px-5 py-2 bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 text-white font-extrabold rounded-xl shadow">Save Invoice &amp; Add Stock</button>
                     </div>
-                    <span id="rollPurchaseTotals" class="font-black text-indigo-900 bg-indigo-50 px-3.5 py-2 rounded-xl border border-indigo-200">Total: 0 Rolls | 0.00 Sq.ft. | ₹0.00</span>
+                    <div class="flex flex-wrap items-center gap-2.5 text-[11px]">
+                        <label class="font-bold text-slate-600">GST %:
+                            <input type="number" step="0.01" name="gst_rate" id="rpGstRate" value="18" oninput="updateRollPurchaseTotals()" class="w-14 px-1.5 py-1 bg-white border border-slate-300 rounded-lg font-bold text-center">
+                        </label>
+                        <select name="gst_kind" id="rpGstKind" onchange="updateRollPurchaseTotals()" class="px-2 py-1 bg-white border border-slate-300 rounded-lg font-bold">
+                            <option value="CGST-SGST">CGST + SGST</option>
+                            <option value="IGST">IGST</option>
+                        </select>
+                        <label class="font-bold text-slate-600">Round Off:
+                            <input type="number" step="0.01" name="round_off" id="rpRoundOff" value="0" oninput="updateRollPurchaseTotals()" class="w-16 px-1.5 py-1 bg-white border border-slate-300 rounded-lg font-bold text-right">
+                        </label>
+                        <span id="rollPurchaseTotals" class="font-black text-indigo-950 bg-indigo-50 px-3 py-1.5 rounded-xl border border-indigo-200">Total: 0 Rolls | 0 Sq.ft | Sub ₹0.00 | GST ₹0.00 | Grand ₹0.00</span>
+                    </div>
                 </div>
             </form>
         </div>
@@ -748,23 +930,198 @@ function switchInvTab(tabId) {
     }
 }
 
+let _currentTypeFilter = 'All';
 function filterInvType(stype, btn) {
+    _currentTypeFilter = stype || 'All';
     document.querySelectorAll('.inv-filter-btn').forEach(b => {
         b.className = 'inv-filter-btn px-3.5 py-1.5 rounded-xl border transition bg-white text-slate-700 border-slate-200 hover:bg-indigo-50';
     });
     if (btn) btn.className = 'inv-filter-btn px-3.5 py-1.5 rounded-xl border transition bg-blue-600 text-white border-blue-600 shadow';
+    filterInvRows();
+}
+
+function selectQuickCat(stype) {
+    const tSel = document.getElementById('q_stock_type');
+    if (tSel) tSel.value = stype;
+    const catInp = document.getElementById('q_category');
+    const unitInp = document.getElementById('q_unit');
+    const priceLbl = document.getElementById('q_price_lbl');
+    const totLbl = document.getElementById('q_tot_lbl');
+    if (stype === 'Roll') {
+        catInp.value = 'Flex Roll'; unitInp.value = 'Sq.ft.';
+        priceLbl.textContent = 'Roll Price ₹'; totLbl.textContent = 'TOTAL Sq/ft Stock';
+    } else if (stype === 'Sheet') {
+        catInp.value = 'Sheet Stock'; unitInp.value = 'Sheet';
+        priceLbl.textContent = 'Sheet Price ₹'; totLbl.textContent = 'TOTAL Sq/ft Stock';
+    } else if (stype === 'Liquid') {
+        catInp.value = 'Ink Stock'; unitInp.value = 'Litre';
+        priceLbl.textContent = 'Bottle Price ₹'; totLbl.textContent = 'TOTAL Ink Stock Ltr';
+    } else {
+        catInp.value = 'Piece'; unitInp.value = 'Piece';
+        priceLbl.textContent = 'Item Price ₹'; totLbl.textContent = 'TOTAL Stock Qty';
+    }
+    document.querySelectorAll('#qCatBtns .qcat-btn').forEach(b => {
+        const active = b.dataset.qcat === stype;
+        b.className = active
+            ? 'qcat-btn px-3 py-1.5 rounded-xl font-extrabold bg-blue-600 text-white shadow'
+            : 'qcat-btn px-3 py-1.5 rounded-xl font-extrabold bg-slate-100 text-slate-700 hover:bg-indigo-50';
+    });
+    document.querySelectorAll('.q-only-roll').forEach(el => el.classList.toggle('hidden', stype !== 'Roll'));
+    document.querySelectorAll('.q-only-sheet').forEach(el => el.classList.toggle('hidden', stype !== 'Sheet'));
+    document.querySelectorAll('.q-only-ink').forEach(el => el.classList.toggle('hidden', stype !== 'Liquid'));
+    recalcQuickClientStock();
+}
+
+function recalcQuickClientStock() {
+    const stype = document.getElementById('q_stock_type')?.value || 'Roll';
+    const qty = parseFloat(document.getElementById('q_pack_qty')?.value || 0);
+    const price = parseFloat(document.getElementById('q_unit_price')?.value || 0);
+    const pricePer = document.getElementById('q_price_per')?.value || 'roll';
+    const gstPct = parseFloat(document.getElementById('q_gst_pct')?.value || 0);
+
+    let baseAmt = price * qty;
+    let totStockText = `${qty} pcs`;
+    let rateHint = `Per unit: ₹${price.toFixed(2)}`;
+    if (stype === 'Roll') {
+        const wRaw = parseFloat(document.getElementById('q_roll_ft')?.value || 0);
+        const wUnit = document.getElementById('q_roll_w_unit')?.value || 'ft';
+        const lM = parseFloat(document.getElementById('q_roll_m')?.value || 0);
+        const oneSqft = (wRaw > 0 && lM > 0)
+            ? (wUnit === 'm' ? Math.round(wRaw * lM * 10.76391) : (wRaw * lM * 3.28084))
+            : 0;
+        const totSqft = oneSqft * qty;
+        baseAmt = (pricePer === 'sqf') ? (price * totSqft) : (price * qty);
+        totStockText = `${totSqft.toLocaleString('en-IN', {minimumFractionDigits: wUnit === 'm' ? 0 : 2, maximumFractionDigits: 2})} sq.ft`;
+        const perSqft = (pricePer === 'sqf') ? price : (oneSqft > 0 ? (price / oneSqft) : 0);
+        const wFtDisp = wUnit === 'm' ? ` (${(wRaw * 3.28084).toFixed(2)}ft)` : '';
+        rateHint = `1 Roll${wFtDisp} = ${oneSqft.toFixed(wUnit === 'm' ? 0 : 2)} sq.ft | Cost/SqFt: ₹${perSqft.toFixed(2)}`;
+        const sp = document.getElementById('q_spec');
+        if (sp && (!sp.value || sp.dataset.auto === '1') && wRaw > 0 && lM > 0) {
+            sp.value = wUnit === 'm' ? `${wRaw} M x ${lM} M` : `${wRaw} ft x ${lM} Mtr`;
+            sp.dataset.auto = '1';
+        }
+    } else if (stype === 'Sheet') {
+        const sw = parseFloat(document.getElementById('q_sh_w')?.value || 0);
+        const sl = parseFloat(document.getElementById('q_sh_l')?.value || 0);
+        const totSqft = sw * sl * qty;
+        totStockText = `${totSqft.toLocaleString('en-IN', {minimumFractionDigits: 2, maximumFractionDigits: 2})} sq.ft`;
+        const perSqft = (sw * sl) > 0 ? (price / (sw * sl)) : 0;
+        rateHint = `Sheet Area: ${(sw * sl).toFixed(2)} sq.ft | Cost/SqFt: ₹${perSqft.toFixed(2)}`;
+    } else if (stype === 'Liquid') {
+        const ltr = parseFloat(document.getElementById('q_ink_ltr')?.value || 1);
+        const totLtr = ltr * qty;
+        totStockText = `${totLtr.toFixed(2)} ltr`;
+        rateHint = `Per Litre: ₹${(ltr > 0 ? price / ltr : 0).toFixed(2)}`;
+    }
+    const gstAmt = baseAmt * (gstPct / 100.0);
+    const totCost = baseAmt + gstAmt;
+    const costEl = document.getElementById('q_cost_preview');
+    if (costEl) costEl.textContent = `₹${gstAmt.toFixed(0)} + ₹${baseAmt.toFixed(0)} = ₹${totCost.toLocaleString('en-IN', {maximumFractionDigits: 2})}`;
+
+    const totEl = document.getElementById('q_tot_preview');
+    if (totEl) totEl.textContent = totStockText;
+    const hintEl = document.getElementById('q_per_sqft_hint');
+    if (hintEl) hintEl.textContent = rateHint;
+}
+
+function editQuickClientStock(itemId) {
+    const it = STOCK_ITEMS_META.find(x => x.id === itemId);
+    if (!it) return;
+    selectQuickCat(it.stock_type);
+    document.getElementById('q_edit_id').value = it.id;
+    document.getElementById('q_name').value = it.name;
+    document.getElementById('q_category').value = it.category || 'Flex Roll';
+    document.getElementById('q_spec').value = it.specification || '';
+    document.getElementById('q_spec').dataset.auto = '';
+    if (it.stock_type === 'Roll') {
+        const wFt = it.roll_width_m ? (it.roll_width_m * 3.28084) : 10;
+        const isMetric = it.roll_width_m > 0 && Math.abs(wFt - Math.round(wFt)) > 0.08;
+        const unitSel = document.getElementById('q_roll_w_unit');
+        if (unitSel) unitSel.value = isMetric ? 'm' : 'ft';
+        document.getElementById('q_roll_ft').value = isMetric ? Number(it.roll_width_m).toFixed(2) : wFt.toFixed(2);
+        document.getElementById('q_roll_m').value = it.roll_length_m || 50;
+        document.getElementById('q_gap').value = it.roll_gap_inches || 2;
+        const ppSel = document.getElementById('q_price_per');
+        if (ppSel) ppSel.value = (Number(it.unit_price || 0) <= 0 && Number(it.purchase_rate || 0) > 0 && Number(it.purchase_rate || 0) < 200) ? 'sqf' : 'roll';
+    } else if (it.stock_type === 'Sheet') {
+        document.getElementById('q_sh_w').value = it.sheet_width_ft || 8;
+        document.getElementById('q_sh_l').value = it.sheet_length_ft || 4;
+    } else if (it.stock_type === 'Liquid') {
+        document.getElementById('q_ink_ltr').value = it.pack_size_ltr || 5;
+    }
+    document.getElementById('q_pack_qty').value = it.opening_pack_qty || 1;
+    document.getElementById('q_unit_price').value = it.unit_price || it.purchase_rate || 0;
+    document.getElementById('q_gst_pct').value = it.gst_rate ?? 18;
+    document.getElementById('q_hsn').value = it.hsn_sac || '';
+    document.getElementById('q_min').value = it.min_stock || 100;
+    document.getElementById('q_cancel_edit_btn')?.classList.remove('hidden');
+    recalcQuickClientStock();
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+
+function resetQuickClientForm() {
+    document.getElementById('q_edit_id').value = '';
+    document.getElementById('quickClientStockForm')?.reset();
+    document.getElementById('q_spec').dataset.auto = '1';
+    document.getElementById('q_cancel_edit_btn')?.classList.add('hidden');
+    selectQuickCat('Roll');
+}
+
+function filterInvRows() {
+    const q = (document.getElementById('invSearchOverview')?.value || '').trim().toLowerCase();
+    document.querySelectorAll('.inv-cat-section').forEach(sec => {
+        const typeMatch = (_currentTypeFilter === 'All' || sec.dataset.stype === _currentTypeFilter);
+        sec.classList.toggle('hidden', !typeMatch);
+    });
     document.querySelectorAll('.inv-stock-row').forEach(tr => {
-        tr.classList.toggle('hidden', stype !== 'All' && tr.dataset.stype !== stype);
+        const typeMatch = (_currentTypeFilter === 'All' || tr.dataset.stype === _currentTypeFilter);
+        const qMatch = (!q || (tr.dataset.search || '').includes(q));
+        tr.classList.toggle('hidden', !(typeMatch && qMatch));
+    });
+}
+
+function filterMasterRows(val) {
+    const q = (val || '').trim().toLowerCase();
+    document.querySelectorAll('.inv-master-row').forEach(tr => {
+        tr.classList.toggle('hidden', !!q && !(tr.dataset.search || '').includes(q));
     });
 }
 
 function syncUnitByType() {
     const t = document.getElementById('iType').value;
     const u = document.getElementById('iUnit');
+    const rollBox = document.getElementById('typeFieldsRoll');
+    const sheetBox = document.getElementById('typeFieldsSheet');
+    if (rollBox) rollBox.classList.toggle('hidden', t !== 'Roll');
+    if (sheetBox) sheetBox.classList.toggle('hidden', t !== 'Sheet');
     if (t === 'Sheet') u.value = 'Sheet';
     else if (t === 'Piece') u.value = 'Piece';
     else if (t === 'Liquid') u.value = 'Litre';
     else u.value = 'Sq.ft.';
+    recalcGuidedRollPreview();
+}
+
+function recalcGuidedRollPreview() {
+    const wFt = parseFloat(document.getElementById('iRollWidthFt')?.value || 0);
+    const lM = parseFloat(document.getElementById('iRollLength')?.value || 0);
+    const rwMInp = document.getElementById('iRollWidth');
+    if (rwMInp) rwMInp.value = wFt > 0 ? (wFt / 3.28084).toFixed(4) : 0;
+    const area = (wFt > 0 && lM > 0) ? (wFt * lM * 3.28084) : 0;
+    const prev = document.getElementById('iRollAreaPreview');
+    if (prev) prev.textContent = `${area.toFixed(2)} Sq.ft.`;
+    const h = document.getElementById('iRollOpeningHelper');
+    if (h) {
+        h.classList.toggle('hidden', !(area > 0 && document.getElementById('iType').value === 'Roll'));
+        if (area > 0) h.textContent = `Click to set Opening Stock = ${area.toFixed(2)} Sq.ft. (1 Roll)`;
+    }
+}
+
+function fillRollOpeningFromOne() {
+    const wFt = parseFloat(document.getElementById('iRollWidthFt')?.value || 0);
+    const lM = parseFloat(document.getElementById('iRollLength')?.value || 0);
+    if (wFt > 0 && lM > 0) {
+        document.getElementById('iOpening').value = (wFt * lM * 3.28084).toFixed(2);
+    }
 }
 
 function editStockItem(itemId) {
@@ -780,6 +1137,8 @@ function editStockItem(itemId) {
     document.getElementById('iWidth').value = it.sheet_width_ft || '';
     document.getElementById('iLength').value = it.sheet_length_ft || '';
     document.getElementById('iRollWidth').value = it.roll_width_m || '';
+    const ftEl = document.getElementById('iRollWidthFt');
+    if (ftEl) ftEl.value = it.roll_width_m ? (it.roll_width_m * 3.28084).toFixed(2) : '';
     document.getElementById('iRollLength').value = it.roll_length_m || '';
     document.getElementById('iOpening').value = it.opening_qty;
     document.getElementById('iCost').value = it.purchase_rate;
@@ -787,18 +1146,24 @@ function editStockItem(itemId) {
     document.getElementById('iGap').value = it.roll_gap_inches;
     document.getElementById('iHsn').value = it.hsn_sac || '';
     document.getElementById('iGst').value = it.gst_rate;
+    syncUnitByType();
     switchInvTab('items');
 }
 
 function clearStockItemForm() {
     document.getElementById('edit_item_id').value = '';
-    document.getElementById('itemFormHeading').innerHTML = '<i class="fa-solid fa-box-open text-teal-600 mr-1.5"></i> Add / Edit Stock Item';
-    ['iName','iCat','iThick','iWidth','iLength','iRollWidth','iRollLength','iHsn'].forEach(id => document.getElementById(id).value = '');
+    document.getElementById('itemFormHeading').innerHTML = '<i class="fa-solid fa-box-open text-teal-600 mr-1.5"></i> Add / Edit Stock Item (Simple Guided Entry)';
+    ['iName','iCat','iThick','iWidth','iLength','iRollWidth','iRollWidthFt','iRollLength','iHsn'].forEach(id => {
+        const el = document.getElementById(id);
+        if (el) el.value = '';
+    });
+    document.getElementById('iType').value = 'Roll';
     document.getElementById('iOpening').value = 0;
     document.getElementById('iCost').value = 0;
     document.getElementById('iMin').value = 100;
     document.getElementById('iGap').value = 2;
     document.getElementById('iGst').value = 18;
+    syncUnitByType();
 }
 
 function updateInvoiceUnitHint() {
@@ -812,28 +1177,63 @@ function updateInvoiceUnitHint() {
     hint.textContent = `Stock unit: ${it.unit} | Current balance: ${Number(it.balance).toFixed(2)} | Sheet area: ${Number(it.area_per_sheet || 0).toFixed(2)} Sq.ft. | Roll width: ${Number(it.roll_width_m || 0).toFixed(2)} m`;
 }
 
-// Bill-wise Roll Flex Purchase Engine (Feet * Meter * 3.28084 * Qty)
-function addRollPurchaseRow(w, m, q) {
+// Bill-wise Roll Flex Purchase Engine (Mtr or ft Width * Length + per sqf / per Roll + GST & Round Off)
+function addRollPurchaseRow(w, m, q, rateVal, opts) {
+    const o = opts || {};
     const tbody = document.getElementById('rollPurchaseBody');
     if (!tbody) return;
     const defVal = document.getElementById('rpDefaultItem')?.value || '';
     const tr = document.createElement('tr');
     tr.innerHTML = `
-        <td class="p-1.5"><select class="rItem w-full px-2 py-1.5 bg-white border border-slate-200 rounded-lg font-bold">${ROLL_OPTIONS_HTML}</select></td>
-        <td class="p-1.5"><input class="rWidth w-20 px-2 py-1.5 bg-white border border-slate-200 rounded-lg text-center font-bold" type="number" min="0" step="0.01" value="${w || 0}"></td>
-        <td class="p-1.5"><input class="rLength w-20 px-2 py-1.5 bg-white border border-slate-200 rounded-lg text-center font-bold" type="number" min="0" step="0.01" value="${m || 0}"></td>
-        <td class="p-1.5"><input class="rQty w-16 px-2 py-1.5 bg-white border border-slate-200 rounded-lg text-center font-bold" type="number" min="1" step="1" value="${q || 1}"></td>
-        <td class="rAreaOne p-1.5 text-right font-semibold text-slate-700">0.00</td>
-        <td class="rAreaTotal p-1.5 text-right font-black text-indigo-700">0.00</td>
-        <td class="p-1.5"><input class="rRate w-20 px-2 py-1.5 bg-white border border-slate-200 rounded-lg text-right font-bold" type="number" min="0" step="0.01" value="0"></td>
-        <td class="rAmount p-1.5 text-right font-bold text-slate-900">0.00</td>
+        <td class="p-1.5 min-w-[180px] space-y-1">
+            <select class="rItem w-full px-2 py-1 bg-white border border-slate-200 rounded-lg font-bold">${ROLL_OPTIONS_HTML}</select>
+            <input class="rNewName w-full px-2 py-1 bg-indigo-50/50 border border-indigo-200 rounded-lg text-[10px] font-semibold" type="text" placeholder="Or type new item name (auto-creates)" value="${(o.new_name || '').replace(/"/g,'&quot;')}">
+        </td>
+        <td class="p-1.5"><input class="rHsn w-24 min-w-[80px] px-2 py-1.5 bg-white border border-slate-200 rounded-lg font-mono text-[11px]" type="text" value="${o.hsn || '39219026'}" placeholder="39219026"></td>
+        <td class="p-1.5">
+            <div class="flex min-w-[115px]">
+                <input class="rWidth w-20 min-w-[65px] px-2 py-1.5 bg-white border border-slate-200 rounded-l-lg text-center font-bold" type="number" min="0" step="0.01" value="${w || ''}" placeholder="1.30">
+                <select class="rWUnit px-1.5 py-1.5 bg-blue-50 border border-l-0 border-slate-200 rounded-r-lg font-bold text-[10px] shrink-0">
+                    <option value="m" ${o.w_unit === 'm' ? 'selected' : ''}>Mtr</option>
+                    <option value="ft" ${o.w_unit !== 'm' ? 'selected' : ''}>ft</option>
+                </select>
+            </div>
+        </td>
+        <td class="p-1.5"><input class="rLength w-20 min-w-[70px] px-2 py-1.5 bg-white border border-slate-200 rounded-lg text-center font-bold" type="number" min="0" step="0.01" value="${m || ''}" placeholder="70"></td>
+        <td class="p-1.5"><input class="rQty w-16 min-w-[58px] px-2 py-1.5 bg-white border border-slate-200 rounded-lg text-center font-bold" type="number" min="1" step="1" value="${q || 1}"></td>
+        <td class="rAreaOne p-1.5 text-right font-semibold text-slate-700 whitespace-nowrap">0.00</td>
+        <td class="rAreaTotal p-1.5 text-right font-black text-indigo-700 whitespace-nowrap">0.00</td>
+        <td class="p-1.5">
+            <div class="flex min-w-[125px]">
+                <input class="rRate w-20 min-w-[75px] px-2 py-1.5 bg-white border border-slate-200 rounded-l-lg text-right font-bold" type="number" min="0" step="0.01" value="${rateVal || 0}">
+                <select class="rRatePer px-1.5 py-1.5 bg-slate-100 border border-l-0 border-slate-200 rounded-r-lg font-bold text-[10px] shrink-0">
+                    <option value="sqf" ${o.rate_per !== 'roll' ? 'selected' : ''}>sqf</option>
+                    <option value="roll" ${o.rate_per === 'roll' ? 'selected' : ''}>Roll</option>
+                </select>
+            </div>
+        </td>
+        <td class="p-1.5"><input class="rAmountInp w-28 min-w-[95px] px-2 py-1.5 bg-emerald-50/70 border border-emerald-200 rounded-lg text-right font-bold text-slate-900" type="number" min="0" step="0.01" value="0"></td>
         <td class="p-1.5 text-center"><button type="button" class="text-rose-500 hover:text-rose-700 px-1.5 font-bold" onclick="this.closest('tr').remove(); updateRollPurchaseTotals()">×</button></td>
     `;
     const sel = tr.querySelector('.rItem');
-    if (defVal) sel.value = defVal;
-    ['.rWidth', '.rLength', '.rQty', '.rRate'].forEach(c => tr.querySelector(c).addEventListener('input', updateRollPurchaseTotals));
+    if (defVal && !o.new_name) sel.value = defVal;
+    ['.rWidth', '.rLength', '.rQty', '.rRate'].forEach(c => tr.querySelector(c).addEventListener('input', () => updateRollPurchaseTotals('rate', tr)));
+    ['.rWUnit', '.rRatePer'].forEach(c => tr.querySelector(c).addEventListener('change', () => updateRollPurchaseTotals('rate', tr)));
+    tr.querySelector('.rAmountInp').addEventListener('input', () => updateRollPurchaseTotals('amount', tr));
     tbody.appendChild(tr);
     updateRollPurchaseTotals();
+}
+
+function loadSampleRollBillRows() {
+    const tbody = document.getElementById('rollPurchaseBody');
+    if (!tbody) return;
+    tbody.innerHTML = '';
+    [
+        [1.02, 70, 1, 2.75, {w_unit:'m', hsn:'39219026', new_name:'Uni Sign (L3) Frontlit Flex - 1.02M'}],
+        [1.30, 70, 1, 2.75, {w_unit:'m', hsn:'39219026', new_name:'Uni Sign (L3) Frontlit Flex - 1.30M'}],
+        [1.60, 70, 1, 2.75, {w_unit:'m', hsn:'39219026', new_name:'Uni Sign (L3) Frontlit Flex - 1.60M'}],
+        [2.54, 63, 1, 6030, {w_unit:'m', hsn:'39219026', rate_per:'roll', new_name:'Uni Sign (L5-BB) Flex - 2.54M'}]
+    ].forEach(([w, m, q, r, opts]) => addRollPurchaseRow(w, m, q, r, opts));
 }
 
 function applyDefaultRollItem(val) {
@@ -843,51 +1243,121 @@ function applyDefaultRollItem(val) {
     });
 }
 
-function updateRollPurchaseTotals() {
+function updateRollPurchaseTotals(sourceMode, sourceTr) {
     let rolls = 0, area = 0, amount = 0;
     document.querySelectorAll('#rollPurchaseBody tr').forEach(tr => {
         const w = parseFloat(tr.querySelector('.rWidth').value || 0);
+        const wUnit = tr.querySelector('.rWUnit')?.value || 'ft';
         const m = parseFloat(tr.querySelector('.rLength').value || 0);
         const q = parseInt(tr.querySelector('.rQty').value || 0);
-        const r = parseFloat(tr.querySelector('.rRate').value || 0);
-        const one = w * m * 3.28084;
+        const ratePer = tr.querySelector('.rRatePer')?.value || 'sqf';
+        const rateInp = tr.querySelector('.rRate');
+        const amtInp = tr.querySelector('.rAmountInp');
+        const one = (w > 0 && m > 0) ? (wUnit === 'm' ? Math.round(w * m * 10.76391) : (w * m * 3.28084)) : 0;
         const tot = one * q;
-        tr.querySelector('.rAreaOne').textContent = one.toFixed(2);
-        tr.querySelector('.rAreaTotal').textContent = tot.toFixed(2);
-        tr.querySelector('.rAmount').textContent = (tot * r).toFixed(2);
+        tr.querySelector('.rAreaOne').textContent = wUnit === 'm' ? one.toFixed(0) : one.toFixed(2);
+        tr.querySelector('.rAreaTotal').textContent = wUnit === 'm' ? tot.toFixed(0) : tot.toFixed(2);
+        let r = parseFloat(rateInp.value || 0);
+        let rowAmt = parseFloat(amtInp.value || 0);
+        const qtyBasis = (ratePer === 'roll') ? q : tot;
+        if (sourceMode === 'amount' && tr === sourceTr && qtyBasis > 0) {
+            r = rowAmt / qtyBasis;
+            rateInp.value = r.toFixed(2);
+        } else {
+            rowAmt = qtyBasis * r;
+            amtInp.value = rowAmt.toFixed(2);
+        }
         rolls += q;
         area += tot;
-        amount += tot * r;
+        amount += rowAmt;
     });
+    const gstPct = parseFloat(document.getElementById('rpGstRate')?.value || 0);
+    const gstAmt = amount * (gstPct / 100.0);
+    const ro = parseFloat(document.getElementById('rpRoundOff')?.value || 0);
+    const grand = amount + gstAmt + ro;
     const el = document.getElementById('rollPurchaseTotals');
-    if (el) el.textContent = `Total: ${rolls} Rolls | ${area.toFixed(2)} Sq.ft. | ₹${amount.toFixed(2)}`;
+    if (el) el.textContent = `Total: ${rolls} Rolls | ${area.toLocaleString('en-IN', {maximumFractionDigits: 2})} Sq.ft | Sub ₹${amount.toFixed(2)} | GST ₹${gstAmt.toFixed(2)} | Grand ₹${grand.toFixed(2)}`;
 }
+
+function toggleStockPurchaseRateMode() {
+    const mode = document.getElementById('spRateMode')?.value || 'unit';
+    document.getElementById('spUnitRateWrap')?.classList.toggle('hidden', mode === 'total');
+    document.getElementById('spTotalAmtWrap')?.classList.toggle('hidden', mode !== 'total');
+    updateStockPurchasePreview();
+}
+
+function updateStockPurchasePreview() {
+    const sel = document.getElementById('spItem');
+    const opt = sel?.options[sel.selectedIndex];
+    const stype = opt?.dataset?.stype || '';
+    const unit = opt?.dataset?.unit || 'unit';
+    const qty = parseFloat(document.getElementById('spQty')?.value || 0);
+    const mode = document.getElementById('spRateMode')?.value || 'unit';
+    const rateIn = parseFloat(document.getElementById('spRate')?.value || 0);
+    const totIn = parseFloat(document.getElementById('spTotalAmt')?.value || 0);
+    const prev = document.getElementById('spPreview');
+    if (!prev || !sel?.value) return;
+
+    const effRate = (mode === 'total' && qty > 0) ? (totIn / qty) : rateIn;
+    const effTotal = (mode === 'total') ? totIn : (qty * rateIn);
+    if (stype === 'Roll' && effRate > 50) {
+        prev.className = 'text-[11px] font-bold text-amber-900 bg-amber-50 px-3 py-1.5 rounded-xl border border-amber-300';
+        prev.textContent = `Warning: ₹${effRate.toFixed(2)} per ${unit} looks high for a Flex/Vinyl roll! If entering total bill amount for ${qty} ${unit}, switch "Enter Price By" to Total Bill Subtotal.`;
+    } else {
+        prev.className = 'text-[11px] font-semibold text-indigo-800 bg-indigo-50 px-3 py-1.5 rounded-xl border border-indigo-200';
+        prev.textContent = `Adding +${qty.toFixed(2)} ${unit} @ ₹${effRate.toFixed(2)}/${unit} = ₹${effTotal.toFixed(2)} Subtotal`;
+    }
+}
+
+document.getElementById('stockPurchaseForm')?.addEventListener('submit', function(e) {
+    const sel = document.getElementById('spItem');
+    const opt = sel?.options[sel.selectedIndex];
+    const stype = opt?.dataset?.stype || '';
+    const qty = parseFloat(document.getElementById('spQty')?.value || 0);
+    const mode = document.getElementById('spRateMode')?.value || 'unit';
+    const effRate = (mode === 'total' && qty > 0) ? (parseFloat(document.getElementById('spTotalAmt')?.value || 0) / qty) : parseFloat(document.getElementById('spRate')?.value || 0);
+    if (stype === 'Roll' && effRate > 100) {
+        if (!confirm(`Unit cost is ₹${effRate.toFixed(2)} per Sq.ft. (very high for flex roll).\nAre you sure you didn't enter Total Roll Bill ₹ in the per-Sq.ft. Rate box?`)) {
+            e.preventDefault();
+        }
+    }
+});
 
 document.getElementById('rollPurchaseForm')?.addEventListener('submit', function(e) {
     const rows = [];
     let invalid = false;
     document.querySelectorAll('#rollPurchaseBody tr').forEach(tr => {
         const sid = tr.querySelector('.rItem').value;
+        const newName = (tr.querySelector('.rNewName')?.value || '').trim();
+        const hsn = (tr.querySelector('.rHsn')?.value || '').trim();
         const w = parseFloat(tr.querySelector('.rWidth').value || 0);
+        const wUnit = tr.querySelector('.rWUnit')?.value || 'ft';
         const m = parseFloat(tr.querySelector('.rLength').value || 0);
         const q = parseInt(tr.querySelector('.rQty').value || 0);
         const r = parseFloat(tr.querySelector('.rRate').value || 0);
-        if (sid || w > 0 || m > 0) {
-            if (!sid || w <= 0 || m <= 0 || q <= 0) invalid = true;
-            rows.push({ stock_item_id: sid, width_ft: w, length_m: m, qty_rolls: q, rate: r });
+        const rPer = tr.querySelector('.rRatePer')?.value || 'sqf';
+        const amt = parseFloat(tr.querySelector('.rAmountInp').value || 0);
+        if (sid || newName || w > 0 || m > 0) {
+            if ((!sid && !newName) || w <= 0 || m <= 0 || q <= 0) invalid = true;
+            rows.push({
+                stock_item_id: sid || 0, new_item_name: newName, hsn_sac: hsn,
+                width_val: w, width_unit: wUnit, length_m: m, qty_rolls: q,
+                rate: r, rate_per: rPer, amount: amt
+            });
         }
     });
     if (invalid || !rows.length) {
         e.preventDefault();
-        alert('Select a Roll Item and enter valid Feet/Width, Meter/Length, and Qty for each row.');
+        alert('Select a Roll Item (or enter a New Item Name) and enter valid Width, Length (Mtr), and Qty for each row.');
         return;
     }
     document.getElementById('roll_rows_json').value = JSON.stringify(rows);
 });
 
 document.addEventListener('DOMContentLoaded', function() {
+    selectQuickCat('Roll');
     if (document.getElementById('rollPurchaseBody') && !document.getElementById('rollPurchaseBody').children.length) {
-        [[10, 70, 3], [8, 70, 2], [6, 70, 1], [6, 50, 1], [4, 70, 2], [4, 50, 1]].forEach(([w, m, q]) => addRollPurchaseRow(w, m, q));
+        addRollPurchaseRow('', '', 1, 0);
     }
 });
 </script>

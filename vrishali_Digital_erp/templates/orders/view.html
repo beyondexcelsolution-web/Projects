@@ -138,8 +138,16 @@
                 </thead>
                 <tbody class="divide-y divide-slate-100">
                     {% for item in order.flex_items %}
+                    {% set fu = (flex_usage or {}).get(item.id) %}
                     <tr>
-                        <td class="py-2.5 px-3 font-bold text-slate-900">{{ item.media_name }}</td>
+                        <td class="py-2.5 px-3">
+                            <span class="font-bold text-slate-900 block">{{ item.media_name }}</span>
+                            {% if fu %}
+                            <span class="text-[10px] font-bold text-teal-700">
+                                Roll: {{ fu.roll_name }}{% if fu.roll_width_ft %} ({{ '%g'|format(fu.roll_width_ft) }} ft){% endif %} · {{ '%.2f'|format(fu.consumed_sqft) }} sq.ft{% if fu.waste_sqft > 0 %} <span class="text-amber-700">(+{{ '%.2f'|format(fu.waste_sqft) }} waste)</span>{% endif %}
+                            </span>
+                            {% endif %}
+                        </td>
                         <td class="py-2.5 px-3 text-slate-600">{{ item.job_name or '-' }}</td>
                         <td class="py-2.5 px-3 font-bold text-indigo-700">{{ item.width }} × {{ item.height }} {{ item.unit }}</td>
                         <td class="py-2.5 px-3 text-center font-black">{{ item.quantity }}</td>
@@ -271,23 +279,46 @@
                     <p class="font-extrabold text-slate-700">Special Notes:</p>
                     <p class="bg-slate-50/80 p-3 rounded-2xl border border-slate-200 text-slate-800 font-medium">{{ order.notes }}</p>
                 {% endif %}
-                {% if current_user.role == 'ADMIN' and (order.total_cost or 0) > 0 %}
+                {% if current_user.role == 'ADMIN' and ((order.total_cost or 0) > 0 or order.flex_items) %}
                 {% set net_rev = (order.taxable_amount or order.subtotal or 0) %}
-                {% set est_margin = net_rev - (order.total_cost or 0) %}
+                {% set gap_c = (order.gap_cost or 0) %}
+                {% set raw_media_c = [(order.media_cost or 0) - gap_c, 0]|max %}
+                {% set pur_gst_c = (order.media_gst_cost or 0) %}
+                {% set ink_c = (order.ink_cost or 0) %}
+                {% set print_c = (order.printing_cost or 0) %}
+                {% set is_cash_book = (order.company_id or 'CASH') == 'CASH' %}
+                {% set eff_rev = (order.grand_total or net_rev) if is_cash_book else net_rev %}
+                {% set eff_cost = ((order.total_cost or 0) + pur_gst_c) if is_cash_book else (order.total_cost or 0) %}
+                {% set est_margin = eff_rev - eff_cost %}
                 <div class="p-3 rounded-2xl bg-gradient-to-br from-emerald-50 to-blue-50 border border-emerald-200 space-y-1">
                     <div class="flex items-center justify-between gap-2">
-                        <span class="text-[10px] font-extrabold uppercase text-emerald-800">Production Cost vs Selling Summary</span>
-                        <a href="{{ url_for('settings') }}" class="text-[10px] font-bold text-indigo-600 hover:underline">Adjust Rates &rarr;</a>
+                        <span class="text-[10px] font-extrabold uppercase text-emerald-800">Job Cost &amp; Profit Summary</span>
+                        <div class="flex items-center gap-2">
+                            <a href="{{ url_for('extra.stock_page') }}" class="text-[10px] font-bold text-teal-700 hover:underline">Stock Rates</a>
+                            <a href="{{ url_for('settings') }}" class="text-[10px] font-bold text-indigo-600 hover:underline">Ink/Print Rates &rarr;</a>
+                        </div>
                     </div>
-                    <div class="flex justify-between"><span>Net Selling Value (Excl. GST):</span><strong class="text-slate-800">₹{{ "{:,.2f}".format(net_rev) }}</strong></div>
-                    <div class="flex justify-between"><span>Media Cost (with Roll Gap):</span><strong>₹{{ "{:,.2f}".format(order.media_cost or 0) }}</strong></div>
-                    <div class="flex justify-between"><span>Print Cost:</span><strong>₹{{ "{:,.2f}".format(order.printing_cost or 0) }}</strong></div>
-                    {% set est_ink = (order.total_cost or 0) - (order.media_cost or 0) - (order.printing_cost or 0) %}
-                    {% if est_ink > 0 %}
-                    <div class="flex justify-between"><span>Ink Cost:</span><strong>₹{{ "{:,.2f}".format(est_ink) }}</strong></div>
+                    <div class="flex justify-between"><span>{{ 'Customer Bill:' if is_cash_book else 'Selling Value (Excl. GST):' }}</span><strong class="text-slate-800">₹{{ "{:,.2f}".format(eff_rev) }}</strong></div>
+                    <div class="flex justify-between"><span>Media Cost (Printed Sq.Ft):</span><strong>₹{{ "{:,.2f}".format(raw_media_c) }}</strong></div>
+                    {% if gap_c > 0 %}
+                    <div class="flex justify-between"><span>Roll Gap / Wastage Cost:</span><strong class="text-amber-700">₹{{ "{:,.2f}".format(gap_c) }}</strong></div>
                     {% endif %}
-                    <div class="flex justify-between border-t border-emerald-200 pt-1 text-rose-700"><span>Total Production Cost:</span><strong>₹{{ "{:,.2f}".format(order.total_cost or 0) }}</strong></div>
-                    <div class="flex justify-between font-black {{ 'text-emerald-700' if est_margin >= 0 else 'text-rose-700' }}"><span>Net Est. Margin:</span><span>₹{{ "{:,.2f}".format(est_margin) }}</span></div>
+                    {% if pur_gst_c > 0 %}
+                    <div class="flex justify-between"><span>Purchase GST on Material{{ ' (Cash Cost)' if is_cash_book else ' (ITC Offset)' }}:</span><strong>₹{{ "{:,.2f}".format(pur_gst_c) }}</strong></div>
+                    {% endif %}
+                    {% if ink_c > 0 %}
+                    <div class="flex justify-between"><span>Ink Cost:</span><strong>₹{{ "{:,.2f}".format(ink_c) }}</strong></div>
+                    {% endif %}
+                    {% if print_c > 0 %}
+                    <div class="flex justify-between"><span>Machine / Print Overhead:</span><strong>₹{{ "{:,.2f}".format(print_c) }}</strong></div>
+                    {% endif %}
+                    <div class="flex justify-between border-t border-emerald-200 pt-1 text-slate-700"><span>Total Job Cost{{ ' (Incl. Pur.GST)' if is_cash_book and pur_gst_c > 0 else '' }}:</span><strong>₹{{ "{:,.2f}".format(eff_cost) }}</strong></div>
+                    <div class="flex justify-between font-black {{ 'text-emerald-700' if est_margin >= 0 else 'text-rose-700' }}"><span>{{ 'Net Profit:' if est_margin >= 0 else 'Net Loss:' }}</span><span>₹{{ "{:,.2f}".format(est_margin) }}</span></div>
+                    {% if order.flex_items and not order.costing_complete %}
+                    <div class="text-[10px] font-semibold text-amber-800 bg-amber-50 px-2 py-1 rounded-lg border border-amber-200">Stock not linked for one or more items — click Edit to select Stock Roll.</div>
+                    {% elif est_margin < 0 %}
+                    <div class="text-[10px] font-semibold text-amber-800 bg-amber-50 px-2 py-1 rounded-lg border border-amber-200">Cost exceeds selling price — check roll purchase rate in Stock Master or Ink/Print Overhead in Settings.</div>
+                    {% endif %}
                 </div>
                 {% endif %}
             </div>

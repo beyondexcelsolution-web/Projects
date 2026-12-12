@@ -107,7 +107,7 @@ def test_03_order_roll_consumption_fifo_and_void(client):
         assert order.balance_amount == 700.0
         assert order.payment_status == "PARTIALLY_PAID"
         assert order.media_cost > 0
-        assert order.printing_cost == 100.0  # 100 sqft * 1.0 (default printing cost)
+        assert order.printing_cost == 0.0  # Optional print overhead defaults to 0.0 (material cost only)
 
         # Stock should have dropped by ~101.67 sqft (with 2" roll gap)
         roll = StockItem.query.filter(StockItem.name.like("%Star Flex%")).first()
@@ -781,9 +781,373 @@ def test_13_customer_rate_matrix_and_autofill(client):
     with erp_app.app.app_context():
         assert erp_app.services.get_book_profile("GST")["printing_cost_per_sqft"] == 0.0
     client.post("/settings", data={
-        "company_name": comp_name, "printing_cost_per_sqft": "1.0", "ink_cost_per_sqft": "0.75"
+        "company_name": comp_name, "printing_cost_per_sqft": "0", "ink_cost_per_sqft": "0"
     }, follow_redirects=True)
     client.get("/switch-company/CASH", follow_redirects=True)
+
+
+def test_14_simplified_margin_and_reliable_stock_deduction(client):
+    """Verifies supplier stock purchase (no Purchase kwargs crash), zero-cost rate safety, PhysicalRoll FIFO deduction & positive margin."""
+    with erp_app.app.app_context():
+        sup = Supplier.query.first()
+        if not sup:
+            sup = Supplier(name="Roll Supplier One", phone="9876543210")
+            db.session.add(sup)
+            db.session.commit()
+        sup_name = sup.name
+
+        roll = StockItem(
+            name="Regular Flex 4ft Roll", stock_type="Roll", category="Flex Roll",
+            unit="Sq.ft.", opening_qty=0.0, purchase_rate=3.5, min_stock=100.0,
+            roll_gap_inches=2.0, is_active=True
+        )
+        db.session.add(roll)
+        db.session.commit()
+        roll_id = roll.id
+
+    # 1. Supplier Purchase by Total Bill Subtotal (no crash when Supplier exists, computes exact rate = 3500 / 1000 = 3.50)
+    resp_sp = client.post("/stock/purchase/add", data={
+        "supplier_name": sup_name,
+        "invoice_no": "SUP-101",
+        "stock_item_id": str(roll_id),
+        "quantity": "1000",
+        "rate_mode": "total",
+        "total_amount": "3500",
+        "gst_rate": "18",
+        "notes": "Bulk flex purchase",
+    }, follow_redirects=True)
+    assert resp_sp.status_code == 200
+    assert b"Purchase saved" in resp_sp.data
+
+    # 2. Zero-rate stock-in does not dilute weighted_avg_cost below 3.50
+    resp_zero = client.post("/stock/purchase/add", data={
+        "supplier_name": "Sample Bonus",
+        "invoice_no": "FREE-01",
+        "stock_item_id": str(roll_id),
+        "quantity": "100",
+        "rate_mode": "unit",
+        "unit_rate": "0",
+        "gst_rate": "0",
+    }, follow_redirects=True)
+    assert resp_zero.status_code == 200
+    with erp_app.app.app_context():
+        m = services.get_stock_item_metrics(StockItem.query.get(roll_id))
+        assert m["balance"] == pytest.approx(1100.0, abs=0.01)
+        assert m["weighted_avg_cost"] == pytest.approx(3.5, abs=0.01)
+
+    # 3. Physical Roll purchase + automatic FIFO PhysicalRoll deduction on custom media order + void restoration
+    with erp_app.app.app_context():
+        roll2 = StockItem(
+            name="Regular Flex Physical Roll", stock_type="Roll", category="Flex Roll",
+            unit="Sq.ft.", opening_qty=0.0, purchase_rate=3.5, min_stock=50.0,
+            roll_gap_inches=0.0, is_active=True
+        )
+        db.session.add(roll2)
+        db.session.commit()
+        roll2_id = roll2.id
+        cust = Customer.query.first()
+        cust_id = cust.id
+
+    resp_rp = client.post("/stock/roll-purchase/add", data={
+        "supplier_name": sup_name,
+        "dc_bill_no": "DC-777",
+        "roll_rows_json": json.dumps([
+            {"stock_item_id": roll2_id, "width_ft": 4, "length_m": 50, "qty_rolls": 1, "rate": 3.5}
+        ]),
+    }, follow_redirects=True)
+    assert resp_rp.status_code == 200
+
+    from models import PhysicalRoll
+    with erp_app.app.app_context():
+        pr = PhysicalRoll.query.filter_by(stock_item_id=roll2_id).first()
+        assert pr is not None and pr.remaining_length_m == pytest.approx(50.0, abs=0.1)
+        area_before = services.get_stock_item_metrics(StockItem.query.get(roll2_id))["balance"]
+
+    # Bill 100 sqft @ Rs.6/sqft + Rs.150 Design GST 18% Inclusive with custom media "Regular Print" mapped via stock_item_id
+    client.get("/switch-company/GST", follow_redirects=True)
+    resp_ord = client.post("/orders/new", data={
+        "customer_id": cust_id,
+        "company_id": "GST",
+        "flex_items_json": json.dumps([{
+            "media_name": "Regular Print", "stock_item_id": roll2_id,
+            "width": 10, "height": 10, "unit": "ft", "quantity": 1,
+            "rate_per_sqft": 6.0, "design_charges": 150.0
+        }]),
+        "digital_items_json": "[]", "offset_items_json": "[]", "other_items_json": "[]",
+        "discount": "0", "gst_percent": "18", "gst_treatment": "Inclusive", "gst_kind": "CGST-SGST", "advance_paid": "750"
+    }, follow_redirects=True)
+    assert resp_ord.status_code == 200
+
+    with erp_app.app.app_context():
+        o = Order.query.order_by(Order.id.desc()).first()
+        oid = o.id
+        margin = (o.taxable_amount or o.subtotal) - (o.total_cost or 0)
+        assert o.media_cost == pytest.approx(350.0, abs=0.5)
+        assert o.printing_cost == 0.0
+        assert margin > 250.0, f"Expected healthy positive margin on Rs.6/sqft + Rs.150 design, got {margin}"
+        area_after = services.get_stock_item_metrics(StockItem.query.get(roll2_id))["balance"]
+        assert area_after == pytest.approx(area_before - 100.0, abs=0.5)
+        pr_after = PhysicalRoll.query.filter_by(stock_item_id=roll2_id).first()
+        assert pr_after.remaining_length_m < 50.0
+
+    # Void restores both StockItem balance and PhysicalRoll.remaining_length_m
+    client.post(f"/orders/{oid}/cancel", follow_redirects=True)
+    with erp_app.app.app_context():
+        pr_restored = PhysicalRoll.query.filter_by(stock_item_id=roll2_id).first()
+        assert pr_restored.remaining_length_m == pytest.approx(50.0, abs=0.1)
+    client.get("/switch-company/CASH", follow_redirects=True)
+
+
+def test_15_media_search_dashboard_costing_and_alerts(client):
+    """Verifies guided Roll entry (width in ft), newest-first Media Master + link + search, gap/ink breakdown & low-stock alerts."""
+    # 1. Guided Roll creation with width in Feet -> auto-converts roll_width_m cleanly
+    resp_st = client.post("/stock/item/add", data={
+        "name": "Flex 200 GSM - 10ft",
+        "stock_type": "Roll",
+        "category": "Flex 200",
+        "unit": "Sq.ft.",
+        "roll_width_ft": "10",
+        "roll_length_m": "50",
+        "opening_qty": "250",
+        "purchase_rate": "3.2",
+        "min_stock": "200",
+        "roll_gap_inches": "2",
+        "hsn_sac": "3920",
+        "gst_rate": "18",
+    }, follow_redirects=True)
+    assert resp_st.status_code == 200
+    with erp_app.app.app_context():
+        st = StockItem.query.filter_by(name="Flex 200 GSM - 10ft").first()
+        assert st is not None
+        assert st.roll_width_m == pytest.approx(10.0 / 3.28084, abs=0.05)
+        st_id = st.id
+        cust_id = Customer.query.first().id
+
+    # 2. Add Media Master linked to Roll -> newest item appears at top of /media
+    resp_med = client.post("/media/add", data={
+        "category": "flex",
+        "name": "Flex 200 GSM Print",
+        "default_rate": "7.50",
+        "unit": "sqft",
+        "gst_rate": "18",
+        "hsn_sac": "4911",
+        "stock_item_id": str(st_id),
+    }, follow_redirects=True)
+    assert resp_med.status_code == 200
+    assert b"Flex 200 GSM Print" in resp_med.data
+    assert b"filterMediaCatalog" in resp_med.data
+
+    # 3. Configure Ink + Print overhead in Settings and create bill -> verifies gap_cost, ink_cost, printing_cost & Low Stock Alert
+    with erp_app.app.app_context():
+        comp_name = erp_app.CompanyProfile.query.first().company_name
+    client.post("/settings", data={
+        "company_name": comp_name,
+        "printing_cost_per_sqft": "0.5",
+        "ink_cost_per_sqft": "0.5",
+    }, follow_redirects=True)
+
+    # Bill 100 sqft (with 2" gap -> 101.67 deducted from 250 -> 148.33 <= min 200 -> triggers Low Stock Alert!)
+    resp_bill = client.post("/orders/new", data={
+        "customer_id": cust_id,
+        "company_id": "CASH",
+        "flex_items_json": json.dumps([{
+            "media_name": "Flex 200 GSM Print",
+            "width": 10, "height": 10, "unit": "ft", "quantity": 1,
+            "rate_per_sqft": 7.50, "design_charges": 0
+        }]),
+        "digital_items_json": "[]", "offset_items_json": "[]", "other_items_json": "[]",
+        "discount": "0", "gst_percent": "0", "advance_paid": "750"
+    }, follow_redirects=True)
+    assert resp_bill.status_code == 200
+    assert b"Low Stock Alert" in resp_bill.data
+    assert b"Roll Gap / Wastage Cost" in resp_bill.data
+    assert b"Ink Cost" in resp_bill.data
+
+    with erp_app.app.app_context():
+        o = Order.query.order_by(Order.id.desc()).first()
+        assert o.gap_cost > 0
+        assert o.ink_cost == pytest.approx(50.0, abs=0.01)
+        assert o.printing_cost == pytest.approx(50.0, abs=0.01)
+        margin = (o.taxable_amount or o.subtotal) - (o.total_cost or 0)
+        assert margin > 300.0
+
+    # 4. Dashboard displays Inventory Usage & Low Stock Reorder strip
+    resp_dash = client.get("/dashboard")
+    assert resp_dash.status_code == 200
+    assert b"Low Stock Reorder Alert" in resp_dash.data
+    assert b"Flex 200 GSM - 10ft" in resp_dash.data
+    assert b"Recent Bill Stock Deductions" in resp_dash.data
+
+    # Reset overhead back to clean 0 default
+    client.post("/settings", data={
+        "company_name": comp_name, "printing_cost_per_sqft": "0", "ink_cost_per_sqft": "0"
+    }, follow_redirects=True)
+
+
+def test_16_client_4cat_qty_inventory(client):
+    """Verifies client-exact 4-category inventory (Roll, Sheet, Piece, Ink) with Pack QTY (1, 2...), Roll Price, GST & +QTY add."""
+    # 1. Roll Stock: Flex 200 GSM, 10 ft x 70 Mtr, QTY=1, Roll Price=6027, GST=18% -> 2,296.59 sq.ft
+    r_roll = client.post("/stock/item/add", data={
+        "stock_type": "Roll", "name": "Flex 200 GSM (10x70)", "roll_width_ft": "10", "roll_length_m": "70",
+        "opening_pack_qty": "1", "unit_price": "6027", "gst_rate": "18", "roll_gap_inches": "2", "min_stock": "300",
+        "return_tab": "overview"
+    }, follow_redirects=True)
+    assert r_roll.status_code == 200
+    assert b"2,296.59" in r_roll.data
+    assert b"1,084.86" in r_roll.data
+    assert b"7,111.86" in r_roll.data
+
+    with erp_app.app.app_context():
+        st_roll = StockItem.query.filter_by(name="Flex 200 GSM (10x70)").first()
+        assert st_roll is not None
+        assert st_roll.opening_qty == pytest.approx(2296.59, abs=0.05)
+        assert st_roll.purchase_rate == pytest.approx(2.62, abs=0.02)
+        st_roll_id = st_roll.id
+
+    # Quick +1 QTY adds another 1 roll (+2,296.59 sq.ft -> 4,593.18 total)
+    r_plus = client.post(f"/stock/item/{st_roll_id}/quick-add-qty", data={"add_qty": "1"}, follow_redirects=True)
+    assert r_plus.status_code == 200
+    with erp_app.app.app_context():
+        bal = services.get_stock_item_metrics(StockItem.query.get(st_roll_id))["balance"]
+        assert bal == pytest.approx(4593.18, abs=0.1)
+
+    # 2. Sheet Stock: PVC Foam 5 MM, 8 x 4 ft, QTY=1, Sheet Price=470 -> 32 sq.ft & Cost 554.60
+    r_sh = client.post("/stock/item/add", data={
+        "stock_type": "Sheet", "name": "PVC Foam 5MM", "specification": "5 MM",
+        "sheet_width_ft": "8", "sheet_length_ft": "4", "opening_pack_qty": "1",
+        "unit_price": "470", "gst_rate": "18", "min_stock": "1", "return_tab": "overview"
+    }, follow_redirects=True)
+    assert r_sh.status_code == 200
+    assert b"32.00 sq.ft" in r_sh.data
+    assert b"554.60" in r_sh.data
+
+    # 3. Ink Stock: Solvant Ink Yellow, 5 Ltr/bottle, QTY=2, Bottle Price=550 -> 10.00 ltr
+    r_ink = client.post("/stock/item/add", data={
+        "stock_type": "Liquid", "name": "Solvant Ink Yellow", "specification": "Yellow color",
+        "pack_size_ltr": "5", "opening_pack_qty": "2", "unit_price": "550", "gst_rate": "18",
+        "min_stock": "2", "return_tab": "overview"
+    }, follow_redirects=True)
+    assert r_ink.status_code == 200
+    assert b"10.00 ltr" in r_ink.data
+
+
+def test_17_smart_roll_fit_waste_and_gst_costing(client):
+    """Client scenario: 3ft/4ft/5ft rolls -> 3x3 exact on 3ft (0 waste), 3x4 on 4ft roll deducts 16 sqft (4 sqft extra trim waste) + Purchase GST costing."""
+    # Create 3ft, 4ft, 5ft Flex 200 GSM rolls (18% GST purchase)
+    rolls = {}
+    for w_ft, price in [(3, 1800), (4, 2400), (5, 3000)]:
+        name = f"Flex 200GSM {w_ft}ft"
+        client.post("/stock/item/add", data={
+            "stock_type": "Roll", "name": name, "roll_width_ft": str(w_ft), "roll_length_m": "50",
+            "opening_pack_qty": "1", "unit_price": str(price), "gst_rate": "18",
+            "roll_gap_inches": "0", "min_stock": "50", "return_tab": "overview"
+        }, follow_redirects=True)
+        with erp_app.app.app_context():
+            rolls[w_ft] = StockItem.query.filter_by(name=name).first().id
+
+    with erp_app.app.app_context():
+        cust_id = Customer.query.first().id
+        bal3_before = services.get_stock_item_metrics(StockItem.query.get(rolls[3]))["balance"]
+        bal4_before = services.get_stock_item_metrics(StockItem.query.get(rolls[4]))["balance"]
+
+    # 1. Exact fit: 3x3 on 3ft roll -> deducts 9.00 sqft (0 waste)
+    r1 = client.post("/orders/new", data={
+        "customer_id": cust_id,
+        "company_id": "CASH",
+        "flex_items_json": json.dumps([{
+            "media_name": "Flex 200GSM 3ft", "stock_item_id": rolls[3],
+            "width": 3, "height": 3, "unit": "ft", "quantity": 1, "rate_per_sqft": 12.0, "design_charges": 0
+        }]),
+        "digital_items_json": "[]", "offset_items_json": "[]", "other_items_json": "[]",
+        "discount": "0", "gst_percent": "0", "advance_paid": "108"
+    }, follow_redirects=True)
+    assert r1.status_code == 200
+    with erp_app.app.app_context():
+        bal3_after = services.get_stock_item_metrics(StockItem.query.get(rolls[3]))["balance"]
+        assert bal3_before - bal3_after == pytest.approx(9.0, abs=0.05)
+
+    # 2. 3x4 print on 4ft roll -> uses 4x4 = 16.00 sqft (12 printed + 4 sqft extra waste) & calculates Purchase GST!
+    r2 = client.post("/orders/new", data={
+        "customer_id": cust_id,
+        "company_id": "CASH",
+        "flex_items_json": json.dumps([{
+            "media_name": "Flex 200GSM 4ft", "stock_item_id": rolls[4],
+            "width": 3, "height": 4, "unit": "ft", "quantity": 1, "rate_per_sqft": 12.0, "design_charges": 0
+        }]),
+        "digital_items_json": "[]", "offset_items_json": "[]", "other_items_json": "[]",
+        "discount": "0", "gst_percent": "0", "advance_paid": "144"
+    }, follow_redirects=True)
+    assert r2.status_code == 200
+    assert b"+4.00 waste" in r2.data
+    assert b"Roll Gap / Wastage Cost" in r2.data
+    assert b"Purchase GST on Material" in r2.data
+    with erp_app.app.app_context():
+        bal4_after = services.get_stock_item_metrics(StockItem.query.get(rolls[4]))["balance"]
+        assert bal4_before - bal4_after == pytest.approx(16.0, abs=0.1)
+        o2 = Order.query.order_by(Order.id.desc()).first()
+        assert o2.gap_cost > 0
+        assert o2.media_gst_cost > 0
+        assert (o2.grand_total - (o2.total_cost + o2.media_gst_cost)) > 0
+
+
+def test_18_pv_media_supplier_invoice_flow(client):
+    """Exact supplier Tax Invoice alignment: Meter width (1.02M -> 769 sqf @ 2.75 = 2114.75), per sqf & per Roll mix, CGST/SGST + Round Off + Purchase bill."""
+    # 1. Quick add metric roll directly with width_unit='m' and rate per sqf
+    r_m = client.post("/stock/item/add", data={
+        "stock_type": "Roll", "name": "Uni Sign L3 - 1.02M", "category": "Uni Sign L3",
+        "roll_width_ft": "1.02", "roll_width_unit": "m", "roll_length_m": "70",
+        "opening_pack_qty": "1", "unit_price": "2.75", "price_per": "sqf",
+        "gst_rate": "18", "hsn_sac": "39219026", "min_stock": "200", "return_tab": "overview"
+    }, follow_redirects=True)
+    assert r_m.status_code == 200
+    assert b"769.00" in r_m.data or b"769" in r_m.data
+    assert b"2,114.75" in r_m.data
+
+    # 2. Multi-row Supplier Roll Purchase Invoice (exact mix of Mtr sqf rows + per Roll row + CGST/SGST + RoundOff -> Purchase bill)
+    with erp_app.app.app_context():
+        sup = Supplier.query.first()
+        sup_name = sup.name
+        pur_before = Purchase.query.count()
+
+    resp_inv = client.post("/stock/roll-purchase/add", data={
+        "supplier_name": sup_name,
+        "dc_bill_no": "KO/26-27/01603",
+        "book_id": "GST",
+        "gst_rate": "18",
+        "gst_kind": "CGST-SGST",
+        "round_off": "-0.23",
+        "roll_rows_json": json.dumps([
+            {"stock_item_id": 0, "new_item_name": "Uni Sign L3 - 1.30M", "category": "Uni Sign L3", "hsn_sac": "39219026",
+             "width_val": 1.30, "width_unit": "m", "length_m": 70, "qty_rolls": 1, "rate": 2.75, "rate_per": "sqf"},
+            {"stock_item_id": 0, "new_item_name": "Uni Sign L5-BB - 2.54M", "category": "Uni Sign L5-BB", "hsn_sac": "39219026",
+             "width_val": 2.54, "width_unit": "m", "length_m": 63, "qty_rolls": 1, "rate": 6030.0, "rate_per": "roll"},
+        ]),
+    }, follow_redirects=True)
+    assert resp_inv.status_code == 200
+    with erp_app.app.app_context():
+        st130 = StockItem.query.filter_by(name="Uni Sign L3 - 1.30M").first()
+        st254 = StockItem.query.filter_by(name="Uni Sign L5-BB - 2.54M").first()
+        assert st130 is not None and st254 is not None
+        assert services.get_stock_item_metrics(st130)["balance"] == pytest.approx(980.0, abs=0.5)
+        assert Purchase.query.count() == pur_before + 1
+        p = Purchase.query.order_by(Purchase.id.desc()).first()
+        assert p.bill_ref == "KO/26-27/01603"
+        assert p.subtotal == pytest.approx(2695.0 + 6030.0, abs=0.05)
+        assert p.gst_amount == pytest.approx((2695.0 + 6030.0) * 0.18, abs=0.1)
+
+    # 3. Safety guard: legacy flex5001-like input (opening_qty=1, purchase_rate=6000 with roll dimensions) auto-converts cleanly instead of exploding to 1.37 Cr!
+    r_guard = client.post("/stock/item/add", data={
+        "stock_type": "Roll", "name": "flex5001-guard", "roll_width_m": "3.05", "roll_length_m": "70",
+        "opening_qty": "1", "purchase_rate": "6000", "gst_rate": "18", "return_tab": "overview"
+    }, follow_redirects=True)
+    assert r_guard.status_code == 200
+    assert b"13,793,280" not in r_guard.data
+    with erp_app.app.app_context():
+        fg = StockItem.query.filter_by(name="flex5001-guard").first()
+        assert fg is not None
+        assert fg.purchase_rate == pytest.approx(2.61, abs=0.05)
+        assert fg.opening_qty == pytest.approx(2298.88, abs=5.0)
+        assert fg.unit_price == pytest.approx(6000.0, abs=0.1)
 
 
 

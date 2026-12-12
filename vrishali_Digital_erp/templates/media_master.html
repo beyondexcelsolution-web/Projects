@@ -45,16 +45,21 @@
         </a>
     </div>
 
-    <!-- Add Media / Rate Form + Master Table -->
+    <!-- Add / Edit Media & Rate Form + Master Table -->
     <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 text-xs">
-        <div class="lg:col-span-4 aesthetic-card p-5 space-y-3 h-fit">
-            <h2 class="text-sm font-extrabold text-slate-900 border-b border-slate-100 pb-2">
-                <i class="fa-solid fa-plus-circle text-pink-600 mr-1.5"></i> Add New Media / Service Item
-            </h2>
-            <form method="POST" action="{{ url_for('extra.media_add_item') }}" class="space-y-3">
+        <div class="lg:col-span-4 aesthetic-card p-5 space-y-3 h-fit border-t-4 border-t-pink-600">
+            <div class="flex items-center justify-between border-b border-slate-100 pb-2">
+                <h2 id="mediaFormTitle" class="text-sm font-extrabold text-slate-900">
+                    <i class="fa-solid fa-plus-circle text-pink-600 mr-1.5"></i> Add / Update Product Rate
+                </h2>
+                <button type="button" onclick="resetMediaForm()" class="text-[11px] font-bold text-slate-500 hover:text-slate-800">Reset</button>
+            </div>
+            <form method="POST" action="{{ url_for('extra.media_add_item') }}" class="space-y-3" id="mediaForm">
+                <input type="hidden" name="edit_media_id" id="edit_media_id" value="">
+                <input type="hidden" name="return_tile" value="{{ active_tile }}">
                 <div>
-                    <label class="block font-bold text-slate-700 uppercase mb-1">Category *</label>
-                    <select name="category" class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl font-bold outline-none">
+                    <label class="block font-bold text-slate-700 uppercase mb-1">1. Category *</label>
+                    <select name="category" id="mCategory" class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl font-bold outline-none">
                         <option value="flex" {% if active_tile == 'flex' %}selected{% endif %}>Flex &amp; Banner (Sq.Ft)</option>
                         <option value="digital" {% if active_tile == 'digital' %}selected{% endif %}>Digital Print Sheet</option>
                         <option value="offset" {% if active_tile == 'offset' %}selected{% endif %}>Offset Item</option>
@@ -62,17 +67,17 @@
                     </select>
                 </div>
                 <div>
-                    <label class="block font-bold text-slate-700 uppercase mb-1">Media / Item Name *</label>
-                    <input type="text" name="name" required placeholder="e.g. Eco Vinyl with Lamination" class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl font-bold outline-none focus:bg-white">
+                    <label class="block font-bold text-slate-700 uppercase mb-1">2. Product / Media Name *</label>
+                    <input type="text" name="name" id="mName" required placeholder="e.g. Flex 200 GSM (10ft)" class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl font-bold outline-none focus:bg-white">
                 </div>
                 <div class="grid grid-cols-2 gap-2.5">
                     <div>
-                        <label class="block font-bold text-slate-700 uppercase mb-1">Default Rate (₹) *</label>
-                        <input type="number" step="0.5" name="default_rate" required placeholder="15.0" class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl font-black text-indigo-700 outline-none focus:bg-white">
+                        <label class="block font-bold text-slate-700 uppercase mb-1">3. Selling Rate (₹) *</label>
+                        <input type="number" step="0.01" name="default_rate" id="mRate" required placeholder="6.00" oninput="previewMediaMargin()" class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl font-black text-indigo-700 outline-none focus:bg-white">
                     </div>
                     <div>
                         <label class="block font-bold text-slate-700 uppercase mb-1">Unit</label>
-                        <select name="unit" class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl font-bold outline-none">
+                        <select name="unit" id="mUnit" class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl font-bold outline-none">
                             <option value="sqft">sqft</option>
                             <option value="sheet">sheet</option>
                             <option value="pcs">pcs</option>
@@ -83,7 +88,7 @@
                 <div class="grid grid-cols-2 gap-2.5">
                     <div>
                         <label class="block font-bold text-slate-700 uppercase mb-1">GST Rate %</label>
-                        <select name="gst_rate" class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl font-bold outline-none">
+                        <select name="gst_rate" id="mGst" class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl font-bold outline-none">
                             <option value="0">0%</option>
                             <option value="5">5%</option>
                             <option value="12">12%</option>
@@ -93,67 +98,161 @@
                     </div>
                     <div>
                         <label class="block font-bold text-slate-700 uppercase mb-1">HSN / SAC Code</label>
-                        <input type="text" name="hsn_sac" value="4911" placeholder="e.g. 4911 / 9989" class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl font-mono outline-none focus:bg-white">
+                        <input type="text" name="hsn_sac" id="mHsn" value="4911" placeholder="e.g. 4911 / 9989" class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl font-mono outline-none focus:bg-white">
                     </div>
                 </div>
+                <div>
+                    <label class="block font-bold text-slate-700 uppercase mb-1">4. Link Stock Roll / Sheet (Optional)</label>
+                    <select name="stock_item_id" id="mStockId" onchange="previewMediaMargin()" class="w-full px-3 py-2 bg-teal-50/70 border border-teal-200 rounded-xl font-bold text-teal-900 outline-none">
+                        <option value="" data-cost="0">-- Auto-match / Select Stock Material --</option>
+                        {% for st in stock_items %}
+                        <option value="{{ st.id }}" data-cost="{{ st.purchase_rate or 0 }}">{{ st.name }} (Cost ₹{{ "{:,.2f}".format(st.purchase_rate or 0) }}/{{ st.unit }})</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div id="mMarginPreview" class="hidden px-3 py-2 rounded-xl bg-indigo-50 border border-indigo-200 text-[11px] font-bold text-indigo-900"></div>
                 <button type="submit" class="w-full py-2.5 bg-gradient-to-r from-pink-600 to-indigo-600 hover:from-pink-700 hover:to-indigo-700 text-white font-extrabold rounded-xl shadow transition">
-                    Save Media Item
+                    Save Product Rate
                 </button>
             </form>
         </div>
 
-        <!-- Media Catalog Table -->
+        <!-- Media Catalog Table (Newest Added at Top + Instant Search) -->
         <div class="lg:col-span-8 aesthetic-card overflow-hidden">
-            <div class="p-4 border-b border-slate-100 flex justify-between items-center">
-                <span class="font-extrabold text-sm text-slate-900">
-                    Media Catalog ({{ medias|length }} items){% if active_tile != 'all' %} — Filtered: {{ active_tile|upper }}{% endif %}
-                </span>
-                <a href="{{ url_for('settings') }}" class="text-xs font-bold text-indigo-600 hover:underline">Manage Slabs &amp; Tiers in Settings &rarr;</a>
+            <div class="p-4 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                <div>
+                    <span class="font-extrabold text-sm text-slate-900 block">
+                        Media Catalog (<span id="mediaVisibleCount">{{ medias|length }}</span> of {{ medias|length }}){% if active_tile != 'all' %} — {{ active_tile|upper }}{% endif %}
+                    </span>
+                    <span class="text-[11px] text-slate-500">Recently added products appear first at the top.</span>
+                </div>
+                <div class="flex items-center gap-2">
+                    <div class="relative">
+                        <i class="fa-solid fa-magnifying-glass text-slate-400 absolute left-3 top-2.5 text-xs"></i>
+                        <input type="text" id="mediaSearchInput" oninput="filterMediaCatalog(this.value)" placeholder="Search product, HSN, category..." class="pl-8 pr-3 py-1.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold text-slate-800 w-56 sm:w-64 outline-none focus:bg-white focus:border-indigo-400">
+                    </div>
+                </div>
             </div>
-            <div class="overflow-x-auto">
+            <div class="overflow-x-auto max-h-[540px] overflow-y-auto">
                 <table class="w-full text-left border-collapse">
-                    <thead class="bg-slate-100/70 text-slate-600 uppercase text-[10px] font-bold">
+                    <thead class="bg-slate-100/90 text-slate-700 uppercase text-[10px] font-bold sticky top-0 z-10">
                         <tr>
-                            <th class="py-3 px-4">Category</th>
-                            <th class="py-3 px-4">Item Name</th>
-                            <th class="py-3 px-4">Unit</th>
-                            <th class="py-3 px-4 text-right">Base Rate (₹)</th>
-                            <th class="py-3 px-4 text-center">GST %</th>
-                            <th class="py-3 px-4">HSN / SAC</th>
-                            <th class="py-3 px-4 text-center">Status</th>
-                            <th class="py-3 px-4 text-right">Actions</th>
+                            <th class="py-3 px-3">Product / Media</th>
+                            <th class="py-3 px-3">Linked Stock Roll</th>
+                            <th class="py-3 px-3 text-right">Sell Rate</th>
+                            <th class="py-3 px-3 text-right">Roll Cost / Margin</th>
+                            <th class="py-3 px-3 text-center">GST / HSN</th>
+                            <th class="py-3 px-3 text-center">Status</th>
+                            <th class="py-3 px-3 text-right">Actions</th>
                         </tr>
                     </thead>
-                    <tbody class="divide-y divide-slate-100">
+                    <tbody id="mediaCatalogBody" class="divide-y divide-slate-100">
                         {% for m in medias %}
-                        <tr class="hover:bg-slate-50/70 {% if not m.is_active %}opacity-50{% endif %}">
-                            <td class="py-2.5 px-4"><span class="px-2 py-0.5 rounded-lg bg-indigo-50 text-indigo-700 font-bold uppercase text-[10px]">{{ m.category }}</span></td>
-                            <td class="py-2.5 px-4 font-bold text-slate-900">{{ m.name }}</td>
-                            <td class="py-2.5 px-4 text-slate-500">{{ m.unit }}</td>
-                            <td class="py-2.5 px-4 text-right font-black text-indigo-700">₹{{ "{:,.2f}".format(m.default_rate) }}</td>
-                            <td class="py-2.5 px-4 text-center font-bold">{{ m.gst_rate or 0 }}%</td>
-                            <td class="py-2.5 px-4 font-mono text-slate-500">{{ m.hsn_sac or '-' }}</td>
-                            <td class="py-2.5 px-4 text-center">
+                        {% set link_info = media_roll_map.get(m.id) %}
+                        <tr class="media-catalog-row hover:bg-indigo-50/40 {% if not m.is_active %}opacity-50{% endif %}" data-search="{{ (m.name ~ ' ' ~ m.category ~ ' ' ~ (m.hsn_sac or '') ~ ' ' ~ (link_info.stock_name if link_info else ''))|lower }}">
+                            <td class="py-2.5 px-3">
+                                <div class="flex items-center gap-1.5">
+                                    <span class="px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700 font-extrabold uppercase text-[9px]">{{ m.category }}</span>
+                                    <span class="font-bold text-slate-900">{{ m.name }}</span>
+                                    {% if loop.index <= 2 %}
+                                    <span class="px-1.5 py-0.5 rounded-full bg-emerald-100 text-emerald-700 text-[9px] font-black">RECENT</span>
+                                    {% endif %}
+                                </div>
+                                <span class="text-[10px] text-slate-400">Unit: {{ m.unit }}</span>
+                            </td>
+                            <td class="py-2.5 px-3 text-[11px]">
+                                {% if link_info %}
+                                <span class="px-2 py-0.5 rounded-lg bg-teal-50 text-teal-800 font-bold border border-teal-200">{{ link_info.stock_name }}</span>
+                                {% else %}
+                                <span class="text-slate-400">Auto-match</span>
+                                {% endif %}
+                            </td>
+                            <td class="py-2.5 px-3 text-right font-black text-indigo-700">₹{{ "{:,.2f}".format(m.default_rate) }}</td>
+                            <td class="py-2.5 px-3 text-right text-[11px]">
+                                {% if link_info %}
+                                <span class="text-slate-500 block">Cost: ₹{{ "{:,.2f}".format(link_info.cost) }}</span>
+                                <span class="font-black {{ 'text-emerald-700' if link_info.margin >= 0 else 'text-rose-600' }}">Margin: ₹{{ "{:,.2f}".format(link_info.margin) }}</span>
+                                {% else %}
+                                <span class="text-slate-400">—</span>
+                                {% endif %}
+                            </td>
+                            <td class="py-2.5 px-3 text-center">
+                                <span class="font-bold block">{{ m.gst_rate or 0 }}%</span>
+                                <span class="font-mono text-[10px] text-slate-500">{{ m.hsn_sac or '-' }}</span>
+                            </td>
+                            <td class="py-2.5 px-3 text-center">
                                 <form method="POST" action="{{ url_for('extra.media_toggle_item', media_id=m.id) }}">
                                     <button type="submit" class="px-2 py-0.5 rounded-full text-[10px] font-bold {{ 'bg-emerald-50 text-emerald-700 border border-emerald-200' if m.is_active else 'bg-slate-100 text-slate-500 border border-slate-200' }}">
                                         {{ 'Active' if m.is_active else 'Disabled' }}
                                     </button>
                                 </form>
                             </td>
-                            <td class="py-2.5 px-4 text-right">
-                                <form method="POST" action="{{ url_for('extra.media_delete_item', media_id=m.id) }}" onsubmit="return confirm('Delete media {{ m.name }}?');">
-                                    <button type="submit" class="p-1 text-slate-400 hover:text-rose-600"><i class="fa-solid fa-trash-can"></i></button>
+                            <td class="py-2.5 px-3 text-right whitespace-nowrap space-x-1">
+                                <button type="button" onclick="editMediaRow({{ m.id }}, '{{ m.category }}', '{{ m.name|e }}', {{ m.default_rate }}, '{{ m.unit|e }}', {{ m.gst_rate or 18 }}, '{{ (m.hsn_sac or '4911')|e }}', '{{ link_info.stock_id if link_info else '' }}')" class="px-2 py-1 bg-indigo-50 text-indigo-700 hover:bg-indigo-100 rounded-lg font-bold" title="Edit"><i class="fa-solid fa-pen"></i></button>
+                                <form method="POST" action="{{ url_for('extra.media_delete_item', media_id=m.id) }}" onsubmit="return confirm('Delete media {{ m.name }}?');" class="inline">
+                                    <button type="submit" class="px-2 py-1 text-slate-400 hover:text-rose-600"><i class="fa-solid fa-trash-can"></i></button>
                                 </form>
                             </td>
                         </tr>
                         {% else %}
-                        <tr><td colspan="8" class="py-8 text-center text-slate-400">No media items in this category.</td></tr>
+                        <tr><td colspan="7" class="py-8 text-center text-slate-400">No media items in this category.</td></tr>
                         {% endfor %}
                     </tbody>
                 </table>
             </div>
         </div>
     </div>
+
+<script>
+function filterMediaCatalog(q) {
+    const term = (q || '').trim().toLowerCase();
+    let shown = 0;
+    document.querySelectorAll('#mediaCatalogBody .media-catalog-row').forEach(tr => {
+        const match = !term || (tr.dataset.search || '').includes(term);
+        tr.classList.toggle('hidden', !match);
+        if (match) shown++;
+    });
+    const cnt = document.getElementById('mediaVisibleCount');
+    if (cnt) cnt.textContent = shown;
+}
+
+function editMediaRow(id, cat, name, rate, unit, gst, hsn, stockId) {
+    document.getElementById('edit_media_id').value = id;
+    document.getElementById('mediaFormTitle').innerHTML = `<i class="fa-solid fa-pen-to-square text-indigo-600 mr-1.5"></i> Edit: ${name}`;
+    document.getElementById('mCategory').value = cat;
+    document.getElementById('mName').value = name;
+    document.getElementById('mRate').value = rate;
+    document.getElementById('mUnit').value = unit;
+    document.getElementById('mGst').value = String(parseInt(gst || 18));
+    document.getElementById('mHsn').value = hsn || '4911';
+    document.getElementById('mStockId').value = stockId || '';
+    previewMediaMargin();
+    document.getElementById('mName').focus();
+}
+
+function resetMediaForm() {
+    document.getElementById('edit_media_id').value = '';
+    document.getElementById('mediaFormTitle').innerHTML = '<i class="fa-solid fa-plus-circle text-pink-600 mr-1.5"></i> Add / Update Product Rate';
+    document.getElementById('mediaForm').reset();
+    document.getElementById('mMarginPreview').classList.add('hidden');
+}
+
+function previewMediaMargin() {
+    const rate = parseFloat(document.getElementById('mRate')?.value || 0);
+    const sel = document.getElementById('mStockId');
+    const cost = parseFloat(sel?.options[sel.selectedIndex]?.dataset?.cost || 0);
+    const box = document.getElementById('mMarginPreview');
+    if (!box) return;
+    if (cost > 0 && rate > 0) {
+        const diff = rate - cost;
+        box.classList.remove('hidden');
+        box.className = `px-3 py-2 rounded-xl border text-[11px] font-bold ${diff >= 0 ? 'bg-emerald-50 border-emerald-200 text-emerald-900' : 'bg-rose-50 border-rose-200 text-rose-900'}`;
+        box.textContent = `Sell ₹${rate.toFixed(2)} - Stock Cost ₹${cost.toFixed(2)} = ₹${diff.toFixed(2)} Margin / unit`;
+    } else {
+        box.classList.add('hidden');
+    }
+}
+</script>
 
     {% if active_tile == 'digital' and digital_slabs %}
     <div class="aesthetic-card p-5 space-y-3">

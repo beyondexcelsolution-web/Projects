@@ -5,11 +5,12 @@ from flask import session
 from models import (
     db, Customer, Order, FlexOrderItem, DigitalOrderItem, OffsetOrderItem, OtherOrderItem,
     PaymentReceipt, CustomerPayment, PaymentAllocation, CreditWorkEntry,
-    StockItem, StockTransaction, RollMediaMapping, Supplier, Purchase, SupplierPayment,
+    StockItem, StockTransaction, PhysicalRoll, RollMediaMapping, Supplier, Purchase, SupplierPayment,
     Expense, CompanyProfile, WhatsAppTemplate, AuditLog
 )
 from calculations import (
-    D_ZERO, to_dec, round2, round4, f2, calc_roll_consumption_sqft, calc_weighted_avg_cost
+    D_ZERO, to_dec, round2, round4, f2,
+    calc_roll_consumption_breakdown, calc_roll_consumption_sqft, calc_weighted_avg_cost
 )
 
 
@@ -45,13 +46,13 @@ def get_book_profile(company_id: str = None) -> dict:
             "bank_details": "",
             "terms": "",
             "prefix": "VD-G" if co == "GST" else "VD-C",
-            "printing_cost_per_sqft": 1.0,
-            "ink_cost_per_sqft": 0.75,
+            "printing_cost_per_sqft": 0.0,
+            "ink_cost_per_sqft": 0.0,
             "default_gst_rate": 18.0,
         }
-    cash_print_cost = float(prof.printing_cost_per_sqft) if prof.printing_cost_per_sqft is not None else 1.0
+    cash_print_cost = float(prof.printing_cost_per_sqft) if prof.printing_cost_per_sqft is not None else 0.0
     gst_print_cost = float(prof.gst_printing_cost_per_sqft) if prof.gst_printing_cost_per_sqft is not None else cash_print_cost
-    ink_cost = float(prof.ink_cost_per_sqft) if getattr(prof, "ink_cost_per_sqft", None) is not None else 0.75
+    ink_cost = float(prof.ink_cost_per_sqft) if getattr(prof, "ink_cost_per_sqft", None) is not None else 0.0
     if co == "GST":
         return {
             "company_id": "GST",
@@ -173,17 +174,21 @@ def get_stock_item_metrics(item: StockItem):
     stype = infer_stock_type(item)
     canon_unit = get_canonical_stock_unit(item)
     area_per_sheet = float(to_dec(getattr(item, "sheet_width_ft", 0) or 0) * to_dec(getattr(item, "sheet_length_ft", 0) or 0))
+    rw = getattr(item, "roll_width_m", 0) or 0
+    rl = getattr(item, "roll_length_m", 0) or 0
+    rw_ft = round(float(rw) * 3.28084, 2) if rw > 0 else 0.0
     if stype == "Sheet":
         avail_sqft = float(round2(max(D_ZERO, bal) * to_dec(area_per_sheet)))
         spec = f"{getattr(item, 'thickness_mm', 0) or 0:g}mm · {getattr(item, 'sheet_width_ft', 0) or 0:g}×{getattr(item, 'sheet_length_ft', 0) or 0:g} ft" if (item.sheet_width_ft and item.sheet_length_ft) else "Sheet"
     elif stype == "Roll":
         avail_sqft = float(round2(max(D_ZERO, bal)))
-        rw = getattr(item, "roll_width_m", 0) or 0
-        rl = getattr(item, "roll_length_m", 0) or 0
-        spec = f"{rw:g}m × {rl:g}m" if (rw and rl) else f"Gap {item.roll_gap_inches or 0:g} in"
+        spec = f"{rw_ft:g} ft × {rl:g} Mtr" if (rw_ft and rl) else f"Gap {item.roll_gap_inches or 0:g} in"
     else:
         avail_sqft = None
         spec = "—"
+
+    gst_pct = float(item.gst_rate if getattr(item, "gst_rate", None) is not None else 18.0)
+    landed_cost = float(round2(wavg * (Decimal("1") + to_dec(gst_pct) / Decimal("100"))))
 
     return {
         "opening": float(round2(item.opening_qty or 0)),
@@ -191,14 +196,40 @@ def get_stock_item_metrics(item: StockItem):
         "out_qty": float(round2(outs_total)),
         "balance": float(round2(bal)),
         "weighted_avg_cost": float(round2(wavg)),
+        "landed_cost_incl_gst": landed_cost,
+        "gst_rate": gst_pct,
         "valuation": float(valuation),
         "is_low": is_low,
         "stock_type": stype,
         "stock_unit": canon_unit,
         "area_per_sheet": area_per_sheet,
+        "roll_width_ft": rw_ft,
         "available_sqft": avail_sqft,
         "spec": spec,
     }
+
+
+def get_active_stock_rolls_list() -> list:
+    """Shared JSON-serializable payload of active StockItems for billing screens (Orders, Quotes, Credit Work)."""
+    out = []
+    for st in StockItem.query.filter_by(is_active=True).order_by(StockItem.id.desc()).all():
+        sm = get_stock_item_metrics(st)
+        out.append({
+            "id": st.id,
+            "name": st.name,
+            "category": st.category or "",
+            "gap": float(st.roll_gap_inches or 0),
+            "balance": sm["balance"],
+            "cost": float(sm["weighted_avg_cost"] or 0),
+            "landed_cost": float(sm["landed_cost_incl_gst"] or 0),
+            "gst_rate": float(sm["gst_rate"] or 0),
+            "type": sm["stock_type"],
+            "unit": sm["stock_unit"],
+            "area_per_sheet": float(sm.get("area_per_sheet") or 0),
+            "roll_width_m": float(st.roll_width_m or 0),
+            "roll_width_ft": float(sm.get("roll_width_ft") or 0),
+        })
+    return out
 
 
 def convert_consumption_to_stock_units(item: StockItem, qty: float, unit: str, roll_gap_inches: float = 0.0) -> float:
@@ -236,12 +267,48 @@ def convert_consumption_to_stock_units(item: StockItem, qty: float, unit: str, r
     return float(round2(required))
 
 
+def _pick_best_width_roll(candidates, w_ft: float, h_ft: float):
+    """Selects the tightest in-stock roll width that fits (W x H) with minimum trim waste."""
+    if not candidates:
+        return None
+    if len(candidates) == 1:
+        return candidates[0]
+
+    with_bal = [c for c in candidates if get_stock_item_metrics(c)["balance"] > 0]
+    pool = with_bal or candidates
+    if not w_ft and not h_ft:
+        return pool[0]
+
+    # Classify fit: exact width (rw == w_ft) -> next larger fitting (rw >= w_ft) -> rotatable (rw >= h_ft) -> largest
+    scored = []
+    for st in pool:
+        rw_ft = round(float(st.roll_width_m or 0) * 3.28084, 2) if (st.roll_width_m or 0) > 0 else 0.0
+        if rw_ft <= 0:
+            scored.append((2, 999.0, st.id, st))
+        elif abs(rw_ft - w_ft) <= 0.05:
+            scored.append((0, 0.0, st.id, st))
+        elif rw_ft > w_ft:
+            scored.append((1, rw_ft - w_ft, st.id, st))
+        elif h_ft > 0 and rw_ft >= h_ft:
+            scored.append((2, rw_ft - h_ft, st.id, st))
+        else:
+            scored.append((3, -rw_ft, st.id, st))
+    scored.sort(key=lambda x: (x[0], x[1], x[2]))
+    return scored[0][3]
+
+
 def _resolve_stock_item_for_flex(fi: FlexOrderItem, co: str):
-    """Finds the physical Roll StockItem for a Flex order line (explicit selection -> mapping -> smart keyword match)."""
+    """Finds the best physical Roll/Sheet StockItem for a Flex order line (explicit selection -> mapping -> size-aware match)."""
     if getattr(fi, "stock_item_id", None):
         st = db.session.get(StockItem, fi.stock_item_id)
         if st and st.is_active:
             return st
+
+    u = (fi.unit or "ft").strip().lower()
+    w = float(fi.width or 0)
+    h = float(fi.height or 0)
+    w_ft = w / 12.0 if u in ("in", "inch", "inches") else (w / 30.48 if u in ("cm", "centimeter", "centimeters") else w)
+    h_ft = h / 12.0 if u in ("in", "inch", "inches") else (h / 30.48 if u in ("cm", "centimeter", "centimeters") else h)
 
     m_name = (fi.media_name or "").strip().lower()
     if m_name:
@@ -254,32 +321,112 @@ def _resolve_stock_item_for_flex(fi: FlexOrderItem, co: str):
                 db.func.lower(RollMediaMapping.media_name) == m_name
             ).first()
         if mapping and mapping.stock_item and mapping.stock_item.is_active:
-            return mapping.stock_item
+            mapped_st = mapping.stock_item
+            mapped_rw = round(float(mapped_st.roll_width_m or 0) * 3.28084, 2) if (mapped_st.roll_width_m or 0) > 0 else 0.0
+            if mapped_rw <= 0 or (w_ft <= mapped_rw or h_ft <= mapped_rw):
+                return mapped_st
 
-        # Fallback: match active StockItem by token overlap (e.g. "Star Flex (340 GSM)" <-> "Star Flex Roll 340 GSM")
-        active_rolls = StockItem.query.filter_by(is_active=True).all()
-        tokens = [t for t in m_name.replace("(", " ").replace(")", " ").split() if len(t) >= 3 and t not in ("gsm", "flex", "roll", "print")]
-        best_roll = None
+        active_rolls = StockItem.query.filter_by(is_active=True).order_by(StockItem.id.asc()).all()
+        clean_media = m_name.replace("(", " ").replace(")", " ")
+        tokens = [t for t in clean_media.split() if len(t) >= 3 and t not in ("gsm", "print", "printing", "media", "sqft", "sq.ft")]
+        exact_matches = [st for st in active_rolls if m_name in (st.name or "").lower() or (st.name or "").lower() in m_name]
+        if exact_matches:
+            return _pick_best_width_roll(exact_matches, w_ft, h_ft)
+
+        token_matches = []
         best_score = 0
         for st in active_rolls:
             st_lower = (st.name or "").lower()
-            if m_name in st_lower or st_lower in m_name:
-                return st
             score = sum(1 for t in tokens if t in st_lower)
             if score > best_score:
                 best_score = score
-                best_roll = st
-        if best_roll and best_score > 0:
-            return best_roll
-        # Single sqft flex roll fallback
-        sqft_rolls = [st for st in active_rolls if (st.unit or "").lower() == "sqft" and "flex" in (st.category or st.name or "").lower()]
+                token_matches = [st]
+            elif score > 0 and score == best_score:
+                token_matches.append(st)
+        if token_matches and best_score > 0:
+            return _pick_best_width_roll(token_matches, w_ft, h_ft)
+
+        sqft_rolls = [st for st in active_rolls if infer_stock_type(st) == "Roll" and "vinyl" not in (st.name or "").lower()]
         if len(sqft_rolls) == 1:
             return sqft_rolls[0]
+        if any(k in m_name for k in ("flex", "regular", "hoarding", "banner", "frontlit")) and sqft_rolls:
+            normal_rolls = [r for r in sqft_rolls if "normal" in (r.name or "").lower()]
+            return _pick_best_width_roll(normal_rolls or sqft_rolls, w_ft, h_ft)
+        if ("vinyl" in m_name or "sunboard" in m_name):
+            v_rolls = [st for st in active_rolls if "vinyl" in (st.name or "").lower()]
+            if v_rolls:
+                return _pick_best_width_roll(v_rolls, w_ft, h_ft)
     return None
+
+
+def sync_physical_rolls_remaining(stock_item_id: int):
+    """Keeps PhysicalRoll.remaining_length_m synced FIFO with recorded stock consumption."""
+    if not stock_item_id:
+        return
+    st = db.session.get(StockItem, stock_item_id)
+    if not st:
+        return
+    rolls = PhysicalRoll.query.filter_by(stock_item_id=stock_item_id).order_by(
+        PhysicalRoll.received_date.asc(), PhysicalRoll.id.asc()
+    ).all()
+    if not rolls:
+        return
+
+    txns = StockTransaction.query.filter_by(stock_item_id=stock_item_id).all()
+    canon_unit = get_canonical_stock_unit(st).lower()
+    rw_m = to_dec(getattr(st, "roll_width_m", 0) or 1)
+    if rw_m <= D_ZERO:
+        rw_m = Decimal("1")
+
+    total_out_sqft = D_ZERO
+    for t in txns:
+        q = to_dec(t.quantity or 0)
+        is_out = t.txn_type == "OUT" or (t.txn_type == "ADJUST" and q < D_ZERO)
+        if not is_out:
+            continue
+        q_abs = abs(q)
+        if canon_unit == "meter":
+            total_out_sqft += q_abs * rw_m * Decimal("3.28084")
+        else:
+            total_out_sqft += q_abs
+
+    # Opening stock before PhysicalRolls covers initial consumption first
+    total_roll_area = sum((max(D_ZERO, to_dec(r.area_sqft or 0)) for r in rolls), D_ZERO)
+    total_in_non_roll = D_ZERO
+    for t in txns:
+        if t.txn_type == "IN" and t.source != "PURCHASE_ROLL_BILL":
+            q_in = max(D_ZERO, to_dec(t.quantity or 0))
+            if canon_unit == "meter":
+                total_in_non_roll += q_in * rw_m * Decimal("3.28084")
+            else:
+                total_in_non_roll += q_in
+    op_sqft = max(D_ZERO, to_dec(st.opening_qty or 0))
+    if canon_unit == "meter":
+        op_sqft = op_sqft * rw_m * Decimal("3.28084")
+    non_roll_buffer = op_sqft + total_in_non_roll
+    rem_to_deduct = max(D_ZERO, total_out_sqft - non_roll_buffer)
+    # If shop tracks rolls directly without separate opening buffer, deduct against physical rolls when buffer is 0 or exhausted
+    if rem_to_deduct == D_ZERO and non_roll_buffer <= D_ZERO and total_roll_area > D_ZERO:
+        rem_to_deduct = total_out_sqft
+
+    for pr in rolls:
+        area = max(D_ZERO, to_dec(pr.area_sqft or 0))
+        orig_len = max(D_ZERO, to_dec(pr.original_length_m or 0))
+        if area <= D_ZERO or orig_len <= D_ZERO:
+            continue
+        used = min(area, rem_to_deduct)
+        rem_area = max(D_ZERO, area - used)
+        rem_to_deduct = max(D_ZERO, rem_to_deduct - used)
+        pr.remaining_length_m = float(round2(orig_len * (rem_area / area)))
 
 
 def auto_consume_roll_stock(order: Order):
     """Auto-consumes mapped Flex media rolls (+ roll cutting gap) on order save and computes media_cost & printing_cost."""
+    old_txns = StockTransaction.query.filter(
+        StockTransaction.ref_id == order.id,
+        StockTransaction.source.in_(["ORDER_AUTO", "WALKIN_RETAIL"])
+    ).all()
+    affected_stock_ids = {t.stock_item_id for t in old_txns if t.stock_item_id}
     StockTransaction.query.filter(
         StockTransaction.ref_id == order.id,
         StockTransaction.source.in_(["ORDER_AUTO", "WALKIN_RETAIL"])
@@ -291,6 +438,8 @@ def auto_consume_roll_stock(order: Order):
     ink_cost_per_sqft = to_dec(book.get("ink_cost_per_sqft", 0))
 
     total_media_cost = D_ZERO
+    total_media_gst = D_ZERO
+    total_gap_cost = D_ZERO
     total_printed_sqft = D_ZERO
     costing_complete = True
 
@@ -301,38 +450,73 @@ def auto_consume_roll_stock(order: Order):
         st = _resolve_stock_item_for_flex(fi, co)
         if st:
             fi.stock_item_id = st.id
+            affected_stock_ids.add(st.id)
             metrics = get_stock_item_metrics(st)
             unit_cost = to_dec(metrics["weighted_avg_cost"])
-            consumed = calc_roll_consumption_sqft(
-                fi.width, fi.height, fi.unit, fi.quantity, st.roll_gap_inches or 0
+            gst_pct = to_dec(metrics.get("gst_rate", 18.0))
+            stype = metrics["stock_type"]
+            canon_unit = metrics["stock_unit"].lower()
+            rw_ft = metrics.get("roll_width_ft", 0.0) if stype == "Roll" else 0.0
+            brk = calc_roll_consumption_breakdown(
+                fi.width, fi.height, fi.unit, fi.quantity,
+                roll_gap_inches=(st.roll_gap_inches or 0) if stype == "Roll" else 0,
+                roll_width_ft=rw_ft
             )
-            cost_amt = round2(consumed * unit_cost)
-            total_media_cost += cost_amt
+            consumed_sqft = brk["total_consumed_sqft"]
+            waste_sqft = brk["total_waste_sqft"] if stype == "Roll" else D_ZERO
+            if stype == "Sheet":
+                sheet_area = to_dec(metrics.get("area_per_sheet") or 0)
+                deduct_qty = round2(consumed_sqft / sheet_area) if sheet_area > D_ZERO else round2(fi.quantity or 1)
+                gap_cost_row = D_ZERO
+            elif stype == "Roll" and canon_unit == "meter":
+                rw_m = to_dec(getattr(st, "roll_width_m", 0) or 1)
+                if rw_m <= D_ZERO:
+                    rw_m = Decimal("1")
+                deduct_qty = round2(consumed_sqft / (rw_m * Decimal("3.28084")))
+                gap_qty_m = round2(waste_sqft / (rw_m * Decimal("3.28084")))
+                gap_cost_row = round2(gap_qty_m * unit_cost)
+            else:
+                deduct_qty = round2(consumed_sqft)
+                gap_cost_row = round2(waste_sqft * unit_cost)
 
+            cost_amt = round2(deduct_qty * unit_cost)
+            gst_amt_row = round2(cost_amt * gst_pct / Decimal("100"))
+            total_media_cost += cost_amt
+            total_media_gst += gst_amt_row
+            total_gap_cost += gap_cost_row
+
+            waste_note = f", waste/gap {float(round2(waste_sqft)):g} sqft" if waste_sqft > D_ZERO else ""
             txn = StockTransaction(
                 company_id=st.company_id or co,
                 stock_item_id=st.id,
                 txn_type="OUT",
-                quantity=float(round2(consumed)),
+                quantity=float(deduct_qty),
                 unit_cost=float(round2(unit_cost)),
                 cost_amount=float(cost_amt),
                 source="ORDER_AUTO",
                 ref_id=order.id,
                 ref_no=order.job_number,
-                consumption_qty=float(round2(fi.total_sqft)),
+                consumption_qty=float(round2(consumed_sqft)),
                 consumption_unit="Sq.ft.",
-                notes=f"Auto roll usage for {order.job_number} ({fi.media_name}, gap {st.roll_gap_inches or 0}in)",
+                notes=f"Auto stock deduction for {order.job_number} ({fi.media_name} -> {st.name}{waste_note})",
                 txn_date=order.order_date.date() if order.order_date else date.today()
             )
             db.session.add(txn)
         else:
             costing_complete = False
 
+    db.session.flush()
+    for sid in affected_stock_ids:
+        sync_physical_rolls_remaining(sid)
+
     printing_cost = round2(total_printed_sqft * print_cost_per_sqft)
     ink_cost = round2(total_printed_sqft * ink_cost_per_sqft)
     total_cost = round2(total_media_cost + printing_cost + ink_cost)
 
     order.media_cost = float(round2(total_media_cost))
+    order.media_gst_cost = float(round2(total_media_gst))
+    order.gap_cost = float(round2(total_gap_cost))
+    order.ink_cost = float(ink_cost)
     order.printing_cost = float(printing_cost)
     order.total_cost = float(total_cost)
     order.costing_complete = costing_complete
@@ -764,10 +948,18 @@ def void_cancel_order(order_id: int):
                 cust.opening_advance_used = float(round2(max(D_ZERO, to_dec(cust.opening_advance_used or 0) - amt)))
         db.session.delete(a)
 
+    old_stock_txns = StockTransaction.query.filter(
+        StockTransaction.ref_id == order.id,
+        StockTransaction.source.in_(["ORDER_AUTO", "WALKIN_RETAIL"])
+    ).all()
+    affected_stock_ids = {t.stock_item_id for t in old_stock_txns if t.stock_item_id}
     StockTransaction.query.filter(
         StockTransaction.ref_id == order.id,
         StockTransaction.source.in_(["ORDER_AUTO", "WALKIN_RETAIL"])
     ).delete(synchronize_session=False)
+    db.session.flush()
+    for sid in affected_stock_ids:
+        sync_physical_rolls_remaining(sid)
 
     cw_entries = CreditWorkEntry.query.filter_by(billed_order_id=order.id).all()
     for cw in cw_entries:

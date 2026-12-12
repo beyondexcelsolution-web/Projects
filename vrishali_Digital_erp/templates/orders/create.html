@@ -259,7 +259,14 @@
                     <input type="number" step="0.01" name="deposit_adjusted" id="calc_deposit_adjusted" value="0.00" oninput="recalculateBalance()" class="w-24 text-right px-2 py-0.5 bg-white border border-emerald-300 rounded font-black text-emerald-800 outline-none">
                 </div>
                 <div id="split_receipts_container" class="space-y-1.5 hidden"></div>
+                {% endif %}
 
+                <!-- Live Costing & Margin Check Bar (Admin Only) -->
+                {% if current_user.role == 'ADMIN' %}
+                <div id="calc_costing_strip" class="hidden px-2.5 py-1.5 rounded-xl border text-[10px] font-bold flex flex-wrap items-center justify-between gap-2"></div>
+                {% endif %}
+
+                {% if not edit_order %}
                 <div class="grid grid-cols-2 gap-2.5">
                     <button type="submit" onclick="document.getElementById('save_and_print').value='0'" class="py-2.5 bg-gradient-to-r from-pink-600 via-rose-600 to-indigo-600 hover:from-pink-700 hover:to-indigo-700 text-white font-extrabold text-xs rounded-xl shadow-md transition flex items-center justify-center space-x-2">
                         <i class="fa-solid fa-cloud-arrow-up"></i><span>Save Order / Invoice</span>
@@ -302,8 +309,10 @@
     let currentCustomerAdvance = 0.0;
     const COMPANY_BOOK_STATE = "{{ (book_profile.state or '') | e }}";
     const DEFAULT_GST_RATE = {{ book_profile.default_gst_rate or 18 }};
+    const SHOP_PRINT_COST = {{ book_profile.printing_cost_per_sqft or 0 }};
+    const SHOP_INK_COST = {{ book_profile.ink_cost_per_sqft or 0 }};
     const PRELOAD_DATA = {{ preload_json | safe if preload_json else 'null' }};
     const PRELOAD_CUSTOMER_ID = {{ (edit_order.customer_id if edit_order else preload_customer_id) or 'null' }};
 </script>
-<script src="{{ url_for('static', filename='js/order_calculator.js') }}"></script>
+<script src="{{ url_for('static', filename='js/order_calculator.js') }}?v={{ app_version }}"></script>
 {% endblock %}

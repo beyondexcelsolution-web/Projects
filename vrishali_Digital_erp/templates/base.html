@@ -91,6 +91,12 @@
                         <a href="{{ url_for('new_order') }}" class="inline-flex items-center px-3.5 py-2 bg-gradient-to-r from-pink-600 via-rose-600 to-indigo-600 hover:from-pink-700 hover:to-indigo-700 text-white text-xs font-bold rounded-xl shadow-md shadow-pink-500/20 transition transform active:scale-95">
                             <i class="fa-solid fa-plus-circle mr-1.5"></i> New Invoice
                         </a>
+
+                        {% if low_stock_count and low_stock_count > 0 %}
+                        <a href="{{ url_for('extra.stock_page') }}" class="hidden md:inline-flex items-center px-2.5 py-1.5 rounded-xl bg-rose-100 hover:bg-rose-200 border border-rose-300 text-rose-800 text-[11px] font-extrabold animate-pulse transition" title="Low Stock Items Need Reorder">
+                            <i class="fa-solid fa-triangle-exclamation mr-1 text-rose-600"></i>{{ low_stock_count }} Low Stock
+                        </a>
+                        {% endif %}
                     {% endif %}
 
                     <!-- 15-Day Trial Badge -->
@@ -209,8 +215,11 @@
                     </a>
                     {% endif %}
                     {% if has_perm('stock') %}
-                    <a href="{{ url_for('extra.stock_page') }}" class="flex items-center px-3 py-2 rounded-xl transition {% if 'stock' in ep %}bg-gradient-to-r from-blue-600 to-indigo-600 text-white font-extrabold shadow-md{% else %}text-slate-200 hover:bg-white/10 hover:text-white{% endif %}">
-                        <i class="fa-solid fa-boxes-stacked w-5 text-orange-400"></i> Stock & Roll Master
+                    <a href="{{ url_for('extra.stock_page') }}" class="flex items-center justify-between px-3 py-2 rounded-xl transition {% if 'stock' in ep %}bg-gradient-to-r from-blue-600 to-indigo-600 text-white font-extrabold shadow-md{% else %}text-slate-200 hover:bg-white/10 hover:text-white{% endif %}">
+                        <span><i class="fa-solid fa-boxes-stacked w-5 text-orange-400"></i> Stock &amp; Roll Master</span>
+                        {% if low_stock_count and low_stock_count > 0 %}
+                        <span class="px-1.5 py-0.5 rounded-full bg-rose-500 text-white text-[9px] font-black">{{ low_stock_count }} LOW</span>
+                        {% endif %}
                     </a>
                     {% endif %}
                     {% if has_perm('machine') %}
@@ -443,7 +452,7 @@
                 gst_treatment: document.getElementById('wk_gst_treatment').value,
                 gst_kind: document.getElementById('wk_gst_kind').value,
                 payment_mode: document.getElementById('wk_mode').value,
-                payment_ref: document.getElementById('wk_ref').value,
+                reference_no: document.getElementById('wk_ref').value,
                 stock_item_id: document.getElementById('wk_stock_id').value || null,
                 stock_qty: document.getElementById('wk_stock_qty').value || 0
             };
@@ -510,7 +519,7 @@
                 .catch(err => alert('WhatsApp PDF error: ' + err));
         }
     </script>
-    <script src="{{ url_for('static', filename='js/table_tools.js') }}"></script>
+    <script src="{{ url_for('static', filename='js/table_tools.js') }}?v={{ app_version }}"></script>
     {% block extra_js %}{% endblock %}
 </body>
 </html>
