@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'package:http/http.dart' as http;
 import 'package:intl/intl.dart';
@@ -51,6 +52,10 @@ class FirebaseSyncService {
   static const _kLast = 'fb_sync_last';
 
   static bool _syncing = false;
+  static bool _pendingRerun = false;
+  static int _lastKnownRemoteRev = 0;
+  static bool _watcherRunning = false;
+  static http.Client? _sseClient;
 
   static Future<FirebaseSyncSettings> loadSettings() async {
     final p = await SharedPreferences.getInstance();
@@ -135,6 +140,7 @@ class FirebaseSyncService {
       return SyncResult(success: false, message: 'Firebase Database URL is not set.');
     }
     if (_syncing) {
+      _pendingRerun = true;
       return SyncResult(success: false, message: 'Sync already running.');
     }
     _syncing = true;
@@ -147,6 +153,8 @@ class FirebaseSyncService {
 
       final decoded = jsonDecode(res.body);
       final Map<String, dynamic> remote = decoded is Map<String, dynamic> ? decoded : {};
+      final remoteRev = _i(remote['_last_sync_ms'], 0);
+      if (remoteRev > 0) _lastKnownRemoteRev = remoteRev;
       final Map<String, dynamic> remoteDeleted =
           remote['deleted'] is Map<String, dynamic> ? remote['deleted'] as Map<String, dynamic> : {};
 
@@ -532,7 +540,8 @@ class FirebaseSyncService {
       }
 
       if (patchPayload.isNotEmpty) {
-        patchPayload['_last_sync_ms'] = DateTime.now().millisecondsSinceEpoch;
+        final newRevMs = DateTime.now().millisecondsSinceEpoch;
+        patchPayload['_last_sync_ms'] = newRevMs;
         final pRes = await http
             .patch(
               _endpoint(cfg),
@@ -543,6 +552,7 @@ class FirebaseSyncService {
         if (pRes.statusCode != 200 && pRes.statusCode != 204) {
           return SyncResult(success: false, message: 'Firebase PATCH failed (${pRes.statusCode})');
         }
+        _lastKnownRemoteRev = newRevMs;
       }
 
       final nowStr = DateFormat('dd-MMM-yyyy hh:mm a').format(DateTime.now());
@@ -558,6 +568,10 @@ class FirebaseSyncService {
       return SyncResult(success: false, message: 'Sync error: $e');
     } finally {
       _syncing = false;
+      if (_pendingRerun) {
+        _pendingRerun = false;
+        Future.delayed(const Duration(milliseconds: 150), () => syncNow());
+      }
     }
   }
 
@@ -620,7 +634,85 @@ class FirebaseSyncService {
   static Future<void> triggerBackgroundSync() async {
     final cfg = await loadSettings();
     if (cfg.isConfigured && cfg.autoSync) {
-      syncNow();
+      if (_syncing) {
+        _pendingRerun = true;
+      } else {
+        syncNow();
+      }
+    }
+  }
+
+  static void startLiveWatcher({
+    required void Function(SyncResult res) onRemoteDataApplied,
+  }) {
+    if (_watcherRunning) return;
+    _watcherRunning = true;
+    _runLiveWatcherLoop(onRemoteDataApplied);
+  }
+
+  static void stopLiveWatcher() {
+    _watcherRunning = false;
+    _sseClient?.close();
+    _sseClient = null;
+  }
+
+  static Future<void> _runLiveWatcherLoop(
+    void Function(SyncResult res) onRemoteDataApplied,
+  ) async {
+    while (_watcherRunning) {
+      try {
+        final cfg = await loadSettings();
+        if (!cfg.isConfigured || !cfg.autoSync) {
+          await Future.delayed(const Duration(seconds: 5));
+          continue;
+        }
+        final client = http.Client();
+        _sseClient = client;
+        try {
+          final req = http.Request('GET', _endpoint(cfg, '_last_sync_ms'));
+          req.headers['Accept'] = 'text/event-stream';
+          final resp = await client.send(req).timeout(const Duration(seconds: 15));
+          if (resp.statusCode != 200) {
+            await Future.delayed(const Duration(seconds: 5));
+            continue;
+          }
+          var eventName = '';
+          await for (final line in resp.stream
+              .transform(utf8.decoder)
+              .transform(const LineSplitter())
+              .timeout(const Duration(seconds: 45))) {
+            if (!_watcherRunning) break;
+            final s = line.trim();
+            if (s.isEmpty) continue;
+            if (s.startsWith('event:')) {
+              eventName = s.substring(6).trim();
+            } else if (s.startsWith('data:') && (eventName == 'put' || eventName == 'patch')) {
+              final raw = s.substring(5).trim();
+              if (raw == 'null') continue;
+              int remRev = 0;
+              try {
+                final decoded = jsonDecode(raw);
+                if (decoded is Map && decoded['data'] != null) {
+                  remRev = _i(decoded['data'], 0);
+                }
+              } catch (_) {}
+              final curCfg = await loadSettings();
+              if (remRev > 0 && curCfg.autoSync && remRev != _lastKnownRemoteRev) {
+                await Future.delayed(const Duration(milliseconds: 200));
+                final syncRes = await syncNow();
+                if (syncRes.success && (syncRes.pulled > 0 || syncRes.deleted > 0)) {
+                  onRemoteDataApplied(syncRes);
+                }
+              }
+            }
+          }
+        } finally {
+          client.close();
+          if (_sseClient == client) _sseClient = null;
+        }
+      } catch (_) {
+        await Future.delayed(const Duration(seconds: 3));
+      }
     }
   }
 

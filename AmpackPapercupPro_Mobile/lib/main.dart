@@ -58,7 +58,7 @@ class HomeShell extends StatefulWidget {
   State<HomeShell> createState() => _HomeShellState();
 }
 
-class _HomeShellState extends State<HomeShell> {
+class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
   int _currentIndex = 0;
   TrialStatus? _trial;
   bool _syncingNow = false;
@@ -75,7 +75,32 @@ class _HomeShellState extends State<HomeShell> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _initStartup();
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    FirebaseSyncService.stopLiveWatcher();
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      _syncQuietlyAndRefresh();
+    }
+  }
+
+  Future<void> _syncQuietlyAndRefresh() async {
+    final cfg = await FirebaseSyncService.loadSettings();
+    if (cfg.isConfigured && cfg.autoSync) {
+      final res = await FirebaseSyncService.syncNow();
+      if (res.success && (res.pulled > 0 || res.deleted > 0)) {
+        await _refreshAllScreens();
+      }
+    }
   }
 
   Future<void> _initStartup() async {
@@ -87,13 +112,22 @@ class _HomeShellState extends State<HomeShell> {
       _savedCount = saved.length;
     });
     // Auto-pull latest Cloud changes in background on open if configured
-    final cfg = await FirebaseSyncService.loadSettings();
-    if (cfg.isConfigured && cfg.autoSync) {
-      final res = await FirebaseSyncService.syncNow();
-      if (res.success && (res.pulled > 0 || res.deleted > 0)) {
-        _refreshAllScreens();
-      }
-    }
+    await _syncQuietlyAndRefresh();
+
+    // Start persistent real-time SSE listener so Laptop edits appear instantly without manual refresh
+    FirebaseSyncService.startLiveWatcher(
+      onRemoteDataApplied: (res) async {
+        await _refreshAllScreens();
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Synced live from Laptop!'),
+            duration: Duration(seconds: 2),
+          ),
+        );
+      },
+    );
+
     // Check for Mobile APK updates quietly
     final upd = await AppUpdaterService.checkForUpdate();
     if (mounted && upd.updateAvailable) {

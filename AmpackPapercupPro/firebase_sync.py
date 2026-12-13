@@ -12,7 +12,11 @@ _sync_lock = threading.Lock()
 _sync_status = {
     "syncing": False,
     "last_error": "",
-    "last_result": ""
+    "last_result": "",
+    "data_version": 0,
+    "last_known_remote_ms": 0,
+    "pending_rerun": False,
+    "watcher_started": False,
 }
 
 
@@ -158,6 +162,7 @@ def sync_now(db_path: str):
         return False, "Firebase URL is not configured yet.", {}
 
     if not _sync_lock.acquire(blocking=False):
+        _sync_status["pending_rerun"] = True
         return False, "Sync already in progress.", {}
 
     _sync_status["syncing"] = True
@@ -175,6 +180,13 @@ def sync_now(db_path: str):
         remote = res.json()
         if not isinstance(remote, dict):
             remote = {}
+
+        try:
+            remote_rev_ms = int(remote.get("_last_sync_ms") or 0)
+        except Exception:
+            remote_rev_ms = 0
+        if remote_rev_ms > 0:
+            _sync_status["last_known_remote_ms"] = remote_rev_ms
 
         remote_deleted = remote.get("deleted") or {}
         if not isinstance(remote_deleted, dict):
@@ -378,12 +390,17 @@ def sync_now(db_path: str):
         conn.close()
 
         if patch_payload:
-            patch_payload["_last_sync_ms"] = int(time.time() * 1000)
+            new_rev_ms = int(time.time() * 1000)
+            patch_payload["_last_sync_ms"] = new_rev_ms
             p_res = requests.patch(_rtdb_endpoint(cfg), json=patch_payload, timeout=15)
             if p_res.status_code not in (200, 204):
                 err_msg = f"Firebase PATCH failed ({p_res.status_code}): {p_res.text[:150]}"
                 _sync_status["last_error"] = err_msg
                 return False, err_msg, stats
+            _sync_status["last_known_remote_ms"] = new_rev_ms
+
+        if stats["pulled"] > 0 or stats["deleted"] > 0:
+            _sync_status["data_version"] += 1
 
         now_str = datetime.now().strftime("%d-%b-%Y %I:%M %p")
         save_firebase_settings({"last_sync_at": now_str})
@@ -396,7 +413,11 @@ def sync_now(db_path: str):
         return False, f"Sync failed: {e}", {}
     finally:
         _sync_status["syncing"] = False
+        rerun = bool(_sync_status.get("pending_rerun"))
+        _sync_status["pending_rerun"] = False
         _sync_lock.release()
+        if rerun:
+            threading.Thread(target=sync_now, args=(db_path,), daemon=True).start()
 
 
 def _sync_table(conn, table, remote_node, local_deleted, remote_deleted, patch_payload, export_fn, upsert_fn):
@@ -595,4 +616,75 @@ def _upsert_saved_costing(conn, r, loc_id, cup_map):
 def trigger_async_sync(db_path: str):
     cfg = load_firebase_settings()
     if cfg.get("firebase_url") and cfg.get("auto_sync", True):
-        threading.Thread(target=sync_now, args=(db_path,), daemon=True).start()
+        if _sync_status.get("syncing"):
+            _sync_status["pending_rerun"] = True
+        else:
+            threading.Thread(target=sync_now, args=(db_path,), daemon=True).start()
+
+
+def get_live_status():
+    cfg = load_firebase_settings()
+    return {
+        "success": True,
+        "data_version": int(_sync_status.get("data_version") or 0),
+        "syncing": bool(_sync_status.get("syncing")),
+        "last_sync_at": cfg.get("last_sync_at") or "",
+        "last_result": _sync_status.get("last_result") or "",
+    }
+
+
+def _live_watcher_loop(db_path: str):
+    while True:
+        try:
+            cfg = load_firebase_settings()
+            fb_url = (cfg.get("firebase_url") or "").strip()
+            if not fb_url or not cfg.get("auto_sync", True):
+                time.sleep(5)
+                continue
+
+            url = _rtdb_endpoint(cfg, "_last_sync_ms")
+            with requests.get(
+                url,
+                headers={"Accept": "text/event-stream"},
+                stream=True,
+                timeout=(10, 45),
+            ) as res:
+                if res.status_code != 200:
+                    time.sleep(5)
+                    continue
+                event_name = ""
+                for line in res.iter_lines(chunk_size=1, decode_unicode=True):
+                    if line is None:
+                        continue
+                    s = line.strip()
+                    if not s:
+                        continue
+                    if s.startswith("event:"):
+                        event_name = s[6:].strip()
+                    elif s.startswith("data:") and event_name in ("put", "patch"):
+                        raw = s[5:].strip()
+                        if raw == "null":
+                            continue
+                        try:
+                            payload = json.loads(raw)
+                            val = payload.get("data") if isinstance(payload, dict) else None
+                            rem_rev = int(val or 0) if val is not None else 0
+                        except Exception:
+                            rem_rev = 0
+                        cur_cfg = load_firebase_settings()
+                        if (
+                            rem_rev > 0
+                            and cur_cfg.get("auto_sync", True)
+                            and rem_rev != int(_sync_status.get("last_known_remote_ms") or 0)
+                        ):
+                            time.sleep(0.2)
+                            sync_now(db_path)
+        except Exception:
+            time.sleep(3)
+
+
+def ensure_live_watcher(db_path: str):
+    if _sync_status.get("watcher_started"):
+        return
+    _sync_status["watcher_started"] = True
+    threading.Thread(target=_live_watcher_loop, args=(db_path,), daemon=True).start()

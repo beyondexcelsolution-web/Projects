@@ -7,7 +7,7 @@ import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'db_helper.dart';
 
-const String kMobileAppVersion = '1.1.6';
+const String kMobileAppVersion = '1.1.7';
 const String kGithubReleasesApi =
     'https://api.github.com/repos/beyondexcelsolution-web/Projects/releases?per_page=15';
 

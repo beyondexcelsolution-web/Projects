@@ -165,6 +165,7 @@ def test_firebase_two_way_merge_mocked():
         mock_get = MagicMock(status_code=200)
         mock_get.json.return_value = remote_snapshot
         mock_patch = MagicMock(status_code=200)
+        before_ver = firebase_sync.get_live_status()['data_version']
         with patch('firebase_sync.requests.get', return_value=mock_get), \
              patch('firebase_sync.requests.patch', return_value=mock_patch) as p_call:
             ok, msg, stats = firebase_sync.sync_now(tmp_db)
@@ -172,6 +173,8 @@ def test_firebase_two_way_merge_mocked():
             assert stats['pulled'] >= 1
             assert stats['pushed'] >= 1
             assert p_call.called
+        after_ver = firebase_sync.get_live_status()['data_version']
+        assert after_ver > before_ver
 
         conn2 = sqlite3.connect(tmp_db)
         names = [r[0] for r in conn2.execute("SELECT name FROM paper_masters").fetchall()]

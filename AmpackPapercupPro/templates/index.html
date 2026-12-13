@@ -4168,6 +4168,62 @@
                 } catch (e) {}
             })();
 
+            // Live 2-way Cloud sync listener (pushes Mobile changes live without manual refresh/restart)
+            let lastLiveDataVersion = null;
+            let livePollBusy = false;
+            const refreshUiFromLiveSync = async () => {
+                await loadMasters();
+                if (typeof loadSavedCostings === 'function' && activeTabId === 'savedCostingsTab') {
+                    await loadSavedCostings();
+                } else if (typeof loadAndRenderPriceList === 'function' && activeTabId === 'priceListTab') {
+                    await loadAndRenderPriceList();
+                } else if (activeTabId === 'paperMasterTab') {
+                    renderPaperMasterTable();
+                } else if (activeTabId === 'cupMasterTab') {
+                    renderCupMasterTable();
+                } else if (activeTabId === 'polybagMasterTab') {
+                    renderPolybagMasterTable();
+                } else if (activeTabId === 'cartonMasterTab') {
+                    renderCartonMasterTable();
+                } else if (activeTabId === 'updatesBackupTab') {
+                    loadFirebaseSyncStatus();
+                } else if (activeTabId === 'dashboardTab' && !activeSavedCostingId) {
+                    const activeEl = document.activeElement;
+                    const isTyping = activeEl && (activeEl.tagName === 'INPUT' || activeEl.tagName === 'TEXTAREA');
+                    if (!isTyping) {
+                        if (currentSizeData && allSizes.some(s => s.id === currentSizeData.id)) {
+                            await loadSize(currentSizeData.id);
+                        } else if (allSizes.length > 0) {
+                            await loadSize(allSizes[0].id);
+                        }
+                    }
+                }
+                showToast('Synced live from Mobile!');
+            };
+
+            setInterval(async () => {
+                if (livePollBusy) return;
+                livePollBusy = true;
+                try {
+                    const res = await fetch('/api/sync/firebase/live-tick');
+                    const d = await res.json();
+                    if (!d || !d.success) return;
+                    if (d.last_sync_at) {
+                        const lastEl = document.getElementById('fbLastSyncText');
+                        if (lastEl) lastEl.innerText = `Last Sync: ${d.last_sync_at}`;
+                    }
+                    if (lastLiveDataVersion === null) {
+                        lastLiveDataVersion = d.data_version;
+                    } else if (d.data_version > lastLiveDataVersion) {
+                        lastLiveDataVersion = d.data_version;
+                        await refreshUiFromLiveSync();
+                    }
+                } catch (e) {
+                } finally {
+                    livePollBusy = false;
+                }
+            }, 1500);
+
             // Desktop Application Heartbeat (keeps server alive)
             const sendHeartbeat = () => {
                 fetch('/api/heartbeat', { method: 'POST' }).catch(() => {});
