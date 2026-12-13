@@ -12,6 +12,7 @@ import '../services/scanner_feedback_service.dart';
 import '../services/printer_service.dart';
 import '../widgets/bluetooth_printer_picker.dart';
 import '../widgets/pc_printer_dialog.dart';
+import '../widgets/hold_to_scan_button.dart';
 import 'receipt_screen.dart';
 import 'app_update_screen.dart';
 import 'login_screen.dart';
@@ -50,7 +51,7 @@ class _PosBillingScreenState extends State<PosBillingScreen> {
 
   final List<InvoiceItem> _cartItems = [];
   bool _isCameraActive = true;
-  bool _isUserScannerLocked = false; // Manual Lock/Unlock toggle so idle table products never scan unintentionally
+  bool _isScanHeld = false; // Trigger button state: only scans while pressed by thumb
   bool _isTorchOn = false;
   DateTime _lastScannedTime = DateTime.fromMillisecondsSinceEpoch(0);
   bool _isScanLocked = false;
@@ -1983,7 +1984,7 @@ class _PosBillingScreenState extends State<PosBillingScreen> {
       ),
       body: Column(
         children: [
-          // 1. Camera Barcode Scanner Viewport (with Lock/Unlock Toggle + Center scanWindow)
+          // 1. Camera Barcode Scanner Viewport (Only scans while bottom thumb Scan button is held)
           if (_isCameraActive)
             SizedBox(
               height: 165,
@@ -2026,10 +2027,10 @@ class _PosBillingScreenState extends State<PosBillingScreen> {
                           );
                         },
                         onDetect: (capture) {
-                          if (_isUserScannerLocked ||
+                          if (!_isScanHeld ||
                               _isScanLocked ||
-                              DateTime.now().difference(_lastScannedTime).inMilliseconds < 2000) {
-                            return; // Ignore when locked or within 2-second buffer
+                              DateTime.now().difference(_lastScannedTime).inMilliseconds < 1200) {
+                            return; // Scans strictly while user presses bottom Scan button
                           }
                           final barcodes = capture.barcodes;
                           for (final b in barcodes) {
@@ -2046,63 +2047,10 @@ class _PosBillingScreenState extends State<PosBillingScreen> {
                           height: boxH,
                           decoration: BoxDecoration(
                             border: Border.all(
-                              color: _isUserScannerLocked ? Colors.amber : Colors.redAccent,
-                              width: 2,
+                              color: _isScanHeld ? Colors.greenAccent : Colors.redAccent,
+                              width: 2.5,
                             ),
                             borderRadius: BorderRadius.circular(8),
-                          ),
-                        ),
-                      ),
-                      if (_isUserScannerLocked)
-                        Container(
-                          color: Colors.black.withOpacity(0.45),
-                          alignment: Alignment.center,
-                          child: Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
-                            decoration: BoxDecoration(
-                              color: Colors.orange.shade900.withOpacity(0.92),
-                              borderRadius: BorderRadius.circular(20),
-                            ),
-                            child: const Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Icon(Icons.lock, color: Colors.white, size: 16),
-                                SizedBox(width: 6),
-                                Text(
-                                  'SCANNER LOCKED • Tap Unlock',
-                                  style: TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.bold),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
-                      Positioned(
-                        top: 6,
-                        right: 8,
-                        child: InkWell(
-                          onTap: () => setState(() => _isUserScannerLocked = !_isUserScannerLocked),
-                          child: Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-                            decoration: BoxDecoration(
-                              color: _isUserScannerLocked ? Colors.orange.shade800 : Colors.green.shade700,
-                              borderRadius: BorderRadius.circular(18),
-                              border: Border.all(color: Colors.white70, width: 1),
-                            ),
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Icon(
-                                  _isUserScannerLocked ? Icons.lock : Icons.lock_open,
-                                  color: Colors.white,
-                                  size: 14,
-                                ),
-                                const SizedBox(width: 4),
-                                Text(
-                                  _isUserScannerLocked ? 'Locked (Unlock)' : 'Scan ON (Lock)',
-                                  style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.bold),
-                                ),
-                              ],
-                            ),
                           ),
                         ),
                       ),
@@ -2114,9 +2062,9 @@ class _PosBillingScreenState extends State<PosBillingScreen> {
                           padding: const EdgeInsets.symmetric(vertical: 2),
                           color: Colors.black54,
                           child: Text(
-                            _isUserScannerLocked
-                                ? 'Scanner Locked — Aas-paas ke items scan nahi honge'
-                                : 'Align barcode inside red frame to scan',
+                            _isScanHeld
+                                ? 'Scanning inside red frame...'
+                                : 'Aim red frame & hold bottom Scan button',
                             style: const TextStyle(color: Colors.white, fontSize: 11),
                             textAlign: TextAlign.center,
                           ),
@@ -2432,9 +2380,9 @@ class _PosBillingScreenState extends State<PosBillingScreen> {
                   ),
           ),
 
-          // 5. Bottom Total & Checkout Bar
+          // 5. Bottom Total, Thumb Scan Trigger & Checkout Bar
           Container(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
             decoration: BoxDecoration(
               color: Colors.white,
               boxShadow: [
@@ -2444,23 +2392,38 @@ class _PosBillingScreenState extends State<PosBillingScreen> {
             child: SafeArea(
               child: Row(
                 children: [
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      const Text('Total Bill:', style: TextStyle(fontSize: 12, color: Colors.grey)),
-                      Text(
-                        '₹${_totalAmount.toStringAsFixed(2)}',
-                        style: const TextStyle(fontSize: 22, fontWeight: FontWeight.bold, color: Colors.black),
-                      ),
-                    ],
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Text('Total Bill:', style: TextStyle(fontSize: 11, color: Colors.grey)),
+                        FittedBox(
+                          fit: BoxFit.scaleDown,
+                          alignment: Alignment.centerLeft,
+                          child: Text(
+                            '₹${_totalAmount.toStringAsFixed(2)}',
+                            style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold, color: Colors.black),
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
-                  const Spacer(),
+                  if (_isCameraActive) ...[
+                    const SizedBox(width: 8),
+                    HoldToScanButton(
+                      isPressed: _isScanHeld,
+                      onPressedChanged: (pressed) => setState(() => _isScanHeld = pressed),
+                      idleLabel: 'Scan',
+                      activeLabel: 'Scanning',
+                    ),
+                  ],
+                  const SizedBox(width: 8),
                   FilledButton.icon(
-                    icon: const Icon(Icons.check_circle_outline, size: 20),
-                    label: const Text('DONE / CHECKOUT', style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold)),
+                    icon: const Icon(Icons.check_circle_outline, size: 18),
+                    label: const Text('DONE', style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.bold)),
                     style: FilledButton.styleFrom(
-                      padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 14),
+                      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
                       backgroundColor: Colors.teal.shade800,
                     ),
                     onPressed: _cartItems.isEmpty ? null : _showCheckoutDialog,

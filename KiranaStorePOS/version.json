@@ -1,14 +1,14 @@
 {
     "app_name": "Kirana Store POS",
-    "version": "1.4.6",
-    "version_code": 13,
-    "release_date": "11-Dec-2026",
+    "version": "1.4.7",
+    "version_code": 14,
+    "release_date": "13-Dec-2026",
     "changes": [
-        "Added Lock / Unlock Scanner Toggle + Center Frame Scan Window on Purchase Entry, Add Product, and POS Billing (prevents accidental scanning of nearby packets)",
-        "Added built-in 'Install App on Staff / Another Phone' QR Code & WhatsApp share helper with clear setup checklist",
-        "Optimized UI scaling & memory (largeHeap + clamped font scaling) so app runs clearly & smoothly on small / budget Android phones"
+        "Replaced Lock/Unlock toggle with compact bottom 'Hold to Scan' thumb trigger button on Billing, Purchase Entry, and Add Product",
+        "Zero accidental scans: products only scan inside the center red box while you press & hold the bottom Scan button",
+        "Includes budget-phone optimization (largeHeap + text scaling) & built-in Staff App Install QR / WhatsApp Share"
     ],
     "download_url": "https://raw.githubusercontent.com/beyondexcelsolution-web/Projects/main/KiranaStorePOS/installer_output/KiranaStore_Demo.apk",
-    "filesize_bytes": 53833496,
+    "filesize_bytes": 53839282,
     "filesize_mb": "51.3 MB"
 }

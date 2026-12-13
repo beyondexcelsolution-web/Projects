@@ -5,6 +5,7 @@ import '../models/product.dart';
 import '../database/db_helper.dart';
 import '../services/barcode_service.dart';
 import '../services/firebase_sync_service.dart';
+import '../widgets/hold_to_scan_button.dart';
 import 'barcode_label_screen.dart';
 
 class AddEditProductScreen extends StatefulWidget {
@@ -110,7 +111,7 @@ class _AddEditProductScreenState extends State<AddEditProductScreen> {
 
   void _openBarcodeScannerModal() {
     final scannerCtrl = MobileScannerController(detectionSpeed: DetectionSpeed.normal);
-    bool isLocked = true;
+    bool isScanHeld = false;
 
     showModalBottomSheet(
       context: context,
@@ -118,11 +119,11 @@ class _AddEditProductScreenState extends State<AddEditProductScreen> {
       shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(16))),
       builder: (ctx) => StatefulBuilder(
         builder: (modalCtx, setScannerState) => SizedBox(
-          height: 420,
+          height: 390,
           child: Column(
             children: [
               AppBar(
-                title: const Text('Scan Packet Barcode', style: TextStyle(fontSize: 16)),
+                title: const Text('Scan Packet Barcode', style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold)),
                 automaticallyImplyLeading: false,
                 actions: [
                   IconButton(icon: const Icon(Icons.close), onPressed: () => Navigator.pop(ctx)),
@@ -144,7 +145,7 @@ class _AddEditProductScreenState extends State<AddEditProductScreen> {
                           controller: scannerCtrl,
                           scanWindow: scanRect,
                           onDetect: (capture) {
-                            if (isLocked) return;
+                            if (!isScanHeld) return;
                             final barcodes = capture.barcodes;
                             for (final b in barcodes) {
                               if (b.rawValue != null && b.rawValue!.isNotEmpty) {
@@ -163,27 +164,34 @@ class _AddEditProductScreenState extends State<AddEditProductScreen> {
                             height: boxH,
                             decoration: BoxDecoration(
                               border: Border.all(
-                                color: isLocked ? Colors.amber : Colors.greenAccent,
+                                color: isScanHeld ? Colors.greenAccent : Colors.redAccent,
                                 width: 2.5,
                               ),
                               borderRadius: BorderRadius.circular(8),
                             ),
                           ),
                         ),
-                        if (isLocked)
-                          Center(
+                        Positioned(
+                          bottom: 8,
+                          left: 16,
+                          right: 16,
+                          child: Center(
                             child: Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                               decoration: BoxDecoration(
-                                color: Colors.black.withOpacity(0.65),
-                                borderRadius: BorderRadius.circular(20),
+                                color: Colors.black.withOpacity(0.6),
+                                borderRadius: BorderRadius.circular(12),
                               ),
-                              child: const Text(
-                                '🔒 LOCKED • Aim Box & Tap Unlock',
-                                style: TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.bold),
+                              child: Text(
+                                isScanHeld
+                                    ? 'Scanning red box...'
+                                    : 'Red box me barcode set karke neeche button dabaye rakhein',
+                                style: const TextStyle(color: Colors.white, fontSize: 11),
+                                textAlign: TextAlign.center,
                               ),
                             ),
                           ),
+                        ),
                       ],
                     );
                   },
@@ -193,17 +201,17 @@ class _AddEditProductScreenState extends State<AddEditProductScreen> {
                 width: double.infinity,
                 padding: const EdgeInsets.fromLTRB(16, 10, 16, 14),
                 color: Colors.white,
-                child: FilledButton.icon(
-                  style: FilledButton.styleFrom(
-                    backgroundColor: isLocked ? Colors.green.shade700 : Colors.orange.shade800,
-                    padding: const EdgeInsets.symmetric(vertical: 12),
+                child: SafeArea(
+                  top: false,
+                  child: Align(
+                    alignment: Alignment.centerRight,
+                    child: HoldToScanButton(
+                      isPressed: isScanHeld,
+                      onPressedChanged: (pressed) => setScannerState(() => isScanHeld = pressed),
+                      idleLabel: 'Hold to Scan',
+                      activeLabel: 'Scanning...',
+                    ),
                   ),
-                  icon: Icon(isLocked ? Icons.lock_open : Icons.lock),
-                  label: Text(
-                    isLocked ? '🔓 Unlock & Scan Barcode' : '🔒 Lock Scanner',
-                    style: const TextStyle(fontSize: 14, fontWeight: FontWeight.bold),
-                  ),
-                  onPressed: () => setScannerState(() => isLocked = !isLocked),
                 ),
               ),
             ],

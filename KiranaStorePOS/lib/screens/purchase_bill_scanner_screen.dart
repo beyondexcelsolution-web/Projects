@@ -6,6 +6,7 @@ import '../models/product.dart';
 import '../services/barcode_service.dart';
 import '../services/scanner_feedback_service.dart';
 import '../services/firebase_sync_service.dart';
+import '../widgets/hold_to_scan_button.dart';
 import 'inventory_screen.dart';
 import 'barcode_label_screen.dart';
 import 'backup_screen.dart';
@@ -1105,7 +1106,7 @@ class _PurchaseBillScannerScreenState extends State<PurchaseBillScannerScreen> {
     final scannerCtrl = MobileScannerController(
       detectionSpeed: DetectionSpeed.normal,
     );
-    bool isLocked = true; // Safe mode: User aligns red frame on exact packet, then taps Unlock to scan
+    bool isScanHeld = false;
 
     showModalBottomSheet(
       context: context,
@@ -1113,56 +1114,15 @@ class _PurchaseBillScannerScreenState extends State<PurchaseBillScannerScreen> {
       shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(16))),
       builder: (ctx) => StatefulBuilder(
         builder: (modalCtx, setScannerState) => SizedBox(
-          height: 440,
+          height: 390,
           child: Column(
             children: [
               AppBar(
                 title: const Text('Scan Packet Barcode', style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold)),
                 automaticallyImplyLeading: false,
                 actions: [
-                  Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 8),
-                    child: FilledButton.icon(
-                      style: FilledButton.styleFrom(
-                        backgroundColor: isLocked ? Colors.orange.shade800 : Colors.green.shade700,
-                        padding: const EdgeInsets.symmetric(horizontal: 10),
-                      ),
-                      icon: Icon(isLocked ? Icons.lock : Icons.lock_open, size: 15),
-                      label: Text(
-                        isLocked ? 'Locked' : 'Scanning',
-                        style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold),
-                      ),
-                      onPressed: () => setScannerState(() => isLocked = !isLocked),
-                    ),
-                  ),
                   IconButton(icon: const Icon(Icons.close), onPressed: () => Navigator.pop(ctx)),
                 ],
-              ),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-                color: isLocked ? Colors.amber.shade50 : Colors.green.shade50,
-                child: Row(
-                  children: [
-                    Icon(
-                      isLocked ? Icons.lock_outline : Icons.qr_code_scanner,
-                      size: 18,
-                      color: isLocked ? Colors.orange.shade900 : Colors.green.shade800,
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        isLocked
-                            ? 'Safe Mode: Packet red box me set karke neeche UNLOCK dabayein (aas-paas ke packets scan nahi honge).'
-                            : 'Scanner Unlocked! Sirf red box ke andar wala barcode scan hoga.',
-                        style: TextStyle(
-                          fontSize: 11.5,
-                          color: isLocked ? Colors.orange.shade900 : Colors.green.shade900,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
               ),
               Expanded(
                 child: LayoutBuilder(
@@ -1204,7 +1164,7 @@ class _PurchaseBillScannerScreenState extends State<PurchaseBillScannerScreen> {
                             );
                           },
                           onDetect: (capture) {
-                            if (isLocked) return;
+                            if (!isScanHeld) return;
                             final barcodes = capture.barcodes;
                             for (final b in barcodes) {
                               if (b.rawValue != null && b.rawValue!.isNotEmpty) {
@@ -1223,34 +1183,34 @@ class _PurchaseBillScannerScreenState extends State<PurchaseBillScannerScreen> {
                             height: boxH,
                             decoration: BoxDecoration(
                               border: Border.all(
-                                color: isLocked ? Colors.amber : Colors.greenAccent,
+                                color: isScanHeld ? Colors.greenAccent : Colors.redAccent,
                                 width: 2.5,
                               ),
                               borderRadius: BorderRadius.circular(8),
                             ),
                           ),
                         ),
-                        if (isLocked)
-                          Center(
+                        Positioned(
+                          bottom: 8,
+                          left: 16,
+                          right: 16,
+                          child: Center(
                             child: Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                               decoration: BoxDecoration(
-                                color: Colors.black.withOpacity(0.65),
-                                borderRadius: BorderRadius.circular(20),
+                                color: Colors.black.withOpacity(0.6),
+                                borderRadius: BorderRadius.circular(12),
                               ),
-                              child: const Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Icon(Icons.lock, color: Colors.amber, size: 16),
-                                  SizedBox(width: 6),
-                                  Text(
-                                    'LOCKED • Aim Box First',
-                                    style: TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.bold),
-                                  ),
-                                ],
+                              child: Text(
+                                isScanHeld
+                                    ? 'Scanning red box...'
+                                    : 'Red box me barcode set karke neeche button dabaye rakhein',
+                                style: const TextStyle(color: Colors.white, fontSize: 11),
+                                textAlign: TextAlign.center,
                               ),
                             ),
                           ),
+                        ),
                       ],
                     );
                   },
@@ -1260,17 +1220,17 @@ class _PurchaseBillScannerScreenState extends State<PurchaseBillScannerScreen> {
                 width: double.infinity,
                 padding: const EdgeInsets.fromLTRB(16, 10, 16, 14),
                 color: Colors.white,
-                child: FilledButton.icon(
-                  style: FilledButton.styleFrom(
-                    backgroundColor: isLocked ? Colors.green.shade700 : Colors.orange.shade800,
-                    padding: const EdgeInsets.symmetric(vertical: 13),
+                child: SafeArea(
+                  top: false,
+                  child: Align(
+                    alignment: Alignment.centerRight,
+                    child: HoldToScanButton(
+                      isPressed: isScanHeld,
+                      onPressedChanged: (pressed) => setScannerState(() => isScanHeld = pressed),
+                      idleLabel: 'Hold to Scan',
+                      activeLabel: 'Scanning...',
+                    ),
                   ),
-                  icon: Icon(isLocked ? Icons.lock_open : Icons.lock),
-                  label: Text(
-                    isLocked ? '🔓 Unlock Scanner & Scan Now' : '🔒 Lock Scanner (Stop Scanning)',
-                    style: const TextStyle(fontSize: 14, fontWeight: FontWeight.bold),
-                  ),
-                  onPressed: () => setScannerState(() => isLocked = !isLocked),
                 ),
               ),
             ],
