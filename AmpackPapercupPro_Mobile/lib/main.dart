@@ -4,6 +4,7 @@ import 'screens/masters_screen.dart';
 import 'screens/price_list_screen.dart';
 import 'screens/saved_costings_screen.dart';
 import 'screens/sync_backup_screen.dart';
+import 'services/app_updater_service.dart';
 import 'services/db_helper.dart';
 import 'services/firebase_sync_service.dart';
 import 'services/trial_service.dart';
@@ -62,6 +63,8 @@ class _HomeShellState extends State<HomeShell> {
   TrialStatus? _trial;
   bool _syncingNow = false;
   int _savedCount = 0;
+  bool _hasAppUpdate = false;
+  String _latestUpdateVer = '';
 
   final _dashKey = GlobalKey<DashboardScreenState>();
   final _savedKey = GlobalKey<SavedCostingsScreenState>();
@@ -83,13 +86,21 @@ class _HomeShellState extends State<HomeShell> {
       _trial = t;
       _savedCount = saved.length;
     });
-    // Auto-pull latest Firebase changes in background on open if configured
+    // Auto-pull latest Cloud changes in background on open if configured
     final cfg = await FirebaseSyncService.loadSettings();
     if (cfg.isConfigured && cfg.autoSync) {
       final res = await FirebaseSyncService.syncNow();
       if (res.success && (res.pulled > 0 || res.deleted > 0)) {
         _refreshAllScreens();
       }
+    }
+    // Check for Mobile APK updates quietly
+    final upd = await AppUpdaterService.checkForUpdate();
+    if (mounted && upd.updateAvailable) {
+      setState(() {
+        _hasAppUpdate = true;
+        _latestUpdateVer = upd.latestVersion;
+      });
     }
   }
 
@@ -109,7 +120,7 @@ class _HomeShellState extends State<HomeShell> {
       setState(() => _currentIndex = 4);
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Enter Firebase Database URL here to connect Mobile & Laptop.')),
+          const SnackBar(content: Text('Cloud Sync is offline.')),
         );
       }
       return;
@@ -158,6 +169,25 @@ class _HomeShellState extends State<HomeShell> {
           ],
         ),
         actions: [
+          if (_hasAppUpdate)
+            Padding(
+              padding: const EdgeInsets.only(right: 6),
+              child: InkWell(
+                onTap: () => setState(() => _currentIndex = 4),
+                borderRadius: BorderRadius.circular(10),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFF059669),
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: Text(
+                    'Update v$_latestUpdateVer',
+                    style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w900, color: Colors.white),
+                  ),
+                ),
+              ),
+            ),
           if (_trial != null)
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
@@ -172,7 +202,7 @@ class _HomeShellState extends State<HomeShell> {
               ),
             ),
           IconButton(
-            tooltip: 'Sync with Laptop (Firebase)',
+            tooltip: 'Sync with Laptop',
             onPressed: _syncingNow ? null : _quickSync,
             icon: _syncingNow
                 ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
@@ -239,6 +269,13 @@ class _HomeShellState extends State<HomeShell> {
           SyncBackupScreen(
             key: _syncKey,
             onDataChanged: _refreshAllScreens,
+            onUpdateInfoChecked: (info) {
+              if (!mounted) return;
+              setState(() {
+                _hasAppUpdate = info.updateAvailable;
+                _latestUpdateVer = info.latestVersion;
+              });
+            },
           ),
         ],
       ),
@@ -263,7 +300,11 @@ class _HomeShellState extends State<HomeShell> {
           ),
           const NavigationDestination(icon: Icon(Icons.sell_outlined), selectedIcon: Icon(Icons.sell, color: AppColors.indigo), label: 'Price List'),
           const NavigationDestination(icon: Icon(Icons.inventory_2_outlined), selectedIcon: Icon(Icons.inventory_2, color: AppColors.emerald), label: 'Masters'),
-          const NavigationDestination(icon: Icon(Icons.cloud_sync_outlined), selectedIcon: Icon(Icons.cloud_sync, color: AppColors.primaryBlue), label: 'Sync'),
+          NavigationDestination(
+            icon: Badge(isLabelVisible: _hasAppUpdate, label: const Text('NEW'), child: const Icon(Icons.cloud_sync_outlined)),
+            selectedIcon: const Icon(Icons.cloud_sync, color: AppColors.primaryBlue),
+            label: 'Sync & Upd',
+          ),
         ],
       ),
     );

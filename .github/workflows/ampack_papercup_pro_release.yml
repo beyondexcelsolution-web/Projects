@@ -6,6 +6,7 @@ on:
       - main
     paths:
       - 'AmpackPapercupPro/**'
+      - 'AmpackPapercupPro_Mobile/**'
       - '.github/workflows/ampack_papercup_pro_release.yml'
   workflow_dispatch:
 
@@ -59,11 +60,73 @@ jobs:
           }
           & $iscc installer.iss
 
-      - name: Publish Release with Setup Installer
+      - name: Publish Release with Windows Installer
         uses: softprops/action-gh-release@v2
         with:
           tag_name: "ampack-v${{ env.APP_VER }}"
           name: "Ampack Papercup Pro v${{ env.APP_VER }}"
           body_path: AmpackPapercupPro/release_notes.txt
           files: AmpackPapercupPro/installer_output/Ampack_Papercup_Pro_Setup.exe
+          generate_release_notes: false
+
+  build-android-apk:
+    needs: build-windows-installer
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Projects Repository
+        uses: actions/checkout@v4
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Set up Flutter 3.24.5
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.24.5'
+          channel: 'stable'
+
+      - name: Flutter Analyze & Tests
+        working-directory: AmpackPapercupPro_Mobile
+        run: |
+          flutter pub get
+          flutter analyze
+          flutter test
+
+      - name: Configure Release Keystore & Version (when ANDROID_KEYSTORE_BASE64 secret is set)
+        working-directory: AmpackPapercupPro_Mobile
+        env:
+          KS_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        run: |
+          VER=$(python3 -c "import re; t=open('../AmpackPapercupPro/version.py').read(); print(re.search(r'APP_VERSION\s*=\s*\"([^\"]+)\"', t).group(1))")
+          echo "APP_VER=$VER" >> $GITHUB_ENV
+          if [ -n "$KS_B64" ]; then
+            echo "$KS_B64" | base64 --decode > android/ampack_release.jks
+            cat << 'EOF' > android/key.properties
+          storePassword=AmpackPro2026
+          keyPassword=AmpackPro2026
+          keyAlias=ampack
+          storeFile=../ampack_release.jks
+          EOF
+            echo "HAS_SIGNING_KEY=true" >> $GITHUB_ENV
+          else
+            echo "HAS_SIGNING_KEY=false" >> $GITHUB_ENV
+          fi
+
+      - name: Build Signed Release APK
+        if: env.HAS_SIGNING_KEY == 'true'
+        working-directory: AmpackPapercupPro_Mobile
+        run: |
+          flutter build apk --release
+          cp build/app/outputs/flutter-apk/app-release.apk Ampack_Papercup_Pro.apk
+
+      - name: Attach Mobile APK to GitHub Release
+        if: env.HAS_SIGNING_KEY == 'true'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: "ampack-v${{ env.APP_VER }}"
+          name: "Ampack Papercup Pro v${{ env.APP_VER }}"
+          files: AmpackPapercupPro_Mobile/Ampack_Papercup_Pro.apk
           generate_release_notes: false

@@ -92,7 +92,10 @@ def test_dashboard_and_updates_backup_apis():
     assert rdb.data[:16] == b'SQLite format 3\x00'
 
     rfb = client.get('/api/sync/firebase/status')
-    assert rfb.status_code == 200 and rfb.get_json()['success'] is True
+    assert rfb.status_code == 200
+    fb_json = rfb.get_json()
+    assert fb_json['success'] is True
+    assert 'firebase_url' not in fb_json and 'sync_code' not in fb_json and 'auth_secret' not in fb_json
 
 
 def test_firebase_two_way_merge_mocked():

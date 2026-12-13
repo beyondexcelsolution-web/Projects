@@ -2670,41 +2670,38 @@ def api_backup_gdrive_restore():
 # ----------------- FIREBASE LIVE SYNC (LAPTOP <-> MOBILE APK) -----------------
 @app.route('/api/sync/firebase/status')
 def api_firebase_sync_status():
-    return jsonify({'success': True, 'settings': firebase_sync.load_firebase_settings()})
+    s = firebase_sync.load_firebase_settings()
+    return jsonify({
+        'success': True,
+        'configured': bool(str(s.get('firebase_url') or '').strip()),
+        'auto_sync': bool(s.get('auto_sync', True)),
+        'last_sync_at': s.get('last_sync_at') or ''
+    })
 
 
 @app.route('/api/sync/firebase/config', methods=['POST'])
 def api_firebase_sync_config():
     data = request.json or {}
-    cfg = firebase_sync.save_firebase_settings({
-        'firebase_url': data.get('firebase_url'),
-        'sync_code': data.get('sync_code'),
-        'auth_secret': data.get('auth_secret'),
-        'auto_sync': bool(data.get('auto_sync', True)) if 'auto_sync' in data else None
+    updates = {}
+    if 'auto_sync' in data:
+        updates['auto_sync'] = bool(data.get('auto_sync', True))
+    cfg = firebase_sync.save_firebase_settings(updates)
+    return jsonify({
+        'success': True,
+        'configured': bool(str(cfg.get('firebase_url') or '').strip()),
+        'auto_sync': bool(cfg.get('auto_sync', True)),
+        'message': 'Cloud Sync settings saved.'
     })
-    return jsonify({'success': True, 'config': cfg, 'message': 'Firebase Sync settings saved.'})
 
 
 @app.route('/api/sync/firebase/test', methods=['POST'])
 def api_firebase_sync_test():
-    data = request.json or {}
-    ok, msg = firebase_sync.test_firebase_connection(
-        firebase_url=data.get('firebase_url', ''),
-        sync_code=data.get('sync_code', ''),
-        auth_secret=data.get('auth_secret', '')
-    )
+    ok, msg = firebase_sync.test_firebase_connection()
     return jsonify({'success': ok, 'message': msg}), (200 if ok else 400)
 
 
 @app.route('/api/sync/firebase/run', methods=['POST'])
 def api_firebase_sync_run():
-    data = request.json or {}
-    if data.get('firebase_url'):
-        firebase_sync.save_firebase_settings({
-            'firebase_url': data.get('firebase_url'),
-            'sync_code': data.get('sync_code', 'ampack_pro_2026_94x'),
-            'auth_secret': data.get('auth_secret', '')
-        })
     ok, msg, stats = firebase_sync.sync_now(DB_PATH)
     if ok:
         init_db()

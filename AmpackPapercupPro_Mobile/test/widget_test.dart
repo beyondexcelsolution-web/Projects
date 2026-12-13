@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:ampack_papercup_pro/services/app_updater_service.dart';
 import 'package:ampack_papercup_pro/services/costing_engine.dart';
 
 void main() {
@@ -60,5 +61,12 @@ void main() {
       {'id': 4, 'name': '150 GSM', 'gsm': 150.0},
     ]);
     expect(sorted.map((e) => e['name']).toList(), ['90 GSM', '150 GSM', '175 GSM', '210 GSM']);
+  });
+
+  test('Mobile app updater semantic version comparison works accurately', () {
+    expect(AppUpdaterService.isNewerVersion('1.1.7', '1.1.6'), isTrue);
+    expect(AppUpdaterService.isNewerVersion('ampack-v1.2.0', '1.1.6'), isTrue);
+    expect(AppUpdaterService.isNewerVersion('1.1.6', '1.1.6'), isFalse);
+    expect(AppUpdaterService.isNewerVersion('1.1.5', '1.1.6'), isFalse);
   });
 }
