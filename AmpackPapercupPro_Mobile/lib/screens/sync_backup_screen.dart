@@ -16,8 +16,8 @@ class SyncBackupScreen extends StatefulWidget {
 }
 
 class SyncBackupScreenState extends State<SyncBackupScreen> {
-  final urlCtrl = TextEditingController();
-  final codeCtrl = TextEditingController(text: 'ampack_main');
+  final urlCtrl = TextEditingController(text: FirebaseSyncService.defaultFirebaseUrl);
+  final codeCtrl = TextEditingController(text: FirebaseSyncService.defaultSyncCode);
   final secretCtrl = TextEditingController();
   bool autoSync = true;
   String lastSyncAt = '';

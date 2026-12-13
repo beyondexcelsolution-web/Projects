@@ -2702,7 +2702,7 @@ def api_firebase_sync_run():
     if data.get('firebase_url'):
         firebase_sync.save_firebase_settings({
             'firebase_url': data.get('firebase_url'),
-            'sync_code': data.get('sync_code', 'ampack_main'),
+            'sync_code': data.get('sync_code', 'ampack_pro_2026_94x'),
             'auth_secret': data.get('auth_secret', '')
         })
     ok, msg, stats = firebase_sync.sync_now(DB_PATH)

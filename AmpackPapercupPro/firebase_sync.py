@@ -20,10 +20,14 @@ def get_firebase_settings_path():
     return os.path.join(backup_manager.get_app_data_dir(), "firebase_sync_settings.json")
 
 
+DEFAULT_FIREBASE_URL = "https://ampacpapercuppro-f8efd-default-rtdb.asia-southeast1.firebasedatabase.app"
+DEFAULT_SYNC_CODE = "ampack_pro_2026_94x"
+
+
 def load_firebase_settings():
     defaults = {
-        "firebase_url": "",
-        "sync_code": "ampack_main",
+        "firebase_url": DEFAULT_FIREBASE_URL,
+        "sync_code": DEFAULT_SYNC_CODE,
         "auth_secret": "",
         "auto_sync": True,
         "last_sync_at": ""
@@ -37,6 +41,10 @@ def load_firebase_settings():
                     defaults.update(data)
         except Exception:
             pass
+    if not str(defaults.get("firebase_url") or "").strip():
+        defaults["firebase_url"] = DEFAULT_FIREBASE_URL
+    if not str(defaults.get("sync_code") or "").strip() or defaults.get("sync_code") == "ampack_main":
+        defaults["sync_code"] = DEFAULT_SYNC_CODE
     return defaults
 
 
@@ -53,7 +61,7 @@ def save_firebase_settings(updates: dict):
         cfg["firebase_url"] = url
     if cfg.get("sync_code"):
         code = "".join(c for c in str(cfg["sync_code"]).strip() if c.isalnum() or c in ("_", "-"))
-        cfg["sync_code"] = code or "ampack_main"
+        cfg["sync_code"] = code or DEFAULT_SYNC_CODE
     with open(get_firebase_settings_path(), "w", encoding="utf-8") as f:
         json.dump(cfg, f, indent=2)
     return cfg

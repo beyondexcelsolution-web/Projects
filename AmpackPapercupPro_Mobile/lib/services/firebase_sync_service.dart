@@ -40,6 +40,10 @@ class SyncResult {
 }
 
 class FirebaseSyncService {
+  static const defaultFirebaseUrl =
+      'https://ampacpapercuppro-f8efd-default-rtdb.asia-southeast1.firebasedatabase.app';
+  static const defaultSyncCode = 'ampack_pro_2026_94x';
+
   static const _kUrl = 'fb_sync_url';
   static const _kCode = 'fb_sync_code';
   static const _kSecret = 'fb_sync_secret';
@@ -50,9 +54,11 @@ class FirebaseSyncService {
 
   static Future<FirebaseSyncSettings> loadSettings() async {
     final p = await SharedPreferences.getInstance();
+    final savedUrl = (p.getString(_kUrl) ?? '').trim();
+    final savedCode = (p.getString(_kCode) ?? '').trim();
     return FirebaseSyncSettings(
-      firebaseUrl: p.getString(_kUrl) ?? '',
-      syncCode: p.getString(_kCode) ?? 'ampack_main',
+      firebaseUrl: savedUrl.isNotEmpty ? savedUrl : defaultFirebaseUrl,
+      syncCode: (savedCode.isNotEmpty && savedCode != 'ampack_main') ? savedCode : defaultSyncCode,
       authSecret: p.getString(_kSecret) ?? '',
       autoSync: p.getBool(_kAuto) ?? true,
       lastSyncAt: p.getString(_kLast) ?? '',
@@ -77,7 +83,7 @@ class FirebaseSyncService {
     }
     if (syncCode != null) {
       final clean = syncCode.trim().replaceAll(RegExp(r'[^a-zA-Z0-9_-]'), '');
-      await p.setString(_kCode, clean.isNotEmpty ? clean : 'ampack_main');
+      await p.setString(_kCode, clean.isNotEmpty ? clean : defaultSyncCode);
     }
     if (authSecret != null) await p.setString(_kSecret, authSecret.trim());
     if (autoSync != null) await p.setBool(_kAuto, autoSync);
@@ -86,7 +92,7 @@ class FirebaseSyncService {
 
   static Uri _endpoint(FirebaseSyncSettings cfg, [String subPath = '']) {
     final base = cfg.firebaseUrl.trim();
-    final code = cfg.syncCode.trim().isEmpty ? 'ampack_main' : cfg.syncCode.trim();
+    final code = cfg.syncCode.trim().isEmpty ? defaultSyncCode : cfg.syncCode.trim();
     var path = '$base/clients/$code';
     if (subPath.isNotEmpty) path += '/$subPath';
     path += '.json';

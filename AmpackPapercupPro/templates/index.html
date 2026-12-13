@@ -4117,8 +4117,8 @@
                 const autoEl = document.getElementById('fbAutoSyncCheck');
                 const badgeEl = document.getElementById('fbSyncStatusBadge');
                 const lastEl = document.getElementById('fbLastSyncText');
-                if (urlEl) urlEl.value = s.firebase_url || '';
-                if (codeEl) codeEl.value = s.sync_code || 'ampack_main';
+                if (urlEl) urlEl.value = s.firebase_url || 'https://ampacpapercuppro-f8efd-default-rtdb.asia-southeast1.firebasedatabase.app';
+                if (codeEl) codeEl.value = s.sync_code || 'ampack_pro_2026_94x';
                 if (secEl) secEl.value = s.auth_secret || '';
                 if (autoEl) autoEl.checked = s.auto_sync !== false;
                 if (lastEl) lastEl.innerText = `Last Sync: ${s.last_sync_at || 'Never'}`;
@@ -4136,7 +4136,7 @@
 
         async function saveAndTestFirebaseSync() {
             const url = (document.getElementById('fbUrlInput')?.value || '').trim();
-            const syncCode = (document.getElementById('fbSyncCodeInput')?.value || '').trim() || 'ampack_main';
+            const syncCode = (document.getElementById('fbSyncCodeInput')?.value || '').trim() || 'ampack_pro_2026_94x';
             const authSecret = (document.getElementById('fbAuthSecretInput')?.value || '').trim();
             const autoSync = Boolean(document.getElementById('fbAutoSyncCheck')?.checked);
             if (!url) {
@@ -4175,7 +4175,7 @@
 
         async function runFirebaseSyncNow() {
             const url = (document.getElementById('fbUrlInput')?.value || '').trim();
-            const syncCode = (document.getElementById('fbSyncCodeInput')?.value || '').trim() || 'ampack_main';
+            const syncCode = (document.getElementById('fbSyncCodeInput')?.value || '').trim() || 'ampack_pro_2026_94x';
             const authSecret = (document.getElementById('fbAuthSecretInput')?.value || '').trim();
             const autoSync = Boolean(document.getElementById('fbAutoSyncCheck')?.checked);
             if (!url) {
@@ -4216,6 +4216,25 @@
             if (selector && selector.value) {
                 loadSize(selector.value);
             }
+
+            // Quiet auto-sync with Firebase on launch when configured
+            (async () => {
+                try {
+                    const stRes = await fetch('/api/sync/firebase/status');
+                    const st = await stRes.json();
+                    const s = st.settings || {};
+                    if (st.success && s.firebase_url && s.auto_sync !== false) {
+                        const r = await fetch('/api/sync/firebase/run', { method: 'POST' });
+                        const d = await r.json();
+                        if (d.success && d.stats && (d.stats.pulled > 0 || d.stats.deleted > 0)) {
+                            await loadMasters();
+                            if (allSizes.length > 0 && currentSizeData && !activeSavedCostingId) {
+                                loadSize(currentSizeData.id);
+                            }
+                        }
+                    }
+                } catch (e) {}
+            })();
 
             // Desktop Application Heartbeat (keeps server alive)
             const sendHeartbeat = () => {
