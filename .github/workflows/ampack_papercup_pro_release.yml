@@ -35,6 +35,7 @@ jobs:
         working-directory: AmpackPapercupPro
         env:
           PYTHONPATH: "."
+          AMPACK_TESTING: "1"
         run: |
           python tests/test_app_full.py
 

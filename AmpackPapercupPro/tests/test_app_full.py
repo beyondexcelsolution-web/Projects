@@ -25,6 +25,7 @@ def test_half_paisa_rounding_and_presets():
 
 
 def test_dashboard_and_updates_backup_apis():
+    app.app.testing = True
     app.init_db()
     client = app.app.test_client()
 

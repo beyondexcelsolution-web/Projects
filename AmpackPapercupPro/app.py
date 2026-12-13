@@ -657,7 +657,8 @@ def _sort_cups(rows):
 
 @app.route('/')
 def index():
-    firebase_sync.ensure_live_watcher(DB_PATH)
+    if not app.testing and os.environ.get('AMPACK_TESTING') != '1':
+        firebase_sync.ensure_live_watcher(DB_PATH)
     conn = get_db()
     sizes = _sort_cups(conn.execute('''
         SELECT c.*, COALESCE(c.gsm, p.gsm, 150) as gsm, p.name as paper_name
@@ -2711,7 +2712,8 @@ def api_firebase_sync_run():
 
 @app.route('/api/sync/firebase/live-tick')
 def api_firebase_live_tick():
-    firebase_sync.ensure_live_watcher(DB_PATH)
+    if not app.testing and os.environ.get('AMPACK_TESTING') != '1':
+        firebase_sync.ensure_live_watcher(DB_PATH)
     return jsonify(firebase_sync.get_live_status())
 
 
