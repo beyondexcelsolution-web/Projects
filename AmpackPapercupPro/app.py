@@ -296,7 +296,8 @@ def init_db():
     except Exception:
         pass
     try:
-        firebase_sync.trigger_async_sync(DB_PATH)
+        if not app.testing and os.environ.get('AMPACK_TESTING') != '1':
+            firebase_sync.trigger_async_sync(DB_PATH)
     except Exception:
         pass
 

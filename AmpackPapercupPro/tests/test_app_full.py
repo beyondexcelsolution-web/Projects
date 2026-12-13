@@ -1,4 +1,5 @@
 import os
+os.environ['AMPACK_TESTING'] = '1'
 import tempfile
 import shutil
 import app

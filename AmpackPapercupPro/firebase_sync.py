@@ -614,6 +614,8 @@ def _upsert_saved_costing(conn, r, loc_id, cup_map):
 
 
 def trigger_async_sync(db_path: str):
+    if os.environ.get("AMPACK_TESTING") == "1":
+        return
     cfg = load_firebase_settings()
     if cfg.get("firebase_url") and cfg.get("auto_sync", True):
         if _sync_status.get("syncing"):
