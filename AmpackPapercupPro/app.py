@@ -20,12 +20,14 @@ from openpyxl.utils import get_column_letter
 from datetime import datetime
 import io
 import time
+import uuid
 import tempfile
 import trial_manager
 import version as app_version
 import backup_manager
 import gdrive_backup
 import updater
+import firebase_sync
 
 LAST_HEARTBEAT = time.time()
 
@@ -276,6 +278,10 @@ def init_db():
     ''')
 
     conn.commit()
+    try:
+        firebase_sync.ensure_sync_schema(conn)
+    except Exception:
+        pass
     conn.close()
 
     try:
@@ -289,6 +295,17 @@ def init_db():
         )
     except Exception:
         pass
+    try:
+        firebase_sync.trigger_async_sync(DB_PATH)
+    except Exception:
+        pass
+
+
+def _touch_sync_row(conn, table, row_id):
+    now_ms = int(time.time() * 1000)
+    row = conn.execute(f"SELECT sync_uuid FROM {table} WHERE id = ?", (row_id,)).fetchone()
+    su = row["sync_uuid"] if (row and "sync_uuid" in row.keys() and row["sync_uuid"]) else str(uuid.uuid4())
+    conn.execute(f"UPDATE {table} SET sync_uuid = ?, updated_at_ms = ? WHERE id = ?", (su, now_ms, row_id))
 
 
 
@@ -780,9 +797,11 @@ def api_update_size(size_id):
         conn.execute("UPDATE polybag_masters SET cup_id = ? WHERE id = ?", (size_id, p_bid))
     if c_tid:
         conn.execute("UPDATE carton_masters SET cup_id = ? WHERE id = ?", (size_id, c_tid))
+    _touch_sync_row(conn, 'cup_sizes', size_id)
     conn.commit()
     row = conn.execute('SELECT * FROM cup_sizes WHERE id = ?', (size_id,)).fetchone()
     conn.close()
+    firebase_sync.trigger_async_sync(DB_PATH)
     return jsonify(calculate_metrics(row))
 
 @app.route('/api/size', methods=['POST'])
@@ -852,17 +871,21 @@ def api_create_size():
         conn.execute("UPDATE polybag_masters SET cup_id = ? WHERE id = ?", (new_id, polybag_id))
     if carton_id:
         conn.execute("UPDATE carton_masters SET cup_id = ? WHERE id = ?", (new_id, carton_id))
+    _touch_sync_row(conn, 'cup_sizes', new_id)
     conn.commit()
     row = conn.execute('SELECT * FROM cup_sizes WHERE id = ?', (new_id,)).fetchone()
     conn.close()
+    firebase_sync.trigger_async_sync(DB_PATH)
     return jsonify(calculate_metrics(row))
 
 @app.route('/api/size/<int:size_id>', methods=['DELETE'])
 def api_delete_size(size_id):
     conn = get_db()
+    firebase_sync.record_tombstones(conn, 'cup_sizes', [size_id])
     conn.execute('DELETE FROM cup_sizes WHERE id = ?', (size_id,))
     conn.commit()
     conn.close()
+    firebase_sync.trigger_async_sync(DB_PATH)
     return jsonify({'success': True, 'message': 'Size deleted successfully'})
 
 # ----------------- PAPER MASTERS API (Req 2) -----------------
@@ -889,9 +912,11 @@ def api_create_paper():
         VALUES (?, ?, ?, ?, ?)
     ''', (name, gsm, paper_rate_kg, gst_rate_kg, freight_rate_kg))
     new_id = cur.lastrowid
+    _touch_sync_row(conn, 'paper_masters', new_id)
     conn.commit()
     row = conn.execute('SELECT * FROM paper_masters WHERE id = ?', (new_id,)).fetchone()
     conn.close()
+    firebase_sync.trigger_async_sync(DB_PATH)
     return jsonify(dict(row))
 
 @app.route('/api/paper/<int:pid>', methods=['PUT'])
@@ -914,17 +939,21 @@ def api_update_paper(pid):
             name = ?, gsm = ?, paper_rate_kg = ?, gst_rate_kg = ?, freight_rate_kg = ?
         WHERE id = ?
     ''', (name, gsm, paper_rate_kg, gst_rate_kg, freight_rate_kg, pid))
+    _touch_sync_row(conn, 'paper_masters', pid)
     conn.commit()
     row = conn.execute('SELECT * FROM paper_masters WHERE id = ?', (pid,)).fetchone()
     conn.close()
+    firebase_sync.trigger_async_sync(DB_PATH)
     return jsonify(dict(row))
 
 @app.route('/api/paper/<int:pid>', methods=['DELETE'])
 def api_delete_paper(pid):
     conn = get_db()
+    firebase_sync.record_tombstones(conn, 'paper_masters', [pid])
     conn.execute('DELETE FROM paper_masters WHERE id = ?', (pid,))
     conn.commit()
     conn.close()
+    firebase_sync.trigger_async_sync(DB_PATH)
     return jsonify({'success': True, 'message': 'Paper deleted successfully'})
 
 # ----------------- POLYBAG MASTERS API (Product-Driven) -----------------
@@ -965,6 +994,8 @@ def api_create_polybag():
     new_id = cur.lastrowid
     if cup_id:
         conn.execute("UPDATE cup_sizes SET polybag_id = ? WHERE id = ?", (new_id, cup_id))
+        _touch_sync_row(conn, 'cup_sizes', cup_id)
+    _touch_sync_row(conn, 'polybag_masters', new_id)
     conn.commit()
     row = conn.execute('''
         SELECT pb.*, c.name as cup_name 
@@ -973,6 +1004,7 @@ def api_create_polybag():
         WHERE pb.id = ?
     ''', (new_id,)).fetchone()
     conn.close()
+    firebase_sync.trigger_async_sync(DB_PATH)
     return jsonify(dict(row))
 
 @app.route('/api/polybag/<int:pid>', methods=['PUT'])
@@ -1007,6 +1039,8 @@ def api_update_polybag(pid):
     ''', (name, length, width, line_type, packing_qty, packet_qty, cup_id, pid))
     if cup_id:
         conn.execute("UPDATE cup_sizes SET polybag_id = ? WHERE id = ?", (pid, cup_id))
+        _touch_sync_row(conn, 'cup_sizes', cup_id)
+    _touch_sync_row(conn, 'polybag_masters', pid)
     conn.commit()
     row = conn.execute('''
         SELECT pb.*, c.name as cup_name 
@@ -1015,14 +1049,17 @@ def api_update_polybag(pid):
         WHERE pb.id = ?
     ''', (pid,)).fetchone()
     conn.close()
+    firebase_sync.trigger_async_sync(DB_PATH)
     return jsonify(dict(row))
 
 @app.route('/api/polybag/<int:pid>', methods=['DELETE'])
 def api_delete_polybag(pid):
     conn = get_db()
+    firebase_sync.record_tombstones(conn, 'polybag_masters', [pid])
     conn.execute('DELETE FROM polybag_masters WHERE id = ?', (pid,))
     conn.commit()
     conn.close()
+    firebase_sync.trigger_async_sync(DB_PATH)
     return jsonify({'success': True, 'message': 'Polybag deleted successfully'})
 
 # ----------------- CARTON MASTERS API (Product-Driven & Capacity) -----------------
@@ -1071,6 +1108,8 @@ def api_create_carton():
     new_id = cur.lastrowid
     if cup_id:
         conn.execute("UPDATE cup_sizes SET carton_id = ? WHERE id = ?", (new_id, cup_id))
+        _touch_sync_row(conn, 'cup_sizes', cup_id)
+    _touch_sync_row(conn, 'carton_masters', new_id)
     conn.commit()
     row = conn.execute('''
         SELECT ct.*, c.name as cup_name 
@@ -1079,6 +1118,7 @@ def api_create_carton():
         WHERE ct.id = ?
     ''', (new_id,)).fetchone()
     conn.close()
+    firebase_sync.trigger_async_sync(DB_PATH)
     return jsonify(dict(row))
 
 @app.route('/api/carton/<int:cid>', methods=['PUT'])
@@ -1121,6 +1161,8 @@ def api_update_carton(cid):
     ''', (name, length, breadth, height, polybag_sleeves, cups_per_packet, packing_qty, capacity_pieces, rate, extra_space_note, cup_id, cid))
     if cup_id:
         conn.execute("UPDATE cup_sizes SET carton_id = ? WHERE id = ?", (cid, cup_id))
+        _touch_sync_row(conn, 'cup_sizes', cup_id)
+    _touch_sync_row(conn, 'carton_masters', cid)
     conn.commit()
     row = conn.execute('''
         SELECT ct.*, c.name as cup_name 
@@ -1129,14 +1171,17 @@ def api_update_carton(cid):
         WHERE ct.id = ?
     ''', (cid,)).fetchone()
     conn.close()
+    firebase_sync.trigger_async_sync(DB_PATH)
     return jsonify(dict(row))
 
 @app.route('/api/carton/<int:cid>', methods=['DELETE'])
 def api_delete_carton(cid):
     conn = get_db()
+    firebase_sync.record_tombstones(conn, 'carton_masters', [cid])
     conn.execute('DELETE FROM carton_masters WHERE id = ?', (cid,))
     conn.commit()
     conn.close()
+    firebase_sync.trigger_async_sync(DB_PATH)
     return jsonify({'success': True, 'message': 'Carton deleted successfully'})
 
 # ----------------- BULK DELETE API (Single & Select All Support) -----------------
@@ -1171,6 +1216,7 @@ def api_bulk_delete():
 
     conn = get_db()
     cursor = conn.cursor()
+    firebase_sync.record_tombstones(conn, table, ids)
     placeholders = ','.join(['?'] * len(ids))
     cursor.execute(f"DELETE FROM {table} WHERE id IN ({placeholders})", ids)
     
@@ -1187,6 +1233,7 @@ def api_bulk_delete():
 
     conn.commit()
     conn.close()
+    firebase_sync.trigger_async_sync(DB_PATH)
     return jsonify({'success': True, 'deleted': len(ids)})
 
 
@@ -1352,9 +1399,11 @@ def api_create_saved_costing():
         polybag_name, carton_name, notes, saved_date, now_str
     ))
     new_id = cur.lastrowid
+    _touch_sync_row(conn, 'saved_costings', new_id)
     conn.commit()
     saved_row = conn.execute('SELECT * FROM saved_costings WHERE id = ?', (new_id,)).fetchone()
     conn.close()
+    firebase_sync.trigger_async_sync(DB_PATH)
     return jsonify(_serialize_saved_costing(saved_row))
 
 
@@ -1475,18 +1524,22 @@ def api_update_saved_costing(sc_id):
         raw_material_pct, conversion_pct, profit_pct,
         polybag_name, carton_name, notes, saved_date, now_str, sc_id
     ))
+    _touch_sync_row(conn, 'saved_costings', sc_id)
     conn.commit()
     updated_row = conn.execute('SELECT * FROM saved_costings WHERE id = ?', (sc_id,)).fetchone()
     conn.close()
+    firebase_sync.trigger_async_sync(DB_PATH)
     return jsonify(_serialize_saved_costing(updated_row))
 
 
 @app.route('/api/saved-costing/<int:sc_id>', methods=['DELETE'])
 def api_delete_saved_costing(sc_id):
     conn = get_db()
+    firebase_sync.record_tombstones(conn, 'saved_costings', [sc_id])
     conn.execute('DELETE FROM saved_costings WHERE id = ?', (sc_id,))
     conn.commit()
     conn.close()
+    firebase_sync.trigger_async_sync(DB_PATH)
     return jsonify({'success': True, 'message': 'Saved costing deleted successfully'})
 
 
@@ -2612,6 +2665,60 @@ def api_backup_gdrive_restore():
     if ok:
         init_db()
     return jsonify({'success': ok, 'message': msg}), (200 if ok else 400)
+
+
+# ----------------- FIREBASE LIVE SYNC (LAPTOP <-> MOBILE APK) -----------------
+@app.route('/api/sync/firebase/status')
+def api_firebase_sync_status():
+    return jsonify({'success': True, 'settings': firebase_sync.load_firebase_settings()})
+
+
+@app.route('/api/sync/firebase/config', methods=['POST'])
+def api_firebase_sync_config():
+    data = request.json or {}
+    cfg = firebase_sync.save_firebase_settings({
+        'firebase_url': data.get('firebase_url'),
+        'sync_code': data.get('sync_code'),
+        'auth_secret': data.get('auth_secret'),
+        'auto_sync': bool(data.get('auto_sync', True)) if 'auto_sync' in data else None
+    })
+    return jsonify({'success': True, 'config': cfg, 'message': 'Firebase Sync settings saved.'})
+
+
+@app.route('/api/sync/firebase/test', methods=['POST'])
+def api_firebase_sync_test():
+    data = request.json or {}
+    ok, msg = firebase_sync.test_firebase_connection(
+        firebase_url=data.get('firebase_url', ''),
+        sync_code=data.get('sync_code', ''),
+        auth_secret=data.get('auth_secret', '')
+    )
+    return jsonify({'success': ok, 'message': msg}), (200 if ok else 400)
+
+
+@app.route('/api/sync/firebase/run', methods=['POST'])
+def api_firebase_sync_run():
+    data = request.json or {}
+    if data.get('firebase_url'):
+        firebase_sync.save_firebase_settings({
+            'firebase_url': data.get('firebase_url'),
+            'sync_code': data.get('sync_code', 'ampack_main'),
+            'auth_secret': data.get('auth_secret', '')
+        })
+    ok, msg, stats = firebase_sync.sync_now(DB_PATH)
+    if ok:
+        init_db()
+    return jsonify({'success': ok, 'message': msg, 'stats': stats}), (200 if ok else 400)
+
+
+@app.route('/api/backup/export-db')
+def api_export_raw_db():
+    if not os.path.exists(DB_PATH):
+        return jsonify({'error': 'Database not found'}), 404
+    meta, err = backup_manager.create_sqlite_backup(DB_PATH, label='mobile_transfer')
+    if err:
+        return jsonify({'error': err}), 400
+    return send_file(meta['path'], download_name='Ampack_Papercup_Database.db', as_attachment=True)
 
 
 if __name__ == '__main__':

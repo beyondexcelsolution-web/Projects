@@ -3,9 +3,12 @@ import tempfile
 import shutil
 import app
 import backup_manager
+import firebase_sync
 import gdrive_backup
+import sqlite3
 import updater
 import version
+from unittest.mock import patch, MagicMock
 
 
 def test_half_paisa_rounding_and_presets():
@@ -83,8 +86,101 @@ def test_dashboard_and_updates_backup_apis():
         backup_manager.save_backup_settings(orig_settings)
         shutil.rmtree(tmp_dir, ignore_errors=True)
 
+    # Export .db endpoint & Firebase status endpoint
+    rdb = client.get('/api/backup/export-db')
+    assert rdb.status_code == 200
+    assert rdb.data[:16] == b'SQLite format 3\x00'
+
+    rfb = client.get('/api/sync/firebase/status')
+    assert rfb.status_code == 200 and rfb.get_json()['success'] is True
+
+
+def test_firebase_two_way_merge_mocked():
+    orig_fb = firebase_sync.load_firebase_settings()
+    tmp_dir = tempfile.mkdtemp(prefix='ampack_fb_test_')
+    tmp_db = os.path.join(tmp_dir, 'test_sync.db')
+    try:
+        conn = sqlite3.connect(tmp_db)
+        conn.execute('''CREATE TABLE paper_masters (
+            id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, gsm REAL NOT NULL,
+            paper_rate_kg REAL DEFAULT 104.0, gst_rate_kg REAL DEFAULT 10.0, freight_rate_kg REAL DEFAULT 2.0,
+            sync_uuid TEXT, updated_at_ms INTEGER DEFAULT 0
+        )''')
+        conn.execute('''CREATE TABLE cup_sizes (
+            id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, gsm REAL NOT NULL,
+            sample_pcs INTEGER DEFAULT 50, sample_weight_kg REAL DEFAULT 0.077,
+            production_per_day INTEGER DEFAULT 90000, working_days_month INTEGER DEFAULT 25,
+            paper_rate_kg REAL DEFAULT 104.0, gst_rate_kg REAL DEFAULT 10.0, freight_rate_kg REAL DEFAULT 2.0,
+            conversion_cost REAL DEFAULT 0.120, selected_selling_rate REAL DEFAULT 0.320,
+            finished_cup_weight_gm REAL DEFAULT 1.850, bottom_gross_weight_gm REAL DEFAULT 0.0, bottom_rate_kg REAL DEFAULT 0.0,
+            min_selling_margin REAL DEFAULT 0.010, max_selling_margin REAL DEFAULT 0.090,
+            min_margin_paise INTEGER DEFAULT 1, max_margin_paise INTEGER DEFAULT 9,
+            paper_id INTEGER, polybag_id INTEGER, carton_id INTEGER,
+            sync_uuid TEXT, updated_at_ms INTEGER DEFAULT 0
+        )''')
+        conn.execute('''CREATE TABLE polybag_masters (
+            id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, length_inch REAL DEFAULT 0,
+            width_inch REAL DEFAULT 0, line_type TEXT DEFAULT 'Single Line', packing_count INTEGER DEFAULT 50,
+            sleeves_count INTEGER DEFAULT 100, cup_size_id INTEGER, sync_uuid TEXT, updated_at_ms INTEGER DEFAULT 0
+        )''')
+        conn.execute('''CREATE TABLE carton_masters (
+            id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, length_inch REAL DEFAULT 0,
+            breadth_inch REAL DEFAULT 0, height_inch REAL DEFAULT 0, box_capacity INTEGER DEFAULT 4000,
+            polybag_sleeves INTEGER DEFAULT 40, cups_per_packet INTEGER DEFAULT 100,
+            box_rate REAL DEFAULT 55.0, cup_size_id INTEGER, sync_uuid TEXT, updated_at_ms INTEGER DEFAULT 0
+        )''')
+        conn.execute('''CREATE TABLE saved_costings (
+            id INTEGER PRIMARY KEY AUTOINCREMENT, cup_size_id INTEGER, cup_name TEXT NOT NULL,
+            gsm REAL NOT NULL, paper_name TEXT DEFAULT '', sample_pcs INTEGER DEFAULT 50,
+            sample_weight_kg REAL DEFAULT 0.077, production_per_day INTEGER DEFAULT 90000,
+            working_days_month INTEGER DEFAULT 25, paper_rate_kg REAL DEFAULT 104.0,
+            gst_rate_kg REAL DEFAULT 10.0, freight_rate_kg REAL DEFAULT 2.0, conversion_cost REAL DEFAULT 0.120,
+            selected_selling_rate REAL DEFAULT 0.320, finished_cup_weight_gm REAL DEFAULT 1.850,
+            bottom_gross_weight_gm REAL DEFAULT 0.0, bottom_rate_kg REAL DEFAULT 0.0,
+            unit_cost REAL DEFAULT 0.0, profit_per_cup REAL DEFAULT 0.0, monthly_profit REAL DEFAULT 0.0,
+            notes TEXT DEFAULT '', created_at TEXT NOT NULL, updated_at TEXT NOT NULL,
+            sync_uuid TEXT, updated_at_ms INTEGER DEFAULT 0
+        )''')
+        conn.execute("INSERT INTO paper_masters (name, gsm, paper_rate_kg, sync_uuid, updated_at_ms) VALUES ('150 GSM Local', 150, 104.0, 'uuid-p-loc', 2000)")
+        conn.commit()
+        conn.close()
+
+        firebase_sync.save_firebase_settings({
+            'firebase_url': 'https://mock-demo-rtdb.firebaseio.com',
+            'sync_code': 'ampack_test',
+            'auth_secret': ''
+        })
+        remote_snapshot = {
+            'paper_masters': {
+                'uuid-p-rem': {
+                    'name': '175 GSM Mobile', 'gsm': 175.0,
+                    'paper_rate_kg': 108.0, 'gst_rate_kg': 10.0, 'freight_rate_kg': 2.0,
+                    'sync_uuid': 'uuid-p-rem', 'updated_at_ms': 3000
+                }
+            }
+        }
+        mock_get = MagicMock(status_code=200)
+        mock_get.json.return_value = remote_snapshot
+        mock_patch = MagicMock(status_code=200)
+        with patch('firebase_sync.requests.get', return_value=mock_get), \
+             patch('firebase_sync.requests.patch', return_value=mock_patch) as p_call:
+            ok, msg, stats = firebase_sync.sync_now(tmp_db)
+            assert ok is True, msg
+            assert stats['pulled'] >= 1
+            assert stats['pushed'] >= 1
+            assert p_call.called
+
+        conn2 = sqlite3.connect(tmp_db)
+        names = [r[0] for r in conn2.execute("SELECT name FROM paper_masters").fetchall()]
+        conn2.close()
+        assert '150 GSM Local' in names and '175 GSM Mobile' in names
+    finally:
+        firebase_sync.save_firebase_settings(orig_fb)
+        shutil.rmtree(tmp_dir, ignore_errors=True)
+
 
 if __name__ == '__main__':
     test_half_paisa_rounding_and_presets()
     test_dashboard_and_updates_backup_apis()
-    print("ALL FULL APP + UPDATE + BACKUP TESTS PASSED!")
+    test_firebase_two_way_merge_mocked()
+    print("ALL FULL APP + UPDATE + BACKUP + FIREBASE SYNC TESTS PASSED!")

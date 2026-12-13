@@ -30,6 +30,8 @@ a = Analysis(
         'version',
         'backup_manager',
         'gdrive_backup',
+        'firebase_sync',
+        'uuid',
         'updater',
         'trial_manager',
         'google.oauth2.credentials',

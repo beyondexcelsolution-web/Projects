@@ -22,7 +22,7 @@ if not exist "%PROJ_REPO%\.git" (
 
 cd /d "%PROJ_REPO%"
 git pull origin main
-robocopy "C:\Users\pramo\PycharmProjects\PaperCup" "%PROJ_REPO%\AmpackPapercupPro" /MIR /XD .git build dist installer_output __pycache__ .pytest_cache scratch /XF *.exe *.zip *.db *.db-journal *.db-wal *.db-shm *.mp4 *.jpeg *.jpg *.xlsx gdrive_token.json gdrive_client_secret.json
+robocopy "C:\Users\pramo\PycharmProjects\PaperCup" "%PROJ_REPO%\AmpackPapercupPro" /MIR /XD .git build dist installer_output __pycache__ .pytest_cache scratch mobile_app /XF *.exe *.apk *.zip *.db *.db-journal *.db-wal *.db-shm *.mp4 *.jpeg *.jpg *.xlsx gdrive_token.json gdrive_client_secret.json
 git add AmpackPapercupPro .github/workflows/ampack_papercup_pro_release.yml
 git commit -m "AmpackPapercupPro v%VER%: %MSG%"
 git tag -f -a "ampack-v%VER%" -m "Ampack Papercup Pro v%VER%: %MSG%"

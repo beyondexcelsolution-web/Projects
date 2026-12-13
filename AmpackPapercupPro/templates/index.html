@@ -1232,6 +1232,60 @@
 
             </div>
 
+            <!-- Card 4: Firebase Cloud Live Sync (Laptop <-> Mobile APK) -->
+            <div class="bg-white border-2 border-indigo-200 rounded-2xl p-5 shadow-xs space-y-4">
+                <div class="flex flex-wrap items-center justify-between gap-3">
+                    <div class="flex items-center space-x-2.5">
+                        <div class="w-9 h-9 rounded-xl bg-indigo-50 text-indigo-700 border border-indigo-200 flex items-center justify-center text-base">
+                            <i class="fa-solid fa-arrows-rotate"></i>
+                        </div>
+                        <div>
+                            <h3 class="text-sm font-black text-slate-900 uppercase tracking-wide">Mobile ↔ Laptop Live Sync (Firebase)</h3>
+                            <p class="text-[11px] text-slate-500 font-medium">Real-time 2-way sync between Windows Desktop &amp; Android Mobile App using the same Firebase URL &amp; Sync Code.</p>
+                        </div>
+                    </div>
+                    <div class="flex items-center space-x-2">
+                        <span id="fbSyncStatusBadge" class="text-[11px] px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-600 font-bold">Not Configured</span>
+                        <a href="/api/backup/export-db" class="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-800 rounded-xl font-bold text-xs border border-slate-300 flex items-center space-x-1.5">
+                            <i class="fa-solid fa-database"></i>
+                            <span>Export .db</span>
+                        </a>
+                        <button type="button" onclick="runFirebaseSyncNow()" id="btnFbSyncNow" class="px-3.5 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl font-black text-xs shadow-sm cursor-pointer flex items-center space-x-1.5">
+                            <i class="fa-solid fa-cloud-arrow-up"></i>
+                            <span>Sync Now</span>
+                        </button>
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
+                    <div>
+                        <label class="block text-[11px] font-bold text-slate-600 uppercase mb-1">Firebase Realtime DB URL</label>
+                        <input id="fbUrlInput" type="url" placeholder="https://your-project-default-rtdb.firebaseio.com" class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold text-slate-800 focus:outline-none focus:border-indigo-500">
+                    </div>
+                    <div>
+                        <label class="block text-[11px] font-bold text-slate-600 uppercase mb-1">Company Sync Code</label>
+                        <input id="fbSyncCodeInput" type="text" placeholder="e.g. ampack_main" class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold text-slate-800 focus:outline-none focus:border-indigo-500">
+                    </div>
+                    <div>
+                        <label class="block text-[11px] font-bold text-slate-600 uppercase mb-1">Database Secret / Auth (Optional)</label>
+                        <input id="fbAuthSecretInput" type="password" placeholder="Optional auth token" class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold text-slate-800 focus:outline-none focus:border-indigo-500">
+                    </div>
+                </div>
+
+                <div class="flex flex-wrap items-center justify-between gap-3 pt-1">
+                    <label class="inline-flex items-center space-x-2 text-xs font-bold text-slate-700 cursor-pointer">
+                        <input type="checkbox" id="fbAutoSyncCheck" onchange="toggleFirebaseAutoSync()" class="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500">
+                        <span>Auto-Sync on every change (Laptop ↔ Mobile)</span>
+                    </label>
+                    <div class="flex items-center space-x-3">
+                        <span id="fbLastSyncText" class="text-[11px] font-semibold text-slate-500">Last Sync: Never</span>
+                        <button type="button" onclick="saveAndTestFirebaseSync()" id="btnFbSaveTest" class="px-3.5 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl font-bold text-xs shadow-sm cursor-pointer">
+                            Save &amp; Test Connection
+                        </button>
+                    </div>
+                </div>
+            </div>
+
         </div>
 
     </main>
@@ -3659,7 +3713,8 @@
             await Promise.all([
                 checkUpdatesUI(false),
                 loadLocalBackupStatus(),
-                loadGdriveStatus()
+                loadGdriveStatus(),
+                loadFirebaseSyncStatus()
             ]);
         }
 
@@ -4045,6 +4100,110 @@
                     if (allSizes.length > 0) loadSize(allSizes[0].id);
                 }
             });
+        }
+
+        // =========================================================================
+        // FIREBASE CLOUD LIVE SYNC (LAPTOP <-> MOBILE)
+        // =========================================================================
+        async function loadFirebaseSyncStatus() {
+            try {
+                const res = await fetch('/api/sync/firebase/status');
+                const data = await res.json();
+                if (!data.success) return;
+                const s = data.settings || {};
+                const urlEl = document.getElementById('fbUrlInput');
+                const codeEl = document.getElementById('fbSyncCodeInput');
+                const secEl = document.getElementById('fbAuthSecretInput');
+                const autoEl = document.getElementById('fbAutoSyncCheck');
+                const badgeEl = document.getElementById('fbSyncStatusBadge');
+                const lastEl = document.getElementById('fbLastSyncText');
+                if (urlEl) urlEl.value = s.firebase_url || '';
+                if (codeEl) codeEl.value = s.sync_code || 'ampack_main';
+                if (secEl) secEl.value = s.auth_secret || '';
+                if (autoEl) autoEl.checked = s.auto_sync !== false;
+                if (lastEl) lastEl.innerText = `Last Sync: ${s.last_sync_at || 'Never'}`;
+                if (badgeEl) {
+                    if (s.firebase_url && s.firebase_url.trim()) {
+                        badgeEl.innerText = 'Configured';
+                        badgeEl.className = 'text-[11px] px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 font-bold';
+                    } else {
+                        badgeEl.innerText = 'Not Configured';
+                        badgeEl.className = 'text-[11px] px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-600 font-bold';
+                    }
+                }
+            } catch (e) {}
+        }
+
+        async function saveAndTestFirebaseSync() {
+            const url = (document.getElementById('fbUrlInput')?.value || '').trim();
+            const syncCode = (document.getElementById('fbSyncCodeInput')?.value || '').trim() || 'ampack_main';
+            const authSecret = (document.getElementById('fbAuthSecretInput')?.value || '').trim();
+            const autoSync = Boolean(document.getElementById('fbAutoSyncCheck')?.checked);
+            if (!url) {
+                showToast('Please enter Firebase Realtime Database URL.');
+                return;
+            }
+            const btn = document.getElementById('btnFbSaveTest');
+            if (btn) { btn.disabled = true; btn.innerText = 'Testing...'; }
+            try {
+                await fetch('/api/sync/firebase/config', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ firebase_url: url, sync_code: syncCode, auth_secret: authSecret, auto_sync: autoSync })
+                });
+                const res = await fetch('/api/sync/firebase/test', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ firebase_url: url, sync_code: syncCode, auth_secret: authSecret })
+                });
+                const data = await res.json();
+                showToast(data.message || (data.success ? 'Connected!' : 'Connection failed'));
+                await loadFirebaseSyncStatus();
+            } finally {
+                if (btn) { btn.disabled = false; btn.innerText = 'Save & Test Connection'; }
+            }
+        }
+
+        async function toggleFirebaseAutoSync() {
+            const autoSync = Boolean(document.getElementById('fbAutoSyncCheck')?.checked);
+            await fetch('/api/sync/firebase/config', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ auto_sync: autoSync })
+            });
+        }
+
+        async function runFirebaseSyncNow() {
+            const url = (document.getElementById('fbUrlInput')?.value || '').trim();
+            const syncCode = (document.getElementById('fbSyncCodeInput')?.value || '').trim() || 'ampack_main';
+            const authSecret = (document.getElementById('fbAuthSecretInput')?.value || '').trim();
+            const autoSync = Boolean(document.getElementById('fbAutoSyncCheck')?.checked);
+            if (!url) {
+                showToast('Enter Firebase Realtime Database URL first.');
+                return;
+            }
+            const btn = document.getElementById('btnFbSyncNow');
+            if (btn) btn.disabled = true;
+            showToast('Syncing with Firebase...');
+            try {
+                await fetch('/api/sync/firebase/config', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ firebase_url: url, sync_code: syncCode, auth_secret: authSecret, auto_sync: autoSync })
+                });
+                const res = await fetch('/api/sync/firebase/run', { method: 'POST' });
+                const data = await res.json();
+                showToast(data.message || 'Sync complete');
+                await loadFirebaseSyncStatus();
+                if (data.success) {
+                    await loadMasters();
+                    if (allSizes.length > 0 && currentSizeData && !activeSavedCostingId) {
+                        loadSize(currentSizeData.id);
+                    }
+                }
+            } finally {
+                if (btn) btn.disabled = false;
+            }
         }
 
         // BOOT
