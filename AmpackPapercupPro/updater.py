@@ -242,6 +242,8 @@ def apply_inplace_update(fpath: str, db_path: str = ""):
             bat_content = (
                 "@echo off\r\n"
                 "timeout /t 2 /nobreak >nul\r\n"
+                "taskkill /F /IM PaperCupPro.exe >nul 2>&1\r\n"
+                "timeout /t 1 /nobreak >nul\r\n"
                 f'start "" /wait "{fpath}" /VERYSILENT /SP- /SUPPRESSMSGBOXES /NORESTART /CLOSEAPPLICATIONS /FORCECLOSEAPPLICATIONS {dir_arg}\r\n'
                 f'if exist "{exe_to_launch}" start "" "{exe_to_launch}"\r\n'
             )

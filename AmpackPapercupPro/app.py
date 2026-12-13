@@ -3,6 +3,13 @@ import re
 import sys
 import sqlite3
 from flask import Flask, render_template, request, jsonify, send_file, redirect, url_for
+# Guard against orphan/incomplete numpy directories breaking openpyxl on upgrades
+try:
+    import numpy as _np_check
+    if not hasattr(_np_check, 'short'):
+        sys.modules['numpy'] = None
+except Exception:
+    sys.modules['numpy'] = None
 import openpyxl
 from openpyxl.styles import Font, PatternFill, Alignment, Border, Side
 from reportlab.lib import colors

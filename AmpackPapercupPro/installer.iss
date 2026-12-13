@@ -3,7 +3,7 @@
 
 #define MyAppName "Ampack Papercup Pro"
 #define MyAppShortName "Ampack Papercup Pro"
-#define MyAppVersion "1.1.1"
+#define MyAppVersion "1.1.2"
 #define MyAppPublisher "Ampack Papercup Pro"
 #define MyAppExeName "PaperCupPro.exe"
 
@@ -33,6 +33,9 @@ Name: "english"; MessagesFile: "compiler:Default.isl"
 
 [Tasks]
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"
+
+[InstallDelete]
+Type: filesandordirs; Name: "{app}\_internal"
 
 [Files]
 Source: "dist\PaperCupPro\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
