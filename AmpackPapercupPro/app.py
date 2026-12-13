@@ -86,6 +86,7 @@ def init_db():
             width REAL NOT NULL,
             line_type TEXT NOT NULL DEFAULT 'Single Line',
             packing_qty INTEGER NOT NULL DEFAULT 50,
+            packet_qty INTEGER NOT NULL DEFAULT 100,
             cup_id INTEGER,
             created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
         )
@@ -194,6 +195,8 @@ def init_db():
     pb_cols = [r['name'] for r in cursor.fetchall()]
     if 'cup_id' not in pb_cols:
         cursor.execute("ALTER TABLE polybag_masters ADD COLUMN cup_id INTEGER")
+    if 'packet_qty' not in pb_cols:
+        cursor.execute("ALTER TABLE polybag_masters ADD COLUMN packet_qty INTEGER NOT NULL DEFAULT 100")
 
     cursor.execute("PRAGMA table_info(carton_masters)")
     ctn_cols = [r['name'] for r in cursor.fetchall()]
@@ -936,20 +939,22 @@ def api_create_polybag():
     length = float(data.get('length', 6.0))
     width = float(data.get('width', 18.0))
     line_type = data.get('line_type', 'Single Line')
-    packing_qty = int(data.get('packing_qty', 50))
+    packing_qty = max(1, int(data.get('packing_qty', 50) or 50))
+    packet_qty = max(1, int(data.get('packet_qty', 100) or 100))
+    total_pb_pcs = packing_qty * packet_qty
     cup_id = data.get('cup_id')
     if cup_id is not None and str(cup_id).strip() != '' and str(cup_id).lower() != 'none':
         cup_id = int(cup_id)
     else:
         cup_id = None
-    name = data.get('name') or f"{length:g} x {width:g} inch ({line_type} - {packing_qty} pcs)"
+    name = data.get('name') or f"{length:g} x {width:g} inch ({line_type} - {packing_qty} X {packet_qty} ({total_pb_pcs} PCS))"
     
     conn = get_db()
     cur = conn.cursor()
     cur.execute('''
-        INSERT INTO polybag_masters (name, length, width, line_type, packing_qty, cup_id)
-        VALUES (?, ?, ?, ?, ?, ?)
-    ''', (name, length, width, line_type, packing_qty, cup_id))
+        INSERT INTO polybag_masters (name, length, width, line_type, packing_qty, packet_qty, cup_id)
+        VALUES (?, ?, ?, ?, ?, ?, ?)
+    ''', (name, length, width, line_type, packing_qty, packet_qty, cup_id))
     new_id = cur.lastrowid
     if cup_id:
         conn.execute("UPDATE cup_sizes SET polybag_id = ? WHERE id = ?", (new_id, cup_id))
@@ -975,7 +980,10 @@ def api_update_polybag(pid):
     length = float(data.get('length', current['length']))
     width = float(data.get('width', current['width']))
     line_type = data.get('line_type', current['line_type'])
-    packing_qty = int(data.get('packing_qty', current['packing_qty']))
+    packing_qty = max(1, int(data.get('packing_qty', current['packing_qty']) or 50))
+    cur_pkt = current['packet_qty'] if ('packet_qty' in current.keys() and current['packet_qty']) else 100
+    packet_qty = max(1, int(data.get('packet_qty', cur_pkt) or 100))
+    total_pb_pcs = packing_qty * packet_qty
     cup_id = data.get('cup_id')
     if cup_id is not None and str(cup_id).strip() != '' and str(cup_id).lower() != 'none':
         cup_id = int(cup_id)
@@ -983,13 +991,13 @@ def api_update_polybag(pid):
         cup_id = current['cup_id']
     else:
         cup_id = None
-    name = data.get('name') or f"{length:g} x {width:g} inch ({line_type} - {packing_qty} pcs)"
+    name = data.get('name') or f"{length:g} x {width:g} inch ({line_type} - {packing_qty} X {packet_qty} ({total_pb_pcs} PCS))"
     
     conn.execute('''
         UPDATE polybag_masters SET
-            name = ?, length = ?, width = ?, line_type = ?, packing_qty = ?, cup_id = ?
+            name = ?, length = ?, width = ?, line_type = ?, packing_qty = ?, packet_qty = ?, cup_id = ?
         WHERE id = ?
-    ''', (name, length, width, line_type, packing_qty, cup_id, pid))
+    ''', (name, length, width, line_type, packing_qty, packet_qty, cup_id, pid))
     if cup_id:
         conn.execute("UPDATE cup_sizes SET polybag_id = ? WHERE id = ?", (pid, cup_id))
     conn.commit()
@@ -2317,11 +2325,15 @@ def export_polybags_excel():
         LEFT JOIN cup_sizes c ON pb.cup_id = c.id ORDER BY pb.id ASC
     ''').fetchall()
     conn.close()
-    headers = ["ID", "POLYBAG SPECIFICATION", "TARGET CUP", "LENGTH (inch)", "WIDTH (inch)", "LINE TYPE", "SLEEVE PACKING COUNT"]
-    data = [
-        [f"#{r['id']}", r['name'], r['cup_name'] or 'General', r['length'], r['width'], r['line_type'], f"{r['packing_qty']} pcs / sleeve"]
-        for r in rows
-    ]
+    headers = ["ID", "POLYBAG SPECIFICATION", "TARGET CUP", "LENGTH (inch)", "WIDTH (inch)", "LINE TYPE", "PACKING COUNT"]
+    data = []
+    for r in rows:
+        pkt = r['packet_qty'] if ('packet_qty' in r.keys() and r['packet_qty']) else 100
+        pcs = r['packing_qty'] or 50
+        data.append([
+            f"#{r['id']}", r['name'], r['cup_name'] or 'General', r['length'], r['width'],
+            r['line_type'], f"{pcs} X {pkt} ( {pcs * pkt} PCS )"
+        ])
     return _make_table_excel("AMPACK PAPERCUP PRO — POLYBAG MASTER", "Polybag Master", headers, data, "PaperCup_Polybag_Master.xlsx")
 
 
@@ -2334,10 +2346,14 @@ def export_polybags_pdf():
     ''').fetchall()
     conn.close()
     headers = ["ID", "Polybag Specification", "Target Cup", "Length (in)", "Width (in)", "Line Type", "Packing Count"]
-    data = [
-        [f"#{r['id']}", r['name'], r['cup_name'] or 'General', r['length'], r['width'], r['line_type'], f"{r['packing_qty']} pcs/sleeve"]
-        for r in rows
-    ]
+    data = []
+    for r in rows:
+        pkt = r['packet_qty'] if ('packet_qty' in r.keys() and r['packet_qty']) else 100
+        pcs = r['packing_qty'] or 50
+        data.append([
+            f"#{r['id']}", r['name'], r['cup_name'] or 'General', r['length'], r['width'],
+            r['line_type'], f"{pcs} X {pkt} ( {pcs * pkt} PCS )"
+        ])
     return _make_table_pdf("AMPACK PAPERCUP PRO — POLYBAG MASTER", f"Total Polybags: {len(data)}", headers, data, "PaperCup_Polybag_Master.pdf", is_landscape=False)
 
 

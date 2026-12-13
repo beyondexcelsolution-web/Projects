@@ -1552,9 +1552,21 @@
                     </div>
                 </div>
 
-                <div>
-                    <label class="block font-bold text-slate-700 mb-1">Packing Count (pcs / sleeve)</label>
-                    <input type="number" id="pbPackingQty" placeholder="50" class="w-full p-2 bg-slate-50 border border-slate-300 rounded-lg text-slate-900 font-bold" required>
+                <div class="p-3.5 bg-purple-50/70 border border-purple-200 rounded-2xl space-y-2.5">
+                    <div class="flex items-center justify-between">
+                        <span class="font-black text-purple-950 text-xs">Packing Count</span>
+                        <span class="text-[11px] font-extrabold text-purple-800 bg-purple-100 px-2.5 py-0.5 rounded-full" id="pbPackingPreviewBadge">50 X 100 ( 5000 PCS )</span>
+                    </div>
+                    <div class="grid grid-cols-2 gap-2.5">
+                        <div>
+                            <label class="block text-[11px] font-bold text-slate-700 mb-0.5">Pcs / Sleeve</label>
+                            <input type="number" min="1" id="pbPackingQty" placeholder="50" oninput="updatePolybagPackingPreview()" class="w-full p-2 bg-white border border-slate-300 rounded-lg text-slate-900 font-black" required>
+                        </div>
+                        <div>
+                            <label class="block text-[11px] font-bold text-slate-700 mb-0.5">Packet / Bag Count</label>
+                            <input type="number" min="1" id="pbPacketQty" placeholder="100" oninput="updatePolybagPackingPreview()" class="w-full p-2 bg-white border border-slate-300 rounded-lg text-slate-900 font-black" required>
+                        </div>
+                    </div>
                 </div>
 
                 <div class="flex justify-end space-x-2 pt-3 border-t border-slate-200">
@@ -2169,7 +2181,7 @@
                 return `
                     <tr class="bg-white hover:bg-amber-50/70">
                         <td class="py-1.5 px-2 font-bold text-slate-900 whitespace-nowrap">${c.length} &times; ${c.breadth} &times; ${c.height}&quot;</td>
-                        <td class="py-1.5 px-2 text-center font-black text-amber-900 whitespace-nowrap">${Number(cap).toLocaleString('en-IN')} pcs <span class="text-[10px] font-semibold text-slate-500">(${sleeves}&times;${cupsPkt})</span></td>
+                        <td class="py-1.5 px-2 text-center font-black text-amber-900 whitespace-nowrap">${sleeves} X ${cupsPkt} <span class="font-bold text-slate-700">( ${cap} PCS )</span></td>
                         <td class="py-1.5 px-2 text-right font-bold text-slate-800 whitespace-nowrap">₹${Number(c.rate || 0).toFixed(2)}</td>
                     </tr>`;
             }).join('');
@@ -2930,6 +2942,8 @@
             }
 
             allPolybags.forEach(pb => {
+                const pcs = pb.packing_qty || 50;
+                const pkt = pb.packet_qty || 100;
                 const tr = document.createElement('tr');
                 tr.className = "hover:bg-purple-50/40 transition";
                 tr.innerHTML = `
@@ -2946,7 +2960,7 @@
                     <td class="py-3 px-3.5 font-bold text-slate-800">${pb.length} inch</td>
                     <td class="py-3 px-3.5 font-bold text-slate-800">${pb.width} inch</td>
                     <td class="py-3 px-3.5 font-semibold text-purple-700">${pb.line_type || 'Single Line'}</td>
-                    <td class="py-3 px-3.5 font-black text-slate-900">${pb.packing_qty} pcs / sleeve</td>
+                    <td class="py-3 px-3.5 font-black text-slate-900 whitespace-nowrap">${pcs} X ${pkt} <span class="font-bold text-slate-600">( ${pcs * pkt} PCS )</span></td>
                     <td class="py-3 px-3.5 text-right space-x-1">
                         <button onclick="openEditPolybagModalById(${pb.id})" class="px-2.5 py-1 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg font-bold border border-slate-300">
                             <i class="fa-solid fa-pen-to-square"></i> Edit
@@ -2992,8 +3006,7 @@
                     <td class="py-3 px-3.5 font-bold text-slate-800">${c.length} &times; ${c.breadth} &times; ${c.height} inch</td>
                     <td class="py-3 px-3.5 font-semibold text-slate-600">${vol} cu.in</td>
                     <td class="py-3 px-3.5">
-                        <span class="font-black text-amber-900 text-sm block">${cap.toLocaleString('en-IN')} pcs</span>
-                        <span class="text-[10px] font-bold text-amber-700 bg-amber-50 px-1.5 py-0.5 rounded border border-amber-200 inline-block mt-0.5">${sleeves} sleeves &times; ${cupsPerPkt} cups/pkt</span>
+                        <span class="font-black text-amber-900 text-sm whitespace-nowrap">${sleeves} X ${cupsPerPkt} <span class="font-bold text-slate-700">( ${cap} PCS )</span></span>
                     </td>
                     <td class="py-3 px-3.5 font-bold text-slate-900">₹${c.rate.toFixed(3)}</td>
                     <td class="py-3 px-3.5 text-slate-500">${c.extra_space_note || 'Standard'}</td>
@@ -3404,12 +3417,23 @@
         }
 
         // 3. POLYBAG MASTER CRUD (Req 2: Product/Cup-Specific)
+        function updatePolybagPackingPreview() {
+            const pcs = Math.max(1, parseInt(document.getElementById('pbPackingQty').value) || 0);
+            const pkt = Math.max(1, parseInt(document.getElementById('pbPacketQty').value) || 0);
+            const badge = document.getElementById('pbPackingPreviewBadge');
+            if (badge) {
+                badge.innerText = `${pcs} X ${pkt} ( ${pcs * pkt} PCS )`;
+            }
+        }
+
         function openAddPolybagModal() {
             document.getElementById('pbEditId').value = '';
             document.getElementById('polybagModalTitle').innerText = 'Add New Polybag Master';
             document.getElementById('pbLength').value = '';
             document.getElementById('pbWidth').value = '';
             document.getElementById('pbPackingQty').value = '50';
+            document.getElementById('pbPacketQty').value = '100';
+            updatePolybagPackingPreview();
             document.querySelector('input[name="pbLineType"][value="Single Line"]').checked = true;
             if (currentSizeData && document.getElementById('pbCupId')) {
                 document.getElementById('pbCupId').value = currentSizeData.id;
@@ -3428,7 +3452,9 @@
             document.getElementById('polybagModalTitle').innerText = 'Edit Polybag Master';
             document.getElementById('pbLength').value = pb.length;
             document.getElementById('pbWidth').value = pb.width;
-            document.getElementById('pbPackingQty').value = pb.packing_qty;
+            document.getElementById('pbPackingQty').value = pb.packing_qty || 50;
+            document.getElementById('pbPacketQty').value = pb.packet_qty || 100;
+            updatePolybagPackingPreview();
             const radio = document.querySelector(`input[name="pbLineType"][value="${pb.line_type || 'Single Line'}"]`);
             if (radio) radio.checked = true;
             if (pb.cup_id && document.getElementById('pbCupId')) {
@@ -3449,7 +3475,8 @@
                 length: parseFloat(document.getElementById('pbLength').value),
                 width: parseFloat(document.getElementById('pbWidth').value),
                 line_type: document.querySelector('input[name="pbLineType"]:checked').value,
-                packing_qty: parseInt(document.getElementById('pbPackingQty').value),
+                packing_qty: Math.max(1, parseInt(document.getElementById('pbPackingQty').value) || 50),
+                packet_qty: Math.max(1, parseInt(document.getElementById('pbPacketQty').value) || 100),
                 cup_id: cupIdVal
             };
 
