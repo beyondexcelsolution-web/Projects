@@ -634,53 +634,36 @@ def get_live_status():
 
 
 def _live_watcher_loop(db_path: str):
+    """Lightweight Keep-Alive watcher polling only _last_sync_ms (13 bytes) every 2s."""
+    session = requests.Session()
     while True:
         try:
             cfg = load_firebase_settings()
             fb_url = (cfg.get("firebase_url") or "").strip()
             if not fb_url or not cfg.get("auto_sync", True):
-                time.sleep(5)
+                time.sleep(4)
                 continue
 
             url = _rtdb_endpoint(cfg, "_last_sync_ms")
-            with requests.get(
-                url,
-                headers={"Accept": "text/event-stream"},
-                stream=True,
-                timeout=(10, 45),
-            ) as res:
-                if res.status_code != 200:
-                    time.sleep(5)
-                    continue
-                event_name = ""
-                for line in res.iter_lines(chunk_size=1, decode_unicode=True):
-                    if line is None:
-                        continue
-                    s = line.strip()
-                    if not s:
-                        continue
-                    if s.startswith("event:"):
-                        event_name = s[6:].strip()
-                    elif s.startswith("data:") and event_name in ("put", "patch"):
-                        raw = s[5:].strip()
-                        if raw == "null":
-                            continue
-                        try:
-                            payload = json.loads(raw)
-                            val = payload.get("data") if isinstance(payload, dict) else None
-                            rem_rev = int(val or 0) if val is not None else 0
-                        except Exception:
-                            rem_rev = 0
-                        cur_cfg = load_firebase_settings()
-                        if (
-                            rem_rev > 0
-                            and cur_cfg.get("auto_sync", True)
-                            and rem_rev != int(_sync_status.get("last_known_remote_ms") or 0)
-                        ):
-                            time.sleep(0.2)
-                            sync_now(db_path)
+            res = session.get(url, timeout=(6, 6))
+            if res.status_code == 200:
+                raw = (res.text or "").strip()
+                if raw and raw != "null":
+                    try:
+                        rem_rev = int(json.loads(raw) or 0)
+                    except Exception:
+                        rem_rev = 0
+                    known = int(_sync_status.get("last_known_remote_ms") or 0)
+                    if rem_rev > 0 and rem_rev != known and not _sync_status.get("syncing"):
+                        sync_now(db_path)
+            time.sleep(2.0)
         except Exception:
-            time.sleep(3)
+            try:
+                session.close()
+            except Exception:
+                pass
+            session = requests.Session()
+            time.sleep(3.0)
 
 
 def ensure_live_watcher(db_path: str):

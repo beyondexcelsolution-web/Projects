@@ -4160,8 +4160,8 @@
                         const d = await r.json();
                         if (d.success && d.stats && (d.stats.pulled > 0 || d.stats.deleted > 0)) {
                             await loadMasters();
-                            if (allSizes.length > 0 && currentSizeData && !activeSavedCostingId) {
-                                loadSize(currentSizeData.id);
+                            if (allSizes.length > 0 && !activeSavedCostingId) {
+                                loadSize(currentSizeData ? currentSizeData.id : allSizes[0].id);
                             }
                         }
                     }
@@ -4169,8 +4169,22 @@
             })();
 
             // Live 2-way Cloud sync listener (pushes Mobile changes live without manual refresh/restart)
-            let lastLiveDataVersion = null;
+            let lastLiveDataVersion = 0;
+            try {
+                const initTickRes = await fetch('/api/sync/firebase/live-tick');
+                const initTick = await initTickRes.json();
+                if (initTick && initTick.success) {
+                    lastLiveDataVersion = Number(initTick.data_version || 0);
+                }
+            } catch (e) {}
             let livePollBusy = false;
+            const hasOpenEditModal = () => {
+                const modalIds = ['paperModal', 'cupModal', 'polybagModal', 'cartonModal', 'saveCostingModal'];
+                return modalIds.some(id => {
+                    const el = document.getElementById(id);
+                    return el && !el.classList.contains('hidden');
+                });
+            };
             const refreshUiFromLiveSync = async () => {
                 await loadMasters();
                 if (typeof loadSavedCostings === 'function' && activeTabId === 'savedCostingsTab') {
@@ -4187,15 +4201,11 @@
                     renderCartonMasterTable();
                 } else if (activeTabId === 'updatesBackupTab') {
                     loadFirebaseSyncStatus();
-                } else if (activeTabId === 'dashboardTab' && !activeSavedCostingId) {
-                    const activeEl = document.activeElement;
-                    const isTyping = activeEl && (activeEl.tagName === 'INPUT' || activeEl.tagName === 'TEXTAREA');
-                    if (!isTyping) {
-                        if (currentSizeData && allSizes.some(s => s.id === currentSizeData.id)) {
-                            await loadSize(currentSizeData.id);
-                        } else if (allSizes.length > 0) {
-                            await loadSize(allSizes[0].id);
-                        }
+                } else if (activeTabId === 'dashboardTab' && !activeSavedCostingId && !hasOpenEditModal()) {
+                    if (currentSizeData && allSizes.some(s => s.id === currentSizeData.id)) {
+                        await loadSize(currentSizeData.id);
+                    } else if (allSizes.length > 0) {
+                        await loadSize(allSizes[0].id);
                     }
                 }
                 showToast('Synced live from Mobile!');
@@ -4212,9 +4222,7 @@
                         const lastEl = document.getElementById('fbLastSyncText');
                         if (lastEl) lastEl.innerText = `Last Sync: ${d.last_sync_at}`;
                     }
-                    if (lastLiveDataVersion === null) {
-                        lastLiveDataVersion = d.data_version;
-                    } else if (d.data_version > lastLiveDataVersion) {
+                    if (d.data_version > lastLiveDataVersion) {
                         lastLiveDataVersion = d.data_version;
                         await refreshUiFromLiveSync();
                     }
