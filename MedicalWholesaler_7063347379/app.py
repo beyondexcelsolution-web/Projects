@@ -31,7 +31,6 @@ from app_config import (
     APP_VERSION,
     CLIENT_PHONE_ID,
     REMOTE_LOCK_URL,
-    UPDATE_MANIFEST_URL,
 )
 from db import (
     BACKUP_DIR,
@@ -3510,141 +3509,9 @@ def settings_page():
             pass
 
 
-# ============================================================
-# SOFTWARE UPDATES (SAFE BACKUP + OVERWRITE INSTALLER)
-# ============================================================
-def _parse_ver_tuple(v: str) -> tuple:
-    nums = []
-    for part in str(v or "0").strip().lstrip("vV").split("."):
-        try:
-            nums.append(int("".join(ch for ch in part if ch.isdigit()) or 0))
-        except Exception:
-            nums.append(0)
-    while len(nums) < 3:
-        nums.append(0)
-    return tuple(nums[:3])
-
-
-def _fetch_update_manifest() -> dict:
-    resp = requests.get(UPDATE_MANIFEST_URL, timeout=6, headers={"Cache-Control": "no-cache"})
-    resp.raise_for_status()
-    return resp.json() or {}
-
-
-@app.route("/updates")
-def updates_page():
-    return render_template(
-        "updates.html",
-        current_version=APP_VERSION,
-        app_name=APP_NAME,
-        db_path=DB_PATH,
-        backup_dir=BACKUP_DIR,
-    )
-
-
-@app.route("/api/updates/check", methods=["POST", "GET"])
-def api_updates_check():
-    try:
-        manifest = _fetch_update_manifest()
-        latest = str(manifest.get("version") or APP_VERSION).strip()
-        has_upd = _parse_ver_tuple(latest) > _parse_ver_tuple(APP_VERSION)
-        return jsonify(
-            {
-                "ok": True,
-                "current_version": APP_VERSION,
-                "latest_version": latest,
-                "has_update": has_upd,
-                "released_at": manifest.get("released_at") or "",
-                "changelog": manifest.get("changelog") or [],
-                "setup_filename": manifest.get("setup_filename") or f"MedicalWholesalerManagement_Setup_{latest}.exe",
-            }
-        )
-    except Exception:
-        return jsonify(
-            {
-                "ok": False,
-                "current_version": APP_VERSION,
-                "error": "Unable to connect to the update server right now. Please check your internet connection.",
-            }
-        ), 502
-
-
-@app.route("/api/updates/download-install", methods=["POST"])
-def api_updates_download_install():
-    # 1. Always take an automatic pre-update SQLite + ZIP + local sync backup first
-    try:
-        bkp_path = create_sqlite_backup("pre_update")
-        sync_backup_to_local_folder("pre_update")
-        zip_bytes = build_full_export_zip()
-        zip_name = f"MedFlow_PreUpdate_v{APP_VERSION}_{datetime.now().strftime('%Y%m%d_%H%M')}.zip"
-        with open(os.path.join(BACKUP_DIR, zip_name), "wb") as zf:
-            zf.write(zip_bytes)
-    except Exception as e:
-        return jsonify({"ok": False, "error": f"Pre-update safety backup failed: {e}"}), 500
-
-    # 2. Fetch manifest & download Setup EXE into system temp folder
-    try:
-        manifest = _fetch_update_manifest()
-        setup_url = (manifest.get("setup_url") or "").strip()
-        latest = str(manifest.get("version") or APP_VERSION).strip()
-        fname = os.path.basename(manifest.get("setup_filename") or f"MedicalWholesalerManagement_Setup_{latest}.exe")
-        if not fname.lower().endswith(".exe"):
-            fname += ".exe"
-        if not setup_url:
-            return jsonify({"ok": False, "error": "Update package is not published yet."}), 404
-
-        upd_dir = os.path.join(tempfile.gettempdir(), "MedicalWholesalerUpdate")
-        os.makedirs(upd_dir, exist_ok=True)
-        dl_path = os.path.join(upd_dir, fname)
-
-        with requests.get(setup_url, stream=True, timeout=60, allow_redirects=True) as r:
-            r.raise_for_status()
-            with open(dl_path, "wb") as out_f:
-                for chunk in r.iter_content(chunk_size=65536):
-                    if chunk:
-                        out_f.write(chunk)
-
-        with open(dl_path, "rb") as vf:
-            magic = vf.read(2)
-        if magic != b"MZ" or os.path.getsize(dl_path) < 100000:
-            return jsonify({"ok": False, "error": "Downloaded update file is incomplete or invalid."}), 502
-
-        if not app.testing:
-            clean_env = {
-                k: v for k, v in os.environ.items()
-                if not k.upper().startswith("_MEI") and k.upper() not in ("TCL_LIBRARY", "TK_LIBRARY")
-            }
-            if os.name == "nt":
-                try:
-                    os.startfile(dl_path)
-                except Exception:
-                    subprocess.Popen(
-                        [dl_path],
-                        env=clean_env,
-                        close_fds=True,
-                        creationflags=getattr(subprocess, "DETACHED_PROCESS", 0) | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0),
-                    )
-            else:
-                subprocess.Popen([dl_path], env=clean_env, close_fds=True)
-            threading.Timer(1.2, lambda: os._exit(0)).start()
-
-        return jsonify(
-            {
-                "ok": True,
-                "latest_version": latest,
-                "backup_file": os.path.basename(bkp_path),
-                "zip_file": zip_name,
-                "installer_path": dl_path,
-            }
-        )
-    except Exception:
-        return jsonify(
-            {
-                "ok": False,
-                "backup_file": os.path.basename(bkp_path),
-                "error": "Could not download the update installer right now. Your pre-update database backup is saved safely.",
-            }
-        ), 502
+@app.route("/healthz")
+def healthz():
+    return "ok", 200
 
 
 def launch_browser(url: str):
