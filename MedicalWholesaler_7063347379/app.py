@@ -26,7 +26,8 @@ from flask import (
     Response,
 )
 
-from app_config import (
+import updater
+from version import (
     APP_NAME,
     APP_VERSION,
     CLIENT_PHONE_ID,
@@ -3512,6 +3513,49 @@ def settings_page():
 @app.route("/healthz")
 def healthz():
     return "ok", 200
+
+
+@app.route("/updates")
+def updates_page():
+    return render_template(
+        "updates.html",
+        update_info=updater.check_for_updates(),
+        app_version=APP_VERSION,
+        app_name=APP_NAME,
+        db_path=DB_PATH,
+        backup_dir=BACKUP_DIR,
+    )
+
+
+@app.route("/api/updates/check", methods=["GET", "POST"])
+def api_updates_check():
+    return jsonify(updater.check_for_updates())
+
+
+@app.route("/api/updates/download", methods=["POST"])
+def api_updates_download():
+    data = request.get_json(silent=True) or {}
+    download_url = (data.get("download_url") or "").strip()
+    version_str = str(data.get("version") or "").strip()
+    if not download_url or not version_str:
+        info = updater.check_for_updates()
+        download_url = download_url or (info.get("download_url") or "")
+        version_str = version_str or str(info.get("latest_version") or APP_VERSION)
+    if not download_url:
+        return jsonify({"success": False, "message": "No installer package URL is configured for this release."}), 404
+    ok, msg = updater.start_update_download(download_url, version_str)
+    return jsonify({"success": ok, "message": msg}), (200 if ok else 409)
+
+
+@app.route("/api/updates/status", methods=["GET"])
+def api_updates_status():
+    return jsonify(updater.get_download_status())
+
+
+@app.route("/api/updates/install", methods=["POST"])
+def api_updates_install():
+    ok, msg = updater.trigger_installer_execution(silent=False)
+    return jsonify({"success": ok, "message": msg}), (200 if ok else 400)
 
 
 def launch_browser(url: str):

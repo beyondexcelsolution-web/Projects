@@ -1,0 +1,57 @@
+{
+  "version": "1.0.3",
+  "version_code": 103,
+  "release_date": "14-Dec-2026",
+  "title": "v1.0.3 \u2014 In-App Updater, Fast Instant Startup & Multi-Batch MRP Picker",
+  "summary": "Fast onedir launch (no temp extraction delay), reliable first-run readiness check, client-isolated In-App Software Update manager with live download progress bar, and Sales Multi-Batch Qty/MRP Selector [Alt+B].",
+  "highlights": [
+    {
+      "category": "feature",
+      "badge": "New",
+      "title": "In-App Software Update & Live Progress Bar",
+      "detail": "Check for updates, view changelog highlights, stream the installer with live % / MB / speed progress, auto-backup SQLite DB, and launch Setup in 1 click."
+    },
+    {
+      "category": "feature",
+      "badge": "New",
+      "title": "Sales Multi-Batch Qty & MRP Selector [Alt+B]",
+      "detail": "View all loaded batches, available Qty in each batch, different MRPs & Expiry in a keyboard-friendly popup and live summary strip."
+    },
+    {
+      "category": "improvement",
+      "badge": "Improved",
+      "title": "Fast Desktop Launch & Lighter Installer",
+      "detail": "Switched to fast onedir architecture (~3x smaller setup) and trimmed unused heavy libraries for rapid opening."
+    },
+    {
+      "category": "fix",
+      "badge": "Fixed",
+      "title": "Reliable First-Time Launch Readiness",
+      "detail": "Waits for confirmed local HTTP /healthz 200 OK before opening desktop window so first-time launch never shows 'Can't reach this page'."
+    }
+  ],
+  "download_url": "https://raw.githubusercontent.com/beyondexcelsolution-web/Projects/main/MedicalWholesaler_7063347379/installer_output/MedicalWholesalerManagement_Setup.exe",
+  "filesize_bytes": 17403742,
+  "filesize_mb": "16.6 MB",
+  "mandatory": false,
+  "history": [
+    {
+      "version": "1.0.2",
+      "release_date": "14-Dec-2026",
+      "title": "v1.0.2 \u2014 Fast Onedir Desktop Build",
+      "summary": "Switched Windows desktop bundle to onedir and added startup port conflict avoidance."
+    },
+    {
+      "version": "1.0.1",
+      "release_date": "14-Dec-2026",
+      "title": "v1.0.1 \u2014 Multi-Batch MRP & Qty Selector",
+      "summary": "Added Sales Multi-Batch Picker modal [Alt+B] and live batch strip."
+    },
+    {
+      "version": "1.0.0",
+      "release_date": "14-Dec-2026",
+      "title": "v1.0.0 \u2014 Initial Wholesale Pharma ERP Release",
+      "summary": "100% keyboard-driven billing, Purchase, Stock, Credit/Udhaar, Account UPI QR, WhatsApp PDF & SQLite backups."
+    }
+  ]
+}

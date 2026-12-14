@@ -79,6 +79,10 @@
         <svg viewBox="0 0 24 24" fill="none" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09c-.66 0-1.25.4-1.51 1z"/></svg>
         Firm Settings <span class="kbd-hint">Alt+S</span>
       </a>
+      <a id="nav_updates" href="{{ url_for('updates_page') }}" class="nav-item {% if current_endpoint == 'updates_page' %}active{% endif %}">
+        <svg viewBox="0 0 24 24" fill="none" stroke-width="2"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
+        Software Update <span class="kbd-hint">v{{ app_version }}</span>
+      </a>
     </nav>
 
     <div class="sidebar-footer">
@@ -108,6 +112,10 @@
         </a>
         {% endif %}
         <span class="date-chip">{{ today_str() | dmy }}</span>
+        <a href="{{ url_for('updates_page') }}" id="topbarUpdateBtn" class="btn btn-secondary btn-sm" style="display:inline-flex; align-items:center; gap:5px;" title="Software Update">
+          <span>Update</span>
+          <span id="navUpdateBadge" class="badge badge-danger" style="display:none; font-size:9.5px; padding:1px 6px;">New</span>
+        </a>
         {% block topbar_buttons %}
         <a href="{{ url_for('credit_tracker') }}" class="btn btn-soft-primary btn-sm">Receive Pay [F4]</a>
         <a href="{{ url_for('sale_new') }}" class="btn btn-primary btn-sm">+ Sale Bill [F8]</a>
@@ -158,6 +166,29 @@
 <script>
 window.addEventListener("pagehide", () => {
   try { navigator.sendBeacon("/api/backup/auto-sync"); } catch {}
+});
+document.addEventListener("DOMContentLoaded", () => {
+  const badge = document.getElementById("navUpdateBadge");
+  const btn = document.getElementById("topbarUpdateBtn");
+  function showNewBadge() {
+    if (badge) badge.style.display = "inline-block";
+    if (btn) btn.classList.add("btn-soft-primary");
+  }
+  if (sessionStorage.getItem("mwm_upd_avail") === "1") showNewBadge();
+  if (!sessionStorage.getItem("mwm_upd_checked")) {
+    sessionStorage.setItem("mwm_upd_checked", "1");
+    fetch("/api/updates/check")
+      .then(r => r.json())
+      .then(d => {
+        if (d && d.update_available) {
+          sessionStorage.setItem("mwm_upd_avail", "1");
+          showNewBadge();
+        } else {
+          sessionStorage.setItem("mwm_upd_avail", "0");
+        }
+      })
+      .catch(() => {});
+  }
 });
 </script>
 {% block scripts %}{% endblock %}

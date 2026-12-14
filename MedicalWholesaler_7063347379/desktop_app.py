@@ -58,6 +58,9 @@ if getattr(sys, "frozen", False):
             pass
 
 import app as flask_app
+import updater
+
+updater.cleanup_staging()
 
 if getattr(sys, "frozen", False):
     flask_app.app.template_folder = os.path.join(BUNDLE_DIR, "templates")
