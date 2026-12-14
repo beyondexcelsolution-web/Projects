@@ -1,40 +1,40 @@
 {
-  "version": "1.0.3",
-  "version_code": 103,
+  "version": "1.0.4",
+  "version_code": 104,
   "release_date": "14-Dec-2026",
-  "title": "v1.0.3 \u2014 In-App Updater, Fast Instant Startup & Multi-Batch MRP Picker",
-  "summary": "Fast onedir launch (no temp extraction delay), reliable first-run readiness check, client-isolated In-App Software Update manager with live download progress bar, and Sales Multi-Batch Qty/MRP Selector [Alt+B].",
+  "title": "v1.0.4 \u2014 Verified Update Test & Production Delivery Release",
+  "summary": "Live software update verification release. Overwrites app smoothly with zero loss to SQLite business records, GST bills, stock batches, or settings.",
   "highlights": [
     {
-      "category": "feature",
-      "badge": "New",
-      "title": "In-App Software Update & Live Progress Bar",
-      "detail": "Check for updates, view changelog highlights, stream the installer with live % / MB / speed progress, auto-backup SQLite DB, and launch Setup in 1 click."
+      "category": "improvement",
+      "badge": "Improved",
+      "title": "Verified Live One-Click In-App Update Flow",
+      "detail": "Delivers v1.0.4 cleanly over v1.0.3 via live progress downloader while keeping all existing SQLite records and backups untouched."
     },
     {
       "category": "feature",
       "badge": "New",
       "title": "Sales Multi-Batch Qty & MRP Selector [Alt+B]",
-      "detail": "View all loaded batches, available Qty in each batch, different MRPs & Expiry in a keyboard-friendly popup and live summary strip."
-    },
-    {
-      "category": "improvement",
-      "badge": "Improved",
-      "title": "Fast Desktop Launch & Lighter Installer",
-      "detail": "Switched to fast onedir architecture (~3x smaller setup) and trimmed unused heavy libraries for rapid opening."
+      "detail": "Pick from multiple stock batches with differing MRPs, Expiry & Qty using keyboard or mouse directly on Sales Bill Entry."
     },
     {
       "category": "fix",
       "badge": "Fixed",
-      "title": "Reliable First-Time Launch Readiness",
-      "detail": "Waits for confirmed local HTTP /healthz 200 OK before opening desktop window so first-time launch never shows 'Can't reach this page'."
+      "title": "Instant Onedir Launch & Clean Setup Upgrade",
+      "detail": "Fast desktop startup with /healthz readiness check and clean Setup handoff."
     }
   ],
   "download_url": "https://raw.githubusercontent.com/beyondexcelsolution-web/Projects/main/MedicalWholesaler_7063347379/installer_output/MedicalWholesalerManagement_Setup.exe",
-  "filesize_bytes": 17404309,
+  "filesize_bytes": 17402810,
   "filesize_mb": "16.6 MB",
   "mandatory": false,
   "history": [
+    {
+      "version": "1.0.3",
+      "release_date": "14-Dec-2026",
+      "title": "v1.0.3 \u2014 In-App Updater, Fast Instant Startup & Multi-Batch MRP Picker",
+      "summary": "Added standardized In-App Software Update page with live progress bar and /healthz first-run fix."
+    },
     {
       "version": "1.0.2",
       "release_date": "14-Dec-2026",

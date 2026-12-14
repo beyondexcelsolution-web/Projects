@@ -6,8 +6,8 @@ gets an independent update feed and remote license control with zero clashes.
 
 APP_NAME = "Medical Wholesaler Management"
 APP_SLUG = "MedicalWholesalerManagement"
-APP_VERSION = "1.0.3"
-VERSION_CODE = 103
+APP_VERSION = "1.0.4"
+VERSION_CODE = 104
 
 CLIENT_PHONE_ID = "7063347379"
 PROJECT_FOLDER = f"MedicalWholesaler_{CLIENT_PHONE_ID}"
