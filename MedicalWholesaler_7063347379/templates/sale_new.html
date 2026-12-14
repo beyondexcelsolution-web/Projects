@@ -1,0 +1,1124 @@
+{% extends "base.html" %}
+{% block title %}{% if edit_sale %}Edit Bill {{ edit_sale.invoice_no }}{% else %}New Sale Bill [F8]{% endif %}{% endblock %}
+{% block page_title %}{% if edit_sale %}Edit Sales Bill — {{ edit_sale.invoice_no }}{% else %}Sales Bill Entry{% endif %}{% endblock %}
+{% block page_subtitle %}100% Keyboard ERP · Product First · F3 / + = New Product · F2 = Product Search · Alt+B = Select Batch (Qty/MRP) · F1 on Rate = Rate History · F10 = Save{% endblock %}
+
+{% block topbar_buttons %}
+<a data-kbd-esc href="{{ url_for('sales_list') }}" class="btn btn-secondary btn-sm">Close [Esc]</a>
+<button type="button" data-kbd-f6 class="btn btn-soft-primary btn-sm" onclick="addSaleRow(true)">+ Row [F6]</button>
+<button type="button" data-kbd-save class="btn btn-primary btn-sm" onclick="submitSale()">{% if edit_sale %}Update &amp; Print [F10]{% else %}Save &amp; Print [F10]{% endif %}</button>
+{% endblock %}
+
+{% block content %}
+<div id="billErrorBox" class="alert alert-error" style="display:none; flex-shrink:0;">
+  <span id="billErrorText"></span>
+  <button type="button" class="alert-close" onclick="document.getElementById('billErrorBox').style.display='none'">&times;</button>
+</div>
+
+<!-- 1. Compact Top Party & Invoice Bar -->
+<div class="card" style="flex-shrink:0;">
+  <div class="card-body" style="padding:8px 12px;">
+    <div style="display:grid; grid-template-columns: 2.2fr 1fr 1fr 1fr 1.2fr; gap:10px; align-items:end;">
+      <div class="form-group">
+        <div style="display:flex; justify-content:space-between; align-items:center; gap:6px;">
+          <label class="form-label" style="margin:0;">Party Name (Retail Shop) * [Type &amp; Enter]</label>
+          <span style="display:flex; gap:4px;">
+            <button type="button" class="btn btn-xs btn-soft-primary" onclick="openSaleCustModal(false)" title="Add New Retail Shop [F7]">+ Party [F7]</button>
+            <button type="button" class="btn btn-xs btn-secondary" onclick="openSaleCustModal(true)" title="Edit Selected Shop [Shift+F7]">Edit</button>
+          </span>
+        </div>
+        <div id="partyCombo"></div>
+      </div>
+      <div class="form-group">
+        <label class="form-label">Invoice No.</label>
+        <input type="text" id="invoiceNo" class="form-control sm num fw-600" value="{{ next_inv }}">
+      </div>
+      <div class="form-group">
+        <label class="form-label">Invoice Date</label>
+        <input type="date" id="saleDate" class="form-control sm" value="{{ today_str() }}">
+      </div>
+      <div class="form-group">
+        <label class="form-label">Due Date</label>
+        <input type="date" id="dueDate" class="form-control sm" value="{{ default_due }}">
+      </div>
+      <div style="text-align:right; background:#FFF1F2; border:1px solid #FECDD3; border-radius:8px; padding:5px 10px;">
+        <div class="fs-12 text-muted fw-600">Party Pending Balance</div>
+        <div id="partyBalBadge" class="num fw-700 text-danger" style="font-size:14px;">₹0.00 Dr</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- 2. Spreadsheet Grid: Product First, Zero Horizontal Scroll -->
+<div class="erp-grid-card">
+  <div class="table-wrap">
+    <table class="erp-table" id="saleGridTable">
+      <colgroup>
+        <col style="width:20.5%;">
+        <col style="width:6%;">
+        <col style="width:9.5%;">
+        <col style="width:13%;">
+        <col style="width:6.5%;">
+        <col style="width:6.5%;">
+        <col style="width:6%;">
+        <col style="width:8%;">
+        <col style="width:5.5%;">
+        <col style="width:5.5%;">
+        <col style="width:10%;">
+        <col style="width:3%;">
+      </colgroup>
+      <thead>
+        <tr>
+          <th>Product (F2 List / F3 New)</th>
+          <th>Packing</th>
+          <th class="r">MRP</th>
+          <th title="Press Alt+B or Space on Batch to view all batches, available Qty & MRP">Batch <span style="font-size:9px; color:#A7F3D0;">[Alt+B]</span></th>
+          <th>Exp</th>
+          <th class="r">Qty</th>
+          <th class="r">Free</th>
+          <th class="r" title="Press F1 to view previous rates sold to this customer">Rate <span style="font-size:9px; color:#0F766E;">[F1]</span></th>
+          <th class="r">Dis%</th>
+          <th class="r">GST%</th>
+          <th class="r">Amount</th>
+          <th></th>
+        </tr>
+      </thead>
+      <tbody id="billTbody"></tbody>
+    </table>
+  </div>
+  <div class="erp-grid-strip">
+    <span id="stripCount" style="white-space:nowrap;">Total : 0 Products</span>
+    <button type="button" id="stripBatches" onclick="openBatchPickerForActiveRow()" style="flex:1; min-width:0; margin:0 10px; background:#F0FDFA; border:1px solid #99F6E4; border-radius:6px; padding:2px 8px; text-align:left; font-size:11px; font-weight:600; color:#0F5149; cursor:pointer; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;" title="Click or press Alt+B to view & select all batches, available Qty & MRP for this product">Batches: Select a product row · Alt+B = View All Batches (Qty &amp; MRP)</button>
+    <span id="stripQty" style="white-space:nowrap; margin-right:12px;">Total Qty : 0</span>
+    <span id="stripGoods" style="white-space:nowrap;">Goods Value : ₹0.00</span>
+  </div>
+</div>
+
+<!-- 3. Bottom Compact Summary & Tax/Payment Panel -->
+<div class="erp-bottom-panel">
+  <div class="erp-info-box">
+    <div class="fw-700 text-primary mb-12" style="font-size:11px;">Discount &amp; Settlement</div>
+    <div class="erp-info-row"><span>Item Discount</span><strong class="num text-success" id="sumDiscount">₹0.00</strong></div>
+    <div class="erp-info-row" style="align-items:center; gap:6px; margin-top:3px;">
+      <span>Credit Note (₹)</span>
+      <input type="number" step="0.01" min="0" id="creditNote" class="form-control sm num" style="width:88px; text-align:right;" value="0" oninput="recalcTotals()">
+    </div>
+    <div class="erp-info-row" style="align-items:center; gap:6px; margin-top:3px;">
+      <span>Mode</span>
+      <select id="paymentMode" class="form-select sm" style="width:120px;" onchange="onModeChange()">
+        <option value="Credit">CREDIT (Udhaar)</option>
+        <option value="Cash">CASH</option>
+        <option value="UPI">UPI</option>
+        <option value="Bank Transfer">NEFT / Bank</option>
+        <option value="Cheque">Cheque</option>
+      </select>
+    </div>
+    <div class="erp-info-row" style="align-items:center; gap:4px; margin-top:3px;">
+      <span>Bill UPI (QR)</span>
+      <div style="display:flex; gap:3px; align-items:center;">
+        <input type="text" id="billUpiId" class="form-control sm" style="width:105px; font-size:11px;" value="{{ company.upi_id or '' }}" placeholder="yourname@upi">
+        <button type="button" id="billUpiSaveBtn" class="btn btn-xs btn-soft-success" onclick="saveInlineBillUpi()" title="Save UPI ID for Sale Bill QR">Save</button>
+        <button type="button" class="btn btn-xs btn-soft-primary" onclick="openBillQrModal()" title="Preview / Upload Account UPI QR (No Fixed Amount)">QR</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="erp-info-box">
+    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:4px;">
+      <span class="fw-700 text-primary" style="font-size:11px;">Tax Info (Custom GST)</span>
+      <select id="taxType" class="form-select sm" style="width:130px; padding:2px 6px; font-size:11px;" onchange="onTaxTypeChange()">
+        <option value="CGST_SGST">CGST + SGST</option>
+        <option value="IGST">IGST</option>
+        <option value="EXEMPT">No GST (0%)</option>
+      </select>
+    </div>
+    <div class="erp-info-row"><span>CGST / SGST</span><strong class="num" id="sumCgstSgst">₹0.00 + ₹0.00</strong></div>
+    <div class="erp-info-row"><span>Total GST</span><strong class="num" id="sumGst">₹0.00</strong></div>
+    <div class="erp-info-row" style="align-items:center; gap:6px; margin-top:3px;">
+      <span>Paid Now (₹)</span>
+      <div style="display:flex; gap:4px;">
+        <input type="number" step="0.01" min="0" id="paidAmount" class="form-control sm num" style="width:82px; text-align:right;" value="0" oninput="recalcTotals()">
+        <button type="button" class="btn btn-xs btn-soft-success" onclick="payFullAmount()">Full</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="erp-total-hero">
+    <div style="display:flex; justify-content:space-between; align-items:baseline;">
+      <div>
+        <div class="fs-12 text-muted fw-600">Net Invoice Value (Round <span id="sumRound" class="num">0.00</span>)</div>
+        <div class="fs-12">Due Added: <strong class="text-danger num" id="sumDue">₹0.00</strong></div>
+      </div>
+      <div class="num fw-700 text-primary" style="font-size:22px;" id="sumGrand">₹0.00</div>
+    </div>
+    <div style="display:flex; gap:8px; justify-content:flex-end;">
+      <a href="{{ url_for('sales_list') }}" class="btn btn-secondary btn-sm">Esc · Close</a>
+      <button type="button" id="saveBillBtn" class="btn btn-primary btn-sm" style="flex:1;" onclick="submitSale()">{% if edit_sale %}F10 / End · Update &amp; Print Invoice{% else %}F10 / End · Save &amp; Print Invoice{% endif %}</button>
+    </div>
+  </div>
+</div>
+
+<!-- Quick Bill UPI & Account QR Setup Modal -->
+<div class="modal-backdrop" id="billQrModal">
+  <div class="modal-box">
+    <div class="modal-header">
+      <h3 class="modal-title">Your Invoice Payment QR (Account Only — No Fixed Amount)</h3>
+      <button type="button" class="modal-close" onclick="closeModal('billQrModal')">&times;</button>
+    </div>
+    <div class="modal-body">
+      <div class="alert alert-info mb-12" style="font-size:12px;">
+        Customer can scan this QR and pay <strong>Full, Partial, or Advance</strong> amount freely (amount is NOT locked).
+      </div>
+      <div style="display:flex; gap:14px; align-items:center; flex-wrap:wrap;">
+        <img id="bqPreviewImg" src="{{ build_invoice_qr_src(company) }}" alt="UPI QR" style="width:110px; height:110px; border:1.5px solid #0F172A; border-radius:8px; padding:4px; background:#fff; object-fit:contain;">
+        <div style="flex:1; min-width:220px; display:flex; flex-direction:column; gap:8px;">
+          <div class="form-group">
+            <label class="form-label">Your Business UPI ID</label>
+            <input type="text" id="bqUpiInput" class="form-control" value="{{ company.upi_id or '' }}" placeholder="e.g. myshop@okicici">
+          </div>
+          <div class="form-group">
+            <label class="form-label">Or Upload Your PhonePe / GPay / Paytm QR Image</label>
+            <input type="file" id="bqQrFile" accept="image/*" class="form-control sm" onchange="onUploadBillQrFile(event)">
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="modal-footer" style="justify-content:space-between;">
+      <button type="button" class="btn btn-soft-danger btn-sm" onclick="saveBillUpiSettings(true)">Use Auto UPI QR</button>
+      <div style="display:flex; gap:8px;">
+        <button type="button" class="btn btn-secondary" onclick="closeModal('billQrModal')">Close</button>
+        <button type="button" class="btn btn-primary" onclick="saveBillUpiSettings(false)">Save QR &amp; UPI ID</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- F1 Customer Previous Sale Rate History Modal (Sales Only) -->
+<div class="modal-backdrop" id="rateHistoryModal">
+  <div class="modal-box wide" style="max-width:760px;">
+    <div class="modal-header">
+      <h3 class="modal-title" id="rhModalTitle">Previous Sale Rate History [F1]</h3>
+      <button type="button" class="modal-close" onclick="closeRateHistoryModal()">&times;</button>
+    </div>
+    <div class="modal-body" style="padding:10px 14px;">
+      <div id="rhSummaryBanner" style="display:none; background:#ECFDF5; border:1px solid #A7F3D0; border-radius:8px; padding:8px 12px; margin-bottom:10px; justify-content:space-between; align-items:center; gap:10px;"></div>
+      <div class="table-wrap" style="max-height:310px; overflow-y:auto;">
+        <table class="data-table" id="rhTable">
+          <thead>
+            <tr>
+              <th>Date</th>
+              <th>Invoice No.</th>
+              <th>Medicine / Product</th>
+              <th>Batch</th>
+              <th class="text-right">Qty+Fr</th>
+              <th class="text-right">Sale Rate</th>
+              <th class="text-right">Dis%</th>
+              <th class="text-right">Net Amt</th>
+              <th class="text-right">Action</th>
+            </tr>
+          </thead>
+          <tbody id="rhTbody"></tbody>
+        </table>
+      </div>
+    </div>
+    <div class="modal-footer" style="justify-content:space-between;">
+      <span class="fs-12 text-muted">↑/↓ Select row · <strong>Enter</strong> Apply Rate · <strong>Esc</strong> Close</span>
+      <button type="button" class="btn btn-secondary btn-sm" onclick="closeRateHistoryModal()">Close [Esc]</button>
+    </div>
+  </div>
+</div>
+
+<!-- Alt+B Multi-Batch Qty & MRP Selector Modal -->
+<div class="modal-backdrop" id="batchPickerModal">
+  <div class="modal-box wide" style="max-width:720px;">
+    <div class="modal-header">
+      <h3 class="modal-title" id="bpModalTitle">Select Product Batch [Alt+B]</h3>
+      <button type="button" class="modal-close" onclick="closeBatchPickerModal(true)">&times;</button>
+    </div>
+    <div class="modal-body" style="padding:10px 14px;">
+      <div id="bpSummaryBanner" style="display:flex; background:#F0FDFA; border:1px solid #99F6E4; border-radius:8px; padding:8px 12px; margin-bottom:10px; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap;"></div>
+      <div class="table-wrap" style="max-height:300px; overflow-y:auto;">
+        <table class="data-table" id="bpTable">
+          <thead>
+            <tr>
+              <th>#</th>
+              <th>Batch No.</th>
+              <th class="text-right">Available Qty</th>
+              <th class="text-right">MRP (₹)</th>
+              <th>Expiry</th>
+              <th class="text-right">Sale Rate (₹)</th>
+              <th class="text-right">Action</th>
+            </tr>
+          </thead>
+          <tbody id="bpTbody"></tbody>
+        </table>
+      </div>
+    </div>
+    <div class="modal-footer" style="justify-content:space-between;">
+      <span class="fs-12 text-muted">↑/↓ Highlight Batch · <strong>Enter</strong> Select Batch &amp; Move to Qty · <strong>Esc</strong> Close</span>
+      <button type="button" class="btn btn-secondary btn-sm" onclick="closeBatchPickerModal(true)">Close [Esc]</button>
+    </div>
+  </div>
+</div>
+
+<!-- Quick Add / Edit Retail Shop Modal [F7 / Shift+F7] -->
+<div class="modal-backdrop" id="saleCustModal">
+  <div class="modal-box">
+    <div class="modal-header">
+      <h3 class="modal-title" id="scModalTitle">+ Add Retail Shop [F7]</h3>
+      <button type="button" class="modal-close" onclick="closeModal('saleCustModal')">&times;</button>
+    </div>
+    <form onsubmit="event.preventDefault(); saveSaleCustomer();">
+      <input type="hidden" id="scId">
+      <div class="modal-body">
+        <div class="form-grid">
+          <div class="form-group span-2">
+            <label class="form-label">Retail Medical Shop Name *</label>
+            <input type="text" id="scShop" class="form-control" required placeholder="e.g. Shree Ganesh Medical">
+          </div>
+          <div class="form-group">
+            <label class="form-label">Owner / Chemist Name</label>
+            <input type="text" id="scOwner" class="form-control">
+          </div>
+          <div class="form-group">
+            <label class="form-label">Phone (WhatsApp)</label>
+            <input type="text" id="scPhone" class="form-control">
+          </div>
+          <div class="form-group">
+            <label class="form-label">Drug Licence No.</label>
+            <input type="text" id="scDl" class="form-control">
+          </div>
+          <div class="form-group">
+            <label class="form-label">GSTIN</label>
+            <input type="text" id="scGstin" class="form-control">
+          </div>
+          <div class="form-group">
+            <label class="form-label">City / Area</label>
+            <input type="text" id="scCity" class="form-control">
+          </div>
+          <div class="form-group">
+            <label class="form-label">Credit Limit (₹)</label>
+            <input type="number" step="0.01" id="scLimit" class="form-control num" value="50000">
+          </div>
+          <div class="form-group span-2">
+            <label class="form-label">Shop Address</label>
+            <input type="text" id="scAddress" class="form-control">
+          </div>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary" onclick="closeModal('saleCustModal')">Cancel [Esc]</button>
+        <button type="submit" class="btn btn-primary" id="scSaveBtn" data-kbd-stop="true">Save Retail Shop [F10]</button>
+      </div>
+    </form>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+const CUSTOMERS = {{ customers | tojson }};
+const CATALOG = {{ catalog | tojson }};
+const EDIT_SALE = {{ edit_sale | tojson }};
+const EDIT_ITEMS = {{ edit_items | tojson }};
+let partyCombo = null;
+let selectedCustomerId = "";
+let selectedCustomerPending = 0;
+
+function makeProdOpt(p) {
+  return {
+    value: p.id,
+    label: p.name,
+    sub: `${p.company || ''} ${p.generic_name || ''}`.trim(),
+    badge: p.total_stock > 0 ? `Stk: ${p.total_stock}` : 'OUT',
+    disabled: p.total_stock <= 0,
+    product: p,
+  };
+}
+
+const PRODUCT_OPTIONS = CATALOG.map(makeProdOpt);
+
+const PARTY_OPTIONS = CUSTOMERS.map(c => ({
+  value: c.id,
+  label: c.shop_name,
+  sub: `${c.city || ''} ${c.phone || ''}`,
+  badge: `Due: ${formatINR(c.pending)}`,
+  customer: c,
+}));
+
+function openSaleCustModal(isEdit = false) {
+  let c = null;
+  if (isEdit) {
+    c = CUSTOMERS.find(x => String(x.id) === String(selectedCustomerId));
+    if (!c) {
+      document.getElementById("billErrorText").textContent = "Edit karne ke liye pehle Party Name select karein, ya F7 se naya shop add karein.";
+      document.getElementById("billErrorBox").style.display = "flex";
+      return;
+    }
+  }
+  const typed = (!c && partyCombo && partyCombo.input) ? partyCombo.input.value.trim() : "";
+  document.getElementById("scModalTitle").textContent = c ? "Edit Retail Shop [Shift+F7]" : "+ Add Retail Shop [F7]";
+  document.getElementById("scId").value = c ? c.id : "";
+  document.getElementById("scShop").value = c ? (c.shop_name || "") : typed;
+  document.getElementById("scOwner").value = c ? (c.owner_name || "") : "";
+  document.getElementById("scPhone").value = c ? (c.phone || "") : "";
+  document.getElementById("scDl").value = c ? (c.dl_no || "") : "";
+  document.getElementById("scGstin").value = c ? (c.gstin || "") : "";
+  document.getElementById("scCity").value = c ? (c.city || "") : "";
+  document.getElementById("scLimit").value = c ? (c.credit_limit || 50000) : 50000;
+  document.getElementById("scAddress").value = c ? (c.address || "") : "";
+  openModal("saleCustModal");
+}
+
+async function saveSaleCustomer() {
+  const payload = {
+    id: document.getElementById("scId").value || null,
+    shop_name: document.getElementById("scShop").value.trim(),
+    owner_name: document.getElementById("scOwner").value.trim(),
+    phone: document.getElementById("scPhone").value.trim(),
+    dl_no: document.getElementById("scDl").value.trim(),
+    gstin: document.getElementById("scGstin").value.trim(),
+    city: document.getElementById("scCity").value.trim(),
+    credit_limit: parseFloat(document.getElementById("scLimit").value || 50000),
+    address: document.getElementById("scAddress").value.trim(),
+  };
+  const btn = document.getElementById("scSaveBtn");
+  btn.disabled = true; btn.textContent = "Saving...";
+  const res = await fetch("/api/customers/save", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+  const data = await res.json();
+  btn.disabled = false; btn.textContent = "Save Retail Shop [F10]";
+  if (!data.ok) { alert(data.error || "Could not save retail shop."); return; }
+  const cust = data.customer;
+  const idx = CUSTOMERS.findIndex(x => x.id === cust.id);
+  if (idx >= 0) CUSTOMERS[idx] = cust; else CUSTOMERS.push(cust);
+  const opt = {
+    value: cust.id,
+    label: cust.shop_name,
+    sub: `${cust.city || ''} ${cust.phone || ''}`,
+    badge: `Due: ${formatINR(cust.pending)}`,
+    customer: cust,
+  };
+  const oIdx = PARTY_OPTIONS.findIndex(o => o.value === cust.id);
+  if (oIdx >= 0) PARTY_OPTIONS[oIdx] = opt; else PARTY_OPTIONS.push(opt);
+  selectedCustomerId = String(cust.id);
+  if (partyCombo) partyCombo.setValue(String(cust.id));
+  closeModal("saleCustModal");
+  const firstProd = document.querySelector("#billTbody tr:first-child .kbd-combo-input");
+  if (firstProd) setTimeout(() => firstProd.focus(), 40);
+}
+
+window.__handleF7Party = (activeEl, isShift) => {
+  openSaleCustModal(Boolean(isShift));
+};
+
+function fmtExpMMYY(exp) {
+  if (!exp) return "-";
+  const p = exp.split("-");
+  return p.length >= 2 ? `${p[1]}/${p[0].slice(-2)}` : exp;
+}
+
+function registerNewProductInCatalog(prod) {
+  const existingIdx = CATALOG.findIndex(x => x.id === prod.id);
+  if (existingIdx >= 0) CATALOG[existingIdx] = prod;
+  else CATALOG.push(prod);
+  const opt = makeProdOpt(prod);
+  const optIdx = PRODUCT_OPTIONS.findIndex(o => o.value === prod.id);
+  if (optIdx >= 0) PRODUCT_OPTIONS[optIdx] = opt;
+  else PRODUCT_OPTIONS.push(opt);
+}
+
+let lastActiveSaleRow = null;
+let bpTargetRow = null;
+let bpActiveIdx = 0;
+let bpBatches = [];
+
+function getBatchesForRow(tr) {
+  if (!tr) return [];
+  if (tr._product && Array.isArray(tr._product.batches)) return tr._product.batches;
+  const pid = tr.dataset.pid ? Number(tr.dataset.pid) : 0;
+  const prod = pid ? CATALOG.find(p => Number(p.id) === pid) : null;
+  if (prod) { tr._product = prod; return prod.batches || []; }
+  return [];
+}
+
+function updateRowBatchStrip(tr) {
+  const strip = document.getElementById("stripBatches");
+  if (!strip) return;
+  if (!tr || !tr.dataset.pid) {
+    strip.textContent = "Batches: Select a product row · Alt+B = View All Batches (Qty & MRP)";
+    return;
+  }
+  const prod = tr._product || CATALOG.find(p => Number(p.id) === Number(tr.dataset.pid));
+  const batches = getBatchesForRow(tr);
+  const pname = prod ? prod.name : "Selected Product";
+  if (!batches.length) {
+    strip.textContent = `${pname}: 0 Stock Batches Loaded (Add stock via Purchase)`;
+    return;
+  }
+  const totQty = batches.reduce((s, b) => s + Number(b.quantity || 0), 0);
+  const curId = tr.querySelector(".row-batch")?.value || "";
+  const mrpSet = Array.from(new Set(batches.map(b => Number(b.mrp || 0).toFixed(2))));
+  const parts = batches.map(b => {
+    const active = String(b.id) === String(curId) ? "★" : "";
+    return `${active}${b.batch_no}: Q ${Number(b.quantity)} · MRP ₹${Number(b.mrp || 0).toFixed(2)}`;
+  });
+  const mrpNote = mrpSet.length > 1 ? ` · ${mrpSet.length} MRPs` : "";
+  const fullText = `${pname} → ${batches.length} Batch${batches.length > 1 ? 'es' : ''}${mrpNote} (Tot Qty: ${totQty}) | ${parts.join(" | ")} [Alt+B]`;
+  strip.textContent = fullText;
+  strip.title = fullText.replace(/ \| /g, "\n");
+}
+
+function renderBatchPickerTable() {
+  const tbody = document.getElementById("bpTbody");
+  if (!bpBatches.length) {
+    tbody.innerHTML = `<tr><td colspan="7" class="text-center text-muted" style="padding:18px;">Is product ka koi active stock batch available nahi hai.</td></tr>`;
+    return;
+  }
+  const curId = bpTargetRow?.querySelector(".row-batch")?.value || "";
+  tbody.innerHTML = bpBatches.map((b, i) => {
+    const isSel = i === bpActiveIdx;
+    const isCur = String(b.id) === String(curId);
+    return `
+      <tr class="${isSel ? 'row-active' : ''}" data-bp-idx="${i}" style="${isSel ? 'background:#CCFBF1; font-weight:600;' : ''} cursor:pointer;" onclick="selectBatchFromPicker(${i})">
+        <td class="num fs-12">${i + 1}</td>
+        <td><strong class="num">${b.batch_no}</strong>${isCur ? ' <span class="badge badge-success" style="font-size:9px;">Current</span>' : ''}</td>
+        <td class="text-right num fw-700 text-primary">${Number(b.quantity)}</td>
+        <td class="text-right num fw-700">₹${Number(b.mrp || 0).toFixed(2)}</td>
+        <td class="num fs-12">${fmtExpMMYY(b.expiry_date || '') || '-'}</td>
+        <td class="text-right num fw-600 text-success">₹${Number(b.sale_rate || 0).toFixed(2)}</td>
+        <td class="text-right"><button type="button" class="btn btn-xs ${isSel ? 'btn-primary' : 'btn-soft-primary'}" onclick="event.stopPropagation(); selectBatchFromPicker(${i});">Select</button></td>
+      </tr>
+    `;
+  }).join("");
+}
+
+function openBatchPickerModal(tr) {
+  if (!tr || !tr.dataset.pid) return;
+  const prod = tr._product || CATALOG.find(p => Number(p.id) === Number(tr.dataset.pid));
+  const batches = getBatchesForRow(tr);
+  if (!batches.length) return;
+  bpTargetRow = tr;
+  lastActiveSaleRow = tr;
+  bpBatches = batches;
+  const curVal = tr.querySelector(".row-batch")?.value || "";
+  const curIdx = batches.findIndex(b => String(b.id) === String(curVal));
+  bpActiveIdx = curIdx >= 0 ? curIdx : 0;
+
+  const totQty = batches.reduce((s, b) => s + Number(b.quantity || 0), 0);
+  const mrps = Array.from(new Set(batches.map(b => `₹${Number(b.mrp || 0).toFixed(2)}`)));
+  document.getElementById("bpModalTitle").textContent = `Select Batch [Alt+B] — ${prod ? prod.name : 'Medicine'}`;
+  document.getElementById("bpSummaryBanner").innerHTML = `
+    <div>
+      <div class="fw-700 text-primary" style="font-size:13px;">Total Batches Loaded: <span class="num">${batches.length}</span> &nbsp;|&nbsp; Total Available Qty: <span class="num">${totQty}</span></div>
+      <div class="fs-12 text-muted">Available MRPs: <strong>${mrps.join(", ")}</strong> · Alag-alag MRP / Expiry batch yahan se choose karein</div>
+    </div>
+    <span class="badge badge-primary num" style="font-size:11px;">↑/↓ + Enter</span>
+  `;
+  renderBatchPickerTable();
+  openModal("batchPickerModal");
+  if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
+  const box = document.querySelector("#batchPickerModal .modal-box");
+  if (box) { box.setAttribute("tabindex", "-1"); setTimeout(() => box.focus(), 20); }
+}
+
+function openBatchPickerForActiveRow() {
+  const active = document.activeElement;
+  const tr = (active && active.closest && active.closest("#billTbody tr")) || lastActiveSaleRow || document.querySelector("#billTbody tr");
+  if (!tr || !tr.dataset.pid) {
+    const errBox = document.getElementById("billErrorBox");
+    document.getElementById("billErrorText").textContent = "Pehle row me Product select karein — tab uske saare Batches, Qty aur MRP [Alt+B] me dikhenge.";
+    errBox.style.display = "flex";
+    return false;
+  }
+  openBatchPickerModal(tr);
+  return true;
+}
+
+function selectBatchFromPicker(idx) {
+  const b = bpBatches[idx];
+  if (!b || !bpTargetRow) { closeBatchPickerModal(true); return; }
+  const batchSel = bpTargetRow.querySelector(".row-batch");
+  if (batchSel) {
+    batchSel.value = String(b.id);
+    onBatchSelect(batchSel);
+  }
+  closeModal("batchPickerModal");
+  const qtyInp = bpTargetRow.querySelector(".row-qty");
+  if (qtyInp) { qtyInp.focus(); qtyInp.select(); }
+}
+
+function closeBatchPickerModal(focusQty = false) {
+  closeModal("batchPickerModal");
+  if (focusQty && bpTargetRow) {
+    const qtyInp = bpTargetRow.querySelector(".row-qty");
+    if (qtyInp) { qtyInp.focus(); qtyInp.select(); }
+  }
+}
+
+document.addEventListener("keydown", (e) => {
+  const bpModal = document.getElementById("batchPickerModal");
+  if (bpModal && bpModal.classList.contains("open")) {
+    if (e.key === "ArrowDown") {
+      e.preventDefault();
+      e.stopPropagation();
+      if (bpBatches.length) {
+        bpActiveIdx = (bpActiveIdx + 1) % bpBatches.length;
+        renderBatchPickerTable();
+        const act = document.querySelector("#bpTbody tr.row-active");
+        if (act) act.scrollIntoView({ block: "nearest" });
+      }
+      return;
+    }
+    if (e.key === "ArrowUp") {
+      e.preventDefault();
+      e.stopPropagation();
+      if (bpBatches.length) {
+        bpActiveIdx = (bpActiveIdx - 1 + bpBatches.length) % bpBatches.length;
+        renderBatchPickerTable();
+        const act = document.querySelector("#bpTbody tr.row-active");
+        if (act) act.scrollIntoView({ block: "nearest" });
+      }
+      return;
+    }
+    if (e.key === "Enter") {
+      e.preventDefault();
+      e.stopPropagation();
+      selectBatchFromPicker(bpActiveIdx);
+      return;
+    }
+    if (e.key === "Escape") {
+      e.preventDefault();
+      e.stopPropagation();
+      closeBatchPickerModal(true);
+      return;
+    }
+    return;
+  }
+  if (e.altKey && e.key.toLowerCase() === "b") {
+    e.preventDefault();
+    openBatchPickerForActiveRow();
+    return;
+  }
+  if ((e.key === " " || e.key === "Spacebar") && document.activeElement && document.activeElement.classList.contains("row-batch")) {
+    const tr = document.activeElement.closest("tr");
+    if (tr && tr.dataset.pid) {
+      e.preventDefault();
+      openBatchPickerModal(tr);
+    }
+  }
+}, true);
+
+function applyProductToRow(tr, prod, prefillItem = null, autoOpenMultiBatch = false) {
+  tr._product = prod;
+  tr.dataset.pid = prod.id;
+  tr.dataset.hsn = (prefillItem && prefillItem.hsn_code) || prod.hsn_code || "";
+  tr.dataset.mfg = (prefillItem && prefillItem.mfg) || prod.company || "";
+  tr.querySelector(".row-unit").value = (prefillItem && prefillItem.pack_size) || prod.pack_size || "";
+  const taxType = document.getElementById("taxType").value;
+  tr.querySelector(".row-gst").value = prefillItem ? Number(prefillItem.gst_rate ?? 0) : (taxType === "EXEMPT" ? 0 : prod.gst_rate);
+
+  const batchSel = tr.querySelector(".row-batch");
+  const batches = prod.batches || [];
+  if (!batches.length) {
+    batchSel.innerHTML = `<option value="">No Stock Batch</option>`;
+  } else {
+    batchSel.innerHTML = batches.map(b =>
+      `<option value="${b.id}" data-exp="${b.expiry_date}" data-mrp="${b.mrp}" data-rate="${b.sale_rate}" data-qty="${b.quantity}" title="Batch ${b.batch_no} | Qty: ${Number(b.quantity)} | MRP: ₹${Number(b.mrp).toFixed(2)} | Exp: ${fmtExpMMYY(b.expiry_date)}">${b.batch_no} · Q:${Number(b.quantity)} · ₹${Number(b.mrp).toFixed(2)}</option>`
+    ).join("");
+  }
+  if (prefillItem && prefillItem.batch_id) {
+    batchSel.value = String(prefillItem.batch_id);
+  }
+  onBatchSelect(batchSel);
+  if (prefillItem) {
+    tr.querySelector(".row-mrp").value = Number(prefillItem.mrp || 0).toFixed(2);
+    tr.querySelector(".row-qty").value = Number(prefillItem.qty || 1);
+    tr.querySelector(".row-free").value = Number(prefillItem.free_qty || 0);
+    tr.querySelector(".row-rate").value = Number(prefillItem.rate || 0).toFixed(2);
+    tr.querySelector(".row-disc").value = Number(prefillItem.discount_pct || 0);
+    tr.querySelector(".row-gst").value = Number(prefillItem.gst_rate ?? 0);
+    recalcTotals();
+  }
+  lastActiveSaleRow = tr;
+  updateRowBatchStrip(tr);
+  if (autoOpenMultiBatch && batches.length > 1) {
+    setTimeout(() => openBatchPickerModal(tr), 15);
+  }
+}
+
+function triggerQuickAddForRow(tr) {
+  const prefill = tr._prodCombo ? tr._prodCombo.input.value.trim() : "";
+  openQuickAddProductModal({
+    initialName: prefill,
+    includeBatch: true,
+    onCreated: (prod) => {
+      registerNewProductInCatalog(prod);
+      if (tr._prodCombo) tr._prodCombo.input.value = prod.name;
+      applyProductToRow(tr, prod);
+      if (prod.batches && prod.batches.length) {
+        tr.querySelector(".row-qty").focus();
+        tr.querySelector(".row-qty").select();
+      } else {
+        const errBox = document.getElementById("billErrorBox");
+        document.getElementById("billErrorText").textContent = `'${prod.name}' permanently saved! Note: it has 0 stock right now — add Purchase/Stock-In or opening batch to bill it.`;
+        errBox.style.display = "flex";
+      }
+    },
+  });
+}
+
+function triggerF2PickerForRow(tr, activeEl = null) {
+  if (activeEl && activeEl.classList && activeEl.classList.contains("row-batch") && tr.dataset.pid) {
+    openBatchPickerModal(tr);
+    return;
+  }
+  const initialQuery = tr._prodCombo ? tr._prodCombo.input.value.trim() : "";
+  openProductPickerModal({
+    products: CATALOG,
+    initialQuery,
+    showStock: true,
+    onSelect: (prod) => {
+      if (!prod.batches || !prod.batches.length) {
+        document.getElementById("billErrorText").textContent = `'${prod.name}' has 0 stock right now. Add stock via Purchase or '+' with Opening Batch first.`;
+        document.getElementById("billErrorBox").style.display = "flex";
+        return;
+      }
+      if (tr._prodCombo) tr._prodCombo.input.value = prod.name;
+      applyProductToRow(tr, prod, null, true);
+      if (prod.batches.length <= 1) {
+        tr.querySelector(".row-qty").focus();
+        tr.querySelector(".row-qty").select();
+      }
+    },
+    onQuickAdd: (typedName) => {
+      openQuickAddProductModal({
+        initialName: typedName,
+        includeBatch: true,
+        onCreated: (prod) => {
+          registerNewProductInCatalog(prod);
+          if (tr._prodCombo) tr._prodCombo.input.value = prod.name;
+          applyProductToRow(tr, prod);
+        },
+      });
+    },
+  });
+}
+
+window.__handleF2ProductPicker = function(activeEl) {
+  const row = (activeEl && activeEl.closest && activeEl.closest("#billTbody tr")) || document.querySelector("#billTbody tr:last-child");
+  if (!row) return false;
+  triggerF2PickerForRow(row, activeEl);
+  return true;
+};
+
+window.__handleF3QuickAddProduct = function(activeEl) {
+  const row = (activeEl && activeEl.closest && activeEl.closest("#billTbody tr")) || document.querySelector("#billTbody tr:last-child");
+  if (!row) return false;
+  triggerQuickAddForRow(row);
+  return true;
+};
+
+let rhTargetRow = null;
+let rhActiveIdx = 0;
+let rhCombinedRows = [];
+
+function closeRateHistoryModal() {
+  closeModal("rateHistoryModal");
+  if (rhTargetRow) {
+    const rateInp = rhTargetRow.querySelector(".row-rate");
+    if (rateInp) { rateInp.focus(); rateInp.select(); }
+  }
+}
+
+function applyRateFromHistory(rateVal) {
+  if (!rhTargetRow) return;
+  const rateInp = rhTargetRow.querySelector(".row-rate");
+  if (rateInp) {
+    rateInp.value = Number(rateVal || 0).toFixed(2);
+    recalcTotals();
+  }
+  closeRateHistoryModal();
+}
+
+function renderRateHistoryTable() {
+  const tbody = document.getElementById("rhTbody");
+  if (!rhCombinedRows.length) {
+    tbody.innerHTML = `<tr><td colspan="9" class="text-center text-muted" style="padding:20px;">Is customer ko pehle koi bhi bill nahi becha gaya hai.</td></tr>`;
+    return;
+  }
+  tbody.innerHTML = rhCombinedRows.map((r, i) => `
+    <tr class="${i === rhActiveIdx ? 'row-active' : ''}" data-rh-idx="${i}" style="${i === rhActiveIdx ? 'background:#CCFBF1;' : ''} cursor:pointer;" onclick="applyRateFromHistory(${r.sale_rate})">
+      <td class="fs-12">${r.sale_date_fmt || r.sale_date || '-'}</td>
+      <td class="num fw-600">${r.invoice_no}</td>
+      <td><strong>${r.product_name}</strong>${r.is_exact ? ' <span class="badge badge-success" style="font-size:9px;">Same Item</span>' : ''}</td>
+      <td class="num fs-12">${r.batch_no || '-'}</td>
+      <td class="text-right num fs-12">${Number(r.qty || 0)}${Number(r.free_qty || 0) > 0 ? '+' + Number(r.free_qty) : ''}</td>
+      <td class="text-right num fw-700 text-primary">${formatINR(r.sale_rate)}</td>
+      <td class="text-right num fs-12">${Number(r.discount_pct || 0).toFixed(1)}%</td>
+      <td class="text-right num fs-12">${formatINR(r.line_total)}</td>
+      <td class="text-right"><button type="button" class="btn btn-xs btn-primary" onclick="event.stopPropagation(); applyRateFromHistory(${r.sale_rate});">Use</button></td>
+    </tr>
+  `).join("");
+}
+
+window.__handleF1RateHistory = async function(activeEl) {
+  const row = (activeEl && activeEl.closest && activeEl.closest("#billTbody tr")) || document.querySelector("#billTbody tr:last-child");
+  rhTargetRow = row;
+  if (!selectedCustomerId) {
+    const errBox = document.getElementById("billErrorBox");
+    document.getElementById("billErrorText").textContent = "Pehle Party Name (Retail Shop) select karein — tab customer ka purana sale rate [F1] dikhega.";
+    errBox.style.display = "flex";
+    if (partyCombo && partyCombo.input) partyCombo.input.focus();
+    return true;
+  }
+  const pid = row && row.dataset.pid ? row.dataset.pid : "";
+  const res = await fetch(`/api/sales/rate-history?customer_id=${encodeURIComponent(selectedCustomerId)}${pid ? `&product_id=${encodeURIComponent(pid)}` : ""}`);
+  const data = await res.json();
+  if (!data.ok) return true;
+
+  document.getElementById("rhModalTitle").textContent = data.product_name
+    ? `Rate History [F1] · ${data.customer_name} → ${data.product_name}`
+    : `Rate History [F1] · ${data.customer_name}`;
+
+  const exact = (data.exact_matches || []).map(r => ({ ...r, is_exact: true }));
+  const other = (data.other_history || []).map(r => ({ ...r, is_exact: false }));
+  rhCombinedRows = exact.concat(other);
+  rhActiveIdx = 0;
+
+  const banner = document.getElementById("rhSummaryBanner");
+  if (exact.length > 0) {
+    const latest = exact[0];
+    banner.style.display = "flex";
+    banner.innerHTML = `
+      <div>
+        <div class="fs-12 text-success fw-700">Last Rate Sold to ${data.customer_name} (${latest.product_name})</div>
+        <div class="fs-12 text-muted">Inv: <strong class="num">${latest.invoice_no}</strong> · Date: ${latest.sale_date_fmt} · Dis: ${Number(latest.discount_pct || 0)}%</div>
+      </div>
+      <div style="display:flex; align-items:center; gap:10px;">
+        <span class="num fw-700 text-primary" style="font-size:18px;">${formatINR(latest.sale_rate)}</span>
+        <button type="button" class="btn btn-primary btn-xs" onclick="applyRateFromHistory(${latest.sale_rate})">Apply Rate [Enter]</button>
+      </div>`;
+  } else {
+    banner.style.display = "none";
+  }
+
+  renderRateHistoryTable();
+  openModal("rateHistoryModal");
+  return true;
+};
+
+document.addEventListener("keydown", (e) => {
+  const rm = document.getElementById("rateHistoryModal");
+  if (!rm || !rm.classList.contains("open")) return;
+  if (e.key === "ArrowDown") {
+    e.preventDefault();
+    rhActiveIdx = Math.min(rhCombinedRows.length - 1, rhActiveIdx + 1);
+    renderRateHistoryTable();
+  } else if (e.key === "ArrowUp") {
+    e.preventDefault();
+    rhActiveIdx = Math.max(0, rhActiveIdx - 1);
+    renderRateHistoryTable();
+  } else if (e.key === "Enter") {
+    if (rhCombinedRows[rhActiveIdx]) {
+      e.preventDefault();
+      e.stopPropagation();
+      applyRateFromHistory(rhCombinedRows[rhActiveIdx].sale_rate);
+    }
+  } else if (e.key === "Escape") {
+    e.preventDefault();
+    closeRateHistoryModal();
+  }
+});
+
+function addSaleRow(focusProduct = false, prefillItem = null) {
+  const tr = document.createElement("tr");
+  tr.innerHTML = `
+    <td>
+      <div class="prod-cell-wrap">
+        <div class="cell-prod-combo"></div>
+        <button type="button" class="prod-plus-btn" tabindex="-1" title="Add New Medicine Permanently">+</button>
+      </div>
+    </td>
+    <td><input type="text" class="row-unit" placeholder="10'S" tabindex="-1"></td>
+    <td><input type="number" step="0.01" class="row-mrp num text-right" value="0"></td>
+    <td><select class="row-batch" onchange="onBatchSelect(this)"><option value="">Batch</option></select></td>
+    <td><input type="text" class="row-exp num" readonly placeholder="MM/YY" tabindex="-1"></td>
+    <td><input type="number" step="any" min="0.001" class="row-qty num text-right" value="1" oninput="recalcTotals()"></td>
+    <td><input type="number" step="any" min="0" class="row-free num text-right" value="0" oninput="recalcTotals()"></td>
+    <td><input type="number" step="0.01" class="row-rate num text-right" value="0" title="Press F1 to view customer's previous sale rate" oninput="recalcTotals()"></td>
+    <td><input type="number" step="0.01" min="0" max="100" class="row-disc num text-right" value="0" oninput="recalcTotals()"></td>
+    <td><input type="number" step="0.01" min="0" class="row-gst num text-right" value="12" data-row-end="true" oninput="recalcTotals()"></td>
+    <td class="text-right num fw-700 row-total" style="padding-right:6px;">0.00</td>
+    <td class="text-center"><button type="button" class="btn btn-xs btn-soft-danger" tabindex="-1" onclick="this.closest('tr').remove(); recalcTotals();">&times;</button></td>
+  `;
+  document.getElementById("billTbody").appendChild(tr);
+
+  tr.querySelector(".prod-plus-btn").addEventListener("click", () => triggerQuickAddForRow(tr));
+
+  const comboHost = tr.querySelector(".cell-prod-combo");
+  const combo = initKbdCombo(comboHost, PRODUCT_OPTIONS, (opt) => {
+    applyProductToRow(tr, opt.product, null, true);
+  }, "Type or F2 list...");
+
+  tr._prodCombo = combo;
+  tr.addEventListener("focusin", () => {
+    lastActiveSaleRow = tr;
+    updateRowBatchStrip(tr);
+  });
+
+  if (prefillItem) {
+    const prod = CATALOG.find(p => p.id === prefillItem.product_id);
+    if (prod) {
+      combo.input.value = prod.name;
+      applyProductToRow(tr, prod, prefillItem);
+    }
+  }
+  if (focusProduct) setTimeout(() => combo.input.focus(), 20);
+}
+
+window.onErpRowEndEnter = function(tgt) {
+  const tr = tgt.closest("tr");
+  const nextTr = tr && tr.nextElementSibling;
+  if (nextTr && nextTr._prodCombo) {
+    nextTr._prodCombo.input.focus();
+  } else {
+    addSaleRow(true);
+  }
+};
+
+function onBatchSelect(sel) {
+  const tr = sel.closest("tr");
+  const opt = sel.options[sel.selectedIndex];
+  if (opt && opt.value) {
+    tr.querySelector(".row-exp").value = fmtExpMMYY(opt.dataset.exp || "");
+    tr.querySelector(".row-mrp").value = Number(opt.dataset.mrp || 0).toFixed(2);
+    tr.querySelector(".row-rate").value = Number(opt.dataset.rate || 0).toFixed(2);
+  }
+  updateRowBatchStrip(tr);
+  recalcTotals();
+}
+
+function onTaxTypeChange() {
+  if (document.getElementById("taxType").value === "EXEMPT") {
+    document.querySelectorAll("#billTbody .row-gst").forEach(inp => inp.value = "0");
+  }
+  recalcTotals();
+}
+
+function recalcTotals() {
+  let subtotal = 0, discount = 0, taxable = 0, gst = 0, totalQty = 0, activeRows = 0;
+  document.querySelectorAll("#billTbody tr").forEach((tr) => {
+    const pid = tr.dataset.pid;
+    const qty = parseFloat(tr.querySelector(".row-qty").value || 0);
+    const rate = parseFloat(tr.querySelector(".row-rate").value || 0);
+    const discPct = parseFloat(tr.querySelector(".row-disc").value || 0);
+    const gstPct = parseFloat(tr.querySelector(".row-gst").value || 0);
+    if (pid && qty > 0) { activeRows++; totalQty += qty; }
+
+    const gross = Math.round(qty * rate * 100) / 100;
+    const dAmt = Math.round(gross * (discPct / 100) * 100) / 100;
+    const taxBase = Math.round((gross - dAmt) * 100) / 100;
+    const gAmt = Math.round(taxBase * (gstPct / 100) * 100) / 100;
+    const netRate = Math.round((taxBase + gAmt) * 100) / 100;
+
+    tr.querySelector(".row-total").textContent = netRate.toFixed(2);
+    subtotal += gross;
+    discount += dAmt;
+    taxable += taxBase;
+    gst += gAmt;
+  });
+
+  const cn = Math.max(0, parseFloat(document.getElementById("creditNote").value || 0));
+  const beforeCn = taxable + gst;
+  const grand = Math.max(0, Math.round(beforeCn - cn));
+  const roundOff = (grand + cn) - beforeCn;
+  const paid = Math.min(grand, Math.max(0, parseFloat(document.getElementById("paidAmount").value || 0)));
+  const due = Math.max(0, grand - paid);
+
+  document.getElementById("stripCount").textContent = `Total : ${activeRows} Product${activeRows===1?'':'s'}`;
+  document.getElementById("stripQty").textContent = `Total Qty : ${totalQty.toFixed(2)}`;
+  document.getElementById("stripGoods").textContent = `Goods Value : ${formatINR(subtotal)}`;
+  document.getElementById("sumDiscount").textContent = formatINR(discount);
+  document.getElementById("sumCgstSgst").textContent = `${formatINR(gst/2)} + ${formatINR(gst/2)}`;
+  document.getElementById("sumGst").textContent = formatINR(gst);
+  document.getElementById("sumRound").textContent = (roundOff >= 0 ? "+" : "") + roundOff.toFixed(2);
+  document.getElementById("sumGrand").textContent = formatINR(grand);
+  document.getElementById("sumDue").textContent = formatINR(due);
+  return grand;
+}
+
+function onModeChange() {
+  const mode = document.getElementById("paymentMode").value;
+  if (mode === "Credit") document.getElementById("paidAmount").value = "0";
+  else if (parseFloat(document.getElementById("paidAmount").value || 0) === 0) document.getElementById("paidAmount").value = recalcTotals();
+  recalcTotals();
+}
+
+function payFullAmount() {
+  document.getElementById("paidAmount").value = recalcTotals();
+  if (document.getElementById("paymentMode").value === "Credit") document.getElementById("paymentMode").value = "Cash";
+  recalcTotals();
+}
+
+let uploadedBillQrDataUrl = "";
+async function saveInlineBillUpi() {
+  const upiVal = document.getElementById("billUpiId").value.trim();
+  const btn = document.getElementById("billUpiSaveBtn");
+  if (btn) { btn.disabled = true; btn.textContent = "..."; }
+  const res = await fetch("/api/settings/upi", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ upi_id: upiVal, clear_qr: true }),
+  });
+  const data = await res.json();
+  if (data.ok) {
+    document.getElementById("bqPreviewImg").src = data.qr_src;
+    if (btn) { btn.disabled = false; btn.textContent = "Saved ✓"; setTimeout(() => { btn.textContent = "Save"; }, 1800); }
+  } else if (btn) {
+    btn.disabled = false; btn.textContent = "Save";
+  }
+}
+function openBillQrModal() {
+  document.getElementById("bqUpiInput").value = document.getElementById("billUpiId").value.trim();
+  uploadedBillQrDataUrl = "";
+  openModal("billQrModal");
+}
+function onUploadBillQrFile(ev) {
+  const f = ev.target.files[0];
+  if (!f) return;
+  const r = new FileReader();
+  r.onload = () => {
+    uploadedBillQrDataUrl = r.result;
+    document.getElementById("bqPreviewImg").src = r.result;
+  };
+  r.readAsDataURL(f);
+}
+async function saveBillUpiSettings(clearCustomQr = false) {
+  const upiVal = document.getElementById("bqUpiInput").value.trim();
+  document.getElementById("billUpiId").value = upiVal;
+  const res = await fetch("/api/settings/upi", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      upi_id: upiVal,
+      qr_image: clearCustomQr ? "" : uploadedBillQrDataUrl,
+      clear_qr: clearCustomQr,
+    }),
+  });
+  const data = await res.json();
+  if (data.ok) {
+    document.getElementById("bqPreviewImg").src = data.qr_src;
+    if (clearCustomQr) uploadedBillQrDataUrl = "";
+    closeModal("billQrModal");
+  }
+}
+
+async function submitSale() {
+  const errBox = document.getElementById("billErrorBox");
+  const errTxt = document.getElementById("billErrorText");
+  errBox.style.display = "none";
+
+  const items = [];
+  document.querySelectorAll("#billTbody tr").forEach((tr) => {
+    const pid = tr.dataset.pid;
+    const bid = tr.querySelector(".row-batch").value;
+    if (pid && bid) {
+      items.push({
+        product_id: parseInt(pid),
+        batch_id: parseInt(bid),
+        qty: parseFloat(tr.querySelector(".row-qty").value || 0),
+        free_qty: parseFloat(tr.querySelector(".row-free").value || 0),
+        unit: tr.querySelector(".row-unit").value.trim(),
+        hsn_code: tr.dataset.hsn || "",
+        mfg: tr.dataset.mfg || "",
+        mrp: parseFloat(tr.querySelector(".row-mrp").value || 0),
+        rate: parseFloat(tr.querySelector(".row-rate").value || 0),
+        discount_pct: parseFloat(tr.querySelector(".row-disc").value || 0),
+        gst_rate: parseFloat(tr.querySelector(".row-gst").value || 0),
+      });
+    }
+  });
+
+  if (!selectedCustomerId) {
+    errTxt.textContent = "Please select a Party (Retail Medical Shop) first.";
+    errBox.style.display = "flex";
+    partyCombo.input.focus();
+    return;
+  }
+  if (!items.length) {
+    errTxt.textContent = "Please add at least one Product row.";
+    errBox.style.display = "flex";
+    return;
+  }
+
+  const btn = document.getElementById("saveBillBtn");
+  btn.disabled = true;
+  btn.textContent = "Saving...";
+
+  const isEdit = Boolean(EDIT_SALE && EDIT_SALE.id);
+  const url = isEdit ? `/api/sales/${EDIT_SALE.id}` : "/api/sales";
+  const method = isEdit ? "PUT" : "POST";
+
+  const res = await fetch(url, {
+    method,
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      customer_id: parseInt(selectedCustomerId),
+      invoice_no: document.getElementById("invoiceNo").value,
+      sale_date: document.getElementById("saleDate").value,
+      due_date: document.getElementById("dueDate").value,
+      payment_mode: document.getElementById("paymentMode").value,
+      tax_type: document.getElementById("taxType").value === "EXEMPT" ? "CGST_SGST" : document.getElementById("taxType").value,
+      credit_note: parseFloat(document.getElementById("creditNote").value || 0),
+      paid_amount: parseFloat(document.getElementById("paidAmount").value || 0),
+      upi_id: document.getElementById("billUpiId").value.trim(),
+      items,
+    }),
+  });
+  const data = await res.json();
+  if (!data.ok) {
+    errTxt.textContent = data.error || "Could not save invoice.";
+    errBox.style.display = "flex";
+    btn.disabled = false;
+    btn.textContent = isEdit ? "F10 / End · Update & Print Invoice" : "F10 / End · Save & Print Invoice";
+    return;
+  }
+  window.location.href = `/sales/${data.sale_id}/invoice`;
+}
+
+window.addEventListener("DOMContentLoaded", () => {
+  partyCombo = initKbdCombo(document.getElementById("partyCombo"), PARTY_OPTIONS, (opt) => {
+    selectedCustomerId = opt.value;
+    selectedCustomerPending = parseFloat(opt.customer.pending || 0);
+    document.getElementById("partyBalBadge").textContent = `${formatINR(selectedCustomerPending)} Dr`;
+  }, "Type retail shop name & press Enter...");
+
+  {% if preselect_customer %}
+  partyCombo.setValue("{{ preselect_customer }}");
+  {% endif %}
+
+  if (EDIT_SALE && EDIT_SALE.id) {
+    document.getElementById("invoiceNo").value = EDIT_SALE.invoice_no || "";
+    document.getElementById("saleDate").value = EDIT_SALE.sale_date || "";
+    document.getElementById("dueDate").value = EDIT_SALE.due_date || "";
+    document.getElementById("creditNote").value = Number(EDIT_SALE.credit_note || 0);
+    document.getElementById("paymentMode").value = EDIT_SALE.payment_mode || "Credit";
+    document.getElementById("taxType").value = EDIT_SALE.tax_type || "CGST_SGST";
+    document.getElementById("paidAmount").value = Number(EDIT_SALE.billing_paid_amount || 0);
+    if (EDIT_ITEMS && EDIT_ITEMS.length) {
+      EDIT_ITEMS.forEach(it => addSaleRow(false, it));
+    } else {
+      addSaleRow(false);
+    }
+    recalcTotals();
+  } else {
+    addSaleRow(false);
+    setTimeout(() => partyCombo.input.focus(), 40);
+  }
+});
+</script>
+{% endblock %}

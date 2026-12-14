@@ -1,0 +1,158 @@
+{% extends "base.html" %}
+{% block title %}Dashboard [Alt+1]{% endblock %}
+{% block page_title %}Executive Dashboard{% endblock %}
+{% block page_subtitle %}Zero-scroll command center · Use Alt+1..0, F4 (Payment), F8 (Sale Bill), F9 (Purchase) — no mouse needed{% endblock %}
+
+{% block topbar_buttons %}
+<form method="post" action="{{ url_for('settings_page') }}" style="display:inline;"
+      onsubmit="return confirm('Clear all dummy/sample data (customers, medicines, bills, payments) so you can add your own real data? An automatic backup is saved first.');">
+  <input type="hidden" name="action" value="reset_clean">
+  <input type="hidden" name="next" value="{{ url_for('dashboard') }}">
+  <button type="submit" class="btn btn-soft-danger btn-sm">Clear Dummy Data</button>
+</form>
+<a href="{{ url_for('credit_tracker') }}" class="btn btn-soft-primary btn-sm">Receive Pay [F4]</a>
+<a href="{{ url_for('purchase_new') }}" class="btn btn-secondary btn-sm">+ Purchase [F9]</a>
+<a href="{{ url_for('sale_new') }}" class="btn btn-primary btn-sm">+ Sale Bill [F8]</a>
+{% endblock %}
+
+{% block content %}
+<!-- Top KPI Row -->
+<div class="kpi-grid">
+  <div class="kpi-card">
+    <div class="kpi-top"><span class="kpi-label">Today's Wholesale Sales</span><span class="kpi-icon teal">₹</span></div>
+    <div class="kpi-value">{{ today_sales.amt | inr }}</div>
+    <div class="kpi-meta"><span class="badge badge-teal">{{ today_sales.cnt }} bills today</span><span>Month: <strong>{{ month_sales.amt | inr }}</strong></span></div>
+  </div>
+  <div class="kpi-card">
+    <div class="kpi-top"><span class="kpi-label">Total Pending Credit (Udhaar)</span><span class="kpi-icon danger">!</span></div>
+    <div class="kpi-value text-danger">{{ total_pending | inr }}</div>
+    <div class="kpi-meta"><span class="badge badge-danger">{{ pending_shops_count }} shops</span><a href="{{ url_for('credit_tracker') }}">Udhaar [Alt+4] &rarr;</a></div>
+  </div>
+  <div class="kpi-card">
+    <div class="kpi-top"><span class="kpi-label">Collections (This Month)</span><span class="kpi-icon success">✓</span></div>
+    <div class="kpi-value text-success">{{ month_collections.amt | inr }}</div>
+    <div class="kpi-meta"><span class="badge badge-success">Today: {{ today_collections.amt | inr }}</span></div>
+  </div>
+  <div class="kpi-card">
+    <div class="kpi-top"><span class="kpi-label">Warehouse Stock Value</span><span class="kpi-icon sky">Rx</span></div>
+    <div class="kpi-value">{{ inv_stats.stock_cost_value | inr }}</div>
+    <div class="kpi-meta"><span class="badge badge-sky">{{ inv_stats.total_skus }} items</span><span>{{ inv_stats.total_units }} units</span></div>
+  </div>
+</div>
+
+<!-- Middle Row: Chart + Pending Retail Shops -->
+<div class="grid-main-side" style="flex:0 0 215px; min-height:0;">
+  <div class="card flex-fill">
+    <div class="card-header">
+      <div><h3 class="card-title">Sales vs Collections (10 Days)</h3></div>
+      <div class="chart-legend">
+        <span><span class="legend-dot" style="background:#0F766E;"></span>Sales</span>
+        <span><span class="legend-dot" style="background:#38BDF8;"></span>Collections</span>
+      </div>
+    </div>
+    <div class="card-body" style="padding:8px 12px; flex:1; min-height:0;">
+      <div class="chart-canvas-wrap" style="height:100%;"><canvas id="salesCollectionChart"></canvas></div>
+    </div>
+  </div>
+
+  <div class="card flex-fill">
+    <div class="card-header">
+      <div><h3 class="card-title">Top Pending Credit (Retail Shops)</h3></div>
+      <a href="{{ url_for('credit_tracker') }}" class="btn btn-xs btn-secondary">All Dues</a>
+    </div>
+    <div class="card-body p-0 flex-fill">
+      <div class="table-wrap">
+        <table class="data-table" data-kbd-table>
+          <thead><tr><th>Retail Shop</th><th class="text-right">Pending</th><th class="text-right">Khata</th></tr></thead>
+          <tbody>
+            {% for c in pending_customers %}
+            <tr>
+              <td><a href="{{ url_for('customer_ledger', customer_id=c.id) }}" class="cell-primary">{{ c.shop_name }}</a></td>
+              <td class="text-right num fw-700 text-danger">{{ c.pending | inr }}</td>
+              <td class="text-right"><a href="{{ url_for('customer_ledger', customer_id=c.id) }}" class="btn btn-xs btn-soft-primary">Open</a></td>
+            </tr>
+            {% else %}
+            <tr><td colspan="3" class="text-center text-muted">All retail accounts clear.</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Bottom Row: Alerts + Recent Bills (Fills Remaining Screen Height, Zero Outer Scroll) -->
+<div class="grid-2 grid-fill">
+  <div class="card flex-fill">
+    <div class="card-header">
+      <div><h3 class="card-title">Expiry &amp; Low Stock Alerts</h3></div>
+      <a href="{{ url_for('inventory', filter='expiring') }}" class="btn btn-xs btn-secondary">Inventory [Alt+6]</a>
+    </div>
+    <div class="card-body p-0 flex-fill">
+      <div class="table-wrap">
+        <table class="data-table">
+          <thead><tr><th>Product</th><th>Batch / Min</th><th class="text-right">Qty</th><th>Alert</th></tr></thead>
+          <tbody>
+            {% for b in expiry_alerts %}
+            <tr>
+              <td class="fw-600">{{ b.product_name }}</td>
+              <td class="num fs-12">{{ b.batch_no }} · {{ b.expiry_date | expmmyy }}</td>
+              <td class="text-right num fw-700">{{ b.quantity }}</td>
+              <td>{% if b.exp_status == 'expired' %}<span class="badge badge-danger">Expired</span>{% else %}<span class="badge badge-warning">{{ b.days_left }}d</span>{% endif %}</td>
+            </tr>
+            {% endfor %}
+            {% for item in low_stock_items %}
+            <tr>
+              <td class="fw-600">{{ item.name }}</td>
+              <td class="fs-12">Min: {{ item.min_stock }}</td>
+              <td class="text-right num fw-700 text-warning">{{ item.total_qty }}</td>
+              <td><span class="badge badge-warning">Low Stock</span></td>
+            </tr>
+            {% endfor %}
+            {% if not expiry_alerts and not low_stock_items %}
+            <tr><td colspan="4" class="text-center text-muted">All stock healthy.</td></tr>
+            {% endif %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <div class="card flex-fill">
+    <div class="card-header">
+      <div><h3 class="card-title">Recent Wholesale Invoices</h3></div>
+      <a href="{{ url_for('sales_list') }}" class="btn btn-xs btn-secondary">All Bills [Alt+3]</a>
+    </div>
+    <div class="card-body p-0 flex-fill">
+      <div class="table-wrap">
+        <table class="data-table">
+          <thead><tr><th>Invoice</th><th>Retail Shop</th><th class="text-right">Total</th><th class="text-right">Due</th><th>Status</th></tr></thead>
+          <tbody>
+            {% for s in recent_sales %}
+            <tr>
+              <td><a href="{{ url_for('sale_invoice', sale_id=s.id) }}" class="cell-primary num">{{ s.invoice_no }}</a></td>
+              <td class="fw-600">{{ s.shop_name }}</td>
+              <td class="text-right num fw-600">{{ s.grand_total | inr }}</td>
+              <td class="text-right num {% if s.due_amount > 0 %}text-danger fw-600{% else %}text-muted{% endif %}">{{ s.due_amount | inr }}</td>
+              <td>
+                {% if s.payment_status == 'PAID' %}<span class="badge badge-success">Paid</span>
+                {% elif s.payment_status == 'PARTIAL' %}<span class="badge badge-warning">Partial</span>
+                {% else %}<span class="badge badge-danger">Unpaid</span>{% endif %}
+              </td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  const dashboardChartData = {{ chart_data | tojson }};
+  window.addEventListener("DOMContentLoaded", () => renderSalesCollectionChart("salesCollectionChart", dashboardChartData));
+  window.addEventListener("resize", () => renderSalesCollectionChart("salesCollectionChart", dashboardChartData));
+</script>
+{% endblock %}

@@ -1,0 +1,12 @@
+data/
+backups/
+dist/
+build/
+__pycache__/
+*.pyc
+*.spec
+*.db
+*.db-wal
+*.db-shm
+.vscode/
+.idea/

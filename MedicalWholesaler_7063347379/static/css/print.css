@@ -1,0 +1,202 @@
+/* ==========================================================================
+   Dedicated Clean A4 Print Stylesheet (Invoices, Receipts, Ledgers, Reports)
+   ========================================================================== */
+
+.print-sheet {
+  max-width: 840px;
+  margin: 0 auto;
+  background: #FFFFFF;
+  border: 1px solid #CBD5E1;
+  border-radius: 12px;
+  padding: 28px 32px;
+  color: #0F172A;
+  box-shadow: 0 4px 20px rgba(15, 23, 42, 0.06);
+}
+
+.inv-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  border-bottom: 2px solid #0F766E;
+  padding-bottom: 16px;
+  margin-bottom: 18px;
+  gap: 20px;
+}
+
+.inv-brand h1 {
+  margin: 0 0 4px;
+  font-size: 22px;
+  font-weight: 800;
+  color: #0F766E;
+  letter-spacing: -0.02em;
+}
+
+.inv-brand p {
+  margin: 2px 0;
+  font-size: 12px;
+  color: #334155;
+}
+
+.inv-meta-box {
+  text-align: right;
+  flex-shrink: 0;
+}
+
+.inv-doc-type {
+  display: inline-block;
+  background: #F0FDFA;
+  color: #0F766E;
+  border: 1px solid #99F6E4;
+  padding: 4px 12px;
+  border-radius: 6px;
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  margin-bottom: 8px;
+}
+
+.inv-meta-box p {
+  margin: 2px 0;
+  font-size: 12.5px;
+}
+
+.inv-party-grid {
+  display: grid;
+  grid-template-columns: 1.3fr 1fr;
+  gap: 16px;
+  margin-bottom: 18px;
+}
+
+.inv-box {
+  border: 1px solid #E2E8F0;
+  border-radius: 8px;
+  padding: 12px 14px;
+  background: #FAFCFF;
+  font-size: 12.5px;
+}
+
+.inv-box h4 {
+  margin: 0 0 6px;
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: #64748B;
+}
+
+.inv-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+  margin-bottom: 16px;
+}
+
+.inv-table th {
+  background: #F0FDFA;
+  color: #0F766E;
+  border: 1px solid #CBD5E1;
+  padding: 7px 6px;
+  text-align: left;
+  font-weight: 700;
+}
+
+.inv-table td {
+  border: 1px solid #E2E8F0;
+  padding: 6.5px 6px;
+  vertical-align: top;
+}
+
+.inv-bottom-grid {
+  display: grid;
+  grid-template-columns: 1.25fr 1fr;
+  gap: 18px;
+  align-items: start;
+}
+
+.inv-totals-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12.5px;
+}
+
+.inv-totals-table td {
+  padding: 5px 8px;
+  border-bottom: 1px solid #EEF2F6;
+}
+
+.inv-totals-table tr.grand td {
+  background: #F0FDFA;
+  color: #0F766E;
+  font-weight: 800;
+  font-size: 14.5px;
+  border-top: 1.5px solid #0F766E;
+  border-bottom: 1.5px solid #0F766E;
+}
+
+.inv-words {
+  margin-top: 10px;
+  padding: 8px 12px;
+  background: #F8FAFC;
+  border: 1px solid #E2E8F0;
+  border-radius: 6px;
+  font-size: 12px;
+}
+
+.inv-footer-sign {
+  margin-top: 26px;
+  padding-top: 14px;
+  border-top: 1px solid #E2E8F0;
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  font-size: 11.5px;
+  color: #475569;
+}
+
+.sign-box {
+  text-align: center;
+  min-width: 190px;
+}
+
+.sign-line {
+  margin-top: 38px;
+  border-top: 1px solid #64748B;
+  padding-top: 4px;
+  font-weight: 600;
+  color: #0F172A;
+}
+
+@media print {
+  @page {
+    margin: 6mm;
+  }
+
+  body {
+    background: #FFFFFF !important;
+  }
+
+  .sidebar, .topbar, .no-print, .toast-stack {
+    display: none !important;
+  }
+
+  .main-area {
+    margin-left: 0 !important;
+  }
+
+  .content-container {
+    padding: 0 !important;
+    max-width: 100% !important;
+  }
+
+  .print-sheet {
+    border: none !important;
+    box-shadow: none !important;
+    padding: 0 !important;
+    max-width: 100% !important;
+  }
+
+  .card {
+    box-shadow: none !important;
+    border-color: #CBD5E1 !important;
+  }
+}

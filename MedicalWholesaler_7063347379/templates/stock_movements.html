@@ -1,0 +1,327 @@
+{% extends "base.html" %}
+{% block title %}Stock-In / Stock-Out{% endblock %}
+{% block page_title %}Stock-In & Stock-Out Ledger{% endblock %}
+{% block page_subtitle %}Complete audit trail of inward & outward medicine stock plus manual adjustments, returns, and expiry write-offs{% endblock %}
+
+{% block topbar_buttons %}
+<button type="button" data-kbd-f2 class="btn btn-soft-success btn-sm" onclick="openModal('stockInModal')">+ Quick Stock-In [F2]</button>
+<button type="button" class="btn btn-soft-danger btn-sm" onclick="openModal('stockOutModal')">- Quick Stock-Out</button>
+{% endblock %}
+
+{% block content %}
+<div class="kpi-grid cols-3">
+  <div class="kpi-card">
+    <div class="kpi-top"><span class="kpi-label">Stock-In (This Month)</span><span class="kpi-icon success"><strong>IN</strong></span></div>
+    <div class="kpi-value text-success">+{{ month_in }}</div>
+    <div class="kpi-meta">Purchases, opening stock & sales returns</div>
+  </div>
+  <div class="kpi-card">
+    <div class="kpi-top"><span class="kpi-label">Stock-Out (This Month)</span><span class="kpi-icon sky"><strong>OUT</strong></span></div>
+    <div class="kpi-value">-{{ month_out }}</div>
+    <div class="kpi-meta">Wholesale sales & manual outward entries</div>
+  </div>
+  <div class="kpi-card">
+    <div class="kpi-top"><span class="kpi-label">Damaged / Expiry Write-Off</span><span class="kpi-icon danger"><strong>!</strong></span></div>
+    <div class="kpi-value text-danger">{{ writeoffs }}</div>
+    <div class="kpi-meta">Units written off this month</div>
+  </div>
+</div>
+
+<form class="filter-bar" method="get" action="{{ url_for('stock_movements') }}">
+  <div class="filter-pills">
+    {% for tk, tl in [('ALL','All Movements'),('IN','Stock-In Only'),('OUT','Stock-Out Only')] %}
+      <a href="{{ url_for('stock_movements', type=tk, reason=filters.reason, q=filters.q, from_date=filters.from_date, to_date=filters.to_date) }}"
+         class="pill-link {% if filters.type == tk %}active{% endif %}">{{ tl }}</a>
+    {% endfor %}
+  </div>
+  <input type="hidden" name="type" value="{{ filters.type }}">
+  <select name="reason" class="form-select sm" style="max-width:170px;">
+    <option value="">All Reasons</option>
+    {% for r in ['PURCHASE','SALE','OPENING_STOCK','SALES_RETURN','PURCHASE_RETURN','DAMAGED','EXPIRED_WRITEOFF','SAMPLE','ADJUSTMENT'] %}
+      <option value="{{ r }}" {% if filters.reason == r %}selected{% endif %}>{{ r.replace('_', ' ').title() }}</option>
+    {% endfor %}
+  </select>
+  <input type="text" name="q" data-kbd-search value="{{ filters.q }}" class="form-control sm" style="max-width:200px;" placeholder="Medicine, batch, ref [F3]...">
+  <input type="date" name="from_date" value="{{ filters.from_date }}" class="form-control sm" style="max-width:140px;">
+  <input type="date" name="to_date" value="{{ filters.to_date }}" class="form-control sm" style="max-width:140px;">
+  <button type="submit" class="btn btn-secondary btn-sm">Apply</button>
+  <a href="{{ url_for('stock_movements') }}" class="btn btn-xs btn-secondary">Reset</a>
+</form>
+
+<div class="card flex-fill">
+  <div class="card-body p-0 flex-fill">
+    {% if movements %}
+    <form id="stockBulkForm" method="post" action="{{ url_for('stock_bulk_delete') }}" onsubmit="return confirm('Delete selected stock movement entries and reverse batch quantities?');"></form>
+    <div class="bulk-bar">
+      <label class="bulk-chk-label"><input type="checkbox" id="stockSelectAll" class="select-all-chk"> Select All</label>
+      <span class="text-muted"><strong id="stockSelCount">0</strong> selected</span>
+      <button type="submit" form="stockBulkForm" id="stockBulkDelBtn" class="btn btn-xs btn-soft-danger" disabled>Delete Selected</button>
+    </div>
+    <div class="table-wrap">
+      <table class="data-table" id="stockTable" data-kbd-table>
+        <thead>
+          <tr>
+            <th style="width:28px;"></th>
+            <th>Date</th>
+            <th>Type</th>
+            <th>Medicine & Batch</th>
+            <th>Reason</th>
+            <th class="text-right">Quantity</th>
+            <th>Reference</th>
+            <th>Remarks</th>
+            <th class="text-right">Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for m in movements %}
+          <tr>
+            <td><input type="checkbox" class="row-chk" form="stockBulkForm" name="ids" value="{{ m.id }}"></td>
+            <td class="num fw-600">{{ m.movement_date | dmy }}</td>
+            <td>
+              {% if m.movement_type == 'IN' %}
+                <span class="badge badge-success">STOCK IN</span>
+              {% else %}
+                <span class="badge badge-danger">STOCK OUT</span>
+              {% endif %}
+            </td>
+            <td>
+              <div class="cell-primary">{{ m.product_name }}</div>
+              <div class="cell-sub">Batch: {{ m.batch_no }} · {{ m.company }}</div>
+            </td>
+            <td><span class="badge badge-neutral">{{ m.reason.replace('_', ' ').title() }}</span></td>
+            <td class="text-right num fw-700 {% if m.movement_type == 'IN' %}text-success{% else %}text-danger{% endif %}">
+              {{ '+' if m.movement_type == 'IN' else '-' }}{{ m.qty | qnum }}
+            </td>
+            <td class="num fw-600">{{ m.reference_no or '-' }}</td>
+            <td class="fs-12 text-muted">{{ m.notes or '-' }}</td>
+            <td class="text-right" style="white-space:nowrap;">
+              <button type="button" class="btn btn-xs btn-secondary" onclick='openEditStockModal({{ m | tojson }})'>Edit</button>
+              <form method="post" action="{{ url_for('stock_delete', movement_id=m.id) }}" style="display:inline;" onsubmit="return confirm('Delete this stock movement and adjust batch qty?');">
+                <button type="submit" class="btn btn-xs btn-soft-danger">Del</button>
+              </form>
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}
+    <div class="empty-state">
+      <h4>No Stock Movements Found</h4>
+      <p>Stock-In and Stock-Out entries from sales, purchases, and adjustments appear here.</p>
+    </div>
+    {% endif %}
+  </div>
+</div>
+
+<!-- Quick Stock-In Modal -->
+<div class="modal-backdrop" id="stockInModal">
+  <div class="modal-box">
+    <div class="modal-header">
+      <h3 class="modal-title">Record Manual Stock-In</h3>
+      <button type="button" class="modal-close" onclick="closeModal('stockInModal')">&times;</button>
+    </div>
+    <form method="post" action="{{ url_for('stock_in_entry') }}">
+      <div class="modal-body">
+        <div class="form-grid">
+          <div class="form-group span-2">
+            <label class="form-label">Select Medicine *</label>
+            <select name="product_id" id="siProd" class="form-select" required onchange="onStockInProd()">
+              <option value="">-- Choose Medicine --</option>
+              {% for p in products %}
+                <option value="{{ p.id }}" data-mrp="{{ p.default_mrp }}" data-pr="{{ p.default_purchase_rate }}" data-sr="{{ p.default_sale_rate }}">{{ p.name }} ({{ p.company }})</option>
+              {% endfor %}
+            </select>
+          </div>
+          <div class="form-group">
+            <label class="form-label">Batch Number *</label>
+            <input type="text" name="batch_no" class="form-control" required placeholder="Existing or new batch">
+          </div>
+          <div class="form-group">
+            <label class="form-label">Expiry Month (YYYY-MM)</label>
+            <input type="month" name="expiry_date" class="form-control" value="2028-06">
+          </div>
+          <div class="form-group">
+            <label class="form-label">Quantity to Add *</label>
+            <input type="number" name="qty" class="form-control num" min="1" required>
+          </div>
+          <div class="form-group">
+            <label class="form-label">Reason</label>
+            <select name="reason" class="form-select">
+              <option value="OPENING_STOCK">Opening Stock</option>
+              <option value="SALES_RETURN">Sales Return (From Retail Shop)</option>
+              <option value="ADJUSTMENT">Stock Count Adjustment (+)</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label class="form-label">Purchase Rate (₹)</label>
+            <input type="number" step="0.01" name="purchase_rate" id="siPr" class="form-control num" value="0">
+          </div>
+          <div class="form-group">
+            <label class="form-label">Wholesale Sale Rate (₹)</label>
+            <input type="number" step="0.01" name="sale_rate" id="siSr" class="form-control num" value="0">
+          </div>
+          <div class="form-group">
+            <label class="form-label">MRP (₹)</label>
+            <input type="number" step="0.01" name="mrp" id="siMrp" class="form-control num" value="0">
+          </div>
+          <div class="form-group">
+            <label class="form-label">Date</label>
+            <input type="date" name="movement_date" class="form-control" value="{{ today_str() }}">
+          </div>
+          <div class="form-group span-2">
+            <label class="form-label">Reference / Notes</label>
+            <input type="text" name="notes" class="form-control" placeholder="e.g. Returned by City Medicos">
+          </div>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary" onclick="closeModal('stockInModal')">Cancel [Esc]</button>
+        <button type="submit" class="btn btn-primary" data-kbd-stop="true">Add Stock-In [F10]</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- Quick Stock-Out Modal -->
+<div class="modal-backdrop" id="stockOutModal">
+  <div class="modal-box">
+    <div class="modal-header">
+      <h3 class="modal-title">Record Manual Stock-Out</h3>
+      <button type="button" class="modal-close" onclick="closeModal('stockOutModal')">&times;</button>
+    </div>
+    <form method="post" action="{{ url_for('stock_out_entry') }}">
+      <div class="modal-body">
+        <div class="form-grid">
+          <div class="form-group span-2">
+            <label class="form-label">Select Medicine *</label>
+            <select name="product_id" id="soProd" class="form-select" required onchange="onStockOutProd()">
+              <option value="">-- Choose Medicine --</option>
+              {% for p in products %}
+                <option value="{{ p.id }}">{{ p.name }} ({{ p.company }})</option>
+              {% endfor %}
+            </select>
+          </div>
+          <div class="form-group span-2">
+            <label class="form-label">Select Batch *</label>
+            <select name="batch_id" id="soBatch" class="form-select" required>
+              <option value="">Select medicine first</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label class="form-label">Quantity to Remove *</label>
+            <input type="number" name="qty" class="form-control num" min="1" required>
+          </div>
+          <div class="form-group">
+            <label class="form-label">Reason *</label>
+            <select name="reason" class="form-select">
+              <option value="EXPIRED_WRITEOFF">Expired Stock Write-off</option>
+              <option value="DAMAGED">Damaged / Breakage</option>
+              <option value="PURCHASE_RETURN">Return to Supplier</option>
+              <option value="SAMPLE">Doctor / Chemist Sample</option>
+              <option value="ADJUSTMENT">Stock Count Adjustment (-)</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label class="form-label">Date</label>
+            <input type="date" name="movement_date" class="form-control" value="{{ today_str() }}">
+          </div>
+          <div class="form-group">
+            <label class="form-label">Reference No.</label>
+            <input type="text" name="reference_no" class="form-control" placeholder="e.g. EXP-CLR-01">
+          </div>
+          <div class="form-group span-2">
+            <label class="form-label">Remarks</label>
+            <input type="text" name="notes" class="form-control" placeholder="Reason details">
+          </div>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary" onclick="closeModal('stockOutModal')">Cancel [Esc]</button>
+        <button type="submit" class="btn btn-danger" data-kbd-stop="true">Deduct Stock-Out [F10]</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- Edit Stock Movement Modal -->
+<div class="modal-backdrop" id="editStockModal">
+  <div class="modal-box">
+    <div class="modal-header">
+      <h3 class="modal-title" id="esmTitle">Edit Stock Movement</h3>
+      <button type="button" class="modal-close" onclick="closeModal('editStockModal')">&times;</button>
+    </div>
+    <form method="post" id="editStockForm" action="">
+      <div class="modal-body">
+        <div class="form-grid">
+          <div class="form-group">
+            <label class="form-label">Date *</label>
+            <input type="date" name="movement_date" id="esm_date" class="form-control" required>
+          </div>
+          <div class="form-group">
+            <label class="form-label">Quantity *</label>
+            <input type="number" step="any" min="0.001" name="qty" id="esm_qty" class="form-control num" required>
+          </div>
+          <div class="form-group">
+            <label class="form-label">Reason</label>
+            <input type="text" name="reason" id="esm_reason" class="form-control" required>
+          </div>
+          <div class="form-group">
+            <label class="form-label">Reference No</label>
+            <input type="text" name="reference_no" id="esm_ref" class="form-control">
+          </div>
+          <div class="form-group span-2">
+            <label class="form-label">Remarks</label>
+            <input type="text" name="notes" id="esm_notes" class="form-control">
+          </div>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary" onclick="closeModal('editStockModal')">Cancel</button>
+        <button type="submit" class="btn btn-primary">Save Stock Update</button>
+      </div>
+    </form>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+const STOCK_PRODUCTS = {{ products | tojson }};
+function openEditStockModal(m) {
+  document.getElementById("esmTitle").textContent = `Edit ${m.movement_type} · ${m.product_name}`;
+  document.getElementById("editStockForm").action = `/stock/${m.id}/edit`;
+  document.getElementById("esm_date").value = m.movement_date || "";
+  document.getElementById("esm_qty").value = Number(m.qty || 0);
+  document.getElementById("esm_reason").value = m.reason || "";
+  document.getElementById("esm_ref").value = m.reference_no || "";
+  document.getElementById("esm_notes").value = m.notes || "";
+  openModal("editStockModal");
+}
+window.addEventListener("DOMContentLoaded", () => {
+  initBulkSelection("#stockTable", "stockSelectAll", "stockSelCount", "stockBulkDelBtn");
+});
+function onStockInProd() {
+  const sel = document.getElementById("siProd");
+  const opt = sel.options[sel.selectedIndex];
+  if (opt && opt.value) {
+    document.getElementById("siMrp").value = opt.dataset.mrp || 0;
+    document.getElementById("siPr").value = opt.dataset.pr || 0;
+    document.getElementById("siSr").value = opt.dataset.sr || 0;
+  }
+}
+function onStockOutProd() {
+  const pid = parseInt(document.getElementById("soProd").value || 0);
+  const prod = STOCK_PRODUCTS.find(p => p.id === pid);
+  const bSel = document.getElementById("soBatch");
+  if (!prod || !prod.batches.length) {
+    bSel.innerHTML = '<option value="">No batches available</option>';
+    return;
+  }
+  const active = prod.batches.filter(b => b.quantity > 0);
+  bSel.innerHTML = active.length
+    ? active.map(b => `<option value="${b.id}">${b.batch_no} · Exp ${b.expiry_date} · Available: ${b.quantity}</option>`).join("")
+    : '<option value="">All batches have 0 stock</option>';
+}
+</script>
+{% endblock %}

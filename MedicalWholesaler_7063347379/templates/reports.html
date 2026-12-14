@@ -1,0 +1,259 @@
+{% extends "base.html" %}
+{% block title %}Reports & Analytics{% endblock %}
+{% block page_title %}Reports & Business Analytics{% endblock %}
+{% block page_subtitle %}Filterable wholesale reports with one-click Excel (CSV) download and clean A4 print support{% endblock %}
+
+{% block topbar_buttons %}
+<a href="{{ url_for('report_export', report_type=tab, from_date=from_date, to_date=to_date) }}" class="btn btn-soft-primary no-print">Export CSV (Excel)</a>
+<button type="button" class="btn btn-primary no-print" onclick="window.print()">Print Report</button>
+{% endblock %}
+
+{% block content %}
+<div class="tabs-bar no-print">
+  {% for tk, tl in [
+    ('sales','Sales & GST'),
+    ('credit','Pending Credit (Udhaar)'),
+    ('purchases','Purchases'),
+    ('inventory','Stock Valuation'),
+    ('expiry','Expiry Alerts'),
+    ('stock_flow','Stock-In / Out'),
+    ('profit','Profit & Margin')
+  ] %}
+    <a href="{{ url_for('reports', tab=tk, from_date=from_date, to_date=to_date) }}"
+       class="tab-link {% if tab == tk %}active{% endif %}">{{ tl }}</a>
+  {% endfor %}
+</div>
+
+{% if tab in ('sales', 'purchases', 'stock_flow', 'profit') %}
+<form class="filter-bar no-print" method="get" action="{{ url_for('reports') }}">
+  <input type="hidden" name="tab" value="{{ tab }}">
+  <span class="fs-13 fw-600 text-muted">Date Range:</span>
+  <input type="date" name="from_date" value="{{ from_date }}" class="form-control sm" style="max-width:155px;">
+  <span class="text-muted">to</span>
+  <input type="date" name="to_date" value="{{ to_date }}" class="form-control sm" style="max-width:155px;">
+  <button type="submit" class="btn btn-secondary btn-sm">Generate Report</button>
+</form>
+{% endif %}
+
+<!-- 1. SALES REPORT -->
+{% if tab == 'sales' %}
+<div class="kpi-grid">
+  <div class="kpi-card"><div class="kpi-label">Invoices</div><div class="kpi-value">{{ data.totals.count }}</div></div>
+  <div class="kpi-card"><div class="kpi-label">Total Sales (Incl. GST)</div><div class="kpi-value">{{ data.totals.grand_total | inr }}</div><div class="kpi-meta">GST: {{ data.totals.tax | inr }}</div></div>
+  <div class="kpi-card"><div class="kpi-label">Collected</div><div class="kpi-value text-success">{{ data.totals.paid | inr }}</div></div>
+  <div class="kpi-card"><div class="kpi-label">Pending Due</div><div class="kpi-value text-danger">{{ data.totals.due | inr }}</div></div>
+</div>
+<div class="card flex-fill">
+  <div class="card-header"><h3 class="card-title">Sales & GST Register ({{ from_date | dmy }} to {{ to_date | dmy }})</h3></div>
+  <div class="card-body p-0 flex-fill">
+    <div class="table-wrap">
+      <table class="data-table" data-kbd-table>
+        <thead><tr><th>Invoice</th><th>Date</th><th>Retail Shop</th><th>GSTIN</th><th class="text-right">Taxable</th><th class="text-right">GST</th><th class="text-right">Grand Total</th><th class="text-right">Paid</th><th class="text-right">Due</th></tr></thead>
+        <tbody>
+          {% for r in data.rows %}
+          <tr>
+            <td><a href="{{ url_for('sale_invoice', sale_id=r.id) }}" class="fw-600">{{ r.invoice_no }}</a></td>
+            <td class="num">{{ r.sale_date | dmy }}</td>
+            <td class="fw-600">{{ r.shop_name }}</td>
+            <td class="num fs-12">{{ r.cust_gstin or '-' }}</td>
+            <td class="text-right num">{{ (r.subtotal - r.discount_total) | inr }}</td>
+            <td class="text-right num">{{ r.tax_total | inr }}</td>
+            <td class="text-right num fw-700">{{ r.grand_total | inr }}</td>
+            <td class="text-right num text-success">{{ r.paid_amount | inr }}</td>
+            <td class="text-right num text-danger">{{ r.due_amount | inr }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<!-- 2. CREDIT / UDHAAR REPORT -->
+{% elif tab == 'credit' %}
+<div class="kpi-grid">
+  <div class="kpi-card"><div class="kpi-label">Total Billed</div><div class="kpi-value">{{ data.totals.total_billed | inr }}</div></div>
+  <div class="kpi-card"><div class="kpi-label">Total Paid (Diya)</div><div class="kpi-value text-success">{{ data.totals.total_paid | inr }}</div></div>
+  <div class="kpi-card"><div class="kpi-label">Total Pending (Udhaar)</div><div class="kpi-value text-danger">{{ data.totals.total_pending | inr }}</div></div>
+  <div class="kpi-card"><div class="kpi-label">Shops with Pending</div><div class="kpi-value">{{ data.totals.shops_pending }}</div></div>
+</div>
+<div class="card flex-fill">
+  <div class="card-header"><h3 class="card-title">Retail Shop-Wise Outstanding Credit Report</h3></div>
+  <div class="card-body p-0 flex-fill">
+    <div class="table-wrap">
+      <table class="data-table" data-kbd-table>
+        <thead><tr><th>Retail Shop</th><th>Phone / City</th><th class="text-right">Total Billed</th><th class="text-right">Total Paid</th><th class="text-right">Pending Due</th><th>Last Paid Date</th></tr></thead>
+        <tbody>
+          {% for r in data.rows %}
+          <tr>
+            <td><a href="{{ url_for('customer_ledger', customer_id=r.id) }}" class="cell-primary">{{ r.shop_name }}</a><div class="cell-sub">{{ r.owner_name }}</div></td>
+            <td>{{ r.phone }}<div class="cell-sub">{{ r.city }}</div></td>
+            <td class="text-right num">{{ r.total_billed | inr }}</td>
+            <td class="text-right num text-success fw-600">{{ r.total_paid | inr }}</td>
+            <td class="text-right num fw-700 {% if r.pending > 0.5 %}text-danger{% else %}text-success{% endif %}">{{ r.pending | inr }}</td>
+            <td>{% if r.last_payment_date %}{{ r.last_payment_date | dmy }} ({{ r.last_payment_amount | inr }}){% else %}-{% endif %}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<!-- 3. PURCHASES REPORT -->
+{% elif tab == 'purchases' %}
+<div class="kpi-grid cols-3">
+  <div class="kpi-card"><div class="kpi-label">Purchase Bills</div><div class="kpi-value">{{ data.totals.count }}</div></div>
+  <div class="kpi-card"><div class="kpi-label">Total Purchase Value</div><div class="kpi-value">{{ data.totals.grand_total | inr }}</div></div>
+  <div class="kpi-card"><div class="kpi-label">Input GST Credit</div><div class="kpi-value text-primary">{{ data.totals.tax | inr }}</div></div>
+</div>
+<div class="card flex-fill">
+  <div class="card-header"><h3 class="card-title">Supplier Purchase Register ({{ from_date | dmy }} to {{ to_date | dmy }})</h3></div>
+  <div class="card-body p-0 flex-fill">
+    <div class="table-wrap">
+      <table class="data-table" data-kbd-table>
+        <thead><tr><th>Bill No</th><th>Sup. Inv</th><th>Date</th><th>Supplier</th><th class="text-right">Subtotal</th><th class="text-right">Input GST</th><th class="text-right">Grand Total</th></tr></thead>
+        <tbody>
+          {% for r in data.rows %}
+          <tr>
+            <td><a href="{{ url_for('purchase_detail', purchase_id=r.id) }}" class="fw-600">{{ r.bill_no }}</a></td>
+            <td class="num">{{ r.supplier_invoice_no or '-' }}</td>
+            <td class="num">{{ r.purchase_date | dmy }}</td>
+            <td class="fw-600">{{ r.supplier_name }}</td>
+            <td class="text-right num">{{ r.subtotal | inr }}</td>
+            <td class="text-right num">{{ r.tax_total | inr }}</td>
+            <td class="text-right num fw-700">{{ r.grand_total | inr }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<!-- 4. INVENTORY VALUATION -->
+{% elif tab == 'inventory' %}
+<div class="kpi-grid">
+  <div class="kpi-card"><div class="kpi-label">Total Stock Units</div><div class="kpi-value">{{ data.totals.units }}</div></div>
+  <div class="kpi-card"><div class="kpi-label">Purchase Cost Value</div><div class="kpi-value">{{ data.totals.cost_value | inr }}</div></div>
+  <div class="kpi-card"><div class="kpi-label">Wholesale Sale Value</div><div class="kpi-value text-primary">{{ data.totals.wholesale_value | inr }}</div></div>
+  <div class="kpi-card"><div class="kpi-label">Total MRP Value</div><div class="kpi-value">{{ data.totals.mrp_value | inr }}</div></div>
+</div>
+<div class="card flex-fill">
+  <div class="card-header"><h3 class="card-title">Warehouse Stock Valuation Report</h3></div>
+  <div class="card-body p-0 flex-fill">
+    <div class="table-wrap">
+      <table class="data-table" data-kbd-table>
+        <thead><tr><th>Medicine</th><th>Company</th><th>Pack</th><th class="text-right">Stock Qty</th><th class="text-right">Purchase Value</th><th class="text-right">Wholesale Value</th><th class="text-right">MRP Value</th></tr></thead>
+        <tbody>
+          {% for r in data.rows %}
+          <tr>
+            <td class="fw-600">{{ r.name }}</td>
+            <td>{{ r.company }}</td>
+            <td class="fs-12">{{ r.pack_size }}</td>
+            <td class="text-right num fw-700">{{ r.total_qty }}</td>
+            <td class="text-right num">{{ r.cost_value | inr }}</td>
+            <td class="text-right num text-primary fw-600">{{ r.wholesale_value | inr }}</td>
+            <td class="text-right num">{{ r.mrp_value | inr }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<!-- 5. EXPIRY REPORT -->
+{% elif tab == 'expiry' %}
+<div class="kpi-grid cols-3">
+  <div class="kpi-card"><div class="kpi-label">Expired Batches</div><div class="kpi-value text-danger">{{ data.totals.expired_count }}</div></div>
+  <div class="kpi-card"><div class="kpi-label">Near-Expiry Batches</div><div class="kpi-value text-warning">{{ data.totals.expiring_count }}</div></div>
+  <div class="kpi-card"><div class="kpi-label">Stock Value at Risk</div><div class="kpi-value text-danger">{{ data.totals.at_risk_value | inr }}</div></div>
+</div>
+<div class="card flex-fill">
+  <div class="card-header"><h3 class="card-title">Expired & Near-Expiry Stock Alert Report</h3></div>
+  <div class="card-body p-0 flex-fill">
+    <div class="table-wrap">
+      <table class="data-table" data-kbd-table>
+        <thead><tr><th>Medicine</th><th>Batch No</th><th>Expiry</th><th>Status</th><th class="text-right">Qty</th><th class="text-right">Cost Value</th></tr></thead>
+        <tbody>
+          {% for r in data.rows %}
+          <tr>
+            <td class="fw-600">{{ r.product_name }}<div class="cell-sub">{{ r.company }}</div></td>
+            <td class="num fw-600">{{ r.batch_no }}</td>
+            <td class="num">{{ r.expiry_date | expm }}</td>
+            <td>{% if r.exp_status == 'expired' %}<span class="badge badge-danger">Expired</span>{% else %}<span class="badge badge-warning">{{ r.days_left }} days left</span>{% endif %}</td>
+            <td class="text-right num fw-700">{{ r.quantity }}</td>
+            <td class="text-right num text-danger fw-600">{{ r.cost_val | inr }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<!-- 6. STOCK FLOW -->
+{% elif tab == 'stock_flow' %}
+<div class="kpi-grid cols-3">
+  <div class="kpi-card"><div class="kpi-label">Total Stock-In Units</div><div class="kpi-value text-success">+{{ data.totals.in_qty }}</div></div>
+  <div class="kpi-card"><div class="kpi-label">Total Stock-Out Units</div><div class="kpi-value text-danger">-{{ data.totals.out_qty }}</div></div>
+  <div class="kpi-card"><div class="kpi-label">Ledger Entries</div><div class="kpi-value">{{ data.totals.entries }}</div></div>
+</div>
+<div class="card flex-fill">
+  <div class="card-header"><h3 class="card-title">Stock-In / Stock-Out Movement Report</h3></div>
+  <div class="card-body p-0 flex-fill">
+    <div class="table-wrap">
+      <table class="data-table" data-kbd-table>
+        <thead><tr><th>Date</th><th>Type</th><th>Medicine</th><th>Batch</th><th>Reason</th><th class="text-right">Qty</th><th>Ref</th></tr></thead>
+        <tbody>
+          {% for r in data.rows %}
+          <tr>
+            <td class="num">{{ r.movement_date | dmy }}</td>
+            <td>{% if r.movement_type == 'IN' %}<span class="badge badge-success">IN</span>{% else %}<span class="badge badge-danger">OUT</span>{% endif %}</td>
+            <td class="fw-600">{{ r.product_name }}</td>
+            <td class="num">{{ r.batch_no }}</td>
+            <td class="fs-12">{{ r.reason.replace('_',' ').title() }}</td>
+            <td class="text-right num fw-700">{{ '+' if r.movement_type == 'IN' else '-' }}{{ r.qty }}</td>
+            <td class="num fs-12">{{ r.reference_no }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<!-- 7. PROFIT & MARGIN -->
+{% elif tab == 'profit' %}
+<div class="kpi-grid">
+  <div class="kpi-card"><div class="kpi-label">Taxable Sales Revenue</div><div class="kpi-value">{{ data.totals.revenue | inr }}</div></div>
+  <div class="kpi-card"><div class="kpi-label">Purchase Cost (COGS)</div><div class="kpi-value">{{ data.totals.cost | inr }}</div></div>
+  <div class="kpi-card"><div class="kpi-label">Estimated Gross Profit</div><div class="kpi-value text-success">{{ data.totals.profit | inr }}</div></div>
+  <div class="kpi-card"><div class="kpi-label">Average Wholesale Margin</div><div class="kpi-value text-primary">{{ data.totals.margin }}%</div></div>
+</div>
+<div class="card flex-fill">
+  <div class="card-header"><h3 class="card-title">Invoice-Wise Gross Profit & Wholesale Margin</h3></div>
+  <div class="card-body p-0 flex-fill">
+    <div class="table-wrap">
+      <table class="data-table" data-kbd-table>
+        <thead><tr><th>Invoice</th><th>Date</th><th>Retail Shop</th><th class="text-right">Taxable Sale</th><th class="text-right">Purchase Cost</th><th class="text-right">Gross Profit</th><th class="text-right">Margin %</th></tr></thead>
+        <tbody>
+          {% for r in data.rows %}
+          <tr>
+            <td class="fw-600 num">{{ r.invoice_no }}</td>
+            <td class="num">{{ r.sale_date | dmy }}</td>
+            <td class="fw-600">{{ r.shop_name }}</td>
+            <td class="text-right num">{{ r.revenue | inr }}</td>
+            <td class="text-right num">{{ r.cost | inr }}</td>
+            <td class="text-right num fw-700 {% if r.profit >= 0 %}text-success{% else %}text-danger{% endif %}">{{ r.profit | inr }}</td>
+            <td class="text-right num fw-600">{{ r.margin }}%</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+{% endif %}
+{% endblock %}

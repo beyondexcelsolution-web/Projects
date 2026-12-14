@@ -1,0 +1,149 @@
+{% extends "base.html" %}
+{% block title %}Khata — {{ cust.shop_name }}{% endblock %}
+{% block page_title %}{{ cust.shop_name }} — Credit Khata{% endblock %}
+{% block page_subtitle %}{{ cust.owner_name or 'Proprietor' }} · {{ cust.phone or 'No Phone' }} · DL: {{ cust.dl_no or '-' }} · GSTIN: {{ cust.gstin or '-' }}{% endblock %}
+
+{% block topbar_buttons %}
+<a href="{{ url_for('sale_new', customer_id=cust.id) }}" class="btn btn-soft-primary btn-sm no-print">+ New Bill [F8]</a>
+<button type="button" class="btn btn-secondary btn-sm no-print" onclick="window.print()">Print [Ctrl+P]</button>
+<a data-kbd-esc href="{{ url_for('credit_tracker') }}" class="btn btn-secondary btn-sm no-print">Back [Esc]</a>
+{% endblock %}
+
+{% block content %}
+<!-- Financial Summary KPIs -->
+<div class="kpi-grid">
+  <div class="kpi-card">
+    <div class="kpi-top"><span class="kpi-label">Opening + All Bills</span><span class="kpi-icon sky"><strong>₹</strong></span></div>
+    <div class="kpi-value">{{ fin.total_billed | inr }}</div>
+    <div class="kpi-meta">Opening: {{ fin.opening_balance | inr }} · Sales: {{ fin.total_sales | inr }}</div>
+  </div>
+  <div class="kpi-card">
+    <div class="kpi-top"><span class="kpi-label">Total Paid (Kitna Diya)</span><span class="kpi-icon success"><strong>✓</strong></span></div>
+    <div class="kpi-value text-success">{{ fin.total_paid | inr }}</div>
+    <div class="kpi-meta">{{ payments | length }} payment entries recorded</div>
+  </div>
+  <div class="kpi-card">
+    <div class="kpi-top"><span class="kpi-label">Current Pending (Kitna Baaki)</span><span class="kpi-icon danger"><strong>!</strong></span></div>
+    <div class="kpi-value {% if fin.pending > 0.5 %}text-danger{% else %}text-success{% endif %}">{{ fin.pending | inr }}</div>
+    <div class="kpi-meta">{% if fin.pending > 0.5 %}Receivable from shop{% else %}Account settled{% endif %}</div>
+  </div>
+  <div class="kpi-card">
+    <div class="kpi-top"><span class="kpi-label">Credit Limit</span><span class="kpi-icon teal"><strong>CL</strong></span></div>
+    <div class="kpi-value">{{ fin.credit_limit | inr }}</div>
+    <div class="kpi-meta">Available: {{ [0, fin.credit_limit - fin.pending] | max | inr }}</div>
+  </div>
+</div>
+
+<!-- Inline Receive Payment (Jama) Card -->
+<div class="card no-print" style="flex-shrink:0; border-color: var(--primary-border); background: linear-gradient(180deg, #FFFFFF 0%, #F7FEFC 100%);">
+  <div class="card-body" style="padding:8px 12px;">
+    <form method="post" action="{{ url_for('payment_add') }}">
+      <input type="hidden" name="customer_id" value="{{ cust.id }}">
+      <input type="hidden" name="next" value="{{ url_for('customer_ledger', customer_id=cust.id) }}">
+      <div style="display:grid; grid-template-columns: 1fr 1fr 1fr 1.3fr 1fr 1.3fr auto; gap:8px; align-items:end;">
+        <div class="form-group">
+          <label class="form-label">Amount Paid (₹) *</label>
+          <input type="number" step="0.01" min="0.01" name="amount" data-kbd-autofocus class="form-control sm num" required
+                 value="{{ '%.2f'|format(fin.pending) if fin.pending > 0 else '' }}" placeholder="Amount">
+        </div>
+        <div class="form-group">
+          <label class="form-label">Date (Kab Diya) *</label>
+          <input type="date" name="payment_date" class="form-control sm" value="{{ today_str() }}" required>
+        </div>
+        <div class="form-group">
+          <label class="form-label">Mode</label>
+          <select name="payment_mode" class="form-select sm">
+            <option value="Cash">Cash</option>
+            <option value="UPI">UPI</option>
+            <option value="Bank Transfer">Bank / IMPS</option>
+            <option value="NEFT/RTGS">NEFT / RTGS</option>
+            <option value="Cheque">Cheque</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label class="form-label">Against Bill</label>
+          <select name="sale_id" class="form-select sm">
+            <option value="">Auto (Oldest Bills)</option>
+            {% for os in open_sales %}
+              <option value="{{ os.id }}">{{ os.invoice_no }} ({{ os.due_amount | inr }})</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="form-group">
+          <label class="form-label">UTR / Ref No.</label>
+          <input type="text" name="reference_no" class="form-control sm" placeholder="Optional">
+        </div>
+        <div class="form-group">
+          <label class="form-label">Notes</label>
+          <input type="text" name="notes" class="form-control sm" placeholder="Remarks">
+        </div>
+        <button type="submit" data-kbd-save class="btn btn-primary btn-sm" style="height:31px;">Save [F10]</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- Running Account Statement (Khata) -->
+<div class="card flex-fill">
+  <div class="card-header">
+    <div>
+      <h3 class="card-title">Running Ledger Statement (Khata)</h3>
+    </div>
+    <div class="fs-12 text-muted">Bills: {{ sales|length }} · Payments: {{ payments|length }}</div>
+  </div>
+  <div class="card-body p-0 flex-fill">
+    {% if ledger_entries %}
+    <div class="table-wrap">
+      <table class="data-table" data-kbd-table>
+        <thead>
+          <tr>
+            <th>Date</th>
+            <th>Ref No</th>
+            <th>Particulars</th>
+            <th class="text-right">Billed (+Dr)</th>
+            <th class="text-right">Paid (-Cr)</th>
+            <th class="text-right">Running Balance</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for e in ledger_entries %}
+          <tr>
+            <td class="num fw-600">{{ e.date | dmy }}</td>
+            <td class="num fw-600">
+              {% if e.link %}
+                <a href="{{ e.link }}">{{ e.ref }}</a>
+              {% else %}
+                {{ e.ref }}
+              {% endif %}
+            </td>
+            <td>
+              {% if e.type == 'BILL' %}<span class="badge badge-sky">BILL</span>
+              {% elif e.type == 'PAYMENT' %}<span class="badge badge-success">PAID</span>
+              {% else %}<span class="badge badge-neutral">OPENING</span>{% endif %}
+              <span style="margin-left:5px;">{{ e.description }}</span>
+            </td>
+            <td class="text-right num fw-600">{% if e.debit > 0 %}{{ e.debit | inr }}{% else %}-{% endif %}</td>
+            <td class="text-right num fw-600 text-success">{% if e.credit > 0 %}{{ e.credit | inr }}{% else %}-{% endif %}</td>
+            <td class="text-right num fw-700 {% if e.balance > 0.5 %}text-danger{% else %}text-success{% endif %}">{{ e.balance | inr }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+        <tfoot>
+          <tr>
+            <td colspan="3">Closing Summary</td>
+            <td class="text-right num">{{ fin.total_billed | inr }}</td>
+            <td class="text-right num text-success">{{ fin.total_paid | inr }}</td>
+            <td class="text-right num {% if fin.pending > 0.5 %}text-danger{% else %}text-success{% endif %}">{{ fin.pending | inr }}</td>
+          </tr>
+        </tfoot>
+      </table>
+    </div>
+    {% else %}
+    <div class="empty-state">
+      <h4>No Ledger Activity Yet</h4>
+      <p>Create a wholesale bill or record an opening payment to populate this shop's Khata.</p>
+    </div>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}

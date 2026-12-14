@@ -1,0 +1,295 @@
+{% extends "base.html" %}
+{% block title %}Credit & Udhaar Tracker{% endblock %}
+{% block page_title %}Credit / Udhaar & Collections Tracker{% endblock %}
+{% block page_subtitle %}Kaunse retail shop ka kitna pending hai, kitna diya hai, aur kab diya — complete collection control{% endblock %}
+
+{% block topbar_buttons %}
+<button type="button" data-kbd-f2 class="btn btn-primary btn-sm" onclick="openQuickPaymentModal('', '', 0)">+ Receive Payment [F2 / F4]</button>
+{% endblock %}
+
+{% block content %}
+<div class="kpi-grid">
+  <div class="kpi-card">
+    <div class="kpi-top"><span class="kpi-label">Total Pending (Kitna Pending)</span><span class="kpi-icon danger"><strong>₹</strong></span></div>
+    <div class="kpi-value text-danger">{{ stats.total_pending | inr }}</div>
+    <div class="kpi-meta">Across {{ stats.pending_shops }} retail shops</div>
+  </div>
+  <div class="kpi-card">
+    <div class="kpi-top"><span class="kpi-label">Total Collected (Kitna Diya)</span><span class="kpi-icon success"><strong>✓</strong></span></div>
+    <div class="kpi-value text-success">{{ stats.total_collected | inr }}</div>
+    <div class="kpi-meta">All-time payments received</div>
+  </div>
+  <div class="kpi-card">
+    <div class="kpi-top"><span class="kpi-label">This Month Collection</span><span class="kpi-icon teal"><strong>📅</strong></span></div>
+    <div class="kpi-value">{{ stats.month_collected | inr }}</div>
+    <div class="kpi-meta">Cash / UPI / Bank / Cheque</div>
+  </div>
+  <div class="kpi-card">
+    <div class="kpi-top"><span class="kpi-label">Overdue Invoices</span><span class="kpi-icon warning"><strong>!</strong></span></div>
+    <div class="kpi-value text-warning">{{ stats.overdue_count }}</div>
+    <div class="kpi-meta">Past credit due date</div>
+  </div>
+</div>
+
+<form class="filter-bar" method="get" action="{{ url_for('credit_tracker') }}">
+  <input type="text" name="q" data-kbd-search value="{{ filters.q }}" class="form-control sm" style="max-width:260px;" placeholder="Search retail shop, receipt #, UTR [F3]...">
+  <select name="mode" class="form-select sm" style="max-width:170px;">
+    <option value="">All Payment Modes</option>
+    {% for m in ['Cash','UPI','Bank Transfer','Cheque','NEFT/RTGS'] %}
+      <option value="{{ m }}" {% if filters.mode == m %}selected{% endif %}>{{ m }}</option>
+    {% endfor %}
+  </select>
+  <button type="submit" class="btn btn-secondary btn-sm">Filter</button>
+  <a href="{{ url_for('credit_tracker') }}" class="btn btn-xs btn-secondary">Reset</a>
+</form>
+
+<div class="grid-2 grid-fill">
+<!-- Pending Retail Shops Table -->
+<div class="card flex-fill">
+  <div class="card-header">
+    <div>
+      <h3 class="card-title">Pending Retail Shop Balances (Udhaar)</h3>
+      <p class="card-subtitle">↑/↓ + Enter to open Khata or Receive Pay</p>
+    </div>
+    <a href="{{ url_for('report_export', report_type='credit') }}" class="btn btn-xs btn-secondary">CSV</a>
+  </div>
+  <div class="card-body p-0 flex-fill">
+    {% if pending_list %}
+    <div class="table-wrap">
+      <table class="data-table" data-kbd-table>
+        <thead>
+          <tr>
+            <th>Retail Shop</th>
+            <th class="text-right">Paid (Diya)</th>
+            <th class="text-right">Pending (Baaki)</th>
+            <th>Last Paid</th>
+            <th class="text-right">Action</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for c in pending_list %}
+          <tr>
+            <td>
+              <a href="{{ url_for('customer_ledger', customer_id=c.id) }}" class="cell-primary">{{ c.shop_name }}</a>
+              <div class="cell-sub">{{ c.phone }} · {{ c.city }}</div>
+            </td>
+            <td class="text-right num fw-600 text-success">{{ c.total_paid | inr }}</td>
+            <td class="text-right num fw-700 text-danger">{{ c.pending | inr }}</td>
+            <td>
+              {% if c.last_payment_date %}
+                <span class="fw-600">{{ c.last_payment_date | dmy }}</span>
+                <div class="cell-sub">{{ c.last_payment_amount | inr }}</div>
+              {% else %}
+                <span class="text-muted fs-12">-</span>
+              {% endif %}
+            </td>
+            <td class="text-right" style="white-space:nowrap;">
+              <button type="button" class="btn btn-xs btn-primary"
+                onclick="openQuickPaymentModal({{ c.id }}, {{ c.shop_name | tojson }}, {{ c.pending }})">Pay</button>
+              <a href="{{ url_for('customer_ledger', customer_id=c.id) }}" class="btn btn-xs btn-soft-primary">Khata</a>
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}
+    <div class="empty-state">
+      <h4>Zero Pending Credit</h4>
+      <p>All retail medical shop accounts are fully settled!</p>
+    </div>
+    {% endif %}
+  </div>
+</div>
+
+<!-- Complete Payment History (Kitna Diya & Kab Diya) -->
+<div class="card flex-fill">
+  <div class="card-header">
+    <div>
+      <h3 class="card-title">Payment Collection History (Kitna &amp; Kab Diya)</h3>
+      <p class="card-subtitle">All cash, UPI, bank &amp; cheque receipts</p>
+    </div>
+  </div>
+  <div class="card-body p-0 flex-fill">
+    {% if payments %}
+    <form id="pmtBulkForm" method="post" action="{{ url_for('payments_bulk_delete') }}" onsubmit="return confirm('Delete all selected payment receipts and recalculate balances?');">
+      <input type="hidden" name="next" value="{{ url_for('credit_tracker') }}">
+    </form>
+    <div class="bulk-bar">
+      <label class="bulk-chk-label"><input type="checkbox" id="pmtSelectAll" class="select-all-chk"> Select All</label>
+      <span class="text-muted"><strong id="pmtSelCount">0</strong> selected</span>
+      <button type="submit" form="pmtBulkForm" id="pmtBulkDelBtn" class="btn btn-xs btn-soft-danger" disabled>Delete Selected</button>
+    </div>
+    <div class="table-wrap">
+      <table class="data-table" id="pmtTable">
+        <thead>
+          <tr>
+            <th style="width:28px;"></th>
+            <th>Date &amp; Receipt</th>
+            <th>Retail Shop</th>
+            <th>Mode</th>
+            <th class="text-right">Amount Paid</th>
+            <th class="text-right">Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for p in payments %}
+          <tr>
+            <td><input type="checkbox" class="row-chk" form="pmtBulkForm" name="ids" value="{{ p.id }}"></td>
+            <td>
+              <div class="num fw-600">{{ p.payment_date | dmy }}</div>
+              <div class="cell-sub num">{{ p.receipt_no }}</div>
+            </td>
+            <td>
+              <a href="{{ url_for('customer_ledger', customer_id=p.customer_id) }}" class="cell-primary">{{ p.shop_name }}</a>
+              <div class="cell-sub">{{ p.notes or p.reference_no or '-' }}</div>
+            </td>
+            <td><span class="badge badge-teal">{{ p.payment_mode }}</span></td>
+            <td class="text-right num fw-700 text-success">+{{ p.amount | inr }}</td>
+            <td class="text-right" style="white-space:nowrap;">
+              <button type="button" class="btn btn-xs btn-secondary" onclick='openEditPaymentModal({{ p | tojson }})'>Edit</button>
+              <a href="{{ url_for('payment_receipt', payment_id=p.id) }}" class="btn btn-xs btn-soft-primary">Receipt</a>
+              <form method="post" action="{{ url_for('payment_delete', payment_id=p.id) }}" style="display:inline;" onsubmit="return confirm('Delete payment {{ p.receipt_no }}? Customer pending balance will recalculate.');">
+                <input type="hidden" name="next" value="{{ url_for('credit_tracker') }}">
+                <button type="submit" class="btn btn-xs btn-soft-danger">Del</button>
+              </form>
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}
+    <div class="empty-state">
+      <h4>No Payments Recorded Yet</h4>
+      <p>Press F4 or F2 to record a customer payment.</p>
+    </div>
+    {% endif %}
+  </div>
+</div>
+</div>
+
+<!-- Quick Receive Payment Modal -->
+<div class="modal-backdrop" id="quickPaymentModal">
+  <div class="modal-box">
+    <div class="modal-header">
+      <h3 class="modal-title">Receive Payment from Retail Shop</h3>
+      <button type="button" class="modal-close" onclick="closeModal('quickPaymentModal')">&times;</button>
+    </div>
+    <form method="post" action="{{ url_for('payment_add') }}">
+      <input type="hidden" name="next" value="{{ url_for('credit_tracker') }}">
+      <div class="modal-body">
+        <div class="alert alert-info mb-16" id="qpPendingHint" style="font-size:12.5px;">
+          Select a retail shop to record cash / UPI / bank / cheque collection.
+        </div>
+        <div class="form-grid">
+          <div class="form-group span-2">
+            <label class="form-label">Retail Medical Shop *</label>
+            <select name="customer_id" class="form-select" required>
+              <option value="">-- Choose Retail Shop --</option>
+              {% for c in all_customers %}
+                <option value="{{ c.id }}">{{ c.shop_name }} (Pending: {{ c.pending | inr }})</option>
+              {% endfor %}
+            </select>
+          </div>
+          <div class="form-group">
+            <label class="form-label">Amount Received (₹) *</label>
+            <input type="number" step="0.01" min="0.01" name="amount" class="form-control num" required placeholder="0.00">
+          </div>
+          <div class="form-group">
+            <label class="form-label">Payment Date (Kab Diya) *</label>
+            <input type="date" name="payment_date" class="form-control" value="{{ today_str() }}" required>
+          </div>
+          <div class="form-group">
+            <label class="form-label">Payment Mode</label>
+            <select name="payment_mode" class="form-select">
+              <option value="Cash">Cash</option>
+              <option value="UPI">UPI / GPay / PhonePe</option>
+              <option value="Bank Transfer">Bank Transfer / IMPS</option>
+              <option value="NEFT/RTGS">NEFT / RTGS</option>
+              <option value="Cheque">Cheque</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label class="form-label">UTR / Cheque / Ref No.</label>
+            <input type="text" name="reference_no" class="form-control" placeholder="Optional reference">
+          </div>
+          <div class="form-group span-2">
+            <label class="form-label">Notes / Collected By</label>
+            <input type="text" name="notes" class="form-control" placeholder="e.g. Collected by Ramesh delivery van">
+          </div>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary" onclick="closeModal('quickPaymentModal')">Cancel [Esc]</button>
+        <button type="submit" class="btn btn-primary" data-kbd-stop="true">Save Payment & Update Khata [F10]</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- Edit Payment Modal -->
+<div class="modal-backdrop" id="editPaymentModal">
+  <div class="modal-box">
+    <div class="modal-header">
+      <h3 class="modal-title" id="epModalTitle">Edit Payment Receipt</h3>
+      <button type="button" class="modal-close" onclick="closeModal('editPaymentModal')">&times;</button>
+    </div>
+    <form method="post" id="editPaymentForm" action="">
+      <input type="hidden" name="next" value="{{ url_for('credit_tracker') }}">
+      <div class="modal-body">
+        <div class="form-grid">
+          <div class="form-group">
+            <label class="form-label">Amount Received (₹) *</label>
+            <input type="number" step="0.01" min="0.01" name="amount" id="ep_amount" class="form-control num" required>
+          </div>
+          <div class="form-group">
+            <label class="form-label">Payment Date *</label>
+            <input type="date" name="payment_date" id="ep_date" class="form-control" required>
+          </div>
+          <div class="form-group">
+            <label class="form-label">Payment Mode</label>
+            <select name="payment_mode" id="ep_mode" class="form-select">
+              <option value="Cash">Cash</option>
+              <option value="UPI">UPI</option>
+              <option value="Bank Transfer">Bank Transfer</option>
+              <option value="NEFT/RTGS">NEFT / RTGS</option>
+              <option value="Cheque">Cheque</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label class="form-label">Reference No</label>
+            <input type="text" name="reference_no" id="ep_ref" class="form-control">
+          </div>
+          <div class="form-group span-2">
+            <label class="form-label">Notes</label>
+            <input type="text" name="notes" id="ep_notes" class="form-control">
+          </div>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary" onclick="closeModal('editPaymentModal')">Cancel [Esc]</button>
+        <button type="submit" class="btn btn-primary" data-kbd-stop="true">Update Payment [F10]</button>
+      </div>
+    </form>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+function openEditPaymentModal(p) {
+  document.getElementById("epModalTitle").textContent = `Edit Payment · ${p.receipt_no}`;
+  document.getElementById("editPaymentForm").action = `/payments/${p.id}/edit`;
+  document.getElementById("ep_amount").value = Number(p.amount || 0).toFixed(2);
+  document.getElementById("ep_date").value = p.payment_date || "";
+  document.getElementById("ep_mode").value = p.payment_mode || "Cash";
+  document.getElementById("ep_ref").value = p.reference_no || "";
+  document.getElementById("ep_notes").value = p.notes || "";
+  openModal("editPaymentModal");
+}
+window.addEventListener("DOMContentLoaded", () => {
+  initBulkSelection("#pmtTable", "pmtSelectAll", "pmtSelCount", "pmtBulkDelBtn");
+});
+</script>
+{% endblock %}

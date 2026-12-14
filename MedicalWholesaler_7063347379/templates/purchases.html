@@ -1,0 +1,255 @@
+{% extends "base.html" %}
+{% block title %}Purchase &amp; Bills [Alt+P]{% endblock %}
+{% block page_title %}Purchase &amp; Supplier Bills{% endblock %}
+{% block page_subtitle %}Complete purchase register · Filter, Edit, Update, View/Print, Select All &amp; Delete · F3 to Search · F9 for New Purchase{% endblock %}
+
+{% block topbar_buttons %}
+<button type="button" class="btn btn-soft-primary btn-sm" onclick="openSupplierModal()">+ Supplier [F7]</button>
+<button type="button" class="btn btn-secondary btn-sm" onclick="openSuppliersModalKbd()">Suppliers [Shift+F7] ({{ suppliers | length }})</button>
+<a data-kbd-f2 href="{{ url_for('purchase_new') }}" class="btn btn-primary btn-sm">+ New Purchase Bill [F9 / F2]</a>
+{% endblock %}
+
+{% block content %}
+<div class="kpi-grid">
+  <div class="kpi-card"><div class="kpi-top"><span class="kpi-label">Filtered Bills</span><span class="kpi-icon teal">#</span></div><div class="kpi-value">{{ totals.count }}</div></div>
+  <div class="kpi-card"><div class="kpi-top"><span class="kpi-label">Total Purchased</span><span class="kpi-icon sky">₹</span></div><div class="kpi-value">{{ totals.grand_total | inr }}</div></div>
+  <div class="kpi-card"><div class="kpi-top"><span class="kpi-label">Paid Amount</span><span class="kpi-icon success">✓</span></div><div class="kpi-value text-success">{{ totals.paid_amount | inr }}</div></div>
+  <div class="kpi-card"><div class="kpi-top"><span class="kpi-label">Pending Due</span><span class="kpi-icon danger">!</span></div><div class="kpi-value text-danger">{{ totals.due_amount | inr }}</div></div>
+</div>
+
+<form class="filter-bar" method="get" action="{{ url_for('purchases_list') }}">
+  <div class="filter-pills">
+    {% for st, lbl in [('ALL', 'All Bills'), ('UNPAID', 'Unpaid'), ('PARTIAL', 'Partial'), ('PAID', 'Paid')] %}
+      <a href="{{ url_for('purchases_list', status=st, supplier_id=filters.supplier_id, q=filters.q, from_date=filters.from_date, to_date=filters.to_date) }}"
+         class="pill-link {% if filters.status == st %}active{% endif %}">{{ lbl }}</a>
+    {% endfor %}
+  </div>
+  <input type="hidden" name="status" value="{{ filters.status }}">
+  <input type="text" name="q" data-kbd-search value="{{ filters.q }}" class="form-control sm" style="max-width:210px;" placeholder="Bill no., Sup Inv # or supplier [F3]">
+  <select name="supplier_id" class="form-select sm" style="max-width:200px;">
+    <option value="">All Suppliers</option>
+    {% for s in suppliers %}
+      <option value="{{ s.id }}" {% if filters.supplier_id == (s.id|string) %}selected{% endif %}>{{ s.name }}</option>
+    {% endfor %}
+  </select>
+  <input type="date" name="from_date" value="{{ filters.from_date }}" class="form-control sm" style="max-width:135px;">
+  <input type="date" name="to_date" value="{{ filters.to_date }}" class="form-control sm" style="max-width:135px;">
+  <button type="submit" class="btn btn-secondary btn-sm">Apply</button>
+  <a href="{{ url_for('purchases_list') }}" class="btn btn-xs btn-secondary">Reset</a>
+</form>
+
+<div class="card flex-fill">
+  <div class="card-body p-0 flex-fill">
+    {% if purchases %}
+    <form id="purBulkForm" method="post" action="{{ url_for('purchases_bulk_delete') }}" onsubmit="return confirm('Delete all selected purchase bills and reverse added batch stock?');"></form>
+    <div class="bulk-bar">
+      <label class="bulk-chk-label"><input type="checkbox" id="purSelectAll" class="select-all-chk"> Select All</label>
+      <span class="text-muted"><strong id="purSelCount">0</strong> selected</span>
+      <button type="submit" form="purBulkForm" id="purBulkDelBtn" class="btn btn-xs btn-soft-danger" disabled>Delete Selected</button>
+    </div>
+    <div class="table-wrap">
+      <table class="data-table" id="purTable" data-kbd-table>
+        <thead>
+          <tr>
+            <th style="width:28px;"></th>
+            <th>Bill No &amp; Date</th>
+            <th>Supplier</th>
+            <th class="text-center">Items</th>
+            <th class="text-right">Bill Total</th>
+            <th class="text-right">Paid</th>
+            <th class="text-right">Pending Due</th>
+            <th>Status</th>
+            <th class="text-right">Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for p in purchases %}
+          <tr>
+            <td><input type="checkbox" class="row-chk" form="purBulkForm" name="ids" value="{{ p.id }}"></td>
+            <td>
+              <a href="{{ url_for('purchase_detail', purchase_id=p.id) }}" class="cell-primary num">{{ p.bill_no }}</a>
+              <div class="cell-sub">{{ p.purchase_date | dmy }}</div>
+            </td>
+            <td>
+              <div class="cell-primary">{{ p.supplier_name }}</div>
+              <div class="cell-sub">{{ p.payment_mode or 'Bank Transfer' }}</div>
+            </td>
+            <td class="text-center"><span class="badge badge-neutral">{{ p.item_count }}</span></td>
+            <td class="text-right num fw-700">{{ p.grand_total | inr }}</td>
+            <td class="text-right num text-success fw-600">{{ p.paid_amount | inr }}</td>
+            <td class="text-right num {% if p.due_amount > 0 %}text-danger fw-700{% else %}text-muted{% endif %}">{{ p.due_amount | inr }}</td>
+            <td>
+              {% if p.payment_status == 'PAID' %}<span class="badge badge-success">Paid</span>
+              {% elif p.payment_status == 'PARTIAL' %}<span class="badge badge-warning">Partial</span>
+              {% else %}<span class="badge badge-danger">Unpaid</span>{% endif %}
+            </td>
+            <td class="text-right" style="white-space:nowrap;">
+              <a href="{{ url_for('purchase_edit', purchase_id=p.id) }}" class="btn btn-xs btn-secondary">Edit</a>
+              <a href="{{ url_for('purchase_detail', purchase_id=p.id) }}" class="btn btn-xs btn-soft-primary">Print Bill</a>
+              <form method="post" action="{{ url_for('purchase_delete', purchase_id=p.id) }}" style="display:inline;" onsubmit="return confirm('Delete purchase bill {{ p.bill_no }}? Added batch stock will be reversed.');">
+                <button type="submit" class="btn btn-xs btn-soft-danger">Del</button>
+              </form>
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}
+    <div class="empty-state">
+      <h4>No Matching Purchase Bills</h4>
+      <p>Press F9 or F2 to record a new supplier purchase bill.</p>
+    </div>
+    {% endif %}
+  </div>
+</div>
+
+<!-- Suppliers List Modal -->
+<div class="modal-backdrop" id="suppliersListModal">
+  <div class="modal-box wide">
+    <div class="modal-header">
+      <h3 class="modal-title">Registered Pharma Suppliers &amp; C&amp;F Depots ({{ suppliers | length }})</h3>
+      <button type="button" class="modal-close" onclick="closeModal('suppliersListModal')">&times;</button>
+    </div>
+    <div class="modal-body" style="padding:10px 14px;">
+      <div style="display:flex; justify-content:flex-end; margin-bottom:8px;">
+        <button type="button" class="btn btn-primary btn-sm" onclick="closeModal('suppliersListModal'); openSupplierModal();">+ Add New Supplier</button>
+      </div>
+      <div class="table-wrap" style="max-height:360px; overflow-y:auto;">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>Supplier</th>
+              <th>DL No / GSTIN</th>
+              <th class="text-right">Total Purchased</th>
+              <th class="text-right">Action</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for s in suppliers %}
+            <tr>
+              <td>
+                <div class="cell-primary">{{ s.name }}</div>
+                <div class="cell-sub">{{ s.contact_person or '' }} {{ s.phone or '' }}</div>
+                {% if s.address %}<div class="cell-sub">{{ s.address }}</div>{% endif %}
+              </td>
+              <td class="fs-12">DL: {{ s.dl_no or '-' }}<div class="cell-sub">GST: {{ s.gstin or '-' }}</div></td>
+              <td class="text-right num fw-600">{{ s.total_purchased | inr }} <div class="cell-sub">{{ s.bill_count }} bills</div></td>
+              <td class="text-right">
+                <button type="button" class="btn btn-xs btn-secondary" onclick='closeModal("suppliersListModal"); editSupplier({{ dict(s) | tojson }});'>Edit</button>
+              </td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Add / Edit Supplier Modal -->
+<div class="modal-backdrop" id="supplierModal">
+  <div class="modal-box">
+    <div class="modal-header">
+      <h3 class="modal-title" id="supModalTitle">Add Pharma Supplier</h3>
+      <button type="button" class="modal-close" onclick="closeModal('supplierModal')">&times;</button>
+    </div>
+    <form method="post" action="{{ url_for('supplier_save') }}">
+      <input type="hidden" name="id" id="supId">
+      <div class="modal-body">
+        <div class="form-grid">
+          <div class="form-group span-2">
+            <label class="form-label">Supplier / Company Name *</label>
+            <input type="text" name="name" id="supName" class="form-control" required placeholder="e.g. Cipla C&F Depot">
+          </div>
+          <div class="form-group">
+            <label class="form-label">Contact Person</label>
+            <input type="text" name="contact_person" id="supContact" class="form-control">
+          </div>
+          <div class="form-group">
+            <label class="form-label">Phone</label>
+            <input type="text" name="phone" id="supPhone" class="form-control">
+          </div>
+          <div class="form-group">
+            <label class="form-label">Drug License No.</label>
+            <input type="text" name="dl_no" id="supDl" class="form-control">
+          </div>
+          <div class="form-group">
+            <label class="form-label">GSTIN</label>
+            <input type="text" name="gstin" id="supGstin" class="form-control">
+          </div>
+          <div class="form-group span-2">
+            <label class="form-label">Address</label>
+            <input type="text" name="address" id="supAddress" class="form-control">
+          </div>
+          <div class="form-group span-2">
+            <label class="form-label">Notes</label>
+            <input type="text" name="notes" id="supNotes" class="form-control">
+          </div>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary" onclick="closeModal('supplierModal')">Cancel [Esc]</button>
+        <button type="submit" class="btn btn-primary" data-kbd-stop="true">Save Supplier [F10]</button>
+      </div>
+    </form>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+function openSupplierModal() {
+  document.getElementById("supModalTitle").textContent = "Add Pharma Supplier";
+  ["supId","supName","supContact","supPhone","supDl","supGstin","supAddress","supNotes"].forEach(id => document.getElementById(id).value = "");
+  openModal("supplierModal");
+}
+function editSupplier(s) {
+  document.getElementById("supModalTitle").textContent = "Edit Pharma Supplier";
+  document.getElementById("supId").value = s.id || "";
+  document.getElementById("supName").value = s.name || "";
+  document.getElementById("supContact").value = s.contact_person || "";
+  document.getElementById("supPhone").value = s.phone || "";
+  document.getElementById("supDl").value = s.dl_no || "";
+  document.getElementById("supGstin").value = s.gstin || "";
+  document.getElementById("supAddress").value = s.address || "";
+  document.getElementById("supNotes").value = s.notes || "";
+  openModal("supplierModal");
+}
+function openSuppliersModalKbd() {
+  openModal("suppliersListModal");
+  const rows = Array.from(document.querySelectorAll("#suppliersListModal tbody tr"));
+  rows.forEach((r, i) => r.classList.toggle("kbd-row-active", i === 0));
+}
+window.__handleF7Party = (el, isShift) => {
+  if (isShift) openSuppliersModalKbd();
+  else openSupplierModal();
+};
+document.addEventListener("keydown", (e) => {
+  const sl = document.getElementById("suppliersListModal");
+  if (!sl || !sl.classList.contains("open")) return;
+  const rows = Array.from(sl.querySelectorAll("tbody tr"));
+  if (!rows.length) return;
+  let idx = Math.max(0, rows.findIndex(r => r.classList.contains("kbd-row-active")));
+  if (e.key === "ArrowDown") {
+    e.preventDefault();
+    rows[idx]?.classList.remove("kbd-row-active");
+    idx = Math.min(rows.length - 1, idx + 1);
+    rows[idx].classList.add("kbd-row-active");
+    rows[idx].scrollIntoView({ block: "nearest" });
+  } else if (e.key === "ArrowUp") {
+    e.preventDefault();
+    rows[idx]?.classList.remove("kbd-row-active");
+    idx = Math.max(0, idx - 1);
+    rows[idx].classList.add("kbd-row-active");
+    rows[idx].scrollIntoView({ block: "nearest" });
+  } else if (e.key === "Enter" || e.key === "e" || e.key === "E") {
+    const btn = rows[idx]?.querySelector("button");
+    if (btn) { e.preventDefault(); btn.click(); }
+  }
+});
+window.addEventListener("DOMContentLoaded", () => {
+  initBulkSelection("#purTable", "purSelectAll", "purSelCount", "purBulkDelBtn");
+});
+</script>
+{% endblock %}

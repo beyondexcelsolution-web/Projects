@@ -1,0 +1,73 @@
+{% extends "base.html" %}
+{% from "_pharma_bill.html" import pharma_bill_styles, render_pharma_bill %}
+{% block title %}Print 2 Bills / 1 A4 Sheet{% endblock %}
+{% block page_title %}2 Bills per A4 Sheet Print{% endblock %}
+{% block page_subtitle %}{{ total_bills }} invoice(s) arranged 2-per-A4 (Top &amp; Bottom with cut line){% endblock %}
+
+{% block head_extra %}
+{{ pharma_bill_styles() }}
+<style>
+  @media print {
+    @page { size: A4 portrait; margin: 5mm; }
+    .a4-sheet-pair {
+      width: 100% !important;
+      max-width: 100% !important;
+      margin: 0 !important;
+      gap: 4mm !important;
+      page-break-after: always;
+      break-after: page;
+    }
+    .a4-sheet-pair:last-child {
+      page-break-after: auto;
+      break-after: auto;
+    }
+    .a4-half-slot {
+      max-height: 136mm;
+      overflow: hidden;
+    }
+    .pharma-bill {
+      width: 100% !important;
+      max-width: 100% !important;
+      border: 1.3px solid #000;
+      font-size: 8.8px !important;
+      line-height: 1.2 !important;
+    }
+    .pb-top-strip { padding: 2.5px 7px !important; font-size: 10.5px !important; }
+    .pb-party-left, .pb-party-right { padding: 3.5px 7px !important; font-size: 8.8px !important; }
+    .pb-firm-name { font-size: 11.5px !important; }
+    .pb-items-table { width: 100% !important; font-size: 8px !important; table-layout: auto !important; }
+    .pb-items-table th, .pb-items-table td { padding: 1.5px 2.5px !important; }
+    .pb-bottom-grid { grid-template-columns: 1.55fr 0.8fr !important; }
+    .pb-gst-table { font-size: 8px !important; }
+    .pb-gst-table th, .pb-gst-table td { padding: 1.5px 3px !important; }
+    .pb-bank-box { font-size: 8.2px !important; padding: 3px 5px !important; }
+    .pb-words-bar { font-size: 8.5px !important; padding: 3px 6px !important; }
+    .pb-tot-row { font-size: 8.5px !important; padding: 1.5px 5px !important; }
+    .pb-tot-row.net { font-size: 10.5px !important; padding: 2.5px 5px !important; }
+    .pb-footer { font-size: 8px !important; padding: 3.5px 7px !important; }
+  }
+</style>
+{% endblock %}
+
+{% block topbar_buttons %}
+<a data-kbd-esc href="{{ url_for('sales_list') }}" class="btn btn-secondary btn-sm no-print">Back to Sales &amp; Bill</a>
+<button type="button" class="btn btn-primary btn-sm no-print" onclick="window.print()">Print (2 Bills / A4 Sheet)</button>
+{% endblock %}
+
+{% block content %}
+<div style="flex:1; min-height:0; overflow-y:auto;">
+  {% for pair in pairs %}
+  <div class="a4-sheet-pair">
+    <div class="a4-half-slot">
+      {{ render_pharma_bill(pair[0]['sale'], pair[0]['items'], pair[0]['gst_summary'], pair[0]['words'], company, pair[0]['copy_label']) }}
+    </div>
+    {% if pair | length > 1 %}
+    <div class="a4-cut-line"><span>✂ Cut Along Line (1 A4 Sheet = 2 Bills)</span></div>
+    <div class="a4-half-slot">
+      {{ render_pharma_bill(pair[1]['sale'], pair[1]['items'], pair[1]['gst_summary'], pair[1]['words'], company, pair[1]['copy_label']) }}
+    </div>
+    {% endif %}
+  </div>
+  {% endfor %}
+</div>
+{% endblock %}

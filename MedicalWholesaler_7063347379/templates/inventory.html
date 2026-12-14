@@ -1,0 +1,345 @@
+{% extends "base.html" %}
+{% block title %}Inventory & Batches [Alt+6]{% endblock %}
+{% block page_title %}Medicine Inventory &amp; Batches{% endblock %}
+{% block page_subtitle %}F2 = Add Medicine · F3 = Search · ↑/↓ + Enter = View Batches · Custom GST % supported{% endblock %}
+
+{% block topbar_buttons %}
+<a href="{{ url_for('stock_movements') }}" class="btn btn-secondary btn-sm">Stock In / Out [Alt+9]</a>
+<button type="button" data-kbd-f2 class="btn btn-primary btn-sm" onclick="openProductModal()">+ Add Medicine [F2]</button>
+{% endblock %}
+
+{% block content %}
+<div class="kpi-grid">
+  <div class="kpi-card">
+    <div class="kpi-top"><span class="kpi-label">Active Medicines (SKUs)</span><span class="kpi-icon teal"><strong>Rx</strong></span></div>
+    <div class="kpi-value">{{ summary.total_skus }}</div>
+    <div class="kpi-meta">{{ summary.total_units }} total packs/units</div>
+  </div>
+  <div class="kpi-card">
+    <div class="kpi-top"><span class="kpi-label">Stock Value (Cost)</span><span class="kpi-icon sky"><strong>₹</strong></span></div>
+    <div class="kpi-value">{{ summary.stock_value | inr }}</div>
+    <div class="kpi-meta">Based on batch purchase rate</div>
+  </div>
+  <div class="kpi-card">
+    <div class="kpi-top"><span class="kpi-label">Low / Out of Stock</span><span class="kpi-icon warning"><strong>!</strong></span></div>
+    <div class="kpi-value text-warning">{{ summary.low_stock }}</div>
+    <div class="kpi-meta"><a href="{{ url_for('inventory', filter='low') }}">Filter low stock &rarr;</a></div>
+  </div>
+  <div class="kpi-card">
+    <div class="kpi-top"><span class="kpi-label">Expiry Alerts</span><span class="kpi-icon danger"><strong>⏱</strong></span></div>
+    <div class="kpi-value text-danger">{{ summary.expiring }}</div>
+    <div class="kpi-meta">Within {{ company.expiry_alert_days }} days / expired</div>
+  </div>
+</div>
+
+<form class="filter-bar" method="get" action="{{ url_for('inventory') }}">
+  <div class="filter-pills">
+    {% for fk, fl in [('all','All Medicines'),('low','Low Stock'),('out','Out of Stock'),('expiring','Expiring Soon'),('expired','Expired')] %}
+      <a href="{{ url_for('inventory', filter=fk, q=filters.q, category=filters.category) }}"
+         class="pill-link {% if filters.filter == fk %}active{% endif %}">{{ fl }}</a>
+    {% endfor %}
+  </div>
+  <input type="hidden" name="filter" value="{{ filters.filter }}">
+  <input type="text" name="q" data-kbd-search value="{{ filters.q }}" class="form-control sm" style="max-width:240px;" placeholder="Search medicine, batch [F3]...">
+  <select name="category" class="form-select sm" style="max-width:160px;">
+    <option value="">All Categories</option>
+    {% for cat in categories %}
+      <option value="{{ cat }}" {% if filters.category == cat %}selected{% endif %}>{{ cat }}</option>
+    {% endfor %}
+  </select>
+  <button type="submit" class="btn btn-secondary btn-sm">Filter</button>
+  <a href="{{ url_for('inventory') }}" class="btn btn-xs btn-secondary">Reset</a>
+</form>
+
+<div class="card flex-fill">
+  <div class="card-body p-0 flex-fill">
+    {% if products %}
+    <form id="invBulkForm" method="post" action="{{ url_for('products_bulk_delete') }}" onsubmit="return confirm('Delete all selected medicines from active inventory?');"></form>
+    <div class="bulk-bar">
+      <label class="bulk-chk-label"><input type="checkbox" id="invSelectAll" class="select-all-chk"> Select All</label>
+      <span class="text-muted"><strong id="invSelCount">0</strong> selected</span>
+      <button type="submit" form="invBulkForm" id="invBulkDelBtn" class="btn btn-xs btn-soft-danger" disabled>Delete Selected</button>
+    </div>
+    <div class="table-wrap">
+      <table class="data-table" id="invTable" data-kbd-table>
+        <thead>
+          <tr>
+            <th style="width:28px;"></th>
+            <th>Medicine & Composition</th>
+            <th>Category / Pack</th>
+            <th class="text-right">MRP / Wholesale</th>
+            <th class="text-right">In Stock</th>
+            <th>Nearest Exp</th>
+            <th>Active Batches</th>
+            <th class="text-right">Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for p in products %}
+          <tr>
+            <td><input type="checkbox" class="row-chk" form="invBulkForm" name="ids" value="{{ p.id }}"></td>
+            <td>
+              <div class="cell-primary">{{ p.name }}</div>
+              <div class="cell-sub">{{ p.company }}{% if p.generic_name %} · {{ p.generic_name }}{% endif %}{% if p.rack_location %} · Rack {{ p.rack_location }}{% endif %}</div>
+            </td>
+            <td>
+              <span class="badge badge-neutral">{{ p.category }}</span>
+              <div class="cell-sub">{{ p.pack_size }} · GST {{ p.gst_rate }}% · HSN {{ p.hsn_code }}</div>
+            </td>
+            <td class="text-right num">
+              <div class="fw-600">{{ p.default_sale_rate | inr }}</div>
+              <div class="cell-sub">MRP {{ p.default_mrp | inr }} · Pur {{ p.default_purchase_rate | inr }}</div>
+            </td>
+            <td class="text-right num">
+              <div class="fw-700 {% if p.total_qty == 0 %}text-danger{% elif p.is_low %}text-warning{% else %}text-primary{% endif %}" style="font-size:15px;">
+                {{ p.total_qty }}
+              </div>
+              <div class="cell-sub">Min: {{ p.min_stock }}</div>
+            </td>
+            <td>
+              {% if p.nearest_exp %}
+                <span class="num fw-600">{{ p.nearest_exp | expm }}</span>
+                <div>
+                  {% if p.has_expired %}
+                    <span class="badge badge-danger">Expired Batch</span>
+                  {% elif p.has_expiring %}
+                    <span class="badge badge-warning">Near Expiry</span>
+                  {% else %}
+                    <span class="badge badge-success">Safe</span>
+                  {% endif %}
+                </div>
+              {% else %}
+                <span class="badge badge-danger">No Stock</span>
+              {% endif %}
+            </td>
+            <td>
+              {% if p.active_batches %}
+                {% for b in p.active_batches[:2] %}
+                  <div class="fs-12 num">
+                    <strong>{{ b.batch_no }}</strong> ({{ b.expiry_date | expm }}) — <span class="fw-600">{{ b.quantity }}</span>
+                  </div>
+                {% endfor %}
+                {% if p.active_batches | length > 2 %}
+                  <div class="fs-12 text-muted">+{{ (p.active_batches | length) - 2 }} more batches</div>
+                {% endif %}
+              {% else %}
+                <span class="fs-12 text-muted">0 active batches</span>
+              {% endif %}
+            </td>
+            <td class="text-right" style="white-space:nowrap;">
+              <button type="button" class="btn btn-xs btn-soft-primary" onclick='viewBatches({{ p | tojson }})'>Batches</button>
+              <button type="button" class="btn btn-xs btn-secondary" onclick='editProduct({{ p | tojson }})'>Edit</button>
+              <form method="post" action="{{ url_for('product_delete', product_id=p.id) }}" style="display:inline;" onsubmit="return confirm('Remove {{ p.name }} from active inventory?');">
+                <button type="submit" class="btn btn-xs btn-soft-danger">Del</button>
+              </form>
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}
+    <div class="empty-state">
+      <h4>No Medicines Match Your Filter</h4>
+      <p>Add medicines to your wholesale catalog or reset search filters.</p>
+      <button type="button" class="btn btn-primary btn-sm" onclick="openProductModal()">+ Add Medicine</button>
+    </div>
+    {% endif %}
+  </div>
+</div>
+
+<!-- Add / Edit Medicine Modal -->
+<div class="modal-backdrop" id="productModal">
+  <div class="modal-box wide">
+    <div class="modal-header">
+      <h3 class="modal-title" id="prodModalTitle">Add New Medicine</h3>
+      <button type="button" class="modal-close" onclick="closeModal('productModal')">&times;</button>
+    </div>
+    <form method="post" action="{{ url_for('product_save') }}">
+      <input type="hidden" name="id" id="prodId">
+      <div class="modal-body">
+        <div class="form-grid cols-3">
+          <div class="form-group span-2">
+            <label class="form-label">Medicine Brand Name *</label>
+            <input type="text" name="name" id="pName" class="form-control" required placeholder="e.g. Dolo 650mg Tablet">
+          </div>
+          <div class="form-group">
+            <label class="form-label">Company / Manufacturer</label>
+            <input type="text" name="company" id="pCompany" class="form-control" placeholder="e.g. Micro Labs">
+          </div>
+          <div class="form-group span-2">
+            <label class="form-label">Composition / Generic Salt</label>
+            <input type="text" name="generic_name" id="pGeneric" class="form-control" placeholder="e.g. Paracetamol 650mg">
+          </div>
+          <div class="form-group">
+            <label class="form-label">Category</label>
+            <select name="category" id="pCategory" class="form-select">
+              {% for c in ['Tablet','Capsule','Syrup','Injection','Ointment','Drops','Powder','Surgical','Other'] %}
+                <option value="{{ c }}">{{ c }}</option>
+              {% endfor %}
+            </select>
+          </div>
+          <div class="form-group">
+            <label class="form-label">Pack Size</label>
+            <input type="text" name="pack_size" id="pPack" class="form-control" value="10x10 Tab">
+          </div>
+          <div class="form-group">
+            <label class="form-label">HSN Code</label>
+            <input type="text" name="hsn_code" id="pHsn" class="form-control" value="30049099">
+          </div>
+          <div class="form-group">
+            <label class="form-label">GST Rate (%) — Custom</label>
+            <input type="number" step="0.01" min="0" name="gst_rate" id="pGst" list="gstRatePresets" class="form-control num" value="12" placeholder="0, 5, 12, 18, 28">
+            <datalist id="gstRatePresets">
+              <option value="0"></option>
+              <option value="5"></option>
+              <option value="12"></option>
+              <option value="18"></option>
+              <option value="28"></option>
+            </datalist>
+          </div>
+          <div class="form-group">
+            <label class="form-label">Default MRP (₹)</label>
+            <input type="number" step="0.01" name="default_mrp" id="pMrp" class="form-control num" value="0">
+          </div>
+          <div class="form-group">
+            <label class="form-label">Default Purchase Rate (₹)</label>
+            <input type="number" step="0.01" name="default_purchase_rate" id="pPrate" class="form-control num" value="0">
+          </div>
+          <div class="form-group">
+            <label class="form-label">Default Wholesale Rate (₹)</label>
+            <input type="number" step="0.01" name="default_sale_rate" id="pSrate" class="form-control num" value="0">
+          </div>
+          <div class="form-group">
+            <label class="form-label">Min Stock Alert Level</label>
+            <input type="number" name="min_stock" id="pMin" class="form-control num" value="20">
+          </div>
+          <div class="form-group">
+            <label class="form-label">Rack / Shelf Location</label>
+            <input type="text" name="rack_location" id="pRack" class="form-control" placeholder="e.g. R-A1 or COLD-1">
+          </div>
+        </div>
+
+        <div id="openingBatchSection" style="margin-top:16px; padding-top:14px; border-top:1px dashed var(--border-strong);">
+          <div class="fs-13 fw-700 mb-12" style="color:var(--primary);">Optional: Add Opening Stock Batch Right Away</div>
+          <div class="form-grid cols-3">
+            <div class="form-group">
+              <label class="form-label">Opening Batch No.</label>
+              <input type="text" name="init_batch_no" class="form-control" placeholder="e.g. B26-001">
+            </div>
+            <div class="form-group">
+              <label class="form-label">Expiry Month (YYYY-MM)</label>
+              <input type="month" name="init_expiry" class="form-control">
+            </div>
+            <div class="form-group">
+              <label class="form-label">Opening Quantity</label>
+              <input type="number" name="init_qty" class="form-control num" min="0" value="0">
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary" onclick="closeModal('productModal')">Cancel [Esc]</button>
+        <button type="submit" class="btn btn-primary" data-kbd-stop="true">Save Medicine [F10]</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- Batch Explorer Modal -->
+<div class="modal-backdrop" id="batchModal">
+  <div class="modal-box wide">
+    <div class="modal-header">
+      <h3 class="modal-title" id="batchModalTitle">Batches</h3>
+      <button type="button" class="modal-close" onclick="closeModal('batchModal')">&times;</button>
+    </div>
+    <div class="modal-body p-0">
+      <table class="data-table">
+        <thead>
+          <tr>
+            <th>Batch No</th>
+            <th>Expiry</th>
+            <th class="text-right">MRP</th>
+            <th class="text-right">Pur. Rate</th>
+            <th class="text-right">Sale Rate</th>
+            <th class="text-right">Available Qty</th>
+            <th>Status</th>
+          </tr>
+        </thead>
+        <tbody id="batchModalBody"></tbody>
+      </table>
+    </div>
+    <div class="modal-footer">
+      <a href="{{ url_for('stock_movements') }}" class="btn btn-soft-primary btn-sm">Adjust Stock-In / Out</a>
+      <button type="button" class="btn btn-secondary btn-sm" onclick="closeModal('batchModal')">Close</button>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+function openProductModal() {
+  document.getElementById("prodModalTitle").textContent = "Add New Medicine";
+  document.getElementById("prodId").value = "";
+  ["pName","pCompany","pGeneric","pRack"].forEach(id => document.getElementById(id).value = "");
+  document.getElementById("pCategory").value = "Tablet";
+  document.getElementById("pPack").value = "10x10 Tab";
+  document.getElementById("pHsn").value = "30049099";
+  document.getElementById("pGst").value = "12";
+  document.getElementById("pMrp").value = "0";
+  document.getElementById("pPrate").value = "0";
+  document.getElementById("pSrate").value = "0";
+  document.getElementById("pMin").value = "20";
+  document.getElementById("openingBatchSection").style.display = "block";
+  openModal("productModal");
+}
+
+function editProduct(p) {
+  document.getElementById("prodModalTitle").textContent = "Edit Medicine";
+  document.getElementById("prodId").value = p.id;
+  document.getElementById("pName").value = p.name || "";
+  document.getElementById("pCompany").value = p.company || "";
+  document.getElementById("pGeneric").value = p.generic_name || "";
+  document.getElementById("pCategory").value = p.category || "Tablet";
+  document.getElementById("pPack").value = p.pack_size || "";
+  document.getElementById("pHsn").value = p.hsn_code || "";
+  document.getElementById("pGst").value = p.gst_rate ?? 12;
+  document.getElementById("pMrp").value = p.default_mrp || 0;
+  document.getElementById("pPrate").value = p.default_purchase_rate || 0;
+  document.getElementById("pSrate").value = p.default_sale_rate || 0;
+  document.getElementById("pMin").value = p.min_stock || 20;
+  document.getElementById("pRack").value = p.rack_location || "";
+  document.getElementById("openingBatchSection").style.display = "none";
+  openModal("productModal");
+}
+
+function viewBatches(p) {
+  document.getElementById("batchModalTitle").textContent = `${p.name} — Batch-wise Stock (${p.total_qty} units)`;
+  const tbody = document.getElementById("batchModalBody");
+  if (!p.batches || !p.batches.length) {
+    tbody.innerHTML = '<tr><td colspan="7" class="text-center text-muted" style="padding:24px;">No batches recorded yet.</td></tr>';
+  } else {
+    tbody.innerHTML = p.batches.map(b => {
+      let badge = '<span class="badge badge-success">Active</span>';
+      if (b.quantity <= 0) badge = '<span class="badge badge-neutral">Depleted</span>';
+      else if (b.exp_status === 'expired') badge = '<span class="badge badge-danger">Expired</span>';
+      else if (b.exp_status === 'expiring') badge = `<span class="badge badge-warning">${b.days_left}d left</span>`;
+      return `<tr>
+        <td class="fw-700 num">${b.batch_no}</td>
+        <td class="num">${b.expiry_date}</td>
+        <td class="text-right num">${formatINR(b.mrp)}</td>
+        <td class="text-right num">${formatINR(b.purchase_rate)}</td>
+        <td class="text-right num">${formatINR(b.sale_rate)}</td>
+        <td class="text-right num fw-700">${b.quantity}</td>
+        <td>${badge}</td>
+      </tr>`;
+    }).join("");
+  }
+  openModal("batchModal");
+}
+window.addEventListener("DOMContentLoaded", () => {
+  initBulkSelection("#invTable", "invSelectAll", "invSelCount", "invBulkDelBtn");
+});
+</script>
+{% endblock %}

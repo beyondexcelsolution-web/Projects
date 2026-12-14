@@ -1,0 +1,79 @@
+{% extends "base.html" %}
+{% block title %}Receipt {{ pmt.receipt_no }}{% endblock %}
+{% block page_title %}Payment Receipt · {{ pmt.receipt_no }}{% endblock %}
+{% block page_subtitle %}Official payment acknowledgment for {{ pmt.shop_name }}{% endblock %}
+
+{% block topbar_buttons %}
+<a href="{{ url_for('customer_ledger', customer_id=pmt.customer_id) }}" class="btn btn-secondary no-print">Back to Shop Khata</a>
+<button type="button" class="btn btn-primary no-print" onclick="window.print()">Print Receipt</button>
+{% endblock %}
+
+{% block content %}
+<div style="flex:1; min-height:0; overflow-y:auto;">
+<div class="print-sheet" style="max-width:740px;">
+  <div class="inv-header">
+    <div class="inv-brand">
+      <h1>{{ company.company_name }}</h1>
+      <p>{{ company.company_tagline }}</p>
+      <p>{{ company.address }}</p>
+      <p>Ph: {{ company.phone }} · GSTIN: {{ company.gstin }}</p>
+    </div>
+    <div class="inv-meta-box">
+      <div class="inv-doc-type">Payment Receipt</div>
+      <p><strong>Receipt No:</strong> <span class="num">{{ pmt.receipt_no }}</span></p>
+      <p><strong>Payment Date:</strong> {{ pmt.payment_date | dmy }}</p>
+      <p><strong>Mode:</strong> {{ pmt.payment_mode }}</p>
+    </div>
+  </div>
+
+  <div class="inv-box mb-16">
+    <h4>Received With Thanks From</h4>
+    <div style="font-size:15px; font-weight:700; color:#0F172A;">{{ pmt.shop_name }}</div>
+    <div>{{ pmt.owner_name or '' }} · {{ pmt.cust_phone or '' }}</div>
+    <div>{{ pmt.cust_address or '' }} {{ pmt.cust_city or '' }}</div>
+    <div>DL No: {{ pmt.cust_dl or '-' }} · GSTIN: {{ pmt.cust_gstin or '-' }}</div>
+  </div>
+
+  <table class="inv-table">
+    <tbody>
+      <tr>
+        <th style="width:210px;">Amount Received</th>
+        <td style="font-size:18px; font-weight:800; color:#047857;" class="num">{{ pmt.amount | inr }}</td>
+      </tr>
+      <tr>
+        <th>Amount in Words</th>
+        <td><strong>{{ words }}</strong></td>
+      </tr>
+      <tr>
+        <th>Payment Mode & Reference</th>
+        <td>{{ pmt.payment_mode }}{% if pmt.reference_no %} — Ref / UTR / Cheque: <strong class="num">{{ pmt.reference_no }}</strong>{% endif %}</td>
+      </tr>
+      <tr>
+        <th>Against Invoice / Account</th>
+        <td>{% if pmt.invoice_no %}Invoice {{ pmt.invoice_no }}{% else %}On Account (Wholesale Credit Ledger){% endif %}</td>
+      </tr>
+      {% if pmt.notes %}
+      <tr>
+        <th>Remarks</th>
+        <td>{{ pmt.notes }}</td>
+      </tr>
+      {% endif %}
+      <tr>
+        <th>Updated Remaining Pending Balance</th>
+        <td class="num fw-700 {% if fin.pending > 0.5 %}text-danger{% else %}text-success{% endif %}">{{ fin.pending | inr }}</td>
+      </tr>
+    </tbody>
+  </table>
+
+  <div class="inv-footer-sign">
+    <div>
+      <em>This is a computer-generated payment receipt. Subject to realization in case of cheque.</em>
+    </div>
+    <div class="sign-box">
+      <div>For <strong>{{ company.company_name }}</strong></div>
+      <div class="sign-line">Receiver's Signature</div>
+    </div>
+  </div>
+</div>
+</div>
+{% endblock %}

@@ -1,0 +1,198 @@
+{% extends "base.html" %}
+{% block title %}Firm Settings{% endblock %}
+{% block page_title %}Wholesaler Firm Profile & Billing Settings{% endblock %}
+{% block page_subtitle %}Customize agency name, Drug License numbers, GSTIN, bank/UPI details, and invoice terms{% endblock %}
+
+{% block content %}
+<form method="post" action="{{ url_for('settings_page') }}" enctype="multipart/form-data" style="display:flex; flex-direction:column; gap:8px; flex:1; min-height:0; overflow-y:auto;">
+  <input type="hidden" name="action" value="save">
+  <div class="card">
+    <div class="card-header">
+      <h3 class="card-title">Wholesaler Agency Profile (Shown on GST Invoices & Receipts)</h3>
+      <button type="submit" data-kbd-save class="btn btn-primary btn-sm">Save Settings [F10]</button>
+    </div>
+    <div class="card-body">
+      <div class="form-grid cols-3">
+        <div class="form-group span-2">
+          <label class="form-label">Agency / Company Name *</label>
+          <input type="text" name="company_name" class="form-control" value="{{ s.company_name }}" required>
+        </div>
+        <div class="form-group">
+          <label class="form-label">Tagline / Business Type</label>
+          <input type="text" name="company_tagline" class="form-control" value="{{ s.company_tagline }}">
+        </div>
+        <div class="form-group">
+          <label class="form-label">Drug License No. (20B / 21B)</label>
+          <input type="text" name="dl_no" class="form-control" value="{{ s.dl_no }}">
+        </div>
+        <div class="form-group">
+          <label class="form-label">GSTIN</label>
+          <input type="text" name="gstin" class="form-control" value="{{ s.gstin }}">
+        </div>
+        <div class="form-group">
+          <label class="form-label">BCDA Mem. No. / Association No.</label>
+          <input type="text" name="bcda_no" class="form-control" value="{{ s.bcda_no }}" placeholder="e.g. MRD-4281">
+        </div>
+        <div class="form-group">
+          <label class="form-label">Jurisdiction City (Printed on Bill)</label>
+          <input type="text" name="jurisdiction" class="form-control" value="{{ s.jurisdiction }}" placeholder="e.g. MURSHIDABAD or PUNE">
+        </div>
+        <div class="form-group">
+          <label class="form-label">Phone Number</label>
+          <input type="text" name="phone" class="form-control" value="{{ s.phone }}">
+        </div>
+        <div class="form-group">
+          <label class="form-label">Email</label>
+          <input type="email" name="email" class="form-control" value="{{ s.email }}">
+        </div>
+        <div class="form-group span-2">
+          <label class="form-label">Full Warehouse / Office Address</label>
+          <input type="text" name="address" class="form-control" value="{{ s.address }}">
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="grid-2">
+    <div class="card">
+      <div class="card-header">
+        <h3 class="card-title">Invoice Payment QR Code &amp; UPI</h3>
+        <button type="submit" class="btn btn-primary btn-xs">Save UPI &amp; Settings</button>
+      </div>
+      <div class="card-body">
+        <div class="form-grid">
+          <div class="form-group span-2">
+            <label class="form-label">Business UPI ID (Account-only QR — customer can pay Partial, Full, or Advance)</label>
+            <input type="text" name="upi_id" class="form-control" value="{{ s.upi_id }}" placeholder="e.g. yourshop@okaxis">
+          </div>
+          <div class="form-group span-2">
+            <label class="form-label">Upload Your Payment QR Image (GPay / PhonePe / Paytm PNG/JPG)</label>
+            <div style="display:flex; gap:10px; align-items:center;">
+              <img src="{{ build_invoice_qr_src(s) }}" alt="QR Preview" style="width:58px; height:58px; border:1px solid #CBD5E1; border-radius:6px; background:#fff; padding:2px; object-fit:contain;">
+              <div style="flex:1; display:flex; flex-direction:column; gap:6px;">
+                <input type="file" name="qr_file" accept="image/*" class="form-control sm">
+                {% if s.qr_image %}
+                <label class="fs-12 text-muted" style="display:flex; align-items:center; gap:5px; cursor:pointer;">
+                  <input type="checkbox" name="remove_qr" value="1"> Remove uploaded QR (switch back to UPI auto-QR)
+                </label>
+                {% endif %}
+              </div>
+            </div>
+          </div>
+          <input type="hidden" name="bank_name" value="{{ s.bank_name }}">
+          <input type="hidden" name="account_no" value="{{ s.account_no }}">
+          <input type="hidden" name="ifsc_code" value="{{ s.ifsc_code }}">
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-header"><h3 class="card-title">Invoice Prefixes & Alerts</h3></div>
+      <div class="card-body">
+        <div class="form-grid">
+          <div class="form-group">
+            <label class="form-label">Sales Invoice Prefix</label>
+            <input type="text" name="invoice_prefix" class="form-control" value="{{ s.invoice_prefix }}">
+          </div>
+          <div class="form-group">
+            <label class="form-label">Payment Receipt Prefix</label>
+            <input type="text" name="receipt_prefix" class="form-control" value="{{ s.receipt_prefix }}">
+          </div>
+          <div class="form-group">
+            <label class="form-label">Purchase Entry Prefix</label>
+            <input type="text" name="purchase_prefix" class="form-control" value="{{ s.purchase_prefix }}">
+          </div>
+          <div class="form-group">
+            <label class="form-label">Expiry Warning Window (Days)</label>
+            <input type="number" name="expiry_alert_days" class="form-control num" value="{{ s.expiry_alert_days }}">
+          </div>
+          <div class="form-group span-2">
+            <label class="form-label">Invoice Terms & Conditions</label>
+            <textarea name="terms" rows="2" class="form-control">{{ s.terms }}</textarea>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="card">
+    <div class="card-header">
+      <div>
+        <h3 class="card-title">Direct WhatsApp PDF Cloud API (Optional — Auto-Send PDF)</h3>
+        <p class="card-subtitle">Agar Meta WhatsApp Cloud API credentials dalenge to WhatsApp click karte hi PDF sidha automatic chala jayega; khali chhodne par WhatsApp Web/Desktop khulega aur real PDF clipboard par copy rahegi (Ctrl+V se attach).</p>
+      </div>
+      {% if s.waba_phone_id and s.waba_token %}<span class="badge badge-success">AUTO PDF API ACTIVE</span>{% else %}<span class="badge badge-info">FREE WHATSAPP MODE</span>{% endif %}
+    </div>
+    <div class="card-body">
+      <div class="form-grid">
+        <div class="form-group">
+          <label class="form-label">WhatsApp Phone Number ID</label>
+          <input type="text" name="waba_phone_id" class="form-control" value="{{ s.waba_phone_id or '' }}" placeholder="e.g. 123456789012345">
+        </div>
+        <div class="form-group">
+          <label class="form-label">Meta WhatsApp Permanent Access Token</label>
+          <input type="password" name="waba_token" class="form-control" value="{{ s.waba_token or '' }}" placeholder="EAAG...">
+        </div>
+      </div>
+    </div>
+  </div>
+  <div style="display:flex; justify-content:flex-end; padding:4px 0;">
+    <button type="submit" data-kbd-save class="btn btn-primary">Save All Firm &amp; UPI Settings [F10]</button>
+  </div>
+</form>
+
+<!-- License & 15-Day Demo Status -->
+<div class="card mb-20" id="licenseBox" style="border-color: var(--primary-border);">
+  <div class="card-header">
+    <div>
+      <h3 class="card-title">Software License & 15-Day Demo Period</h3>
+      <p class="card-subtitle">
+        {% if demo.is_activated %}
+          Status: <strong class="text-success">Activated (Full Lifetime Version)</strong>
+        {% else %}
+          15-Day Free Demo Active · Started {{ demo.start_date | dmy }} · Expires {{ demo.expiry_date | dmy }} (<strong>{{ demo.days_left }} days left</strong>)
+        {% endif %}
+      </p>
+    </div>
+    {% if demo.is_activated %}
+      <span class="badge badge-success">PRO LICENSE ACTIVE</span>
+    {% else %}
+      <span class="badge badge-warning">{{ demo.days_left }} DAYS DEMO LEFT</span>
+    {% endif %}
+  </div>
+  {% if not demo.is_activated %}
+  <div class="card-body">
+    <form method="post" action="{{ url_for('activate_license') }}" style="display:flex; gap:10px; align-items:flex-end; flex-wrap:wrap;">
+      <input type="hidden" name="next" value="{{ url_for('settings_page') }}">
+      <div class="form-group" style="flex:1; min-width:240px;">
+        <label class="form-label">Activate Full Version (Remove 15-Day Limit)</label>
+        <input type="text" name="license_key" class="form-control" placeholder="Enter Activation Key" required style="text-transform:uppercase; font-weight:600;">
+      </div>
+      <button type="submit" class="btn btn-primary" style="height:39px;">Activate License</button>
+    </form>
+  </div>
+  {% endif %}
+</div>
+
+<!-- Clean Start / Demo Data Management -->
+<div class="card" style="border-color: var(--warning-border);">
+  <div class="card-header">
+    <div>
+      <h3 class="card-title">Data Management (Ready to Go Live?)</h3>
+      <p class="card-subtitle">Clear sample demo data when handing over to your medical wholesaler client — an automatic backup is saved first</p>
+    </div>
+  </div>
+  <div class="card-body" style="display:flex; gap:12px; flex-wrap:wrap; align-items:center;">
+    <form method="post" action="{{ url_for('settings_page') }}"
+          onsubmit="return confirm('Clear all dummy/sample data (retail shops, medicines, bills, and payments) so you can enter your own data? An automatic SQLite backup will be saved in backups/ first.');">
+      <input type="hidden" name="action" value="reset_clean">
+      <input type="hidden" name="next" value="{{ url_for('settings_page') }}">
+      <button type="submit" class="btn btn-soft-danger">Clear Dummy Data (Fresh Start)</button>
+    </form>
+
+    <form method="post" action="{{ url_for('settings_page') }}">
+      <input type="hidden" name="action" value="load_demo">
+      <button type="submit" class="btn btn-secondary">Load Sample Demo Data (If Empty)</button>
+    </form>
+  </div>
+</div>
+{% endblock %}

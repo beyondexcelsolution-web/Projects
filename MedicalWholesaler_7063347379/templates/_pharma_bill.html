@@ -1,0 +1,311 @@
+{% macro pharma_bill_styles() %}
+<style>
+  .pharma-bill {
+    max-width: 960px;
+    margin: 0 auto;
+    background: #FFFFFF;
+    color: #0F172A;
+    border: 1.5px solid #0F172A;
+    font-family: "Segoe UI", Arial, sans-serif;
+    font-size: 10.5px;
+    line-height: 1.28;
+    box-sizing: border-box;
+  }
+  .pb-top-strip {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 4px 10px;
+    border-bottom: 1.5px solid #0F172A;
+    font-weight: 800;
+    font-size: 12px;
+    letter-spacing: 0.04em;
+    background: #F8FAFC;
+  }
+  .pb-party-row {
+    display: grid;
+    grid-template-columns: 1.12fr 1fr;
+    border-bottom: 1.5px solid #0F172A;
+  }
+  .pb-party-left { padding: 5px 9px; border-right: 1.5px solid #0F172A; }
+  .pb-party-right { padding: 5px 9px; }
+  .pb-firm-name { font-size: 13.5px; font-weight: 800; text-transform: uppercase; color: #0F172A; margin-bottom: 1px; }
+  .pb-meta-line { display: flex; justify-content: space-between; gap: 8px; }
+  .pb-items-table { width: 100%; border-collapse: collapse; font-size: 10px; }
+  .pb-items-table th {
+    border-bottom: 1.5px solid #0F172A;
+    border-right: 1px solid #0F172A !important;
+    padding: 3.5px 4px;
+    font-weight: 800;
+    text-align: left;
+    background: #F1F5F9;
+    white-space: nowrap;
+  }
+  .pb-items-table th:last-child, .pb-items-table td:last-child { border-right: none !important; }
+  .pb-items-table td {
+    padding: 2.5px 4px;
+    border-right: 1px solid #0F172A !important;
+    border-bottom: 1px solid #94A3B8;
+    vertical-align: top;
+  }
+  .pb-items-table th.r, .pb-items-table td.r { text-align: right; }
+  .pb-bottom-grid { display: grid; grid-template-columns: 1.6fr 0.76fr; border-top: 1.5px solid #0F172A; }
+  .pb-bottom-left { border-right: 1.5px solid #0F172A; display: flex; flex-direction: column; justify-content: space-between; }
+  .pb-gst-bank { display: grid; grid-template-columns: 1.32fr 0.88fr; border-bottom: 1px solid #0F172A; }
+  .pb-gst-table { width: 100%; border-collapse: collapse; font-size: 9.5px; border-right: 1px solid #0F172A; }
+  .pb-gst-table th, .pb-gst-table td { padding: 2px 4px; border-bottom: 1px solid #94A3B8; border-right: 1px solid #0F172A !important; text-align: right; }
+  .pb-gst-table th:last-child, .pb-gst-table td:last-child { border-right: none !important; }
+  .pb-gst-table th:first-child, .pb-gst-table td:first-child { text-align: left; font-weight: 700; }
+  .pb-gst-table th { border-bottom: 1px solid #0F172A; background: #F8FAFC; }
+  .pb-qr-box { padding: 4px 6px; font-size: 9px; display: flex; align-items: center; justify-content: center; gap: 7px; }
+  .pb-qr-img { width: 54px; height: 54px; border: 1px solid #0F172A; padding: 1.5px; background: #FFFFFF; object-fit: contain; flex-shrink: 0; }
+  .pb-words-bar { padding: 4px 8px; font-weight: 700; font-size: 10px; text-transform: uppercase; }
+  .pb-totals-box { display: flex; flex-direction: column; justify-content: space-between; }
+  .pb-tot-row { display: flex; justify-content: space-between; padding: 2px 8px; font-size: 10px; }
+  .pb-tot-row.head { border-bottom: 1px solid #0F172A; font-weight: 800; background: #F8FAFC; }
+  .pb-tot-row.net { border-top: 1.5px solid #0F172A; padding: 4px 8px; font-size: 12.5px; font-weight: 800; background: #F8FAFC; }
+  .pb-footer {
+    border-top: 1.5px solid #0F172A;
+    padding: 5px 9px;
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-end;
+    font-size: 9.5px;
+    gap: 12px;
+  }
+
+  /* 2-Bills-on-1-A4 Sheet Layout */
+  .a4-sheet-pair {
+    max-width: 960px;
+    margin: 0 auto 18px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .a4-cut-line {
+    border-top: 1.5px dashed #64748B;
+    text-align: center;
+    font-size: 9.5px;
+    color: #475569;
+    line-height: 1;
+    margin: 2px 0;
+  }
+  .a4-cut-line span {
+    background: #FFFFFF;
+    padding: 0 8px;
+    position: relative;
+    top: -6px;
+  }
+</style>
+{% endmacro %}
+
+{% macro render_pharma_bill(sale, items, gst_summary, words, company, copy_label="ORIGINAL", is_purchase=False) %}
+{% set bdate = sale.purchase_date if is_purchase else sale.sale_date %}
+{% set total_disc = ((sale.discount_total or 0) + (sale.bill_discount or 0)) if is_purchase else (sale.discount_total or 0) %}
+<div class="pharma-bill">
+  <div class="pb-top-strip">
+    <span>{{ 'CASH' if sale.payment_status == 'PAID' and sale.payment_mode == 'Cash' else ('PURCHASE' if is_purchase else 'CREDIT') }}</span>
+    <span>{{ 'PURCHASE INVOICE' if is_purchase else 'GST INVOICE' }}</span>
+    <span>{{ copy_label }}</span>
+  </div>
+
+  <div class="pb-party-row">
+    <div class="pb-party-left">
+      {% if is_purchase %}
+      <div class="pb-firm-name">{{ sale.supplier_name }}</div>
+      <div>{{ sale.supplier_address or '-' }}</div>
+      <div><strong>Phone :</strong> {{ sale.supplier_phone or '-' }}</div>
+      <div class="pb-meta-line">
+        <span><strong>GST NO :</strong> <span class="num">{{ sale.supplier_gstin or '-' }}</span></span>
+        <span><strong>Sup Inv:</strong> <span class="num">{{ sale.supplier_invoice_no or '-' }}</span></span>
+      </div>
+      <div><strong>D.L. No.:</strong> {{ sale.supplier_dl or '-' }}</div>
+      {% else %}
+      <div class="pb-firm-name">{{ company.company_name }}</div>
+      <div>{{ company.address }}</div>
+      <div><strong>Phone :</strong> {{ company.phone }}</div>
+      <div class="pb-meta-line">
+        <span><strong>GST NO :</strong> <span class="num">{{ company.gstin or '-' }}</span></span>
+        <span><strong>BCDA Mem. No:</strong> {{ company.bcda_no or '-' }}</span>
+      </div>
+      <div><strong>D.L. No.:</strong> {{ company.dl_no or '-' }}</div>
+      {% endif %}
+    </div>
+
+    <div class="pb-party-right">
+      {% if is_purchase %}
+      <div class="pb-meta-line">
+        <span><strong>Bill No.</strong> &nbsp; <strong class="num" style="font-size:12px;">{{ sale.bill_no }}</strong></span>
+        <span><strong>Date :</strong> <span class="num">{{ bdate[8:10] }}/{{ bdate[5:7] }}/{{ bdate[0:4] }}</span></span>
+      </div>
+      <div style="margin-top:2px;"><strong>M/s &nbsp; {{ company.company_name }}</strong></div>
+      <div>{{ company.address }}</div>
+      <div class="pb-meta-line">
+        <span><strong>D.L. No :</strong> {{ company.dl_no or '-' }}</span>
+        <span><strong>PH:</strong> {{ company.phone or '-' }}</span>
+      </div>
+      <div class="pb-meta-line">
+        <span><strong>GST No :</strong> <span class="num">{{ company.gstin or '-' }}</span></span>
+        <span><strong>MODE:</strong> {{ sale.payment_mode or 'Bank Transfer' }}</span>
+      </div>
+      {% else %}
+      <div class="pb-meta-line">
+        <span><strong>Inv. No.</strong> &nbsp; <strong class="num" style="font-size:12px;">{{ sale.invoice_no }}</strong></span>
+        <span><strong>Date :</strong> <span class="num">{{ bdate[8:10] }}/{{ bdate[5:7] }}/{{ bdate[0:4] }}</span></span>
+      </div>
+      <div style="margin-top:2px;"><strong>M/s &nbsp; {{ sale.shop_name }}</strong></div>
+      <div>{{ sale.cust_address or '' }}{% if sale.cust_city %}, {{ sale.cust_city }}{% endif %}</div>
+      <div class="pb-meta-line">
+        <span><strong>D.L. No :</strong> {{ sale.cust_dl or '-' }}</span>
+        <span><strong>PH:</strong> {{ sale.cust_phone or '-' }}</span>
+      </div>
+      <div class="pb-meta-line">
+        <span><strong>GST No :</strong> <span class="num">{{ sale.cust_gstin or '-' }}</span></span>
+        <span><strong>TIME:</strong> <span class="num">{{ sale.sale_time or now_time_str() }}</span></span>
+      </div>
+      {% endif %}
+    </div>
+  </div>
+
+  <table class="pb-items-table">
+    <thead>
+      <tr>
+        <th>QTY.+F/R</th>
+        <th>UNIT</th>
+        <th>HSN</th>
+        <th>DESCRIPTION</th>
+        <th>BATCH NO.</th>
+        <th>EXP</th>
+        <th>MFG</th>
+        <th class="r">NEW-MRP</th>
+        <th class="r">{{ 'P.RATE' if is_purchase else 'S.RATE' }}</th>
+        <th class="r">DIS%</th>
+        <th class="r">AMOUNT</th>
+        <th class="r">GST%</th>
+        <th class="r">NET RATE</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for it in items %}
+      <tr>
+        <td class="num fw-600">{{ it.qty | qnum }}{% if it.free_qty and it.free_qty > 0 %}+{{ it.free_qty | qnum }}{% endif %}</td>
+        <td>{{ it.pack_size or '-' }}</td>
+        <td class="num">{{ it.hsn_code or '-' }}</td>
+        <td class="fw-600">{{ it.product_name }}</td>
+        <td class="num">{{ it.batch_no }}</td>
+        <td class="num">{{ it.expiry_date | expmmyy }}</td>
+        <td>{{ it.mfg or '-' }}</td>
+        <td class="r num">{{ '%.2f'|format(it.mrp) }}</td>
+        <td class="r num">{{ '%.2f'|format(it.rate if it.rate is defined else it.purchase_rate) }}</td>
+        <td class="r num">{{ '%.2f'|format(it.discount_pct or 0) }}</td>
+        <td class="r num">{{ '%.2f'|format(it.gross_amount if it.gross_amount else (it.qty * (it.rate if it.rate is defined else it.purchase_rate))) }}</td>
+        <td class="r num">{{ '%.1f'|format(it.gst_rate) }}</td>
+        <td class="r num fw-700">{{ '%.2f'|format(it.line_total) }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+
+  <div class="pb-bottom-grid">
+    <div class="pb-bottom-left">
+      <div class="pb-gst-bank">
+        <table class="pb-gst-table">
+          <thead>
+            <tr>
+              <th>CLASS</th>
+              <th>TOTAL</th>
+              {% if sale.tax_type == 'IGST' %}
+                <th>IGST</th>
+              {% else %}
+                <th>CGST</th>
+                <th>SGST</th>
+              {% endif %}
+            </tr>
+          </thead>
+          <tbody>
+            {% for rate, g in gst_summary %}
+            <tr>
+              <td>GST {{ rate|int }}%</td>
+              <td class="num">{{ '%.2f'|format(g.taxable) }}</td>
+              {% if sale.tax_type == 'IGST' %}
+                <td class="num">{{ '%.2f'|format(g.total_gst) }}</td>
+              {% else %}
+                <td class="num">{{ '%.2f'|format(g.cgst) }}</td>
+                <td class="num">{{ '%.2f'|format(g.sgst) }}</td>
+              {% endif %}
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+
+        {% if is_purchase %}
+        <div class="pb-qr-box" style="flex-direction:column; align-items:flex-start; justify-content:center; gap:2px; font-size:9px;">
+          <div><strong>STATUS:</strong> {{ sale.payment_status }}</div>
+          <div><strong>PAID AMT:</strong> <span class="num">₹{{ '%.2f'|format(sale.paid_amount or 0) }}</span></div>
+          <div><strong>BALANCE DUE:</strong> <span class="num">₹{{ '%.2f'|format(sale.due_amount or 0) }}</span></div>
+        </div>
+        {% else %}
+        <div class="pb-qr-box">
+          <img class="pb-qr-img" src="{{ build_invoice_qr_src(company) }}" alt="UPI QR">
+          <div style="line-height:1.25;">
+            <div style="font-weight:800; font-size:9.5px;">SCAN &amp; PAY (UPI)</div>
+            <div class="num" style="font-size:8.5px; word-break:break-all;">{{ company.upi_id or 'GPay / PhonePe / Paytm' }}</div>
+          </div>
+        </div>
+        {% endif %}
+      </div>
+
+      <div class="pb-words-bar">
+        [{{ words }}]
+      </div>
+    </div>
+
+    <div class="pb-totals-box">
+      <div>
+        <div class="pb-tot-row head">
+          <span>TOTAL</span>
+          <span class="num">{{ '%.2f'|format(sale.subtotal) }}</span>
+        </div>
+        <div class="pb-tot-row">
+          <span>Less Discount</span>
+          <span class="num">{{ '%.2f'|format(total_disc) }}</span>
+        </div>
+        <div class="pb-tot-row">
+          <span>{{ 'IGST PAYABLE' if sale.tax_type == 'IGST' else 'CGST+SGST PAYABLE' }}</span>
+          <span class="num">{{ '%.2f'|format(sale.tax_total) }}</span>
+        </div>
+        {% if is_purchase %}
+        <div class="pb-tot-row">
+          <span>BILL DISCOUNT</span>
+          <span class="num">{{ '%.2f'|format(sale.bill_discount or 0) }}</span>
+        </div>
+        {% else %}
+        <div class="pb-tot-row">
+          <span>ROUND OFF</span>
+          <span class="num">{{ '%+.2f'|format(sale.round_off) }}</span>
+        </div>
+        <div class="pb-tot-row">
+          <span>CREDIT NOTE</span>
+          <span class="num">{{ '%.2f'|format(sale.credit_note or 0) }}</span>
+        </div>
+        {% endif %}
+      </div>
+      <div class="pb-tot-row net">
+        <span>NET AMT</span>
+        <span class="num">{{ '%.2f'|format(sale.grand_total) }}</span>
+      </div>
+    </div>
+  </div>
+
+  <div class="pb-footer">
+    <div>
+      <div>All Subject to {{ company.jurisdiction or 'LOCAL' }} Jurisdiction only.</div>
+      <div>{{ 'Purchase inward entry verified & batch stock updated.' if is_purchase else 'We hereby given warranty that goods sold under this invoice do not contravene the provision of Sec. 18 of Drug & Cosmetic Act, 1940.' }}</div>
+    </div>
+    <div style="text-align:right; white-space:nowrap;">
+      <div style="font-weight:700; margin-bottom:14px;">For {{ company.company_name | upper }}</div>
+      <div>E.&amp;O.E.</div>
+    </div>
+  </div>
+</div>
+{% endmacro %}

@@ -1,0 +1,44 @@
+{% extends "base.html" %}
+{% from "_pharma_bill.html" import pharma_bill_styles, render_pharma_bill %}
+{% block title %}Purchase {{ pur.bill_no }}{% endblock %}
+{% block page_title %}Purchase Invoice · {{ pur.bill_no }}{% endblock %}
+{% block page_subtitle %}Stock-in bill from {{ pur.supplier_name }} ({{ pur.purchase_date | dmy }}){% endblock %}
+
+{% block head_extra %}
+{{ pharma_bill_styles() }}
+<style>
+  @media print {
+    @page { margin: 5mm; }
+    .pharma-bill { width: 100% !important; max-width: 100% !important; border: 1.5px solid #000; font-size: 9.5px !important; page-break-inside: avoid; }
+    .pb-items-table { width: 100% !important; font-size: 8.8px !important; table-layout: auto !important; }
+    .pb-items-table th, .pb-items-table td { padding: 2px 3px !important; }
+    .pb-bottom-grid { grid-template-columns: 1.55fr 0.8fr !important; }
+    .pb-gst-table { font-size: 9px !important; }
+    .pb-tot-row { font-size: 9.5px !important; padding: 2px 6px !important; }
+    .pb-tot-row.net { font-size: 12px !important; }
+  }
+</style>
+{% endblock %}
+
+{% block topbar_buttons %}
+<a data-kbd-esc href="{{ url_for('purchases_list') }}" class="btn btn-secondary btn-sm no-print">Back [Esc]</a>
+<a href="{{ url_for('purchase_edit', purchase_id=pur.id) }}" class="btn btn-soft-primary btn-sm no-print">Edit Bill</a>
+<button type="button" class="btn btn-primary btn-sm no-print" onclick="window.print()">Print Purchase Bill</button>
+{% endblock %}
+
+{% block content %}
+<div style="flex:1; min-height:0; overflow-y:auto;">
+  {{ render_pharma_bill(pur, items, gst_summary, words, company, "ORIGINAL", is_purchase=True) }}
+
+  <div class="card no-print" style="max-width:960px; margin:14px auto 0; border-color:var(--primary-border);">
+    <div class="card-body" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px;">
+      <div class="fs-13">
+        Status: <strong>{{ pur.payment_status }}</strong> &nbsp;|&nbsp;
+        Paid: <strong class="text-success num">{{ pur.paid_amount | inr }}</strong> &nbsp;|&nbsp;
+        Balance Payable: <strong class="num {% if pur.due_amount > 0.01 %}text-danger{% else %}text-success{% endif %}">{{ pur.due_amount | inr }}</strong>
+      </div>
+      <div class="fs-12 text-muted">Mode: {{ pur.payment_mode }}{% if pur.notes %} · {{ pur.notes }}{% endif %}</div>
+    </div>
+  </div>
+</div>
+{% endblock %}

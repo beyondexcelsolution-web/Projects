@@ -11,6 +11,7 @@ installer_output/*
 !EmployeeOnboarding/installer_output/Corporate_HR_Onboarding.apk
 !AuraSalonPro/installer_output/Aura_Salon_Pro.apk
 !ShriShyamPlywood/installer_output/ShriShyamPly.apk
+!MedicalWholesaler_7063347379/installer_output/MedicalWholesalerManagement_Setup.exe
 *.log
 .env
 .idea/

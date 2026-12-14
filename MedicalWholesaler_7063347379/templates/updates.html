@@ -1,0 +1,141 @@
+{% extends "base.html" %}
+{% block title %}Software Updates{% endblock %}
+{% block page_title %}Software Updates &amp; Version Manager{% endblock %}
+{% block page_subtitle %}Download the latest version safely — your old SQLite database stays 100% intact when overwriting the old app{% endblock %}
+
+{% block topbar_buttons %}
+<a href="{{ url_for('backup_center') }}" class="btn btn-secondary btn-sm">Backup Center [Alt+0]</a>
+<button type="button" class="btn btn-primary btn-sm" id="btnCheckUpd" onclick="checkSoftwareUpdates()">Check for Updates</button>
+{% endblock %}
+
+{% block content %}
+<div class="grid-2" style="align-items:start;">
+  <div class="card" style="border-color: var(--primary-border);">
+    <div class="card-header">
+      <div>
+        <h3 class="card-title">{{ app_name }}</h3>
+        <p class="card-subtitle">Installed Version &amp; Database Safety Status</p>
+      </div>
+      <span class="badge badge-success">v{{ current_version }}</span>
+    </div>
+    <div class="card-body" style="display:flex; flex-direction:column; gap:10px;">
+      <div class="erp-info-row"><span>Installed Version:</span><strong class="num">v{{ current_version }}</strong></div>
+      <div class="erp-info-row"><span>Latest Version:</span><strong class="num text-primary" id="updLatestVer">Click Check for Updates</strong></div>
+      <div class="erp-info-row"><span>Release Date:</span><strong class="num" id="updRelDate">-</strong></div>
+      <div class="fs-12 text-muted" style="background:#F8FAFC; border:1px solid var(--border-light); border-radius:8px; padding:10px;">
+        <strong>Database Protection Guarantee:</strong><br>
+        Active SQLite DB: <code>{{ db_path }}</code><br>
+        Before opening the new installer, a safety snapshot is automatically saved in <code>{{ backup_dir }}</code>.
+        Running Next → Next → Install overwrites only the application files and connects straight to your existing database.
+      </div>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-header">
+      <div>
+        <h3 class="card-title" id="updStatusTitle">Check for New Features &amp; Fixes</h3>
+        <p class="card-subtitle" id="updStatusSub">When a new update is published, click Download &amp; Install below</p>
+      </div>
+      <span class="badge badge-neutral" id="updBadge">READY</span>
+    </div>
+    <div class="card-body" style="display:flex; flex-direction:column; gap:12px;">
+      <div id="updErrBox" class="alert alert-error" style="display:none;"></div>
+      <div id="updOkBox" class="alert alert-success" style="display:none;"></div>
+
+      <div>
+        <div class="fs-12 fw-700 text-muted mb-12">What's New in Latest Release:</div>
+        <ul id="updChangelog" style="margin:0; padding-left:18px; font-size:13px; color:var(--text-secondary); line-height:1.6;">
+          <li>Click <strong>Check for Updates</strong> to load latest release notes.</li>
+        </ul>
+      </div>
+
+      <div style="display:flex; gap:10px; justify-content:flex-end; padding-top:6px;">
+        <button type="button" class="btn btn-secondary" onclick="checkSoftwareUpdates()">Refresh</button>
+        <button type="button" class="btn btn-primary" id="btnInstallUpd" onclick="backupAndInstallUpdate()" disabled>Backup Data &amp; Download Update</button>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+async function checkSoftwareUpdates() {
+  const btn = document.getElementById("btnCheckUpd");
+  const instBtn = document.getElementById("btnInstallUpd");
+  const err = document.getElementById("updErrBox");
+  const ok = document.getElementById("updOkBox");
+  err.style.display = "none"; ok.style.display = "none";
+  btn.disabled = true; btn.textContent = "Checking...";
+  try {
+    const res = await fetch("/api/updates/check", { method: "POST" });
+    const d = await res.json();
+    if (!d.ok) {
+      err.textContent = d.error || "Unable to check updates.";
+      err.style.display = "flex";
+      document.getElementById("updBadge").textContent = "OFFLINE";
+      document.getElementById("updBadge").className = "badge badge-warning";
+      return;
+    }
+    document.getElementById("updLatestVer").textContent = "v" + d.latest_version;
+    document.getElementById("updRelDate").textContent = d.released_at || "-";
+    const ul = document.getElementById("updChangelog");
+    ul.innerHTML = (d.changelog && d.changelog.length)
+      ? d.changelog.map(c => `<li>${c}</li>`).join("")
+      : "<li>Latest stability and performance improvements.</li>";
+
+    if (d.has_update) {
+      document.getElementById("updBadge").textContent = "UPDATE AVAILABLE";
+      document.getElementById("updBadge").className = "badge badge-warning";
+      document.getElementById("updStatusTitle").textContent = `New Version v${d.latest_version} Ready!`;
+      ok.textContent = "New update is available. Click 'Backup Data & Download Update' to safely back up your database and launch the installer.";
+      ok.style.display = "flex";
+      instBtn.disabled = false;
+    } else {
+      document.getElementById("updBadge").textContent = "UP TO DATE";
+      document.getElementById("updBadge").className = "badge badge-success";
+      document.getElementById("updStatusTitle").textContent = "You are on the latest version";
+      instBtn.disabled = false; // Also allow re-downloading current installer if needed
+    }
+  } catch (e) {
+    err.textContent = "Network error while checking updates: " + e.message;
+    err.style.display = "flex";
+  } finally {
+    btn.disabled = false; btn.textContent = "Check for Updates";
+  }
+}
+
+async function backupAndInstallUpdate() {
+  const instBtn = document.getElementById("btnInstallUpd");
+  const err = document.getElementById("updErrBox");
+  const ok = document.getElementById("updOkBox");
+  err.style.display = "none"; ok.style.display = "none";
+  instBtn.disabled = true;
+  instBtn.textContent = "Backing up DB & Downloading Installer...";
+  try {
+    const res = await fetch("/api/updates/download-install", { method: "POST" });
+    const d = await res.json();
+    if (!d.ok) {
+      err.textContent = d.error || "Update failed.";
+      err.style.display = "flex";
+      instBtn.disabled = false;
+      instBtn.textContent = "Backup Data & Download Update";
+      return;
+    }
+    ok.innerHTML = `Safety backup created (<strong>${d.backup_file}</strong> &amp; <strong>${d.zip_file}</strong>). Installer is opening — click <strong>Next → Next → Install</strong> to update!`;
+    ok.style.display = "flex";
+    instBtn.textContent = "Launching Installer...";
+  } catch (e) {
+    err.textContent = "Error downloading update: " + e.message;
+    err.style.display = "flex";
+    instBtn.disabled = false;
+    instBtn.textContent = "Backup Data & Download Update";
+  }
+}
+
+window.addEventListener("DOMContentLoaded", () => {
+  checkSoftwareUpdates();
+});
+</script>
+{% endblock %}

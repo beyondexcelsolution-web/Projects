@@ -1,0 +1,205 @@
+{% extends "base.html" %}
+{% block title %}Backup & Restore{% endblock %}
+{% block page_title %}SQLite Backup & Restore Center{% endblock %}
+{% block page_subtitle %}Protect your medical wholesale billing, inventory, and customer credit data with safe one-click backups{% endblock %}
+
+{% block topbar_buttons %}
+<a href="{{ url_for('backup_download_db') }}" class="btn btn-secondary">Download .DB File</a>
+<a href="{{ url_for('backup_download_zip') }}" class="btn btn-primary">Download Full ZIP (DB + CSVs)</a>
+{% endblock %}
+
+{% block content %}
+<div class="kpi-grid cols-5">
+  <div class="kpi-card"><div class="kpi-label">Database Size</div><div class="kpi-value">{{ db_size_kb }} KB</div><div class="kpi-meta">SQLite WAL Mode</div></div>
+  <div class="kpi-card"><div class="kpi-label">Retail Shops</div><div class="kpi-value">{{ counts.customers }}</div></div>
+  <div class="kpi-card"><div class="kpi-label">Medicines / Batches</div><div class="kpi-value">{{ counts.products }} / {{ counts.batches }}</div></div>
+  <div class="kpi-card"><div class="kpi-label">Sales Invoices</div><div class="kpi-value">{{ counts.sales }}</div></div>
+  <div class="kpi-card"><div class="kpi-label">Payment Receipts</div><div class="kpi-value">{{ counts.payments }}</div></div>
+</div>
+
+<div class="grid-2 mb-16">
+  <!-- Auto Local Folder Sync (On Start & App Close) -->
+  <div class="card" style="border-color: var(--primary-border);">
+    <div class="card-header">
+      <div>
+        <h3 class="card-title">Auto Local Folder Sync (Start &amp; Close)</h3>
+        <p class="card-subtitle">Select 1 local folder once — backup auto-saves daily every time app starts &amp; closes</p>
+      </div>
+      {% if s.local_sync_folder %}<span class="badge badge-success">AUTO-SYNC ON</span>{% else %}<span class="badge badge-warning">NOT SET</span>{% endif %}
+    </div>
+    <div class="card-body">
+      <form method="post" action="{{ url_for('backup_sync_config') }}" style="display:flex; flex-direction:column; gap:8px;">
+        <label class="form-label" style="margin:0;">Local Sync Folder Path</label>
+        <div style="display:flex; gap:6px; align-items:center;">
+          <input type="text" name="local_sync_folder" id="localSyncFolderInp" class="form-control sm" value="{{ s.local_sync_folder or '' }}" placeholder="e.g. D:\MedFlow_AutoBackups">
+          <button type="button" class="btn btn-soft-primary btn-sm" onclick="browseLocalSyncFolder()">Browse...</button>
+          <button type="submit" class="btn btn-primary btn-sm">Save &amp; Sync</button>
+        </div>
+        <div class="fs-12 text-muted">
+          <strong>Last Auto-Sync:</strong> <span id="lastAutoSyncTxt">{{ s.last_auto_sync or 'Not synced yet' }}</span>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Google Drive Backup (By Gmail ID, Zero OAuth Setup) -->
+  <div class="card" style="border-color: #BAE6FD;">
+    <div class="card-header">
+      <div>
+        <h3 class="card-title">Google Drive Backup (Gmail Account)</h3>
+        <p class="card-subtitle">Enter your Gmail ID — downloads full backup &amp; opens your Google Drive folder directly</p>
+      </div>
+      {% if gdrive_desktop_dir %}<span class="badge badge-success">DRIVE DESKTOP DETECTED</span>{% else %}<span class="badge badge-info">ONE-CLICK DRIVE</span>{% endif %}
+    </div>
+    <div class="card-body">
+      <form method="post" action="{{ url_for('backup_gdrive_config') }}" style="display:flex; flex-direction:column; gap:8px;">
+        <label class="form-label" style="margin:0;">Your Backup Gmail ID</label>
+        <div style="display:flex; gap:6px; align-items:center;">
+          <input type="email" name="gmail_backup_email" id="gmailBackupInp" class="form-control sm" value="{{ s.gmail_backup_email or '' }}" placeholder="e.g. yourshop@gmail.com">
+          <button type="submit" class="btn btn-secondary btn-sm">Save Gmail</button>
+          <button type="button" class="btn btn-primary btn-sm" onclick="backupAndOpenGoogleDrive()">Backup &amp; Open Drive</button>
+        </div>
+        <div class="fs-12 text-muted">
+          {% if gdrive_desktop_dir %}
+            Auto-saves copy into <code>{{ gdrive_desktop_dir }}</code> + opens your Gmail Drive.
+          {% else %}
+            Downloads ZIP backup &amp; opens <code>drive.google.com</code> for your Gmail so you can drop it in a folder.
+          {% endif %}
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+
+<div class="grid-2 mb-16">
+  <div class="card">
+    <div class="card-header">
+      <div>
+        <h3 class="card-title">Create Local Snapshot Backup</h3>
+        <p class="card-subtitle">Saved directly to your laptop's <code>backups/</code> folder using SQLite Online Backup API</p>
+      </div>
+    </div>
+    <div class="card-body">
+      <form method="post" action="{{ url_for('backup_create') }}" style="display:flex; gap:10px; align-items:flex-end;">
+        <div class="form-group" style="flex:1;">
+          <label class="form-label">Snapshot Label (optional)</label>
+          <input type="text" name="label" class="form-control" placeholder="e.g. evening_closing or week1">
+        </div>
+        <button type="submit" class="btn btn-primary" style="height:39px;">Save Snapshot Now</button>
+      </form>
+      <div class="fs-12 text-muted" style="margin-top:10px;">
+        <strong>Active Database Path:</strong> <code>{{ db_path }}</code>
+      </div>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-header">
+      <div>
+        <h3 class="card-title">Restore Database from .DB Backup</h3>
+        <p class="card-subtitle">Integrity-verified restore (automatically saves a safety backup of current data first)</p>
+      </div>
+    </div>
+    <div class="card-body">
+      <form method="post" action="{{ url_for('backup_upload_restore') }}" enctype="multipart/form-data"
+            onsubmit="return confirm('Restore database from the selected file? Current data will be backed up automatically first.');">
+        <div class="form-group mb-12">
+          <label class="form-label">Choose SQLite Backup File (.db)</label>
+          <input type="file" name="backup_file" accept=".db,.sqlite,.sqlite3" class="form-control" required>
+        </div>
+        <button type="submit" class="btn btn-soft-danger">Upload & Restore Database</button>
+      </form>
+    </div>
+  </div>
+</div>
+
+<div class="card flex-fill">
+  <div class="card-header">
+    <div>
+      <h3 class="card-title">Saved Local Backup Snapshots ({{ snapshots | length }})</h3>
+      <p class="card-subtitle">Stored in <code>{{ backup_dir }}</code></p>
+    </div>
+  </div>
+  <div class="card-body p-0 flex-fill">
+    {% if snapshots %}
+    <form id="bakBulkForm" method="post" action="{{ url_for('backup_bulk_delete') }}" onsubmit="return confirm('Delete all selected backup files?');"></form>
+    <div class="bulk-bar">
+      <label class="bulk-chk-label"><input type="checkbox" id="bakSelectAll" class="select-all-chk"> Select All</label>
+      <span class="text-muted"><strong id="bakSelCount">0</strong> selected</span>
+      <button type="submit" form="bakBulkForm" id="bakBulkDelBtn" class="btn btn-xs btn-soft-danger" disabled>Delete Selected</button>
+    </div>
+    <div class="table-wrap">
+      <table class="data-table" id="bakTable" data-kbd-table>
+        <thead>
+          <tr>
+            <th style="width:28px;"></th>
+            <th>Backup Filename</th>
+            <th>Created On</th>
+            <th class="text-right">Size</th>
+            <th class="text-right">Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for b in snapshots %}
+          <tr>
+            <td><input type="checkbox" class="row-chk" form="bakBulkForm" name="filenames" value="{{ b.filename }}"></td>
+            <td class="fw-600 num">{{ b.filename }}</td>
+            <td>{{ b.created_at }}</td>
+            <td class="text-right num">{{ b.size_kb }} KB</td>
+            <td class="text-right" style="white-space:nowrap;">
+              <a href="{{ url_for('backup_download_snapshot', filename=b.filename) }}" class="btn btn-xs btn-secondary">Download</a>
+              <form method="post" action="{{ url_for('backup_restore_snapshot', filename=b.filename) }}" style="display:inline;" onsubmit="return confirm('Restore database from {{ b.filename }}?');">
+                <button type="submit" class="btn btn-xs btn-soft-primary">Restore</button>
+              </form>
+              <form method="post" action="{{ url_for('backup_delete_snapshot', filename=b.filename) }}" style="display:inline;" onsubmit="return confirm('Delete snapshot {{ b.filename }}?');">
+                <button type="submit" class="btn btn-xs btn-soft-danger">Delete</button>
+              </form>
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}
+    <div class="empty-state">
+      <h4>No Local Snapshots Saved Yet</h4>
+      <p>Click "Save Snapshot Now" above to create your first local restore point.</p>
+    </div>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+async function browseLocalSyncFolder() {
+  const res = await fetch("/api/backup/pick-folder");
+  const data = await res.json();
+  if (data.ok && data.folder) {
+    document.getElementById("localSyncFolderInp").value = data.folder;
+    window.location.reload();
+  } else if (data.error) {
+    alert(data.error);
+  }
+}
+
+function backupAndOpenGoogleDrive() {
+  const gmail = (document.getElementById("gmailBackupInp").value || "").trim();
+  const dlUrl = "/backup/gdrive-export" + (gmail ? ("?gmail=" + encodeURIComponent(gmail)) : "");
+  const a = document.createElement("a");
+  a.href = dlUrl;
+  a.download = "";
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  const driveUrl = gmail
+    ? `https://drive.google.com/drive/u/0/my-drive?authuser=${encodeURIComponent(gmail)}`
+    : "https://drive.google.com/drive/my-drive";
+  setTimeout(() => { window.open(driveUrl, "_blank", "noopener"); }, 450);
+}
+
+window.addEventListener("DOMContentLoaded", () => {
+  initBulkSelection("#bakTable", "bakSelectAll", "bakSelCount", "bakBulkDelBtn");
+});
+</script>
+{% endblock %}

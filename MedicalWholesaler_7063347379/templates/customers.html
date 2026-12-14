@@ -1,0 +1,218 @@
+{% extends "base.html" %}
+{% block title %}Retail Shops{% endblock %}
+{% block page_title %}Retail Medical Shops Directory{% endblock %}
+{% block page_subtitle %}Manage pharmacy customers, Drug License numbers, credit limits, and live Khata balances{% endblock %}
+
+{% block topbar_buttons %}
+<button type="button" data-kbd-f2 class="btn btn-primary btn-sm" onclick="openCustomerModal()">+ Add Retail Shop [F2]</button>
+{% endblock %}
+
+{% block content %}
+<div class="kpi-grid">
+  <div class="kpi-card">
+    <div class="kpi-top"><span class="kpi-label">Active Retail Shops</span><span class="kpi-icon teal"><strong>🏪</strong></span></div>
+    <div class="kpi-value">{{ summary.total_shops }}</div>
+    <div class="kpi-meta">{{ summary.shops_with_due }} shops with pending dues</div>
+  </div>
+  <div class="kpi-card">
+    <div class="kpi-top"><span class="kpi-label">Total Billed (All-Time)</span><span class="kpi-icon sky"><strong>₹</strong></span></div>
+    <div class="kpi-value">{{ summary.total_billed | inr }}</div>
+    <div class="kpi-meta">Opening balance + invoices</div>
+  </div>
+  <div class="kpi-card">
+    <div class="kpi-top"><span class="kpi-label">Total Paid (Kitna Diya)</span><span class="kpi-icon success"><strong>✓</strong></span></div>
+    <div class="kpi-value text-success">{{ summary.total_paid | inr }}</div>
+    <div class="kpi-meta">All settled receipts</div>
+  </div>
+  <div class="kpi-card">
+    <div class="kpi-top"><span class="kpi-label">Total Pending (Udhaar)</span><span class="kpi-icon danger"><strong>!</strong></span></div>
+    <div class="kpi-value text-danger">{{ summary.total_pending | inr }}</div>
+    <div class="kpi-meta">Total market receivable</div>
+  </div>
+</div>
+
+<form class="filter-bar" method="get" action="{{ url_for('customers_list') }}">
+  <div class="filter-pills">
+    {% for fk, fl in [('all','All Shops'),('pending','Pending Dues'),('overlimit','Over Credit Limit'),('clear','Clear Accounts')] %}
+      <a href="{{ url_for('customers_list', filter=fk, q=filters.q) }}"
+         class="pill-link {% if filters.filter == fk %}active{% endif %}">{{ fl }}</a>
+    {% endfor %}
+  </div>
+  <input type="hidden" name="filter" value="{{ filters.filter }}">
+  <input type="text" name="q" data-kbd-search value="{{ filters.q }}" class="form-control sm" style="max-width:260px;" placeholder="Search shop name, owner, phone [F3]...">
+  <button type="submit" class="btn btn-secondary btn-sm">Search</button>
+  <a href="{{ url_for('customers_list') }}" class="btn btn-xs btn-secondary">Reset</a>
+</form>
+
+<div class="card flex-fill">
+  <div class="card-body p-0 flex-fill">
+    {% if customers %}
+    <form id="custBulkForm" method="post" action="{{ url_for('customers_bulk_delete') }}" onsubmit="return confirm('Remove all selected retail shops from active list?');"></form>
+    <div class="bulk-bar">
+      <label class="bulk-chk-label"><input type="checkbox" id="custSelectAll" class="select-all-chk"> Select All</label>
+      <span class="text-muted"><strong id="custSelCount">0</strong> selected</span>
+      <button type="submit" form="custBulkForm" id="custBulkDelBtn" class="btn btn-xs btn-soft-danger" disabled>Delete Selected</button>
+    </div>
+    <div class="table-wrap">
+      <table class="data-table" id="custTable" data-kbd-table>
+        <thead>
+          <tr>
+            <th style="width:28px;"></th>
+            <th>Retail Shop & Contact</th>
+            <th>DL No / GSTIN</th>
+            <th class="text-right">Total Billed</th>
+            <th class="text-right">Total Paid</th>
+            <th class="text-right">Pending Due</th>
+            <th>Last Paid (Kab Diya)</th>
+            <th class="text-right">Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for c in customers %}
+          <tr>
+            <td><input type="checkbox" class="row-chk" form="custBulkForm" name="ids" value="{{ c.id }}"></td>
+            <td>
+              <a href="{{ url_for('customer_ledger', customer_id=c.id) }}" class="cell-primary">{{ c.shop_name }}</a>
+              <div class="cell-sub">{{ c.owner_name or 'Proprietor' }} · {{ c.phone or 'No phone' }} · {{ c.city or '' }}</div>
+            </td>
+            <td class="fs-12">
+              <div><strong>DL:</strong> {{ c.dl_no or '-' }}</div>
+              <div class="text-muted"><strong>GST:</strong> {{ c.gstin or '-' }}</div>
+            </td>
+            <td class="text-right num fw-600">{{ c.total_billed | inr }}<div class="cell-sub">{{ c.bill_count }} bills</div></td>
+            <td class="text-right num fw-600 text-success">{{ c.total_paid | inr }}</td>
+            <td class="text-right num" style="min-width:145px;">
+              <div class="fw-700 {% if c.pending > 0.5 %}text-danger{% else %}text-success{% endif %}">{{ c.pending | inr }}</div>
+              <div class="cell-sub">Limit: {{ c.credit_limit | inr }}</div>
+              <div class="credit-bar">
+                <div class="credit-bar-fill {% if c.over_limit %}over{% elif c.credit_usage_pct >= 75 %}warn{% endif %}" style="width:{{ c.credit_usage_pct }}%;"></div>
+              </div>
+            </td>
+            <td>
+              {% if c.last_payment_date %}
+                <div class="fw-600 num">{{ c.last_payment_date | dmy }}</div>
+                <div class="cell-sub">{{ c.last_payment_amount | inr }} ({{ c.last_payment_mode }})</div>
+              {% else %}
+                <span class="text-muted fs-12">No payments yet</span>
+              {% endif %}
+            </td>
+            <td class="text-right" style="white-space:nowrap;">
+              <a href="{{ url_for('customer_ledger', customer_id=c.id) }}" class="btn btn-xs btn-soft-primary">Khata / Pay</a>
+              <a href="{{ url_for('sale_new', customer_id=c.id) }}" class="btn btn-xs btn-soft-success">+ Bill</a>
+              <button type="button" class="btn btn-xs btn-secondary" onclick='editCustomer({{ c | tojson }})'>Edit</button>
+              <form method="post" action="{{ url_for('customer_delete', customer_id=c.id) }}" style="display:inline;" onsubmit="return confirm('Remove retail shop {{ c.shop_name }}?');">
+                <button type="submit" class="btn btn-xs btn-soft-danger">Del</button>
+              </form>
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}
+    <div class="empty-state">
+      <h4>No Retail Shops Found</h4>
+      <p>Add your first retail medical shop customer to start wholesale billing and credit tracking.</p>
+      <button type="button" class="btn btn-primary btn-sm" onclick="openCustomerModal()">+ Add Retail Shop</button>
+    </div>
+    {% endif %}
+  </div>
+</div>
+
+<!-- Add / Edit Retail Shop Modal -->
+<div class="modal-backdrop" id="customerModal">
+  <div class="modal-box wide">
+    <div class="modal-header">
+      <h3 class="modal-title" id="custModalTitle">Add Retail Medical Shop</h3>
+      <button type="button" class="modal-close" onclick="closeModal('customerModal')">&times;</button>
+    </div>
+    <form method="post" action="{{ url_for('customer_save') }}">
+      <input type="hidden" name="id" id="cId">
+      <div class="modal-body">
+        <div class="form-grid">
+          <div class="form-group span-2">
+            <label class="form-label">Retail Medical Shop Name *</label>
+            <input type="text" name="shop_name" id="cShop" class="form-control" required placeholder="e.g. Shree Ganesh Medical & General Store">
+          </div>
+          <div class="form-group">
+            <label class="form-label">Owner / Chemist Name</label>
+            <input type="text" name="owner_name" id="cOwner" class="form-control">
+          </div>
+          <div class="form-group">
+            <label class="form-label">Primary Phone</label>
+            <input type="text" name="phone" id="cPhone" class="form-control">
+          </div>
+          <div class="form-group">
+            <label class="form-label">Alternate Phone</label>
+            <input type="text" name="alt_phone" id="cAltPhone" class="form-control">
+          </div>
+          <div class="form-group">
+            <label class="form-label">City / Area / Route</label>
+            <input type="text" name="city" id="cCity" class="form-control" placeholder="e.g. Pune - Kothrud">
+          </div>
+          <div class="form-group">
+            <label class="form-label">Drug License No. (DL 20/21)</label>
+            <input type="text" name="dl_no" id="cDl" class="form-control" placeholder="e.g. MH-PUN-20-112031">
+          </div>
+          <div class="form-group">
+            <label class="form-label">GSTIN</label>
+            <input type="text" name="gstin" id="cGstin" class="form-control" placeholder="15-digit GSTIN">
+          </div>
+          <div class="form-group">
+            <label class="form-label">Credit Limit (₹)</label>
+            <input type="number" step="0.01" name="credit_limit" id="cLimit" class="form-control num" value="50000">
+          </div>
+          <div class="form-group">
+            <label class="form-label">Opening Pending Balance (₹)</label>
+            <input type="number" step="0.01" name="opening_balance" id="cOpening" class="form-control num" value="0">
+          </div>
+          <div class="form-group span-2">
+            <label class="form-label">Shop Address</label>
+            <input type="text" name="address" id="cAddress" class="form-control">
+          </div>
+          <div class="form-group span-2">
+            <label class="form-label">Notes (Credit cycle / delivery day)</label>
+            <input type="text" name="notes" id="cNotes" class="form-control">
+          </div>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary" onclick="closeModal('customerModal')">Cancel [Esc]</button>
+        <button type="submit" class="btn btn-primary" data-kbd-stop="true">Save Retail Shop [F10]</button>
+      </div>
+    </form>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+function openCustomerModal() {
+  document.getElementById("custModalTitle").textContent = "Add Retail Medical Shop";
+  ["cId","cShop","cOwner","cPhone","cAltPhone","cCity","cDl","cGstin","cAddress","cNotes"].forEach(id => document.getElementById(id).value = "");
+  document.getElementById("cLimit").value = "50000";
+  document.getElementById("cOpening").value = "0";
+  openModal("customerModal");
+}
+function editCustomer(c) {
+  document.getElementById("custModalTitle").textContent = "Edit Retail Medical Shop";
+  document.getElementById("cId").value = c.id || "";
+  document.getElementById("cShop").value = c.shop_name || "";
+  document.getElementById("cOwner").value = c.owner_name || "";
+  document.getElementById("cPhone").value = c.phone || "";
+  document.getElementById("cAltPhone").value = c.alt_phone || "";
+  document.getElementById("cCity").value = c.city || "";
+  document.getElementById("cDl").value = c.dl_no || "";
+  document.getElementById("cGstin").value = c.gstin || "";
+  document.getElementById("cLimit").value = c.credit_limit || 0;
+  document.getElementById("cOpening").value = c.opening_balance || 0;
+  document.getElementById("cAddress").value = c.address || "";
+  document.getElementById("cNotes").value = c.notes || "";
+  openModal("customerModal");
+}
+window.__handleF7Party = () => openCustomerModal();
+window.addEventListener("DOMContentLoaded", () => {
+  initBulkSelection("#custTable", "custSelectAll", "custSelCount", "custBulkDelBtn");
+});
+</script>
+{% endblock %}
