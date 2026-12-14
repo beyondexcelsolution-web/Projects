@@ -49,9 +49,12 @@ if getattr(sys, "frozen", False):
 
 
 def find_free_port(preferred: int = 5050) -> int:
-    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
-        if s.connect_ex(("127.0.0.1", preferred)) != 0:
+    try:
+        with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+            s.bind(("127.0.0.1", preferred))
             return preferred
+    except OSError:
+        pass
     with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
         s.bind(("127.0.0.1", 0))
         return s.getsockname()[1]
@@ -78,22 +81,33 @@ def start_server(port: int):
         flask_app.app.run(host="127.0.0.1", port=port, debug=False, use_reloader=False)
 
 
+def _post_launch_tasks():
+    try:
+        db.sync_backup_to_local_folder("startup")
+    except Exception:
+        pass
+    try:
+        flask_app._refresh_remote_lock_if_due(force=True)
+    except Exception:
+        pass
+
+
 def main():
     db.init_db(seed_demo=True)
-    db.sync_backup_to_local_folder("startup")
-    flask_app._refresh_remote_lock_if_due(force=True)
-    port = find_free_port(5050)
+    port = find_free_port(int(os.environ.get("PORT", 5079)))
     url = f"http://127.0.0.1:{port}"
 
     server_thread = threading.Thread(target=start_server, args=(port,), daemon=True)
     server_thread.start()
 
-    # Wait briefly until port accepts connections
-    for _ in range(30):
+    # Wait briefly until Waitress binds port cleanly (no slow network block before window opens)
+    for _ in range(60):
         with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
             if s.connect_ex(("127.0.0.1", port)) == 0:
                 break
-        time.sleep(0.1)
+        time.sleep(0.03)
+
+    threading.Thread(target=_post_launch_tasks, daemon=True).start()
 
     browser_exe = find_windows_app_browser()
     if browser_exe:

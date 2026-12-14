@@ -1,13 +1,12 @@
 {
-  "version": "1.0.1",
+  "version": "1.0.2",
   "released_at": "2026-12-14",
   "setup_filename": "MedicalWholesalerManagement_Setup.exe",
   "setup_url": "https://raw.githubusercontent.com/beyondexcelsolution-web/Projects/main/MedicalWholesaler_7063347379/installer_output/MedicalWholesalerManagement_Setup.exe",
   "changelog": [
+    "Instant 1-2 sec App Launch: Switched to fast onedir architecture (zero temp _MEI extraction delay) & trimmed heavy unused modules.",
+    "Fixed In-App Updater DLL Error: Smooth detached Setup launcher + clean process handoff on upgrade.",
     "Sales Multi-Batch Picker [Alt+B]: View all loaded batches, Qty in each batch, different MRPs & Expiry in a keyboard-friendly popup and live summary strip.",
-    "Initial Windows Desktop Setup release with persistent SQLite database.",
-    "100% Mouse-Free Keyboard Flow (Alt+1..0, F1..F10, 4-way sidebar/grid arrows).",
-    "GST Wholesale Billing, Purchase, Stock, Credit/Udhaar, Account-only UPI QR & WhatsApp PDF.",
-    "Automatic local folder sync on startup/close & Gmail Google Drive backup shortcut."
+    "100% Mouse-Free Keyboard Flow, GST Wholesale Billing, Account-only UPI QR & WhatsApp PDF, Auto Local Sync & Drive Backup."
   ]
 }

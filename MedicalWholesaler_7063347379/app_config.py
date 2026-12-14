@@ -4,7 +4,7 @@ Note: Repo details stay internal to Python backend and are never displayed in UI
 """
 
 APP_NAME = "Medical Wholesaler Management"
-APP_VERSION = "1.0.1"
+APP_VERSION = "1.0.2"
 CLIENT_PHONE_ID = "7063347379"
 PROJECT_FOLDER = f"MedicalWholesaler_{CLIENT_PHONE_ID}"
 

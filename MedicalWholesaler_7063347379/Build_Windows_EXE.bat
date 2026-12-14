@@ -1,24 +1,13 @@
 @echo off
-title Build Medical Wholesaler Management Windows EXE and Setup Installer
+title Build Medical Wholesaler Management Windows App and Setup Installer
 cd /d "%~dp0"
-echo [1/2] Building standalone Windows EXE with custom icon...
-python -m PyInstaller --noconfirm --clean --onefile --windowed ^
-  --name "MedicalWholesalerManagement" ^
-  --icon "static\img\app_logo.ico" ^
-  --add-data "templates;templates" ^
-  --add-data "static;static" ^
-  --hidden-import waitress ^
-  --hidden-import reportlab ^
-  --hidden-import PIL ^
-  --hidden-import qrcode ^
-  --hidden-import qrcode.image.svg ^
-  --hidden-import requests ^
-  --hidden-import tkinter ^
-  --hidden-import tkinter.filedialog ^
-  desktop_app.py
+echo [1/2] Building fast-launch onedir Windows app with custom icon...
+if exist "dist\MedicalWholesalerManagement.exe" del /f /q "dist\MedicalWholesalerManagement.exe"
+if exist "dist\MedicalWholesalerManagement" rmdir /s /q "dist\MedicalWholesalerManagement"
+python -m PyInstaller --noconfirm --clean "MedicalWholesalerManagement.spec"
 
-if not exist "dist\MedicalWholesalerManagement.exe" (
-    echo [ERROR] PyInstaller EXE build failed.
+if not exist "dist\MedicalWholesalerManagement\MedicalWholesalerManagement.exe" (
+    echo [ERROR] PyInstaller build failed.
     exit /b 1
 )
 
@@ -30,4 +19,4 @@ echo SUCCESS! Professional Windows Installer ready: dist\MedicalWholesalerManage
 exit /b 0
 
 :no_inno
-echo [WARN] Inno Setup 6 not found. Standalone EXE is ready at dist\MedicalWholesalerManagement.exe
+echo [WARN] Inno Setup 6 not found. App folder ready at dist\MedicalWholesalerManagement\

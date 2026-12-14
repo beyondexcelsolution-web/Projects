@@ -3610,8 +3610,23 @@ def api_updates_download_install():
             return jsonify({"ok": False, "error": "Downloaded update file is incomplete or invalid."}), 502
 
         if not app.testing:
-            subprocess.Popen([dl_path], close_fds=True)
-            threading.Timer(0.9, lambda: os._exit(0)).start()
+            clean_env = {
+                k: v for k, v in os.environ.items()
+                if not k.upper().startswith("_MEI") and k.upper() not in ("TCL_LIBRARY", "TK_LIBRARY")
+            }
+            if os.name == "nt":
+                try:
+                    os.startfile(dl_path)
+                except Exception:
+                    subprocess.Popen(
+                        [dl_path],
+                        env=clean_env,
+                        close_fds=True,
+                        creationflags=getattr(subprocess, "DETACHED_PROCESS", 0) | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0),
+                    )
+            else:
+                subprocess.Popen([dl_path], env=clean_env, close_fds=True)
+            threading.Timer(1.2, lambda: os._exit(0)).start()
 
         return jsonify(
             {
