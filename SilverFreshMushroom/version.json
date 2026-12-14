@@ -1,40 +1,46 @@
 {
-  "version": "1.0.5",
-  "version_code": 105,
+  "version": "1.0.6",
+  "version_code": 106,
   "release_date": "14-Dec-2026",
-  "title": "v1.0.5 — Multi-Item Bills (+ Add Another Item), 1-Click Merge, Bank/QR Rules & Double-Entry Fix",
-  "summary": "Client update: Added + Add Another Item inside Purchase, Expense & Sales Invoice (1 Bill = 1 Invoice/Bill No), 1-Click Merge into 1 Bill & Bulk Excel same-bill grouping, Bank Details & UPI QR restricted strictly to Sales Invoice, Delivery Challan, Quotation & Customer Ledger (hidden on Vendor Ledger, Purchase, Expense & all Reports), and Double-Submit / Duplicate Purchase protection.",
+  "title": "v1.0.6 — Fresh 15-Day Demo Extension + Multi-Item Bills & Bank/QR Rules",
+  "summary": "Issued a fresh 15-day Demo trial window while keeping all existing business data safe, plus all v1.0.5 improvements (+ Add Another Item across Sales/Purchase/Expense, 1-Click Merge into 1 Bill, Bank Details & UPI QR restricted to Customer Ledger / Invoice / Challan / Quotation, and Double-Entry Guard).",
   "highlights": [
     {
-      "category": "feature",
-      "badge": "New",
-      "title": "Multi-Item Bills (+ Add Another Item) on Sales, Purchase & Expense",
-      "detail": "Add multiple items in a single Sales Invoice, Purchase Bill, or Expense Voucher under one bill number — automatically prints all items together, updates Ledger as 1 bill, and expands in Item-Wise Report."
+      "category": "improvement",
+      "badge": "15-Day Demo",
+      "title": "Fresh 15-Day Demo Window Activated",
+      "detail": "Resets the expired demo clock cleanly for another full 15 days starting 14-Dec-2026 without affecting any saved vendors, bills, or settings."
     },
     {
       "category": "feature",
       "badge": "New",
-      "title": "1-Click Merge into 1 Bill & Same-Bill Bulk Excel Grouping",
-      "detail": "Select previously split bills of a party and click Merge into 1 Bill to combine them into a single bill number; Bulk Excel uploads with the same Bill/Invoice/Voucher No also group automatically."
+      "title": "Multi-Item Bills (+ Add Another Item) & 1-Click Merge",
+      "detail": "Add multiple items in a single Sales Invoice, Purchase Bill, or Expense Voucher under one bill number, or merge previously split bills with Merge into 1 Bill."
     },
     {
       "category": "fix",
       "badge": "Fixed",
-      "title": "Bank Details & UPI QR Only on Customer Ledger, Invoice, Challan & Quotation",
-      "detail": "Removed Company Bank Account Details & UPI QR from Vendor Ledger, Purchase, Expense, and all Report Print/PDFs — keeping them only on Customer Ledger, Sales Invoice, Delivery Challan, and Quotation."
+      "title": "Bank Details & UPI QR Visibility Rules",
+      "detail": "Company Bank Details & UPI QR appear only on Customer Ledger, Sales Invoice, Delivery Challan, and Quotation (hidden on Vendor Ledger, Purchase, Expense & Reports)."
     },
     {
       "category": "fix",
       "badge": "Fixed",
-      "title": "Automatic Double-Entry / Double-Submit Prevention",
-      "detail": "Added UI submit-lock and 15-second duplicate guard on Purchase, Sale, and Expense saves so accidental double-clicks or retries cannot create duplicate bills."
+      "title": "Double-Submit / Duplicate Entry Prevention",
+      "detail": "Prevents accidental double saves and duplicate consecutive bill creation in Purchase, Sale, and Expense."
     }
   ],
   "download_url": "https://raw.githubusercontent.com/beyondexcelsolution-web/Projects/main/SilverFreshMushroom/installer_output/Silver_Green_Mushroom_Demo_Setup.exe",
-  "filesize_bytes": 45013603,
+  "filesize_bytes": 45014004,
   "filesize_mb": "42.9 MB",
   "mandatory": false,
   "history": [
+    {
+      "version": "1.0.5",
+      "release_date": "14-Dec-2026",
+      "title": "v1.0.5 — Multi-Item Bills (+ Add Another Item), 1-Click Merge, Bank/QR Rules & Double-Entry Fix",
+      "summary": "Added + Add Another Item inside Purchase/Expense/Sales Invoice, 1-Click Merge into 1 Bill, Bulk Excel same-bill grouping, Bank/QR visibility rules, and Duplicate Entry guard."
+    },
     {
       "version": "1.0.4",
       "release_date": "09-Dec-2026",
