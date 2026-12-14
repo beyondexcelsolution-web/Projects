@@ -1,40 +1,46 @@
 {
-  "version": "1.0.4",
-  "version_code": 104,
-  "release_date": "09-Dec-2026",
-  "title": "v1.0.4 — Expense Master, Purchase #1 Voucher Layout, Auto Backup & Select All/Edit/Delete",
-  "summary": "Client update: 25 Production & Overhead Expense Categories with editable Expense Master, Purchase Invoice #1 format for Purchase & Expense vouchers (without Bank/QR/Signatory), Select All / Edit / Bulk Delete across every page & report, aligned Vendors KPI cards, and Automatic Daily Local ZIP Backup + 1-Click Restore.",
+  "version": "1.0.5",
+  "version_code": 105,
+  "release_date": "14-Dec-2026",
+  "title": "v1.0.5 — Multi-Item Bills (+ Add Another Item), 1-Click Merge, Bank/QR Rules & Double-Entry Fix",
+  "summary": "Client update: Added + Add Another Item inside Purchase, Expense & Sales Invoice (1 Bill = 1 Invoice/Bill No), 1-Click Merge into 1 Bill & Bulk Excel same-bill grouping, Bank Details & UPI QR restricted strictly to Sales Invoice, Delivery Challan, Quotation & Customer Ledger (hidden on Vendor Ledger, Purchase, Expense & all Reports), and Double-Submit / Duplicate Purchase protection.",
   "highlights": [
     {
       "category": "feature",
       "badge": "New",
-      "title": "Expense Master & 25 Mushroom Production Categories",
-      "detail": "Pre-loaded all 25 categories (Production Material, Compost Making, Casing Soil, Spawn Purchase, Salaries, Maintenance, Packing, etc.) plus full custom category creation and editing."
+      "title": "Multi-Item Bills (+ Add Another Item) on Sales, Purchase & Expense",
+      "detail": "Add multiple items in a single Sales Invoice, Purchase Bill, or Expense Voucher under one bill number — automatically prints all items together, updates Ledger as 1 bill, and expands in Item-Wise Report."
     },
     {
       "category": "feature",
       "badge": "New",
-      "title": "Select All, Edit & Bulk Delete on Every Page",
-      "detail": "Added Select All checkboxes, Bulk Edit/Delete action bar, and single-row Edit & Delete across Vendors, Ledger, Quotations, Challans, Invoices, Purchases, Expenses, Day Book, Avg Sheet, Expense Master & all Report tabs, plus equal-height Vendor summary cards."
+      "title": "1-Click Merge into 1 Bill & Same-Bill Bulk Excel Grouping",
+      "detail": "Select previously split bills of a party and click Merge into 1 Bill to combine them into a single bill number; Bulk Excel uploads with the same Bill/Invoice/Voucher No also group automatically."
     },
     {
-      "category": "feature",
-      "badge": "New",
-      "title": "Automatic Daily Local ZIP Backup & 1-Click Restore",
-      "detail": "Creates daily SilverFresh_YYYY-MM-DD.zip and SilverFresh_Latest.zip snapshots in one local folder using SQLite online backup with 30-day retention and instant ZIP/DB restore."
+      "category": "fix",
+      "badge": "Fixed",
+      "title": "Bank Details & UPI QR Only on Customer Ledger, Invoice, Challan & Quotation",
+      "detail": "Removed Company Bank Account Details & UPI QR from Vendor Ledger, Purchase, Expense, and all Report Print/PDFs — keeping them only on Customer Ledger, Sales Invoice, Delivery Challan, and Quotation."
     },
     {
-      "category": "improvement",
-      "badge": "Format",
-      "title": "Purchase Invoice #1 Format on Purchase & Expense Vouchers",
-      "detail": "Updated Purchase & Expense printouts and PDFs to show BILL FROM, Address, PAID AMOUNT, and full-width Terms without Bank Details, QR Code, or Signatory."
+      "category": "fix",
+      "badge": "Fixed",
+      "title": "Automatic Double-Entry / Double-Submit Prevention",
+      "detail": "Added UI submit-lock and 15-second duplicate guard on Purchase, Sale, and Expense saves so accidental double-clicks or retries cannot create duplicate bills."
     }
   ],
   "download_url": "https://raw.githubusercontent.com/beyondexcelsolution-web/Projects/main/SilverFreshMushroom/installer_output/Silver_Green_Mushroom_Demo_Setup.exe",
-  "filesize_bytes": 45004043,
+  "filesize_bytes": 45013603,
   "filesize_mb": "42.9 MB",
   "mandatory": false,
   "history": [
+    {
+      "version": "1.0.4",
+      "release_date": "09-Dec-2026",
+      "title": "v1.0.4 — Expense Master, Purchase #1 Voucher Layout, Auto Backup & Select All/Edit/Delete",
+      "summary": "25 Production Expense Categories + Expense Master, Purchase #1 layout on Purchase/Expense, Select All / Edit / Delete across all pages & reports, aligned Vendors KPI cards, and Daily Local Auto-Backup + Restore."
+    },
     {
       "version": "1.0.3",
       "release_date": "03-Dec-2026",
