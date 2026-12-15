@@ -46,6 +46,7 @@ def sync_to_projects_repo():
         "requirements.txt",
         "run.bat",
         "run.py",
+        "trial_manager.py",
         "updater.py",
         "version.json",
         "version.py",

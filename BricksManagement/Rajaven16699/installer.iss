@@ -1,4 +1,4 @@
-; Inno Setup 6 Script - Bricks Plant Manager (Client: Rajaven16699)
+; Inno Setup 6 Script - Bricks Plant Manager (15-Day Demo Edition - Client: Rajaven16699)
 #define MyAppName "BricksPlantManager"
 #define MyAppDisplayName "Bricks Plant Manager"
 #define MyAppVersion "1.0.0"
@@ -7,7 +7,7 @@
 
 [Setup]
 AppId={{9B4E2C17-7F3A-4E81-A5D2-8C31F04E1669}
-AppName={#MyAppDisplayName}
+AppName={#MyAppDisplayName} (15-Day Demo)
 AppVersion={#MyAppVersion}
 AppPublisher={#MyAppPublisher}
 DefaultDirName={autopf}\{#MyAppName}
@@ -19,7 +19,7 @@ DisableReadyPage=no
 OutputDir=installer_output
 OutputBaseFilename=BricksPlantManager_Setup_v{#MyAppVersion}
 SetupIconFile=app_icon.ico
-UninstallDisplayIcon={app}\{#MyAppExeName}
+UninstallDisplayIcon={app}\app_icon.ico
 Compression=lzma2/ultra64
 SolidCompression=yes
 WizardStyle=modern
@@ -34,10 +34,11 @@ UsePreviousTasks=yes
 Name: "english"; MessagesFile: "compiler:Default.isl"
 
 [Tasks]
-Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"
+Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: checkedonce
 
 [Files]
 Source: "dist\BricksPlantManager\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "app_icon.ico"; DestDir: "{app}"; Flags: ignoreversion
 
 [Icons]
 Name: "{autoprograms}\{#MyAppDisplayName}"; Filename: "{app}\{#MyAppExeName}"; IconFilename: "{app}\app_icon.ico"

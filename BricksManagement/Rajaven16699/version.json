@@ -2,8 +2,8 @@
   "version": "1.0.0",
   "version_code": 100,
   "release_date": "15-Dec-2026",
-  "title": "v1.0.0 — Bricks Plant Manager (Initial Desktop Release)",
-  "summary": "Standalone Windows desktop edition with local %APPDATA% SQLite storage, automatic daily backups, Hindi-ready PDF & Excel exports, and in-app auto-updater.",
+  "title": "v1.0.0 — Bricks Plant Manager (15-Day Demo Desktop Edition)",
+  "summary": "Professional Windows desktop installer with app logo, native app window, system tray icon, 15-day trial guard, %APPDATA% SQLite storage, PDF/Excel exports, and in-app auto-updater.",
   "highlights": [
     {
       "category": "feature",
@@ -14,18 +14,18 @@
     {
       "category": "feature",
       "badge": "New",
-      "title": "Standalone EXE + Persistent AppData SQLite Database",
-      "detail": "All business data and automatic daily backups are stored safely in %APPDATA%\\BricksPlantManager so future updates never overwrite your records."
+      "title": "15-Day Demo Edition + Professional Desktop Setup EXE",
+      "detail": "Next-Next-Install Windows setup with desktop shortcut logo, native app window, system tray icon, and 15-day demo timer with license key activation."
     },
     {
       "category": "improvement",
       "badge": "Improved",
-      "title": "1-Click PDF & 5-Sheet Excel Reports + In-App Updater",
-      "detail": "Export clean formatted Excel workbooks and Hindi-supported PDFs, plus check and install new releases directly from the Software Update page."
+      "title": "AppData SQLite Persistence + In-App Software Updater",
+      "detail": "All business data and automatic daily backups stay safely in %APPDATA%\\BricksPlantManager across future updates."
     }
   ],
   "download_url": "https://raw.githubusercontent.com/beyondexcelsolution-web/Projects/main/BricksManagement/Rajaven16699/installer_output/BricksPlantManager_Setup_v1.0.0.exe",
-  "filesize_bytes": 13525881,
+  "filesize_bytes": 13578566,
   "filesize_mb": "12.9 MB",
   "mandatory": false,
   "history": []

@@ -14,6 +14,7 @@ from flask import (
 )
 
 from version import APP_VERSION, APP_NAME
+from trial_manager import get_trial_status, activate_license_key
 from updater import (
     check_for_updates,
     start_update_download,
@@ -66,9 +67,29 @@ def inject_globals():
         "biz": settings,
         "app_version": APP_VERSION,
         "app_name": APP_NAME,
+        "trial": get_trial_status(),
         "today_iso": date.today().isoformat(),
         "today_nice": date.today().strftime("%d %b %Y, %a"),
     }
+
+
+@app.before_request
+def enforce_15_day_demo():
+    path = request.path or "/"
+    if (
+        path.startswith("/static/")
+        or path == "/trial-expired"
+        or path.startswith("/api/trial/")
+        or path.startswith("/updates")
+        or path.startswith("/api/updates/")
+    ):
+        return None
+    st = get_trial_status()
+    if not st.get("is_valid", True):
+        if path.startswith("/api/"):
+            return jsonify({"success": False, "trial_expired": True, "error": st.get("error")}), 403
+        return redirect(url_for("trial_expired_page"))
+    return None
 
 
 @app.template_filter("inr")
@@ -1466,6 +1487,33 @@ def api_updates_install():
     silent = bool(payload.get("silent", False))
     ok, msg = trigger_installer_execution(silent=silent)
     return jsonify({"success": ok, "message": msg}), (200 if ok else 400)
+
+
+# ---------------------------------------------------------------------------
+# 15-DAY DEMO TRIAL & LICENSE ACTIVATION
+# ---------------------------------------------------------------------------
+@app.route("/trial-expired")
+def trial_expired_page():
+    st = get_trial_status()
+    if st.get("is_valid", True):
+        return redirect(url_for("dashboard"))
+    return render_template("trial_expired.html", trial=st)
+
+
+@app.route("/api/trial/status")
+def api_trial_status():
+    return jsonify(get_trial_status())
+
+
+@app.route("/api/trial/activate", methods=["POST"])
+def api_trial_activate():
+    payload = request.get_json(silent=True)
+    key = payload.get("license_key", "") if isinstance(payload, dict) else (request.form.get("license_key") or "")
+    ok, msg = activate_license_key(key)
+    if payload is not None:
+        return jsonify({"success": ok, "message": msg, "trial": get_trial_status()}), (200 if ok else 400)
+    flash(msg, "success" if ok else "error")
+    return redirect(url_for("dashboard" if ok else "trial_expired_page"))
 
 
 if __name__ == "__main__":

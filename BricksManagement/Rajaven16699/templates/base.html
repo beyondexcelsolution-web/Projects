@@ -66,8 +66,8 @@
     </nav>
 
     <div class="sidebar-footer">
-      <strong>v{{ app_version }} • Local SQLite</strong><br>
-      AppData Safe • Auto Backup
+      <strong>v{{ app_version }} • {% if trial.is_activated %}Licensed{% else %}{{ trial.badge_text }}{% endif %}</strong><br>
+      AppData SQLite • Auto Backup
     </div>
   </aside>
 
@@ -83,6 +83,13 @@
       </div>
 
       <div class="topbar-actions">
+        {% if trial.is_activated %}
+          <span class="badge badge-green" style="padding:4px 10px;">✓ Licensed</span>
+        {% else %}
+          <button type="button" class="badge badge-amber" style="cursor:pointer; padding:4px 10px;" data-open-modal="licenseModal" title="Expires {{ trial.expiry_date_str }} — Click to enter full license key">
+            ⏳ {{ trial.badge_text }}
+          </button>
+        {% endif %}
         <span class="date-chip">📅 {{ today_nice }}</span>
         <a href="{{ url_for('updates_page') }}" class="btn btn-outline btn-sm" id="navUpdateBtn" title="Software Update">
           🔄 Update
@@ -109,6 +116,30 @@
 
       {% block content %}{% endblock %}
     </main>
+  </div>
+</div>
+
+<!-- License Activation Modal -->
+<div class="modal-backdrop" id="licenseModal">
+  <div class="modal-box">
+    <div class="modal-header">
+      <h3>🔑 License &amp; 15-Day Demo Status</h3>
+      <button type="button" class="modal-close" data-close-modal>×</button>
+    </div>
+    <form method="POST" action="{{ url_for('api_trial_activate') }}" class="modal-body">
+      <p style="margin-top:0; font-size:13px;">
+        Status: <strong>{{ trial.status_text }}</strong><br>
+        Demo Valid Till: <strong>{{ trial.expiry_date_str }}</strong>
+      </p>
+      <div class="form-group">
+        <label>Activate Full Commercial License Key</label>
+        <input type="text" name="license_key" required placeholder="Enter key from Beyond Excel Solution" class="form-control" style="text-transform:uppercase;">
+      </div>
+      <div class="flex-between mt-18">
+        <button type="button" class="btn btn-outline" data-close-modal>Close</button>
+        <button type="submit" class="btn btn-primary">✓ Activate License</button>
+      </div>
+    </form>
   </div>
 </div>
 

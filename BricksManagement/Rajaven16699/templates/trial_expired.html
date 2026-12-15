@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Demo Period Expired — {{ app_name }}</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css', v='3') }}">
+</head>
+<body style="display:flex; align-items:center; justify-content:center; min-height:100vh; padding:20px;">
+
+<div class="card" style="max-width:480px; width:100%; border:2px solid var(--brand-border); box-shadow:0 18px 40px rgba(30,41,59,0.14);">
+  <div class="card-header" style="background:var(--brand-soft); justify-content:center; padding:16px;">
+    <h2 style="margin:0; font-size:18px; color:var(--brand);">🔒 15-Day Demo Period Expired</h2>
+  </div>
+  <div class="card-body" style="text-align:center; padding:22px;">
+    <p style="margin:0 0 8px; font-weight:700; font-size:15px;">आपका 15 दिनों का फ्री डेमो पीरियड समाप्त हो गया है।</p>
+    <p class="text-muted" style="font-size:13px; margin:0 0 16px;">
+      {{ trial.error }}<br>
+      Your saved SQLite business data in <code>%APPDATA%\BricksPlantManager</code> is completely safe.
+    </p>
+
+    <form method="POST" action="{{ url_for('api_trial_activate') }}" style="text-align:left; background:var(--bg-header); border:1px solid var(--border); border-radius:10px; padding:14px;">
+      <label style="font-size:12px; font-weight:700; display:block; margin-bottom:6px;">Enter Commercial Activation Key</label>
+      <div class="flex-gap" style="flex-wrap:nowrap;">
+        <input type="text" name="license_key" required placeholder="e.g. BRK-PRO-XXXX" class="form-control" style="text-transform:uppercase;">
+        <button type="submit" class="btn btn-primary">✓ Activate</button>
+      </div>
+      {% with messages = get_flashed_messages(with_categories=true) %}
+        {% if messages %}
+          {% for cat, msg in messages %}
+            <div class="text-red fw-bold" style="font-size:12px; margin-top:8px;">{{ msg }}</div>
+          {% endfor %}
+        {% endif %}
+      {% endwith %}
+    </form>
+
+    <div class="flex-between mt-12" style="padding-top:10px;">
+      <span class="text-muted" style="font-size:12px;">Contact Beyond Excel Solution for License Key</span>
+      <a href="{{ url_for('updates_page') }}" class="btn btn-outline btn-sm">🔄 Check Updates</a>
+    </div>
+  </div>
+</div>
+
+</body>
+</html>
