@@ -1,0 +1,169 @@
+{% extends "base.html" %}
+{% block title %}4. वाहन एवं गाडी ट्रांसपोर्ट हिसाब{% endblock %}
+{% block page_title %}④ वाहन एवं गाडी ट्रांसपोर्ट हिसाब (Vehicle &amp; Transport Account){% endblock %}
+{% block page_subtitle %}गाडी (पिकअप, ट्रैक्टर आदि), डिजल / खर्च, भाडा और शुद्ध बचत का हिसाब{% endblock %}
+
+{% block content %}
+
+<!-- Transport KPI Summary -->
+<div class="kpi-grid">
+  <div class="kpi-card kpi-blue">
+    <div class="kpi-label">कुल ट्रिप (Total Trips)</div>
+    <div class="kpi-value">{{ totals.trips }}</div>
+  </div>
+  <div class="kpi-card kpi-green">
+    <div class="kpi-label">कुल भाडा कमाई (Total Bhada)</div>
+    <div class="kpi-value">{{ totals.bhada | inr }}</div>
+  </div>
+  <div class="kpi-card kpi-red">
+    <div class="kpi-label">कुल डिजल / खर्च (Diesel &amp; Exp)</div>
+    <div class="kpi-value">{{ totals.diesel | inr }}</div>
+  </div>
+  <div class="kpi-card kpi-amber">
+    <div class="kpi-label">शुद्ध बचत (Net = भाडा − डिजल)</div>
+    <div class="kpi-value {% if totals.net >= 0 %}text-green{% else %}text-red{% endif %}">{{ totals.net | inr }}</div>
+  </div>
+</div>
+
+<!-- Vehicle-wise Clickable Summary Cards -->
+{% if veh_summary %}
+<div class="stock-grid mb-14">
+  {% for v in veh_summary %}
+    <a href="{{ url_for('transport_page', vehicle=v.vehicle_name, start=start_date, end=end_date, preset=preset) }}" class="stock-card">
+      <div class="flex-between">
+        <span class="stock-title">🚚 {{ v.vehicle_name }}</span>
+        <span class="badge badge-blue">{{ v.trips }} Trips</span>
+      </div>
+      <div class="stock-big-num text-green">{{ v.net | inr }} <span style="font-size:11px; color:var(--text-muted);">बचत</span></div>
+      <div style="font-size:11.5px; color:var(--text-muted);">
+        भाडा: <strong>{{ v.bhada | inr }}</strong> • डिजल: <strong class="text-red">{{ v.diesel | inr }}</strong>
+      </div>
+    </a>
+  {% endfor %}
+</div>
+{% endif %}
+
+<!-- Add Vehicle / Transport Trip Form (Exact Image 4 Fields: गाडी, डिजल/खर्च, भाडा) -->
+<div class="card">
+  <div class="card-header">
+    <h3 class="card-title">+ नई गाडी / ट्रिप एंट्री जोड़ें (Add Vehicle Trip)</h3>
+    <div class="flex-gap">
+      <a href="{{ url_for('export_report', report_type='transport', fmt='pdf', start=start_date, end=end_date) }}" class="btn btn-pdf btn-sm">⬇ PDF बनाएं</a>
+      <a href="{{ url_for('export_report', report_type='transport', fmt='excel', start=start_date, end=end_date) }}" class="btn btn-excel btn-sm">⬇ Excel Export</a>
+    </div>
+  </div>
+  <form method="POST" action="{{ url_for('transport_add') }}" class="card-body">
+    <div class="form-grid">
+      <div class="form-group">
+        <label>तारीख (Date) *</label>
+        <input type="date" name="trip_date" value="{{ today_iso }}" required class="form-control">
+      </div>
+      <div class="form-group">
+        <label>गाडी (Vehicle Name) *</label>
+        <input type="text" name="vehicle_name" list="vehList" required placeholder="उदा. पिकअप (Pickup)" class="form-control">
+        <datalist id="vehList">
+          <option value="Pickup (पिकअप)">
+          <option value="Tractor (ट्रैक्टर)">
+          <option value="Hyva / Dumper (हाइवा)">
+          <option value="Truck (ट्रक)">
+          <option value="Auto / Loader (ऑटो)">
+        </datalist>
+      </div>
+      <div class="form-group">
+        <label>गाडी नंबर (Vehicle No. - Optional)</label>
+        <input type="text" name="vehicle_no" placeholder="Optional" class="form-control">
+      </div>
+      <div class="form-group">
+        <label>डिजल / खर्च (Diesel &amp; Expense ₹) *</label>
+        <input type="number" name="diesel_expense" id="trDiesel" required min="0" step="10" placeholder="उदा. 800" class="form-control">
+      </div>
+      <div class="form-group">
+        <label>भाडा (Bhada / Freight ₹) *</label>
+        <input type="number" name="bhada_amount" id="trBhada" required min="0" step="50" placeholder="उदा. 2500" class="form-control">
+      </div>
+      <div class="form-group">
+        <label>रूट / पार्टी नोट (Notes)</label>
+        <input type="text" name="notes" placeholder="Site / party name" class="form-control">
+      </div>
+    </div>
+
+    <div class="flex-between mt-12" style="background:var(--brand-soft); border:1px solid var(--brand-border); border-radius:8px; padding:9px 14px;">
+      <div>
+        <span style="font-size:12px; color:var(--text-muted); font-weight:700;">इस ट्रिप की बचत (NET = भाडा − डिजल): </span>
+        <span id="trNetPreview" style="font-size:17px;">₹0</span>
+      </div>
+      <button type="submit" class="btn btn-primary">💾 सेव करें (Save Transport Entry)</button>
+    </div>
+  </form>
+</div>
+
+<!-- Filter & Table -->
+<div class="card">
+  <div class="card-header">
+    <div class="chip-bar">
+      <a href="{{ url_for('transport_page', preset='today') }}" class="chip {% if preset == 'today' %}active{% endif %}">Today</a>
+      <a href="{{ url_for('transport_page', preset='week') }}" class="chip {% if preset == 'week' %}active{% endif %}">This Week</a>
+      <a href="{{ url_for('transport_page', preset='month') }}" class="chip {% if preset == 'month' %}active{% endif %}">This Month</a>
+      <a href="{{ url_for('transport_page', preset='all') }}" class="chip {% if preset == 'all' %}active{% endif %}">All Time</a>
+      {% if veh_filter %}
+        <a href="{{ url_for('transport_page', preset=preset) }}" class="chip active">✕ Filter: {{ veh_filter }}</a>
+      {% endif %}
+    </div>
+    <form method="GET" class="flex-gap">
+      <input type="date" name="start" value="{{ start_date if preset != 'all' else '' }}" class="form-control form-control-sm" style="width:135px;">
+      <span>to</span>
+      <input type="date" name="end" value="{{ end_date if preset != 'all' else '' }}" class="form-control form-control-sm" style="width:135px;">
+      <button type="submit" class="btn btn-outline btn-sm">Filter</button>
+    </form>
+  </div>
+
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>तारीख (Date)</th>
+          <th>गाडी (Vehicle)</th>
+          <th>Notes / Route</th>
+          <th class="num-col">डिजल / खर्च (₹)</th>
+          <th class="num-col">भाडा (₹)</th>
+          <th class="num-col">बचत (Net ₹)</th>
+          <th>Action</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for r in rows %}
+          <tr>
+            <td>{{ r.trip_date }}</td>
+            <td>
+              <strong>{{ r.vehicle_name }}</strong>
+              {% if r.vehicle_no %}<br><small class="text-muted">{{ r.vehicle_no }}</small>{% endif %}
+            </td>
+            <td class="text-muted">{{ r.notes or '-' }}</td>
+            <td class="num-col text-red fw-bold">{{ r.diesel_expense | inr }}</td>
+            <td class="num-col text-green fw-bold">{{ r.bhada_amount | inr }}</td>
+            <td class="num-col fw-bold {% if r.net_saving >= 0 %}text-green{% else %}text-red{% endif %}">{{ r.net_saving | inr }}</td>
+            <td>
+              <form method="POST" action="{{ url_for('transport_delete', trip_id=r.id) }}" onsubmit="return confirm('Delete this transport entry?');">
+                <button type="submit" class="btn btn-danger-outline btn-sm">✕</button>
+              </form>
+            </td>
+          </tr>
+        {% else %}
+          <tr><td colspan="7" class="empty-state">No vehicle transport entries yet.</td></tr>
+        {% endfor %}
+      </tbody>
+      {% if rows %}
+      <tfoot>
+        <tr>
+          <td colspan="3">TOTAL ({{ totals.trips }} Trips)</td>
+          <td class="num-col text-red">{{ totals.diesel | inr }}</td>
+          <td class="num-col text-green">{{ totals.bhada | inr }}</td>
+          <td class="num-col {% if totals.net >= 0 %}text-green{% else %}text-red{% endif %}">{{ totals.net | inr }}</td>
+          <td></td>
+        </tr>
+      </tfoot>
+      {% endif %}
+    </table>
+  </div>
+</div>
+{% endblock %}

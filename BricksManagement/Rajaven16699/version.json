@@ -1,0 +1,32 @@
+{
+  "version": "1.0.0",
+  "version_code": 100,
+  "release_date": "15-Dec-2026",
+  "title": "v1.0.0 — Bricks Plant Manager (Initial Desktop Release)",
+  "summary": "Standalone Windows desktop edition with local %APPDATA% SQLite storage, automatic daily backups, Hindi-ready PDF & Excel exports, and in-app auto-updater.",
+  "highlights": [
+    {
+      "category": "feature",
+      "badge": "New",
+      "title": "4 Core Plant Accounts (ईंट प्लान्ट, लेबर A/P, डेली खर्चा, वाहन ट्रांसपोर्ट)",
+      "detail": "Dedicated pages for Bricks Plant stock & costs, 40+ Labour attendance/daily pay/advances, Daily expenses, and Vehicle transport Bhada vs Diesel."
+    },
+    {
+      "category": "feature",
+      "badge": "New",
+      "title": "Standalone EXE + Persistent AppData SQLite Database",
+      "detail": "All business data and automatic daily backups are stored safely in %APPDATA%\\BricksPlantManager so future updates never overwrite your records."
+    },
+    {
+      "category": "improvement",
+      "badge": "Improved",
+      "title": "1-Click PDF & 5-Sheet Excel Reports + In-App Updater",
+      "detail": "Export clean formatted Excel workbooks and Hindi-supported PDFs, plus check and install new releases directly from the Software Update page."
+    }
+  ],
+  "download_url": "https://raw.githubusercontent.com/beyondexcelsolution-web/Projects/main/BricksManagement/Rajaven16699/installer_output/BricksPlantManager_Setup_v1.0.0.exe",
+  "filesize_bytes": 13525881,
+  "filesize_mb": "12.9 MB",
+  "mandatory": false,
+  "history": []
+}

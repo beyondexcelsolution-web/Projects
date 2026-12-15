@@ -12,6 +12,7 @@ installer_output/*
 !AuraSalonPro/installer_output/Aura_Salon_Pro.apk
 !ShriShyamPlywood/installer_output/ShriShyamPly.apk
 !MedicalWholesaler_7063347379/installer_output/MedicalWholesalerManagement_Setup.exe
+!BricksManagement/Rajaven16699/installer_output/*.exe
 *.log
 .env
 .idea/

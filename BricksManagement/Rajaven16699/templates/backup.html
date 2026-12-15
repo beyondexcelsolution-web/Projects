@@ -1,0 +1,111 @@
+{% extends "base.html" %}
+{% block title %}Local Backup & Settings{% endblock %}
+{% block page_title %}लोकल SQLite बैकअप एवं सेटिंग्स (Local Backup &amp; Settings){% endblock %}
+{% block page_subtitle %}Your business data is permanently stored in local SQLite with automatic daily backup &amp; restore{% endblock %}
+
+{% block content %}
+
+<div class="grid-2">
+  <div class="card">
+    <div class="card-header">
+      <h3 class="card-title">💾 Local SQLite Database Backup</h3>
+      <span class="badge badge-green">Size: {{ db_size_kb }} KB</span>
+    </div>
+    <div class="card-body">
+      <p style="margin-top:0; font-size:13px; color:var(--text-muted);">
+        Database File:<br>
+        <code style="background:#EAE4D9; padding:3px 7px; border-radius:5px; font-size:12px; color:var(--text-main); display:inline-block; margin-top:4px;">{{ db_path }}</code>
+      </p>
+
+      <div class="flex-gap mt-12">
+        <form method="POST" action="{{ url_for('backup_create') }}">
+          <button type="submit" class="btn btn-primary">💾 Create Local Backup Now</button>
+        </form>
+        <a href="{{ url_for('backup_download_live') }}" class="btn btn-success">⬇ Download Backup (.db)</a>
+      </div>
+
+      <hr style="border:none; border-top:1px solid var(--border); margin:16px 0;">
+
+      <h4 style="margin:0 0 6px; font-size:13.5px;">🔄 Restore from Backup (.db File)</h4>
+      <p style="margin:0 0 10px; font-size:12px; color:var(--text-muted);">A safety backup of your current database is saved automatically before restoring.</p>
+      <form method="POST" action="{{ url_for('backup_restore_upload') }}" enctype="multipart/form-data" class="flex-gap" onsubmit="return confirm('Restore database from this uploaded file?');">
+        <input type="file" name="db_file" accept=".db" required class="form-control form-control-sm" style="max-width:260px;">
+        <button type="submit" class="btn btn-outline btn-sm">Upload &amp; Restore</button>
+      </form>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-header"><h3 class="card-title">🏢 Business Profile (Shown on PDF &amp; Excel Headers)</h3></div>
+    <form method="POST" action="{{ url_for('settings_save') }}" class="card-body">
+      <div class="form-group">
+        <label>Plant / Business Name *</label>
+        <input type="text" name="business_name" value="{{ biz.business_name }}" required class="form-control">
+      </div>
+      <div class="form-grid mt-12">
+        <div class="form-group">
+          <label>Owner Name</label>
+          <input type="text" name="owner_name" value="{{ biz.owner_name }}" class="form-control">
+        </div>
+        <div class="form-group">
+          <label>Phone</label>
+          <input type="text" name="phone" value="{{ biz.phone }}" class="form-control" placeholder="Enter phone">
+        </div>
+      </div>
+      <div class="form-group mt-12">
+        <label>Plant Address</label>
+        <input type="text" name="address" value="{{ biz.address }}" class="form-control">
+      </div>
+      <div class="flex-between mt-18">
+        <span class="text-muted" style="font-size:12px;">Printed on all PDF &amp; Excel reports.</span>
+        <button type="submit" class="btn btn-primary">✓ Save Settings</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- Saved Local Backups -->
+<div class="card">
+  <div class="card-header">
+    <div>
+      <h3 class="card-title">📂 Local Backup History ({{ backups | length }} Files)</h3>
+      <small class="text-muted">Folder: {{ backup_dir }}</small>
+    </div>
+    <div class="flex-gap">
+      <form method="POST" action="{{ url_for('load_demo') }}">
+        <button type="submit" class="btn btn-soft btn-sm">✨ Load Sample Demo Data</button>
+      </form>
+      <form method="POST" action="{{ url_for('backup_clear_all') }}" onsubmit="return confirm('Clear ALL records to start fresh for real client data? A safety backup will be saved first.');">
+        <button type="submit" class="btn btn-danger-outline btn-sm">🗑 Clear All Data (Fresh Start)</button>
+      </form>
+    </div>
+  </div>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Backup Filename</th><th>Created On</th><th class="num-col">Size</th><th>Actions</th></tr></thead>
+      <tbody>
+        {% for b in backups %}
+          <tr>
+            <td class="fw-bold">{{ b.filename }}</td>
+            <td>{{ b.created_at }}</td>
+            <td class="num-col">{{ b.size_kb }} KB</td>
+            <td>
+              <div class="flex-gap">
+                <a href="{{ url_for('backup_download_file', filename=b.filename) }}" class="btn btn-outline btn-sm">⬇ Download</a>
+                <form method="POST" action="{{ url_for('backup_restore_local', filename=b.filename) }}" onsubmit="return confirm('Restore from {{ b.filename }}?');">
+                  <button type="submit" class="btn btn-soft btn-sm">🔄 Restore</button>
+                </form>
+                <form method="POST" action="{{ url_for('backup_delete', filename=b.filename) }}" onsubmit="return confirm('Delete backup {{ b.filename }}?');">
+                  <button type="submit" class="btn btn-danger-outline btn-sm">Delete</button>
+                </form>
+              </div>
+            </td>
+          </tr>
+        {% else %}
+          <tr><td colspan="4" class="empty-state">No backups yet. Click "Create Local Backup Now" above.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

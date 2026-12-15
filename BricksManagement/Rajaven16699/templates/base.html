@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>{% block title %}{{ biz.business_name }}{% endblock %}</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css', v='3') }}">
+</head>
+<body>
+<div class="app-shell">
+  <!-- Sidebar -->
+  <aside class="sidebar" id="appSidebar">
+    <a href="{{ url_for('dashboard') }}" class="sidebar-brand">
+      <div class="brand-icon">🧱</div>
+      <div class="brand-text">
+        <h1>{{ biz.business_name }}</h1>
+        <span>ईंट प्लान्ट मैनेजर</span>
+      </div>
+    </a>
+
+    <nav class="sidebar-nav">
+      <div class="nav-section-label">Overview</div>
+      <a href="{{ url_for('dashboard') }}" class="nav-link {% if active_page == 'dashboard' %}active{% endif %}">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/></svg>
+        Dashboard (डैशबोर्ड)
+      </a>
+
+      <div class="nav-section-label">4 Main Accounts (हिसाब)</div>
+      <a href="{{ url_for('plant_page') }}" class="nav-link {% if active_page == 'plant' %}active{% endif %}">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><polyline points="3.27 6.96 12 12.01 20.73 6.96"/><line x1="12" y1="22.08" x2="12" y2="12"/></svg>
+        1. ईंट प्लान्ट हिसाब
+      </a>
+
+      <a href="{{ url_for('labour_page') }}" class="nav-link {% if active_page == 'labour' %}active{% endif %}">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+        2. लेबर हिसाब (A/P)
+        <span class="nav-badge">40+</span>
+      </a>
+
+      <a href="{{ url_for('daily_expense_page') }}" class="nav-link {% if active_page == 'daily_expense' %}active{% endif %}">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="1" x2="12" y2="23"/><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg>
+        3. डेली खर्चा हिसाब
+      </a>
+
+      <a href="{{ url_for('transport_page') }}" class="nav-link {% if active_page == 'transport' %}active{% endif %}">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="1" y="3" width="15" height="13"/><polygon points="16 8 20 8 23 11 23 16 16 16 16 8"/><circle cx="5.5" cy="18.5" r="2.5"/><circle cx="18.5" cy="18.5" r="2.5"/></svg>
+        4. वाहन ट्रांसपोर्ट हिसाब
+      </a>
+
+      <div class="nav-section-label">Reports &amp; Backup</div>
+      <a href="{{ url_for('reports_page') }}" class="nav-link {% if active_page == 'reports' %}active{% endif %}">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>
+        Reports (PDF &amp; Excel)
+      </a>
+
+      <a href="{{ url_for('backup_page') }}" class="nav-link {% if active_page == 'backup' %}active{% endif %}">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3"/><path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"/></svg>
+        Local Backup &amp; Settings
+      </a>
+
+      <a href="{{ url_for('updates_page') }}" class="nav-link {% if active_page == 'updates' %}active{% endif %}">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+        Software Update
+        <span class="nav-badge" style="font-size:10px;">v{{ app_version }}</span>
+      </a>
+    </nav>
+
+    <div class="sidebar-footer">
+      <strong>v{{ app_version }} • Local SQLite</strong><br>
+      AppData Safe • Auto Backup
+    </div>
+  </aside>
+
+  <!-- Main Content -->
+  <div class="main-area">
+    <header class="topbar">
+      <div class="topbar-left">
+        <button type="button" class="menu-toggle" id="sidebarToggle">☰ Menu</button>
+        <div>
+          <h2 class="page-title">{% block page_title %}Dashboard{% endblock %}</h2>
+          <div class="page-subtitle">{% block page_subtitle %}{% endblock %}</div>
+        </div>
+      </div>
+
+      <div class="topbar-actions">
+        <span class="date-chip">📅 {{ today_nice }}</span>
+        <a href="{{ url_for('updates_page') }}" class="btn btn-outline btn-sm" id="navUpdateBtn" title="Software Update">
+          🔄 Update
+          <span class="badge badge-red" id="navUpdateBadge" style="display:none; margin-left:3px; padding:1px 6px; font-size:10px;">New</span>
+        </a>
+        <a href="{{ url_for('plant_page') }}" class="btn btn-soft btn-sm">🧱 Plant Entry</a>
+        <a href="{{ url_for('labour_page') }}" class="btn btn-primary btn-sm">✓ Labour A/P</a>
+      </div>
+    </header>
+
+    <main class="content">
+      {% with messages = get_flashed_messages(with_categories=true) %}
+        {% if messages %}
+          <div class="flash-stack">
+            {% for cat, msg in messages %}
+              <div class="alert alert-{{ cat }}">
+                <span>{{ msg }}</span>
+                <button type="button" class="alert-close" onclick="this.parentElement.remove()">×</button>
+              </div>
+            {% endfor %}
+          </div>
+        {% endif %}
+      {% endwith %}
+
+      {% block content %}{% endblock %}
+    </main>
+  </div>
+</div>
+
+<script src="{{ url_for('static', filename='js/app.js', v='3') }}"></script>
+<script>
+(function () {
+  var badge = document.getElementById("navUpdateBadge");
+  if (!badge) return;
+  var cached = sessionStorage.getItem("bp_update_available");
+  if (cached === "true") {
+    badge.style.display = "inline-flex";
+    return;
+  }
+  if (cached === "false") return;
+  fetch("/api/updates/check")
+    .then(function (r) { return r.json(); })
+    .then(function (data) {
+      var avail = !!(data && data.update_available);
+      sessionStorage.setItem("bp_update_available", avail ? "true" : "false");
+      if (avail) badge.style.display = "inline-flex";
+    })
+    .catch(function () {});
+})();
+</script>
+{% block scripts %}{% endblock %}
+</body>
+</html>

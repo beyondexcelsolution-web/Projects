@@ -1,0 +1,294 @@
+{% extends "base.html" %}
+{% block title %}Software Update{% endblock %}
+{% block page_title %}Software Update{% endblock %}
+{% block page_subtitle %}Check for new releases, download updates, and install without touching saved business data{% endblock %}
+
+{% block content %}
+
+<!-- Header Card -->
+<div class="card">
+  <div class="card-body flex-between">
+    <div class="flex-gap">
+      <span class="badge badge-blue" style="font-size:12.5px; padding:4px 11px;">Installed Version: v{{ app_version }}</span>
+      <span class="text-muted" style="font-size:12.5px;">Last checked: <strong>{{ update_info.checked_at }}</strong></span>
+      {% if not update_info.success and update_info.error %}
+        <span class="badge badge-amber" title="{{ update_info.error }}">Offline / Fallback Info</span>
+      {% endif %}
+    </div>
+    <button type="button" id="checkUpdatesBtn" class="btn btn-outline btn-sm" onclick="manualCheckUpdates()">
+      <span id="checkBtnSpinner" style="display:none;">⏳</span>
+      <span id="checkBtnLabel">🔄 Check for Updates</span>
+    </button>
+  </div>
+</div>
+
+<!-- Main Update Status Card -->
+<div class="card">
+  <div class="card-header">
+    <h3 class="card-title">
+      {% if update_info.update_available %}
+        <span class="badge badge-green">New release</span>
+        <span>{{ update_info.title }}</span>
+      {% else %}
+        <span class="badge badge-green">✓ Up to date</span>
+        <span>You are using the latest version (v{{ app_version }})</span>
+      {% endif %}
+    </h3>
+    {% if update_info.mandatory %}
+      <span class="badge badge-red">Recommended / Mandatory</span>
+    {% endif %}
+  </div>
+
+  <div class="card-body">
+    {% if update_info.update_available %}
+      <div class="kpi-grid" style="grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));">
+        <div class="kpi-card kpi-blue" style="padding:9px 12px;">
+          <div class="kpi-label">Installed Version</div>
+          <div class="kpi-value" style="font-size:17px;">v{{ update_info.current_version }}</div>
+        </div>
+        <div class="kpi-card kpi-green" style="padding:9px 12px;">
+          <div class="kpi-label">Latest Version</div>
+          <div class="kpi-value" style="font-size:17px;">v{{ update_info.latest_version }}</div>
+        </div>
+        <div class="kpi-card" style="padding:9px 12px;">
+          <div class="kpi-label">Release Date</div>
+          <div class="kpi-value" style="font-size:16px;">{{ update_info.release_date or '-' }}</div>
+        </div>
+        <div class="kpi-card kpi-amber" style="padding:9px 12px;">
+          <div class="kpi-label">Installer Size</div>
+          <div class="kpi-value" style="font-size:17px;">{{ update_info.filesize_mb or '0.0 MB' }}</div>
+        </div>
+      </div>
+
+      <p style="margin:4px 0 12px; font-size:13.5px; color:var(--text-main);">{{ update_info.summary }}</p>
+
+      <div id="btnGroupInitial" class="flex-gap">
+        {% if update_info.is_downloaded %}
+          <button type="button" class="btn btn-success" onclick="installUpdate()">🚀 Open Setup (Already Downloaded)</button>
+          <button type="button" class="btn btn-outline btn-sm" onclick="startDownload()">↻ Re-download Installer</button>
+        {% else %}
+          <button type="button" class="btn btn-primary" onclick="startDownload()">⬇ Download and Install (v{{ update_info.latest_version }})</button>
+        {% endif %}
+      </div>
+    {% else %}
+      <div class="kpi-grid" style="grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));">
+        <div class="kpi-card kpi-green" style="padding:9px 12px;">
+          <div class="kpi-label">Current Version</div>
+          <div class="kpi-value" style="font-size:17px;">v{{ app_version }}</div>
+        </div>
+        <div class="kpi-card kpi-blue" style="padding:9px 12px;">
+          <div class="kpi-label">Latest Available</div>
+          <div class="kpi-value" style="font-size:17px;">v{{ update_info.latest_version }}</div>
+        </div>
+        <div class="kpi-card" style="padding:9px 12px;">
+          <div class="kpi-label">Last Checked</div>
+          <div class="kpi-value" style="font-size:15px;">{{ update_info.checked_at }}</div>
+        </div>
+      </div>
+
+      <p style="margin:4px 0 12px; font-size:13px; color:var(--text-muted);">
+        {{ update_info.summary }}
+      </p>
+
+      {% if update_info.download_url %}
+        <div id="btnGroupInitial" style="background:var(--bg-header); border:1px solid var(--border); border-radius:8px; padding:11px 14px;" class="flex-between">
+          <div>
+            <strong>Need to refresh or reinstall this version?</strong>
+            <div class="text-muted" style="font-size:12px;">Installer: {{ update_info.title }} ({{ update_info.filesize_mb }}) — your saved SQLite data in AppData will remain 100% untouched.</div>
+          </div>
+          {% if update_info.is_downloaded %}
+            <button type="button" class="btn btn-outline btn-sm" onclick="installUpdate()">🚀 Open Setup</button>
+          {% else %}
+            <button type="button" class="btn btn-soft btn-sm" onclick="startDownload()">⬇ Download &amp; Install Setup</button>
+          {% endif %}
+        </div>
+      {% else %}
+        <div id="btnGroupInitial"></div>
+      {% endif %}
+    {% endif %}
+
+    <!-- Live Download Progress Section -->
+    <div id="progressSection" style="display:none; background:var(--blue-tint); border:1px solid var(--blue-border); border-radius:9px; padding:13px 16px; margin-top:12px;">
+      <div class="flex-between" style="margin-bottom:6px;">
+        <strong id="progressLabel" style="color:var(--blue);">Downloading installer...</strong>
+        <span id="progressPercent" class="fw-bold" style="color:var(--blue);">0%</span>
+      </div>
+      <div style="width:100%; height:11px; background:#DBEAFE; border-radius:99px; overflow:hidden;">
+        <div id="progressBar" style="width:0%; height:100%; background:var(--blue); transition:width 0.3s ease;"></div>
+      </div>
+      <div class="flex-between" style="margin-top:6px; font-size:12px; color:var(--text-muted);">
+        <span id="progressSize">0.0 MB / 0.0 MB</span>
+        <span id="progressSpeed">Starting...</span>
+      </div>
+    </div>
+
+    <!-- Download Error Box -->
+    <div id="errorSection" style="display:none; background:var(--red-tint); border:1px solid var(--red-border); border-radius:9px; padding:12px 15px; margin-top:12px;">
+      <strong class="text-red">Download failed:</strong>
+      <span id="errorText" class="text-red"></span>
+      <div class="mt-12">
+        <button type="button" class="btn btn-outline btn-sm" onclick="startDownload()">↻ Try Again</button>
+      </div>
+    </div>
+
+    <!-- Installer Launched Section -->
+    <div id="installingSection" style="display:none; background:var(--green-tint); border:1px solid var(--green-border); border-radius:9px; padding:14px 16px; margin-top:12px;">
+      <h4 style="margin:0 0 6px; color:var(--green);">🚀 Setup Wizard Opened!</h4>
+      <p style="margin:0 0 10px; font-size:13px;">
+        The Windows installer has been launched and this app will close automatically in a few seconds so files can update cleanly.<br>
+        In the setup window, simply click <strong>Next → Install → Finish</strong>. All your saved Bricks Plant data in <code>%APPDATA%</code> stays completely safe.
+      </p>
+      <button type="button" class="btn btn-success btn-sm" onclick="installUpdate()">↻ Re-open Setup Window</button>
+    </div>
+  </div>
+</div>
+
+<!-- Release Highlights & Earlier Releases -->
+<div class="grid-2">
+  <div class="card">
+    <div class="card-header">
+      <h3 class="card-title">✨ What is included in this release</h3>
+    </div>
+    <div class="card-body">
+      {% if update_info.highlights %}
+        <div style="display:flex; flex-direction:column; gap:10px;">
+          {% for h in update_info.highlights %}
+            <div style="padding:10px 12px; background:var(--bg-header); border:1px solid var(--border); border-radius:8px;">
+              <div class="flex-gap" style="margin-bottom:4px;">
+                {% set b = (h.badge or 'Info') %}
+                <span class="badge {% if b == 'New' %}badge-green{% elif b == 'Fixed' %}badge-red{% else %}badge-blue{% endif %}">{{ b }}</span>
+                <strong>{{ h.title }}</strong>
+              </div>
+              <div class="text-muted" style="font-size:12.5px;">{{ h.detail }}</div>
+            </div>
+          {% endfor %}
+        </div>
+      {% else %}
+        <div class="empty-state">No release highlights listed for this version.</div>
+      {% endif %}
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-header">
+      <h3 class="card-title">🕒 Earlier releases</h3>
+    </div>
+    <div class="card-body">
+      {% if update_info.history %}
+        <div style="display:flex; flex-direction:column; gap:10px;">
+          {% for rel in update_info.history %}
+            <div style="padding:10px 12px; border-left:3px solid var(--brand); background:#F9F6F0; border-radius:0 8px 8px 0;">
+              <div class="flex-between">
+                <strong>v{{ rel.version }} — {{ rel.title }}</strong>
+                <span class="badge badge-gray">{{ rel.release_date }}</span>
+              </div>
+              <div class="text-muted" style="font-size:12.5px; margin-top:4px;">{{ rel.summary }}</div>
+            </div>
+          {% endfor %}
+        </div>
+      {% else %}
+        <div class="empty-state">This is the initial release (v{{ app_version }}). Future releases will appear here.</div>
+      {% endif %}
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+const UPDATE_URL = {{ update_info.download_url | tojson }};
+const LATEST_VERSION = {{ update_info.latest_version | tojson }};
+let pollTimer = null;
+
+function manualCheckUpdates() {
+  const btn = document.getElementById("checkUpdatesBtn");
+  const sp = document.getElementById("checkBtnSpinner");
+  const lbl = document.getElementById("checkBtnLabel");
+  btn.disabled = true;
+  sp.style.display = "inline";
+  lbl.textContent = "Checking...";
+  sessionStorage.removeItem("bp_update_available");
+  fetch("/api/updates/check")
+    .then(r => r.json())
+    .then(data => {
+      sessionStorage.setItem("bp_update_available", data.update_available ? "true" : "false");
+      window.location.reload();
+    })
+    .catch(() => {
+      window.location.reload();
+    });
+}
+
+function startDownload() {
+  document.getElementById("btnGroupInitial").style.display = "none";
+  document.getElementById("errorSection").style.display = "none";
+  document.getElementById("installingSection").style.display = "none";
+  document.getElementById("progressSection").style.display = "block";
+
+  fetch("/api/updates/download", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ download_url: UPDATE_URL, version: LATEST_VERSION })
+  })
+  .then(r => r.json())
+  .then(data => {
+    if (!data.success && data.message && !data.message.includes("already in progress")) {
+      showDownloadError(data.message);
+      return;
+    }
+    if (pollTimer) clearInterval(pollTimer);
+    pollTimer = setInterval(pollDownloadStatus, 500);
+  })
+  .catch(err => showDownloadError("Could not start download: " + err));
+}
+
+function pollDownloadStatus() {
+  fetch("/api/updates/status")
+    .then(r => r.json())
+    .then(st => {
+      const pct = Number(st.progress || 0);
+      document.getElementById("progressBar").style.width = pct + "%";
+      document.getElementById("progressPercent").textContent = pct + "%";
+      document.getElementById("progressSize").textContent = (st.downloaded_mb || "0.0") + " MB / " + (st.total_mb || "0.0") + " MB";
+      document.getElementById("progressSpeed").textContent = st.speed || "";
+
+      if (st.status === "completed") {
+        clearInterval(pollTimer);
+        pollTimer = null;
+        document.getElementById("progressLabel").textContent = "Download complete! Launching setup...";
+        setTimeout(installUpdate, 800);
+      } else if (st.status === "error") {
+        clearInterval(pollTimer);
+        pollTimer = null;
+        showDownloadError(st.error_message || "Download failed.");
+      }
+    })
+    .catch(() => {});
+}
+
+function showDownloadError(msg) {
+  document.getElementById("progressSection").style.display = "none";
+  document.getElementById("errorSection").style.display = "block";
+  document.getElementById("errorText").textContent = msg;
+}
+
+function installUpdate() {
+  document.getElementById("btnGroupInitial").style.display = "none";
+  document.getElementById("progressSection").style.display = "none";
+  document.getElementById("installingSection").style.display = "block";
+
+  fetch("/api/updates/install", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ silent: false })
+  })
+  .then(r => r.json())
+  .then(data => {
+    if (!data.success) {
+      showDownloadError(data.message || "Could not launch installer.");
+    }
+  })
+  .catch(() => {});
+}
+</script>
+{% endblock %}

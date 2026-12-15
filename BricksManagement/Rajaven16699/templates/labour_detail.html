@@ -1,0 +1,170 @@
+{% extends "base.html" %}
+{% block title %}{{ labour.name }} — लेबर हिसाब{% endblock %}
+{% block page_title %}{{ labour.name }} ({{ labour.post }}){% endblock %}
+{% block page_subtitle %}Individual Worker Ledger — Attendance (A/P), Daily Pay, Advance &amp; Pay Slip PDF{% endblock %}
+
+{% block content %}
+
+<div class="card">
+  <div class="card-body flex-between">
+    <div class="flex-gap">
+      <a href="{{ url_for('labour_page') }}" class="btn btn-outline btn-sm">← Back to Labour Sheet</a>
+      <span class="badge badge-blue">दैनिक वेतन: {{ labour.daily_rate | inr }} / Day</span>
+      {% if labour.phone %}<span class="text-muted">📞 {{ labour.phone }}</span>{% endif %}
+    </div>
+    <div class="flex-gap">
+      <button type="button" class="btn btn-outline btn-sm" data-open-modal="editWorkerModal">✏ Edit</button>
+      <a href="{{ url_for('labour_slip_pdf', labour_id=labour.id, start=start_date, end=end_date) }}" class="btn btn-pdf btn-sm">⬇ Pay Slip PDF</a>
+      <button type="button" class="btn btn-success btn-sm" data-open-modal="settleModal">+ Advance / Salary Pay</button>
+    </div>
+  </div>
+</div>
+
+<div class="kpi-grid">
+  <div class="kpi-card kpi-blue">
+    <div class="kpi-label">हाजरी (Selected Period)</div>
+    <div class="kpi-value" style="font-size:17px;">P: {{ p_bal.p_days }} | H: {{ p_bal.h_days }} | A: {{ p_bal.a_days }}</div>
+  </div>
+  <div class="kpi-card">
+    <div class="kpi-label">कुल कमाई (Earned - Period)</div>
+    <div class="kpi-value">{{ p_bal.earned | inr }}</div>
+    <div class="kpi-sub">All-Time: {{ all_bal.earned | inr }}</div>
+  </div>
+  <div class="kpi-card kpi-green">
+    <div class="kpi-label">एडवांस + पेमेंट (Paid - Period)</div>
+    <div class="kpi-value">{{ p_bal.total_paid | inr }}</div>
+    <div class="kpi-sub">Daily Adv: {{ p_bal.adv_att | inr }} | Extra: {{ p_bal.extra_paid | inr }}</div>
+  </div>
+  <div class="kpi-card kpi-amber">
+    <div class="kpi-label">कुल बाकी हिसाब (Overall Balance)</div>
+    <div class="kpi-value {% if all_bal.balance > 0 %}text-red{% else %}text-green{% endif %}">{{ all_bal.balance | inr }}</div>
+    <div class="kpi-sub">{% if all_bal.balance > 0 %}Payable to worker{% elif all_bal.balance < 0 %}Extra advance taken{% else %}Settled{% endif %}</div>
+  </div>
+</div>
+
+<!-- Date Filter -->
+<div class="card">
+  <div class="card-body flex-between">
+    <div class="chip-bar">
+      <a href="{{ url_for('labour_detail', labour_id=labour.id, preset='week') }}" class="chip {% if preset == 'week' %}active{% endif %}">This Week</a>
+      <a href="{{ url_for('labour_detail', labour_id=labour.id, preset='month') }}" class="chip {% if preset == 'month' %}active{% endif %}">This Month</a>
+      <a href="{{ url_for('labour_detail', labour_id=labour.id, preset='last_month') }}" class="chip {% if preset == 'last_month' %}active{% endif %}">Last Month</a>
+      <a href="{{ url_for('labour_detail', labour_id=labour.id, preset='all') }}" class="chip {% if preset == 'all' %}active{% endif %}">All Time</a>
+    </div>
+    <form method="GET" class="flex-gap">
+      <input type="date" name="start" value="{{ start_date if preset != 'all' else '' }}" class="form-control form-control-sm" style="width:140px;">
+      <span>to</span>
+      <input type="date" name="end" value="{{ end_date if preset != 'all' else '' }}" class="form-control form-control-sm" style="width:140px;">
+      <button type="submit" class="btn btn-primary btn-sm">Apply</button>
+    </form>
+  </div>
+</div>
+
+<div class="grid-2">
+  <div class="card">
+    <div class="card-header"><h3 class="card-title">📅 Daily Attendance (A/P) &amp; Daily Advance</h3></div>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Date</th><th>Status</th><th class="num-col">Rate</th><th class="num-col">Wage</th><th class="num-col">Advance</th></tr></thead>
+        <tbody>
+          {% for a in att_rows %}
+            <tr>
+              <td><a href="{{ url_for('labour_page', date=a.att_date) }}">{{ a.att_date }}</a></td>
+              <td>
+                {% if a.status == 'P' %}<span class="badge badge-green">Present (P)</span>
+                {% elif a.status == 'H' %}<span class="badge badge-amber">Half (H)</span>
+                {% else %}<span class="badge badge-red">Absent (A)</span>{% endif %}
+              </td>
+              <td class="num-col">{{ a.daily_rate | inr }}</td>
+              <td class="num-col fw-bold">{{ a.wage_earned | inr }}</td>
+              <td class="num-col text-green">{{ a.advance_paid | inr }}</td>
+            </tr>
+          {% else %}
+            <tr><td colspan="5" class="empty-state">No attendance records in this period.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-header">
+      <h3 class="card-title">💵 Extra Advances &amp; Salary Settlements</h3>
+      <button type="button" class="btn btn-success btn-sm" data-open-modal="settleModal">+ Add Payment</button>
+    </div>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Date</th><th>Type / Mode</th><th class="num-col">Amount</th><th></th></tr></thead>
+        <tbody>
+          {% for s in set_rows %}
+            <tr>
+              <td>{{ s.pay_date }}</td>
+              <td><strong>{{ s.pay_type }}</strong> ({{ s.payment_mode }}){% if s.notes %}<br><small class="text-muted">{{ s.notes }}</small>{% endif %}</td>
+              <td class="num-col fw-bold text-green">{{ s.amount | inr }}</td>
+              <td>
+                <form method="POST" action="{{ url_for('labour_settlement_delete', set_id=s.id) }}" onsubmit="return confirm('Delete payment entry?');">
+                  <button type="submit" class="btn btn-danger-outline btn-sm">✕</button>
+                </form>
+              </td>
+            </tr>
+          {% else %}
+            <tr><td colspan="4" class="empty-state">No extra settlements in this period.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<!-- Settle / Advance Modal -->
+<div class="modal-backdrop" id="settleModal">
+  <div class="modal-box">
+    <div class="modal-header">
+      <h3>Record Advance / Salary Paid — {{ labour.name }}</h3>
+      <button type="button" class="modal-close" data-close-modal>×</button>
+    </div>
+    <form method="POST" action="{{ url_for('labour_settle', labour_id=labour.id) }}" class="modal-body">
+      <div class="form-grid">
+        <div class="form-group"><label>Date</label><input type="date" name="pay_date" value="{{ today_iso }}" required class="form-control"></div>
+        <div class="form-group"><label>Amount (₹) *</label><input type="number" name="amount" value="{{ all_bal.balance if all_bal.balance > 0 else '' }}" min="1" step="10" required class="form-control"></div>
+        <div class="form-group"><label>Type</label><select name="pay_type" class="form-control"><option>Salary Paid</option><option>Advance</option><option>Bonus</option></select></div>
+        <div class="form-group"><label>Mode</label><select name="payment_mode" class="form-control"><option>Cash</option><option>UPI</option><option>Bank Transfer</option></select></div>
+      </div>
+      <div class="form-group mt-12"><label>Notes</label><input type="text" name="notes" class="form-control" placeholder="Optional"></div>
+      <div class="flex-between mt-18">
+        <button type="button" class="btn btn-outline" data-close-modal>Cancel</button>
+        <button type="submit" class="btn btn-success">✓ Save Payment</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- Edit Worker Modal -->
+<div class="modal-backdrop" id="editWorkerModal">
+  <div class="modal-box">
+    <div class="modal-header">
+      <h3>Edit Worker Details</h3>
+      <button type="button" class="modal-close" data-close-modal>×</button>
+    </div>
+    <form method="POST" action="{{ url_for('labour_edit', labour_id=labour.id) }}" class="modal-body">
+      <div class="form-grid">
+        <div class="form-group"><label>नाम (Name) *</label><input type="text" name="name" value="{{ labour.name }}" required class="form-control"></div>
+        <div class="form-group"><label>पद (Post) *</label><input type="text" name="post" value="{{ labour.post }}" required class="form-control"></div>
+        <div class="form-group"><label>दैनिक वेतन (Daily Rate ₹)</label><input type="number" name="daily_rate" value="{{ labour.daily_rate }}" step="10" required class="form-control"></div>
+        <div class="form-group"><label>Phone</label><input type="text" name="phone" value="{{ labour.phone }}" class="form-control"></div>
+        <div class="form-group">
+          <label>Status</label>
+          <select name="is_active" class="form-control">
+            <option value="1" {% if labour.is_active %}selected{% endif %}>Active</option>
+            <option value="0" {% if not labour.is_active %}selected{% endif %}>Inactive (Left Work)</option>
+          </select>
+        </div>
+      </div>
+      <div class="flex-between mt-18">
+        <button type="button" class="btn btn-outline" data-close-modal>Cancel</button>
+        <button type="submit" class="btn btn-primary">Save Changes</button>
+      </div>
+    </form>
+  </div>
+</div>
+{% endblock %}

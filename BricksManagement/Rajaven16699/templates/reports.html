@@ -1,0 +1,235 @@
+{% extends "base.html" %}
+{% block title %}Reports (PDF & Excel){% endblock %}
+{% block page_title %}विस्तृत रिपोर्ट्स (Detailed Reports — PDF &amp; Excel){% endblock %}
+{% block page_subtitle %}सभी 4 हिसाब की तारीख के अनुसार रिपोर्ट देखें और 1 क्लिक में PDF या Excel डाउनलोड करें{% endblock %}
+
+{% block content %}
+{% set pt = data.plant_tot %}
+{% set lt = data.lab_tot %}
+{% set tt = data.tr_tot %}
+{% set ov = data.overall %}
+
+<!-- Date Range & Complete Exports -->
+<div class="card">
+  <div class="card-body">
+    <div class="flex-between mb-14">
+      <div class="chip-bar">
+        <a href="{{ url_for('reports_page', preset='today', tab=tab) }}" class="chip {% if preset == 'today' %}active{% endif %}">Today</a>
+        <a href="{{ url_for('reports_page', preset='week', tab=tab) }}" class="chip {% if preset == 'week' %}active{% endif %}">This Week</a>
+        <a href="{{ url_for('reports_page', preset='month', tab=tab) }}" class="chip {% if preset == 'month' %}active{% endif %}">This Month</a>
+        <a href="{{ url_for('reports_page', preset='last_month', tab=tab) }}" class="chip {% if preset == 'last_month' %}active{% endif %}">Last Month</a>
+        <a href="{{ url_for('reports_page', preset='all', tab=tab) }}" class="chip {% if preset == 'all' %}active{% endif %}">All Time</a>
+      </div>
+
+      <form method="GET" action="{{ url_for('reports_page') }}" class="flex-gap">
+        <input type="hidden" name="tab" value="{{ tab }}">
+        <input type="date" name="start" value="{{ start_date if preset != 'all' else '' }}" class="form-control form-control-sm" style="width:140px;">
+        <span>to</span>
+        <input type="date" name="end" value="{{ end_date if preset != 'all' else '' }}" class="form-control form-control-sm" style="width:140px;">
+        <button type="submit" class="btn btn-primary btn-sm">Show Report</button>
+      </form>
+    </div>
+
+    <div class="flex-between" style="padding-top:10px; border-top:1px solid var(--border);">
+      <span class="text-muted" style="font-size:12.5px;">
+        Period: <strong>{% if preset == 'all' %}All Time{% else %}{{ start_date }} to {{ end_date }}{% endif %}</strong>
+      </span>
+      <div class="flex-gap">
+        <a href="{{ url_for('export_report', report_type='full', fmt='excel', start=start_date, end=end_date, preset=preset) }}" class="btn btn-excel btn-sm">⬇ Complete All-in-One Excel (5 Sheets)</a>
+        <a href="{{ url_for('export_report', report_type='full', fmt='pdf', start=start_date, end=end_date, preset=preset) }}" class="btn btn-pdf btn-sm">⬇ Complete Summary PDF</a>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Clickable Tabs for All 4 Client Accounts -->
+<div class="tab-bar">
+  <a href="{{ url_for('reports_page', start=start_date, end=end_date, preset=preset, tab='summary') }}" class="tab-btn {% if tab == 'summary' %}active{% endif %}">📊 Overall Summary</a>
+  <a href="{{ url_for('reports_page', start=start_date, end=end_date, preset=preset, tab='plant') }}" class="tab-btn {% if tab == 'plant' %}active{% endif %}">① ईंट प्लान्ट ({{ data.plant_rows | length }})</a>
+  <a href="{{ url_for('reports_page', start=start_date, end=end_date, preset=preset, tab='labour') }}" class="tab-btn {% if tab == 'labour' %}active{% endif %}">② लेबर हिसाब ({{ data.labour_report | length }})</a>
+  <a href="{{ url_for('reports_page', start=start_date, end=end_date, preset=preset, tab='daily') }}" class="tab-btn {% if tab == 'daily' %}active{% endif %}">③ डेली खर्चा ({{ data.daily_rows | length }})</a>
+  <a href="{{ url_for('reports_page', start=start_date, end=end_date, preset=preset, tab='transport') }}" class="tab-btn {% if tab == 'transport' %}active{% endif %}">④ वाहन ट्रांसपोर्ट ({{ data.tr_rows | length }})</a>
+</div>
+
+{% if tab == 'summary' %}
+  <div class="kpi-grid">
+    <div class="kpi-card kpi-blue">
+      <div class="kpi-label">शेष ईंट स्टाक (Current Stock)</div>
+      <div class="kpi-value">{{ data.current_stock | num }} ईंट</div>
+      <div class="kpi-sub">Made: {{ pt.bricks_made | num }} | Sold: {{ pt.bricks_sold | num }}</div>
+    </div>
+    <div class="kpi-card kpi-green">
+      <div class="kpi-label">कुल आमदनी (Sales + Bhada)</div>
+      <div class="kpi-value">{{ ov.total_income | inr }}</div>
+      <div class="kpi-sub">Brick Sale: {{ pt.sale_amount | inr }} | Bhada: {{ tt.bhada | inr }}</div>
+    </div>
+    <div class="kpi-card kpi-red">
+      <div class="kpi-label">कुल खर्चा (All 4 Accounts)</div>
+      <div class="kpi-value">{{ ov.total_expense | inr }}</div>
+      <div class="kpi-sub">Plant + Labour + Daily + Diesel</div>
+    </div>
+    <div class="kpi-card {% if ov.net_summary >= 0 %}kpi-green{% else %}kpi-amber{% endif %}">
+      <div class="kpi-label">नेट हिसाब (Net Summary)</div>
+      <div class="kpi-value {% if ov.net_summary >= 0 %}text-green{% else %}text-red{% endif %}">{{ ov.net_summary | inr }}</div>
+      <div class="kpi-sub">Transport Saving: <strong>{{ tt.net | inr }}</strong></div>
+    </div>
+  </div>
+
+  <div class="grid-2">
+    <div class="card">
+      <div class="card-header"><h3 class="card-title">① ईंट प्लान्ट + ④ ट्रांसपोर्ट सार</h3></div>
+      <div class="table-wrap">
+        <table>
+          <tbody>
+            <tr><td>① ईंट पथा (Bricks Made)</td><td class="num-col fw-bold">{{ pt.bricks_made | num }}</td></tr>
+            <tr><td>① ईंट बिका (Bricks Sold)</td><td class="num-col fw-bold">{{ pt.bricks_sold | num }}</td></tr>
+            <tr><td>① वर्तमान शेष स्टाक (Remaining Stock)</td><td class="num-col fw-bold text-brand">{{ data.current_stock | num }}</td></tr>
+            <tr><td>① पाथने का लेवर चार्ज</td><td class="num-col">{{ pt.labour_charge | inr }}</td></tr>
+            <tr><td>① भस्सी / राखड़ खर्च</td><td class="num-col">{{ pt.rakhad_cost | inr }}</td></tr>
+            <tr><td>① सिमेंट बोरी उपयोग (Bags / Cost)</td><td class="num-col">{{ pt.cement_bags | num }} bags ({{ pt.cement_cost | inr }})</td></tr>
+            <tr><td>① अन्य प्लान्ट खर्चा</td><td class="num-col">{{ pt.other_expense | inr }}</td></tr>
+            <tr><td>④ वाहन कुल भाडा (Bhada)</td><td class="num-col text-green fw-bold">{{ tt.bhada | inr }}</td></tr>
+            <tr><td>④ वाहन डिजल / खर्च</td><td class="num-col text-red">{{ tt.diesel | inr }}</td></tr>
+            <tr style="background:var(--brand-soft);"><td class="fw-bold">④ वाहन शुद्ध बचत (Net Transport)</td><td class="num-col fw-bold text-green">{{ tt.net | inr }}</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-header"><h3 class="card-title">② लेबर हिसाब + ③ डेली खर्चा सार</h3></div>
+      <div class="table-wrap">
+        <table>
+          <tbody>
+            <tr><td>② कुल लेबर हाजरी (Present Days)</td><td class="num-col fw-bold text-green">{{ lt.p_days }} P / {{ lt.h_days }} H / {{ lt.a_days }} A</td></tr>
+            <tr><td>② लेबर कुल वेतन कमाई (Earned)</td><td class="num-col fw-bold">{{ lt.earned | inr }}</td></tr>
+            <tr><td>② लेबर कुल एडवांस / पेमेंट (Paid)</td><td class="num-col text-green">{{ lt.total_paid | inr }}</td></tr>
+            <tr><td>② लेबर बाकी हिसाब (Balance Due)</td><td class="num-col fw-bold text-red">{{ lt.balance | inr }}</td></tr>
+            <tr><td>③ डेली खर्चा कुल रकम (Daily Expenses)</td><td class="num-col fw-bold text-red">{{ data.daily_tot | inr }}</td></tr>
+            <tr style="background:var(--brand-soft);"><td class="fw-bold">कुल आमदनी (Brick Sales + Bhada)</td><td class="num-col fw-bold text-green">{{ ov.total_income | inr }}</td></tr>
+            <tr style="background:var(--brand-soft);"><td class="fw-bold">कुल खर्च (Plant + Labour + Daily + Diesel)</td><td class="num-col fw-bold text-red">{{ ov.total_expense | inr }}</td></tr>
+            <tr style="background:var(--brand-soft);"><td class="fw-bold">नेट बैलेंस (Net Balance)</td><td class="num-col fw-bold">{{ ov.net_summary | inr }}</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+{% elif tab == 'plant' %}
+  <div class="card">
+    <div class="card-header">
+      <h3 class="card-title">① ईंट प्लान्ट का हिसाब रिपोर्ट</h3>
+      <div class="flex-gap">
+        <a href="{{ url_for('export_report', report_type='plant', fmt='pdf', start=start_date, end=end_date, preset=preset) }}" class="btn btn-pdf btn-sm">⬇ PDF</a>
+        <a href="{{ url_for('export_report', report_type='plant', fmt='excel', start=start_date, end=end_date, preset=preset) }}" class="btn btn-excel btn-sm">⬇ Excel</a>
+      </div>
+    </div>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Date</th><th class="num-col">ईंट पथा</th><th class="num-col">लेवर चार्ज</th><th class="num-col">भस्सी/राखड़</th><th class="num-col">ईंट बिका</th><th class="num-col">सिमेंट बोरी</th><th class="num-col">अन्य खर्चा</th><th class="num-col">शेष स्टाक</th></tr></thead>
+        <tbody>
+          {% for r in data.plant_rows %}
+            <tr>
+              <td>{{ r.entry_date }}</td>
+              <td class="num-col fw-bold text-green">{{ r.bricks_made | num }}</td>
+              <td class="num-col">{{ r.labour_charge | inr }}</td>
+              <td class="num-col">{{ r.rakhad_cost | inr }}</td>
+              <td class="num-col fw-bold text-red">{{ r.bricks_sold | num }}</td>
+              <td class="num-col">{{ r.cement_bags | num }}</td>
+              <td class="num-col">{{ r.other_expense | inr }}</td>
+              <td class="num-col fw-bold text-brand">{{ r.remaining_stock | num }}</td>
+            </tr>
+          {% else %}
+            <tr><td colspan="8" class="empty-state">No plant records in this period.</td></tr>
+          {% endfor %}
+        </tbody>
+        <tfoot><tr><td>TOTAL</td><td class="num-col">{{ pt.bricks_made | num }}</td><td class="num-col">{{ pt.labour_charge | inr }}</td><td class="num-col">{{ pt.rakhad_cost | inr }}</td><td class="num-col">{{ pt.bricks_sold | num }}</td><td class="num-col">{{ pt.cement_bags | num }}</td><td class="num-col">{{ pt.other_expense | inr }}</td><td class="num-col">{{ data.current_stock | num }}</td></tr></tfoot>
+      </table>
+    </div>
+  </div>
+
+{% elif tab == 'labour' %}
+  <div class="card">
+    <div class="card-header">
+      <h3 class="card-title">② लेबर हिसाब रिपोर्ट (A/P, वेतन व एडवांस)</h3>
+      <div class="flex-gap">
+        <a href="{{ url_for('export_report', report_type='labour_summary', fmt='pdf', start=start_date, end=end_date, preset=preset) }}" class="btn btn-pdf btn-sm">⬇ PDF</a>
+        <a href="{{ url_for('export_report', report_type='labour_summary', fmt='excel', start=start_date, end=end_date, preset=preset) }}" class="btn btn-excel btn-sm">⬇ Excel</a>
+      </div>
+    </div>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Sr.</th><th>नाम (Name)</th><th>पद (Post)</th><th class="num-col">Rate</th><th class="num-col">P</th><th class="num-col">H</th><th class="num-col">A</th><th class="num-col">Earned</th><th class="num-col">Advance/Paid</th><th class="num-col">Balance</th><th>Slip</th></tr></thead>
+        <tbody>
+          {% for x in data.labour_report %}
+            <tr class="clickable-row" data-href="{{ url_for('labour_detail', labour_id=x.labour.id, start=start_date, end=end_date) }}">
+              <td>{{ x.sr_no }}</td>
+              <td class="fw-bold">{{ x.labour.name }}</td>
+              <td>{{ x.labour.post }}</td>
+              <td class="num-col">{{ x.labour.daily_rate | inr }}</td>
+              <td class="num-col text-green fw-bold">{{ x.bal.p_days }}</td>
+              <td class="num-col text-amber fw-bold">{{ x.bal.h_days }}</td>
+              <td class="num-col text-red">{{ x.bal.a_days }}</td>
+              <td class="num-col fw-bold">{{ x.bal.earned | inr }}</td>
+              <td class="num-col text-green">{{ x.bal.total_paid | inr }}</td>
+              <td class="num-col fw-bold {% if x.bal.balance > 0 %}text-red{% else %}text-green{% endif %}">{{ x.bal.balance | inr }}</td>
+              <td><a href="{{ url_for('labour_slip_pdf', labour_id=x.labour.id, start=start_date, end=end_date) }}" class="btn btn-pdf btn-sm">PDF</a></td>
+            </tr>
+          {% else %}
+            <tr><td colspan="11" class="empty-state">No labour data in this period.</td></tr>
+          {% endfor %}
+        </tbody>
+        <tfoot><tr><td colspan="4">TOTAL</td><td class="num-col">{{ lt.p_days }}</td><td class="num-col">{{ lt.h_days }}</td><td class="num-col">{{ lt.a_days }}</td><td class="num-col">{{ lt.earned | inr }}</td><td class="num-col text-green">{{ lt.total_paid | inr }}</td><td class="num-col text-red">{{ lt.balance | inr }}</td><td></td></tr></tfoot>
+      </table>
+    </div>
+  </div>
+
+{% elif tab == 'daily' %}
+  <div class="card">
+    <div class="card-header">
+      <h3 class="card-title">③ डेली खर्चा रिपोर्ट</h3>
+      <div class="flex-gap">
+        <a href="{{ url_for('export_report', report_type='daily_expense', fmt='pdf', start=start_date, end=end_date, preset=preset) }}" class="btn btn-pdf btn-sm">⬇ PDF</a>
+        <a href="{{ url_for('export_report', report_type='daily_expense', fmt='excel', start=start_date, end=end_date, preset=preset) }}" class="btn btn-excel btn-sm">⬇ Excel</a>
+      </div>
+    </div>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>तारीख (Date)</th><th>विवरण (Item)</th><th>Mode</th><th>Notes</th><th class="num-col">रकम (Amount)</th></tr></thead>
+        <tbody>
+          {% for r in data.daily_rows %}
+            <tr><td>{{ r.exp_date }}</td><td class="fw-bold">{{ r.item_detail }}</td><td>{{ r.payment_mode }}</td><td>{{ r.notes or '-' }}</td><td class="num-col fw-bold text-red">{{ r.amount | inr }}</td></tr>
+          {% else %}
+            <tr><td colspan="5" class="empty-state">No daily expenses in this period.</td></tr>
+          {% endfor %}
+        </tbody>
+        <tfoot><tr><td colspan="4">TOTAL</td><td class="num-col text-red">{{ data.daily_tot | inr }}</td></tr></tfoot>
+      </table>
+    </div>
+  </div>
+
+{% else %}
+  <div class="card">
+    <div class="card-header">
+      <h3 class="card-title">④ वाहन एवं गाडी ट्रांसपोर्ट रिपोर्ट</h3>
+      <div class="flex-gap">
+        <a href="{{ url_for('export_report', report_type='transport', fmt='pdf', start=start_date, end=end_date, preset=preset) }}" class="btn btn-pdf btn-sm">⬇ PDF</a>
+        <a href="{{ url_for('export_report', report_type='transport', fmt='excel', start=start_date, end=end_date, preset=preset) }}" class="btn btn-excel btn-sm">⬇ Excel</a>
+      </div>
+    </div>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>तारीख</th><th>गाडी (Vehicle)</th><th>Notes</th><th class="num-col">डिजल/खर्च</th><th class="num-col">भाडा</th><th class="num-col">बचत (Net)</th></tr></thead>
+        <tbody>
+          {% for r in data.tr_rows %}
+            <tr><td>{{ r.trip_date }}</td><td class="fw-bold">{{ r.vehicle_name }}</td><td>{{ r.notes or '-' }}</td><td class="num-col text-red">{{ r.diesel_expense | inr }}</td><td class="num-col text-green">{{ r.bhada_amount | inr }}</td><td class="num-col fw-bold">{{ r.net_saving | inr }}</td></tr>
+          {% else %}
+            <tr><td colspan="6" class="empty-state">No transport trips in this period.</td></tr>
+          {% endfor %}
+        </tbody>
+        <tfoot><tr><td colspan="3">TOTAL ({{ tt.trips }} Trips)</td><td class="num-col text-red">{{ tt.diesel | inr }}</td><td class="num-col text-green">{{ tt.bhada | inr }}</td><td class="num-col">{{ tt.net | inr }}</td></tr></tfoot>
+      </table>
+    </div>
+  </div>
+{% endif %}
+{% endblock %}

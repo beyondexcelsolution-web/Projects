@@ -1,0 +1,220 @@
+{% extends "base.html" %}
+{% block title %}Dashboard — {{ biz.business_name }}{% endblock %}
+{% block page_title %}मुख्य डैशबोर्ड (Main Dashboard){% endblock %}
+{% block page_subtitle %}All 4 Accounts Overview — Click any card to open its dedicated page{% endblock %}
+
+{% block content %}
+
+{% if is_empty %}
+<div class="demo-banner">
+  <div>
+    <h3 style="margin:0 0 3px; color:var(--brand); font-size:15px;">👋 Welcome to {{ biz.business_name }}!</h3>
+    <div style="font-size:13px;">Database is clean and ready. Start entering real data on any of the 4 pages, or load sample demo data to test everything first.</div>
+  </div>
+  <form method="POST" action="{{ url_for('load_demo') }}">
+    <button type="submit" class="btn btn-primary">✨ Load Sample Demo Data</button>
+  </form>
+</div>
+{% endif %}
+
+<!-- Quick 1-Click Navigation to All 4 Client Pages + Reports + Backup -->
+{% if not is_empty %}
+<div class="flex-between mb-14" style="background:var(--bg-header); border:1px solid var(--border); border-radius:8px; padding:7px 12px;">
+  <span style="font-size:12.5px; color:var(--text-muted);">Want to start entering real client data with a clean slate?</span>
+  <form method="POST" action="{{ url_for('backup_clear_all') }}" onsubmit="return confirm('Remove all dummy / existing data and start fresh from 0? A safety backup will be saved automatically.');">
+    <button type="submit" class="btn btn-danger-outline btn-sm">🗑 Dummy Data Hatayein (Fresh Start)</button>
+  </form>
+</div>
+{% endif %}
+<div class="quick-grid">
+  <a href="{{ url_for('plant_page') }}" class="quick-tile">
+    <span class="quick-icon">🧱</span>
+    <div>
+      <div>1. ईंट प्लान्ट हिसाब</div>
+      <small class="text-muted">पथा, बिका, शेष स्टाक</small>
+    </div>
+  </a>
+  <a href="{{ url_for('labour_page') }}" class="quick-tile">
+    <span class="quick-icon">👷</span>
+    <div>
+      <div>2. लेबर हिसाब (A/P)</div>
+      <small class="text-muted">हाजरी, वेतन, एडवांस</small>
+    </div>
+  </a>
+  <a href="{{ url_for('daily_expense_page') }}" class="quick-tile">
+    <span class="quick-icon">💸</span>
+    <div>
+      <div>3. डेली खर्चा हिसाब</div>
+      <small class="text-muted">रोजाना डिजल व खर्च</small>
+    </div>
+  </a>
+  <a href="{{ url_for('transport_page') }}" class="quick-tile">
+    <span class="quick-icon">🚚</span>
+    <div>
+      <div>4. वाहन ट्रांसपोर्ट</div>
+      <small class="text-muted">गाडी, डिजल व भाडा</small>
+    </div>
+  </a>
+  <a href="{{ url_for('reports_page') }}" class="quick-tile">
+    <span class="quick-icon">📊</span>
+    <div>
+      <div>Reports (PDF/Excel)</div>
+      <small class="text-muted">सभी हिसाब की रिपोर्ट</small>
+    </div>
+  </a>
+  <a href="{{ url_for('backup_page') }}" class="quick-tile">
+    <span class="quick-icon">💾</span>
+    <div>
+      <div>Local DB Backup</div>
+      <small class="text-muted">SQLite बैकअप / रिस्टोर</small>
+    </div>
+  </a>
+</div>
+
+<!-- Clickable KPI Cards for the 4 Client Modules -->
+<div class="kpi-grid">
+  <a href="{{ url_for('plant_page') }}" class="kpi-card kpi-blue">
+    <div class="kpi-label"><span>① शेष ईंट स्टाक (Remaining Stock)</span><span class="kpi-arrow">Open →</span></div>
+    <div class="kpi-value">{{ current_stock | num }} <span style="font-size:12px; font-weight:600; color:var(--text-muted);">ईंट</span></div>
+    <div class="kpi-sub">Month Made: <strong>{{ plant_tot.bricks_made | num }}</strong> | Sold: <strong>{{ plant_tot.bricks_sold | num }}</strong></div>
+  </a>
+
+  <a href="{{ url_for('plant_page') }}" class="kpi-card">
+    <div class="kpi-label"><span>① प्लान्ट खर्च &amp; सिमेंट (Month)</span><span class="kpi-arrow">Open →</span></div>
+    <div class="kpi-value">{{ plant_tot.total_plant_cost | inr }}</div>
+    <div class="kpi-sub">Cement: <strong>{{ plant_tot.cement_bags | num }} bags</strong> | Rakhad: <strong>{{ plant_tot.rakhad_cost | inr }}</strong></div>
+  </a>
+
+  <a href="{{ url_for('labour_page') }}" class="kpi-card kpi-green">
+    <div class="kpi-label"><span>② आज की लेबर हाजरी (A/P)</span><span class="kpi-arrow">Mark →</span></div>
+    <div class="kpi-value">{{ (today_att.p_cnt or 0) + (today_att.h_cnt or 0) }} / {{ active_labours }}</div>
+    <div class="kpi-sub">P: <strong>{{ today_att.p_cnt or 0 }}</strong> | A: <strong>{{ today_att.a_cnt or 0 }}</strong> | Due: <strong>{{ total_labour_due | inr }}</strong></div>
+  </a>
+
+  <a href="{{ url_for('daily_expense_page') }}" class="kpi-card kpi-red">
+    <div class="kpi-label"><span>③ डेली खर्चा (Month)</span><span class="kpi-arrow">Open →</span></div>
+    <div class="kpi-value">{{ month_daily_exp | inr }}</div>
+    <div class="kpi-sub">Today's Expense: <strong>{{ today_daily_exp | inr }}</strong></div>
+  </a>
+
+  <a href="{{ url_for('transport_page') }}" class="kpi-card kpi-amber">
+    <div class="kpi-label"><span>④ वाहन ट्रांसपोर्ट बचत (Month)</span><span class="kpi-arrow">Open →</span></div>
+    <div class="kpi-value">{{ tr_month.net | inr }}</div>
+    <div class="kpi-sub">Bhada: <strong>{{ tr_month.bhada | inr }}</strong> − Diesel: <strong>{{ tr_month.diesel | inr }}</strong></div>
+  </a>
+</div>
+
+<!-- 2x2 Summary Tables of Recent Entries -->
+<div class="grid-2">
+  <!-- Recent Plant Entries -->
+  <div class="card">
+    <div class="card-header">
+      <h3 class="card-title">① ईंट प्लान्ट — Recent Entries</h3>
+      <div class="flex-gap">
+        <a href="{{ url_for('export_report', report_type='plant', fmt='pdf') }}" class="btn btn-pdf btn-sm">PDF</a>
+        <a href="{{ url_for('plant_page') }}" class="btn btn-outline btn-sm">View All</a>
+      </div>
+    </div>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Date</th>
+            <th class="num-col">ईंट पथा</th>
+            <th class="num-col">ईंट बिका</th>
+            <th class="num-col">सिमेंट बोरी</th>
+            <th class="num-col">शेष स्टाक</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for r in recent_plant %}
+            <tr class="clickable-row" data-href="{{ url_for('plant_page') }}">
+              <td>{{ r.entry_date }}</td>
+              <td class="num-col text-green fw-bold">+{{ r.bricks_made | num }}</td>
+              <td class="num-col text-red fw-bold">-{{ r.bricks_sold | num }}</td>
+              <td class="num-col">{{ r.cement_bags | num }}</td>
+              <td class="num-col fw-bold text-brand">{{ r.remaining_stock | num }}</td>
+            </tr>
+          {% else %}
+            <tr><td colspan="5" class="empty-state">No plant entries yet. <a href="{{ url_for('plant_page') }}">Add first entry →</a></td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- Recent Transport Entries -->
+  <div class="card">
+    <div class="card-header">
+      <h3 class="card-title">④ वाहन एवं गाडी ट्रांसपोर्ट — Recent Trips</h3>
+      <div class="flex-gap">
+        <a href="{{ url_for('export_report', report_type='transport', fmt='pdf') }}" class="btn btn-pdf btn-sm">PDF</a>
+        <a href="{{ url_for('transport_page') }}" class="btn btn-outline btn-sm">View All</a>
+      </div>
+    </div>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Date</th>
+            <th>गाडी (Vehicle)</th>
+            <th class="num-col">डिजल/खर्च</th>
+            <th class="num-col">भाडा</th>
+            <th class="num-col">बचत</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for t in recent_trips %}
+            <tr class="clickable-row" data-href="{{ url_for('transport_page') }}">
+              <td>{{ t.trip_date }}</td>
+              <td class="fw-bold">{{ t.vehicle_name }}</td>
+              <td class="num-col text-red">{{ t.diesel_expense | inr }}</td>
+              <td class="num-col text-green">{{ t.bhada_amount | inr }}</td>
+              <td class="num-col fw-bold {% if t.net_saving >= 0 %}text-green{% else %}text-red{% endif %}">{{ t.net_saving | inr }}</td>
+            </tr>
+          {% else %}
+            <tr><td colspan="5" class="empty-state">No transport entries yet. <a href="{{ url_for('transport_page') }}">Add first trip →</a></td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<!-- Recent Daily Expenses -->
+<div class="card">
+  <div class="card-header">
+    <h3 class="card-title">③ डेली खर्चा हिसाब — Recent Daily Expenses</h3>
+    <div class="flex-gap">
+      <a href="{{ url_for('export_report', report_type='daily_expense', fmt='pdf') }}" class="btn btn-pdf btn-sm">PDF</a>
+      <a href="{{ url_for('daily_expense_page') }}" class="btn btn-outline btn-sm">View All</a>
+    </div>
+  </div>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>तारीख (Date)</th>
+          <th>विवरण (Expense Detail)</th>
+          <th>Payment Mode</th>
+          <th>Notes</th>
+          <th class="num-col">रकम (Amount)</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for e in recent_daily_exp %}
+          <tr class="clickable-row" data-href="{{ url_for('daily_expense_page') }}">
+            <td>{{ e.exp_date }}</td>
+            <td class="fw-bold">{{ e.item_detail }}</td>
+            <td><span class="badge badge-gray">{{ e.payment_mode }}</span></td>
+            <td class="text-muted">{{ e.notes or '-' }}</td>
+            <td class="num-col fw-bold text-red">{{ e.amount | inr }}</td>
+          </tr>
+        {% else %}
+          <tr><td colspan="5" class="empty-state">No daily expenses yet. <a href="{{ url_for('daily_expense_page') }}">Add first expense →</a></td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

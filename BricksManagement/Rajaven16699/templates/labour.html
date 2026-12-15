@@ -1,0 +1,235 @@
+{% extends "base.html" %}
+{% block title %}2. लेबर का हिसाब (A/P & Daily Pay){% endblock %}
+{% block page_title %}② लेबर का हिसाब (Labour Attendance A/P, Daily Pay &amp; Advance){% endblock %}
+{% block page_subtitle %}40+ लोगों की एक साथ एंट्री — नाम, पद, एडवांस, A/P हाजरी और दैनिक वेतन हिसाब{% endblock %}
+
+{% block content %}
+
+<!-- Date Bar & Exports -->
+<div class="card">
+  <div class="card-body flex-between">
+    <div class="flex-gap">
+      <a href="{{ url_for('labour_page', date=prev_date) }}" class="btn btn-outline btn-sm">← Prev Day</a>
+      <form method="GET" action="{{ url_for('labour_page') }}" class="flex-gap">
+        <input type="date" name="date" value="{{ att_date }}" class="form-control form-control-sm" style="width:155px;" onchange="this.form.submit()">
+      </form>
+      <a href="{{ url_for('labour_page', date=next_date) }}" class="btn btn-outline btn-sm">Next Day →</a>
+      <a href="{{ url_for('labour_page', date=today_iso) }}" class="btn btn-soft btn-sm">Today</a>
+      {% if is_saved_day %}
+        <span class="badge badge-green">✓ Saved ({{ nice_date }})</span>
+      {% else %}
+        <span class="badge badge-amber">Not Saved Yet</span>
+      {% endif %}
+    </div>
+
+    <div class="flex-gap">
+      <a href="{{ url_for('export_report', report_type='labour_day', fmt='pdf', date=att_date) }}" class="btn btn-pdf btn-sm">⬇ Day PDF</a>
+      <a href="{{ url_for('export_report', report_type='labour_day', fmt='excel', date=att_date) }}" class="btn btn-excel btn-sm">⬇ Day Excel</a>
+      <a href="{{ url_for('export_report', report_type='labour_summary', fmt='pdf', preset='month') }}" class="btn btn-outline btn-sm">Monthly PDF</a>
+    </div>
+  </div>
+</div>
+
+<!-- Live Daily KPI Strip -->
+<div class="kpi-grid" style="grid-template-columns: repeat(auto-fit, minmax(135px, 1fr));">
+  <div class="kpi-card kpi-blue" style="padding:8px 11px;">
+    <div class="kpi-label">Total Workers</div>
+    <div class="kpi-value" style="font-size:18px;">{{ rows | length }}</div>
+  </div>
+  <div class="kpi-card kpi-green" style="padding:8px 11px;">
+    <div class="kpi-label">Present (P)</div>
+    <div class="kpi-value" id="sumP" style="font-size:18px;">{{ totals.p }}</div>
+  </div>
+  <div class="kpi-card kpi-amber" style="padding:8px 11px;">
+    <div class="kpi-label">Half Day (H)</div>
+    <div class="kpi-value" id="sumH" style="font-size:18px;">{{ totals.h }}</div>
+  </div>
+  <div class="kpi-card kpi-red" style="padding:8px 11px;">
+    <div class="kpi-label">Absent (A)</div>
+    <div class="kpi-value" id="sumA" style="font-size:18px;">{{ totals.a }}</div>
+  </div>
+  <div class="kpi-card" style="padding:8px 11px;">
+    <div class="kpi-label">आज का वेतन (Wage)</div>
+    <div class="kpi-value" id="sumWage" style="font-size:18px;">{{ totals.wage | inr }}</div>
+  </div>
+  <div class="kpi-card kpi-amber" style="padding:8px 11px;">
+    <div class="kpi-label">आज का एडवांस</div>
+    <div class="kpi-value" id="sumAdv" style="font-size:18px;">{{ totals.advance | inr }}</div>
+  </div>
+  <div class="kpi-card kpi-red" style="padding:8px 11px;">
+    <div class="kpi-label">कुल बाकी (All Due)</div>
+    <div class="kpi-value" style="font-size:18px;">{{ total_all_due | inr }}</div>
+  </div>
+</div>
+
+<!-- 40+ Workers Attendance & Advance Form -->
+<form method="POST" action="{{ url_for('labour_page', date=att_date) }}">
+  <input type="hidden" name="date" value="{{ att_date }}">
+  <div class="card">
+    <div class="card-header">
+      <div class="flex-gap">
+        <h3 class="card-title">👷 लेबर शीट — {{ nice_date }}</h3>
+        <input type="text" class="form-control form-control-sm" style="width:200px;" placeholder="🔍 नाम या पद खोजें..." data-search-table="labourAttTable">
+      </div>
+      <div class="flex-gap">
+        <button type="button" id="markAllPresent" class="btn btn-outline btn-sm">✓ All Present</button>
+        <button type="button" id="markAllAbsent" class="btn btn-danger-outline btn-sm">✕ All Absent</button>
+        <button type="button" class="btn btn-soft btn-sm" data-open-modal="addWorkerModal">+ Add Worker</button>
+        <button type="button" class="btn btn-outline btn-sm" data-open-modal="bulkWorkerModal">+ Bulk Add (40+)</button>
+        <button type="submit" class="btn btn-primary btn-sm">💾 Save All</button>
+      </div>
+    </div>
+
+    <div class="table-wrap" style="max-height: 62vh; overflow-y: auto;">
+      <table id="labourAttTable">
+        <thead style="position: sticky; top: 0; z-index: 5;">
+          <tr>
+            <th style="width:42px;">Sr.</th>
+            <th>नाम (Name)</th>
+            <th>पद (Post)</th>
+            <th>A / P (हाजरी)</th>
+            <th>दैनिक वेतन (₹)</th>
+            <th class="num-col">आज की कमाई</th>
+            <th>एडवांस (Advance ₹)</th>
+            <th class="num-col">कुल बाकी (Balance)</th>
+            <th>लेजर</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for r in rows %}
+            {% set l = r.labour %}
+            <tr data-labour-id="{{ l.id }}">
+              <td class="fw-bold text-muted">{{ r.sr_no }}</td>
+              <td>
+                <input type="hidden" name="labour_id" value="{{ l.id }}">
+                <a href="{{ url_for('labour_detail', labour_id=l.id) }}" class="fw-bold">{{ l.name }}</a>
+                {% if l.phone %}<br><small class="text-muted">📞 {{ l.phone }}</small>{% endif %}
+              </td>
+              <td><span class="badge badge-gray">{{ l.post }}</span></td>
+              <td>
+                <input type="hidden" name="status_{{ l.id }}" value="{{ r.status }}" class="att-status-input">
+                <div class="att-toggle-group">
+                  <button type="button" class="att-btn {% if r.status == 'P' %}active-P{% endif %}" data-status="P" title="Present">P</button>
+                  <button type="button" class="att-btn {% if r.status == 'H' %}active-H{% endif %}" data-status="H" title="Half Day">H</button>
+                  <button type="button" class="att-btn {% if r.status == 'A' %}active-A{% endif %}" data-status="A" title="Absent">A</button>
+                </div>
+              </td>
+              <td>
+                <input type="number" name="rate_{{ l.id }}" value="{{ r.rate }}" min="0" step="10" class="form-control form-control-sm att-rate-input" style="width:82px;">
+              </td>
+              <td class="num-col">
+                <strong class="att-wage-display text-brand" data-val="{{ r.wage }}">{{ r.wage | inr }}</strong>
+              </td>
+              <td>
+                <input type="number" name="advance_{{ l.id }}" value="{{ r.advance }}" min="0" step="10" placeholder="0" class="form-control form-control-sm att-adv-input" style="width:88px;">
+              </td>
+              <td class="num-col">
+                {% if r.bal.balance > 0 %}
+                  <span class="badge badge-red">{{ r.bal.balance | inr }}</span>
+                {% elif r.bal.balance < 0 %}
+                  <span class="badge badge-amber">{{ (-r.bal.balance) | inr }} Adv</span>
+                {% else %}
+                  <span class="badge badge-green">₹0</span>
+                {% endif %}
+              </td>
+              <td>
+                <a href="{{ url_for('labour_detail', labour_id=l.id) }}" class="btn btn-outline btn-sm">Hisab →</a>
+              </td>
+            </tr>
+          {% else %}
+            <tr>
+              <td colspan="9" class="empty-state">
+                No workers added yet! Click <strong>"+ Add Worker"</strong> or <strong>"+ Bulk Add (40+)"</strong> to add your team.
+              </td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+
+    {% if rows %}
+    <div class="card-body flex-between" style="background:var(--bg-header); border-top:1px solid var(--border);">
+      <span class="text-muted" style="font-size:12.5px;">Tip: Click any worker's name or "Hisab →" to see full attendance history, give extra advance/salary, or print Pay Slip PDF.</span>
+      <button type="submit" class="btn btn-primary">💾 सेव करें (Save Attendance &amp; Advance)</button>
+    </div>
+    {% endif %}
+  </div>
+</form>
+
+<!-- Add Single Worker Modal -->
+<div class="modal-backdrop" id="addWorkerModal">
+  <div class="modal-box">
+    <div class="modal-header">
+      <h3>+ नया लेबर जोड़ें (Add Worker)</h3>
+      <button type="button" class="modal-close" data-close-modal>×</button>
+    </div>
+    <form method="POST" action="{{ url_for('labour_add') }}" class="modal-body">
+      <input type="hidden" name="att_date" value="{{ att_date }}">
+      <div class="form-grid">
+        <div class="form-group">
+          <label>नाम (Name) *</label>
+          <input type="text" name="name" required class="form-control" placeholder="उदा. पंकज (Pankaj)">
+        </div>
+        <div class="form-group">
+          <label>पद (Post / Role) *</label>
+          <input type="text" name="post" list="postPresets" required class="form-control" placeholder="उदा. मैनेजर (Manager)">
+          <datalist id="postPresets">
+            <option value="Manager (मैनेजर)">
+            <option value="Machine Operator">
+            <option value="Bricks Pathai">
+            <option value="Mixer Operator">
+            <option value="Loader / Bharai">
+            <option value="Pickup Driver">
+            <option value="Tractor Driver">
+            <option value="Helper">
+            <option value="Stacking / Curing">
+          </datalist>
+        </div>
+        <div class="form-group">
+          <label>दैनिक वेतन (Daily Pay ₹) *</label>
+          <input type="number" name="daily_rate" required value="450" min="0" step="10" class="form-control">
+        </div>
+        <div class="form-group">
+          <label>मोबाइल नंबर (Optional)</label>
+          <input type="text" name="phone" class="form-control" placeholder="Mobile number">
+        </div>
+      </div>
+      <div class="flex-between mt-18">
+        <button type="button" class="btn btn-outline" data-close-modal>Cancel</button>
+        <button type="submit" class="btn btn-primary">Save Worker</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- Bulk Add Workers Modal (For 40+ Workers in Seconds!) -->
+<div class="modal-backdrop" id="bulkWorkerModal">
+  <div class="modal-box">
+    <div class="modal-header">
+      <h3>+ एक साथ 40+ लेबर जोड़ें (Bulk Add Workers)</h3>
+      <button type="button" class="modal-close" data-close-modal>×</button>
+    </div>
+    <form method="POST" action="{{ url_for('labour_bulk_add') }}" class="modal-body">
+      <div class="form-grid">
+        <div class="form-group">
+          <label>Default Post (पद)</label>
+          <input type="text" name="default_post" value="Labour" class="form-control">
+        </div>
+        <div class="form-group">
+          <label>Default Daily Pay (₹)</label>
+          <input type="number" name="default_rate" value="450" step="10" class="form-control">
+        </div>
+      </div>
+      <div class="form-group mt-12">
+        <label>हर लाइन में एक वर्कर लिखें (Format: Name, Post, DailyRate)</label>
+        <textarea name="bulk_lines" rows="8" required class="form-control" placeholder="Pankaj, Manager, 700&#10;Ravi Kumar, Pathai, 500&#10;Sunil, Helper, 400&#10;Mohan"></textarea>
+        <small class="text-muted">Sirf naam bhi likh sakte hain — Post aur Daily Rate upar wale default se lag jayega.</small>
+      </div>
+      <div class="flex-between mt-18">
+        <button type="button" class="btn btn-outline" data-close-modal>Cancel</button>
+        <button type="submit" class="btn btn-primary">+ Add All Workers</button>
+      </div>
+    </form>
+  </div>
+</div>
+{% endblock %}
