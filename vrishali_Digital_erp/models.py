@@ -98,6 +98,30 @@ class MediaMaster(db.Model):
     is_active = db.Column(db.Boolean, default=True)
 
 
+class MediaRecipeItem(db.Model):
+    """Multi-material recipe (BOM) per MediaMaster product: e.g. Eco Vinyl Roll + 5mm Foam Sheet + Gloss Lamination."""
+    __tablename__ = 'media_recipe_items'
+    id = db.Column(db.Integer, primary_key=True)
+    media_id = db.Column(db.Integer, db.ForeignKey('media_masters.id', ondelete='CASCADE'), nullable=False, index=True)
+    stock_item_id = db.Column(db.Integer, db.ForeignKey('stock_items.id'), nullable=False)
+    role_label = db.Column(db.String(60), default='')
+    basis = db.Column(db.String(20), default='per_sqft')  # 'per_sqft' or 'per_qty'
+    qty_per_unit = db.Column(db.Float, default=1.0)
+    waste_percent = db.Column(db.Float, default=0.0)
+    sort_order = db.Column(db.Integer, default=0)
+
+    media = db.relationship(
+        'MediaMaster',
+        backref=db.backref(
+            'recipe_items',
+            cascade='all, delete-orphan',
+            order_by='MediaRecipeItem.sort_order.asc(), MediaRecipeItem.id.asc()'
+        ),
+        lazy=True
+    )
+    stock_item = db.relationship('StockItem', lazy=True)
+
+
 class DigitalSlabRate(db.Model):
     __tablename__ = 'digital_slab_rates'
     id = db.Column(db.Integer, primary_key=True)
@@ -149,6 +173,7 @@ class Order(db.Model):
     sgst = db.Column(db.Float, default=0.0)
     igst = db.Column(db.Float, default=0.0)
     gst_amount = db.Column(db.Float, default=0.0)
+    round_off = db.Column(db.Float, default=0.0)
     grand_total = db.Column(db.Float, default=0.0)
 
     deposit_adjusted = db.Column(db.Float, default=0.0)
@@ -525,6 +550,7 @@ class StockTransaction(db.Model):
     cost_amount = db.Column(db.Float, default=0.0)
     source = db.Column(db.String(40), default='MANUAL')  # MANUAL, PURCHASE, PURCHASE_ROLL_BILL, ORDER_AUTO, INVOICE_CONSUMPTION, WALKIN_RETAIL
     ref_id = db.Column(db.Integer, nullable=True)
+    order_item_id = db.Column(db.Integer, nullable=True)
     ref_no = db.Column(db.String(80), default='')
     consumption_qty = db.Column(db.Float, nullable=True)
     consumption_unit = db.Column(db.String(30), default='')
@@ -687,6 +713,7 @@ class CompanyProfile(db.Model):
     quote_heading = db.Column(db.String(150), default='QUOTATION / BUDGET ESTIMATE')
     quote_validity_days = db.Column(db.Integer, default=15)
     quote_footer = db.Column(db.String(255), default='Thank you for your enquiry.')
+    show_brand_banner = db.Column(db.Boolean, default=True)
     require_login = db.Column(db.Boolean, default=False)
     external_backup_path = db.Column(db.String(255), default='')
     github_repo = db.Column(db.String(200), default='beyondexcelsolution-web/Projects')

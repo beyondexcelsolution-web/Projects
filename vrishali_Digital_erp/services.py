@@ -5,8 +5,8 @@ from flask import session
 from models import (
     db, Customer, Order, FlexOrderItem, DigitalOrderItem, OffsetOrderItem, OtherOrderItem,
     PaymentReceipt, CustomerPayment, PaymentAllocation, CreditWorkEntry,
-    StockItem, StockTransaction, PhysicalRoll, RollMediaMapping, Supplier, Purchase, SupplierPayment,
-    Expense, CompanyProfile, WhatsAppTemplate, AuditLog
+    StockItem, StockTransaction, PhysicalRoll, RollMediaMapping, MediaMaster, MediaRecipeItem,
+    Supplier, Purchase, SupplierPayment, Expense, CompanyProfile, WhatsAppTemplate, AuditLog
 )
 from calculations import (
     D_ZERO, to_dec, round2, round4, f2,
@@ -209,11 +209,31 @@ def get_stock_item_metrics(item: StockItem):
     }
 
 
+def get_stock_item_cost_per_sqft(item: StockItem, metrics: dict = None) -> tuple:
+    """Returns (base_cost_per_sqft, landed_cost_per_sqft_incl_gst) normalized for Roll, Meter Roll & Sheet."""
+    sm = metrics or get_stock_item_metrics(item)
+    base = to_dec(sm.get("weighted_avg_cost") or 0)
+    landed = to_dec(sm.get("landed_cost_incl_gst") or 0)
+    stype = sm.get("stock_type")
+    canon = (sm.get("stock_unit") or "").lower()
+    if stype == "Sheet":
+        area = to_dec(sm.get("area_per_sheet") or 0)
+        if area > D_ZERO:
+            return float(round4(base / area)), float(round4(landed / area))
+    elif stype == "Roll" and canon == "meter":
+        rw_m = to_dec(getattr(item, "roll_width_m", 0) or 0)
+        if rw_m > D_ZERO:
+            factor = rw_m * Decimal("3.28084")
+            return float(round4(base / factor)), float(round4(landed / factor))
+    return float(round4(base)), float(round4(landed))
+
+
 def get_active_stock_rolls_list() -> list:
     """Shared JSON-serializable payload of active StockItems for billing screens (Orders, Quotes, Credit Work)."""
     out = []
     for st in StockItem.query.filter_by(is_active=True).order_by(StockItem.id.desc()).all():
         sm = get_stock_item_metrics(st)
+        sqft_base, sqft_landed = get_stock_item_cost_per_sqft(st, sm)
         out.append({
             "id": st.id,
             "name": st.name,
@@ -222,6 +242,8 @@ def get_active_stock_rolls_list() -> list:
             "balance": sm["balance"],
             "cost": float(sm["weighted_avg_cost"] or 0),
             "landed_cost": float(sm["landed_cost_incl_gst"] or 0),
+            "cost_per_sqft": sqft_base,
+            "landed_per_sqft": sqft_landed,
             "gst_rate": float(sm["gst_rate"] or 0),
             "type": sm["stock_type"],
             "unit": sm["stock_unit"],
@@ -229,6 +251,57 @@ def get_active_stock_rolls_list() -> list:
             "roll_width_m": float(st.roll_width_m or 0),
             "roll_width_ft": float(sm.get("roll_width_ft") or 0),
         })
+    return out
+
+
+def _find_media_master_by_name(media_name: str, category: str = None):
+    """Finds matching MediaMaster by case-insensitive name (preferring exact category if given)."""
+    m_name = (media_name or "").strip()
+    if not m_name:
+        return None
+    if category:
+        med = MediaMaster.query.filter(
+            db.func.lower(MediaMaster.name) == m_name.lower(),
+            MediaMaster.category == category
+        ).order_by(MediaMaster.is_active.desc(), MediaMaster.id.desc()).first()
+        if med:
+            return med
+    return MediaMaster.query.filter(
+        db.func.lower(MediaMaster.name) == m_name.lower()
+    ).order_by(MediaMaster.is_active.desc(), MediaMaster.id.desc()).first()
+
+
+def get_media_recipes_map() -> dict:
+    """Returns {media_name: [recipe_item_dict, ...]} for all active MediaMaster entries with defined recipes."""
+    out = {}
+    for med in MediaMaster.query.filter_by(is_active=True).all():
+        rows = []
+        for r in (med.recipe_items or []):
+            st = r.stock_item
+            if not st or not st.is_active:
+                continue
+            sm = get_stock_item_metrics(st)
+            sqft_base, sqft_landed = get_stock_item_cost_per_sqft(st, sm)
+            rows.append({
+                "stock_item_id": st.id,
+                "stock_name": st.name,
+                "stock_type": sm["stock_type"],
+                "unit": sm["stock_unit"],
+                "role_label": r.role_label or "",
+                "basis": r.basis or "per_sqft",
+                "qty_per_unit": float(r.qty_per_unit or 1.0),
+                "waste_percent": float(r.waste_percent or 0.0),
+                "cost_per_sqft": sqft_base,
+                "landed_per_sqft": sqft_landed,
+                "unit_cost": float(sm["weighted_avg_cost"] or 0),
+                "gst_rate": float(sm["gst_rate"] or 0),
+                "area_per_sheet": float(sm.get("area_per_sheet") or 0),
+                "roll_width_m": float(st.roll_width_m or 0),
+                "roll_width_ft": float(sm.get("roll_width_ft") or 0),
+                "gap": float(st.roll_gap_inches or 0),
+            })
+        if rows:
+            out[med.name] = rows
     return out
 
 
@@ -347,15 +420,20 @@ def _resolve_stock_item_for_flex(fi: FlexOrderItem, co: str):
             return _pick_best_width_roll(token_matches, w_ft, h_ft)
 
         sqft_rolls = [st for st in active_rolls if infer_stock_type(st) == "Roll" and "vinyl" not in (st.name or "").lower()]
+        all_rolls = [st for st in active_rolls if infer_stock_type(st) == "Roll"]
         if len(sqft_rolls) == 1:
             return sqft_rolls[0]
-        if any(k in m_name for k in ("flex", "regular", "hoarding", "banner", "frontlit")) and sqft_rolls:
+        if any(k in m_name for k in ("flex", "regular", "hoarding", "banner", "frontlit", "backlit", "star")) and sqft_rolls:
             normal_rolls = [r for r in sqft_rolls if "normal" in (r.name or "").lower()]
             return _pick_best_width_roll(normal_rolls or sqft_rolls, w_ft, h_ft)
         if ("vinyl" in m_name or "sunboard" in m_name):
             v_rolls = [st for st in active_rolls if "vinyl" in (st.name or "").lower()]
             if v_rolls:
                 return _pick_best_width_roll(v_rolls, w_ft, h_ft)
+        if sqft_rolls:
+            return _pick_best_width_roll(sqft_rolls, w_ft, h_ft)
+        if all_rolls:
+            return _pick_best_width_roll(all_rolls, w_ft, h_ft)
     return None
 
 
@@ -420,8 +498,132 @@ def sync_physical_rolls_remaining(stock_item_id: int):
         pr.remaining_length_m = float(round2(orig_len * (rem_area / area)))
 
 
+def compute_stock_consumption_for_flex(fi: FlexOrderItem, st: StockItem, qty_per_unit=1.0, waste_percent=0.0, basis="per_sqft") -> dict:
+    """Computes native stock deduction & cost metrics for one Flex item + one material (single or combo recipe)."""
+    metrics = get_stock_item_metrics(st)
+    unit_cost = to_dec(metrics["weighted_avg_cost"])
+    gst_pct = to_dec(metrics.get("gst_rate", 18.0))
+    stype = metrics["stock_type"]
+    canon_unit = metrics["stock_unit"]
+    canon_lower = canon_unit.lower()
+    rw_ft = metrics.get("roll_width_ft", 0.0) if stype == "Roll" else 0.0
+    scale = max(Decimal("0.0001"), to_dec(qty_per_unit if qty_per_unit is not None else 1.0))
+    extra_waste_pct = max(D_ZERO, to_dec(waste_percent or 0.0))
+    extra_mult = Decimal("1") + (extra_waste_pct / Decimal("100"))
+
+    if basis == "per_qty":
+        base_qty = to_dec(fi.quantity or 1) * scale
+        deduct_qty = round2(base_qty * extra_mult)
+        consumed_sqft = D_ZERO
+        waste_sqft = D_ZERO
+        cost_amt = round2(deduct_qty * unit_cost)
+        gap_cost_row = round2(base_qty * (extra_waste_pct / Decimal("100")) * unit_cost)
+        gst_amt = round2(cost_amt * gst_pct / Decimal("100"))
+        note_tag = f"{float(deduct_qty):g} {canon_unit}"
+        return {
+            "deduct_qty": deduct_qty,
+            "consumed_sqft": consumed_sqft,
+            "waste_sqft": waste_sqft,
+            "cost_amt": cost_amt,
+            "gst_amt": gst_amt,
+            "gap_cost_row": gap_cost_row,
+            "unit_cost": unit_cost,
+            "canon_unit": canon_unit,
+            "consumption_unit": canon_unit,
+            "note_tag": note_tag,
+        }
+
+    brk = calc_roll_consumption_breakdown(
+        fi.width, fi.height, fi.unit, fi.quantity,
+        roll_gap_inches=(st.roll_gap_inches or 0) if stype == "Roll" else 0,
+        roll_width_ft=rw_ft
+    )
+    base_cons_sqft = brk["total_consumed_sqft"] * scale
+    extra_waste_sqft = round2(base_cons_sqft * (extra_waste_pct / Decimal("100")))
+    consumed_sqft = round2(base_cons_sqft + extra_waste_sqft)
+    roll_waste_sqft = (brk["total_waste_sqft"] * scale) if stype == "Roll" else D_ZERO
+    waste_sqft = round2(roll_waste_sqft + extra_waste_sqft)
+
+    if stype == "Sheet":
+        sheet_area = to_dec(metrics.get("area_per_sheet") or 0)
+        if sheet_area > D_ZERO:
+            deduct_qty = round2(consumed_sqft / sheet_area)
+            gap_cost_row = round2((waste_sqft / sheet_area) * unit_cost)
+        else:
+            deduct_qty = round2(to_dec(fi.quantity or 1) * scale * extra_mult)
+            gap_cost_row = D_ZERO
+    elif stype == "Roll" and canon_lower == "meter":
+        rw_m = to_dec(getattr(st, "roll_width_m", 0) or 1)
+        if rw_m <= D_ZERO:
+            rw_m = Decimal("1")
+        factor = rw_m * Decimal("3.28084")
+        deduct_qty = round2(consumed_sqft / factor)
+        gap_cost_row = round2((waste_sqft / factor) * unit_cost)
+    else:
+        deduct_qty = round2(consumed_sqft)
+        gap_cost_row = round2(waste_sqft * unit_cost)
+
+    cost_amt = round2(deduct_qty * unit_cost)
+    gst_amt = round2(cost_amt * gst_pct / Decimal("100"))
+    waste_note = f", waste/gap {float(round2(waste_sqft)):g} sqft" if waste_sqft > D_ZERO else ""
+    return {
+        "deduct_qty": deduct_qty,
+        "consumed_sqft": consumed_sqft,
+        "waste_sqft": waste_sqft,
+        "cost_amt": cost_amt,
+        "gst_amt": gst_amt,
+        "gap_cost_row": gap_cost_row,
+        "unit_cost": unit_cost,
+        "canon_unit": canon_unit,
+        "consumption_unit": "Sq.ft.",
+        "note_tag": waste_note,
+    }
+
+
+def _resolve_recipe_materials_for_flex(fi: FlexOrderItem, co: str) -> list:
+    """Returns [(StockItem, qty_per_unit, waste_percent, basis), ...] for single or combo MediaMaster products."""
+    med = _find_media_master_by_name(fi.media_name, category="flex")
+    active_recipe = [r for r in (med.recipe_items if med else []) if r.stock_item and r.stock_item.is_active]
+
+    if active_recipe:
+        explicit_st = db.session.get(StockItem, fi.stock_item_id) if getattr(fi, "stock_item_id", None) else None
+        if explicit_st and not explicit_st.is_active:
+            explicit_st = None
+        if not explicit_st:
+            # Prefer explicit RollMediaMapping/best-fit if Roll, else first recipe item
+            explicit_st = _resolve_stock_item_for_flex(fi, co) or active_recipe[0].stock_item
+            if explicit_st:
+                fi.stock_item_id = explicit_st.id
+
+        recipe_ids = [r.stock_item_id for r in active_recipe]
+        out = []
+        seen_ids = set()
+        if explicit_st and explicit_st.id not in recipe_ids:
+            # Operator overrode primary Roll width (e.g. swapped 3ft -> 5ft roll) on this invoice:
+            # substitute explicit_st into slot 0 while keeping Foam Sheet / Lamination items!
+            r0 = active_recipe[0]
+            out.append((explicit_st, r0.qty_per_unit or 1.0, r0.waste_percent or 0.0, r0.basis or "per_sqft"))
+            seen_ids.add(explicit_st.id)
+            for r in active_recipe[1:]:
+                if r.stock_item_id not in seen_ids:
+                    out.append((r.stock_item, r.qty_per_unit or 1.0, r.waste_percent or 0.0, r.basis or "per_sqft"))
+                    seen_ids.add(r.stock_item_id)
+        else:
+            for r in active_recipe:
+                if r.stock_item_id not in seen_ids:
+                    out.append((r.stock_item, r.qty_per_unit or 1.0, r.waste_percent or 0.0, r.basis or "per_sqft"))
+                    seen_ids.add(r.stock_item_id)
+        return out
+
+    st = _resolve_stock_item_for_flex(fi, co)
+    if st:
+        fi.stock_item_id = st.id
+        return [(st, 1.0, 0.0, "per_sqft")]
+    return []
+
+
 def auto_consume_roll_stock(order: Order):
-    """Auto-consumes mapped Flex media rolls (+ roll cutting gap) on order save and computes media_cost & printing_cost."""
+    """Auto-consumes mapped Flex single/combo recipe stock materials on order save and computes media_cost & printing_cost."""
     old_txns = StockTransaction.query.filter(
         StockTransaction.ref_id == order.id,
         StockTransaction.source.in_(["ORDER_AUTO", "WALKIN_RETAIL"])
@@ -447,63 +649,36 @@ def auto_consume_roll_stock(order: Order):
     for fi in flex_items:
         sqft = to_dec(fi.total_sqft)
         total_printed_sqft += sqft
-        st = _resolve_stock_item_for_flex(fi, co)
-        if st:
-            fi.stock_item_id = st.id
+        materials = _resolve_recipe_materials_for_flex(fi, co)
+        if not materials:
+            costing_complete = False
+            continue
+        for st, q_per_u, w_pct, basis_v in materials:
             affected_stock_ids.add(st.id)
-            metrics = get_stock_item_metrics(st)
-            unit_cost = to_dec(metrics["weighted_avg_cost"])
-            gst_pct = to_dec(metrics.get("gst_rate", 18.0))
-            stype = metrics["stock_type"]
-            canon_unit = metrics["stock_unit"].lower()
-            rw_ft = metrics.get("roll_width_ft", 0.0) if stype == "Roll" else 0.0
-            brk = calc_roll_consumption_breakdown(
-                fi.width, fi.height, fi.unit, fi.quantity,
-                roll_gap_inches=(st.roll_gap_inches or 0) if stype == "Roll" else 0,
-                roll_width_ft=rw_ft
+            res = compute_stock_consumption_for_flex(
+                fi, st, qty_per_unit=q_per_u, waste_percent=w_pct, basis=basis_v
             )
-            consumed_sqft = brk["total_consumed_sqft"]
-            waste_sqft = brk["total_waste_sqft"] if stype == "Roll" else D_ZERO
-            if stype == "Sheet":
-                sheet_area = to_dec(metrics.get("area_per_sheet") or 0)
-                deduct_qty = round2(consumed_sqft / sheet_area) if sheet_area > D_ZERO else round2(fi.quantity or 1)
-                gap_cost_row = D_ZERO
-            elif stype == "Roll" and canon_unit == "meter":
-                rw_m = to_dec(getattr(st, "roll_width_m", 0) or 1)
-                if rw_m <= D_ZERO:
-                    rw_m = Decimal("1")
-                deduct_qty = round2(consumed_sqft / (rw_m * Decimal("3.28084")))
-                gap_qty_m = round2(waste_sqft / (rw_m * Decimal("3.28084")))
-                gap_cost_row = round2(gap_qty_m * unit_cost)
-            else:
-                deduct_qty = round2(consumed_sqft)
-                gap_cost_row = round2(waste_sqft * unit_cost)
-
-            cost_amt = round2(deduct_qty * unit_cost)
-            gst_amt_row = round2(cost_amt * gst_pct / Decimal("100"))
-            total_media_cost += cost_amt
-            total_media_gst += gst_amt_row
-            total_gap_cost += gap_cost_row
-
-            waste_note = f", waste/gap {float(round2(waste_sqft)):g} sqft" if waste_sqft > D_ZERO else ""
+            total_media_cost += res["cost_amt"]
+            total_media_gst += res["gst_amt"]
+            total_gap_cost += res["gap_cost_row"]
+            note_extra = f" [{res['note_tag'].lstrip(', ')}]" if res["note_tag"] else ""
             txn = StockTransaction(
                 company_id=st.company_id or co,
                 stock_item_id=st.id,
                 txn_type="OUT",
-                quantity=float(deduct_qty),
-                unit_cost=float(round2(unit_cost)),
-                cost_amount=float(cost_amt),
+                quantity=float(res["deduct_qty"]),
+                unit_cost=float(round2(res["unit_cost"])),
+                cost_amount=float(res["cost_amt"]),
                 source="ORDER_AUTO",
                 ref_id=order.id,
+                order_item_id=fi.id,
                 ref_no=order.job_number,
-                consumption_qty=float(round2(consumed_sqft)),
-                consumption_unit="Sq.ft.",
-                notes=f"Auto stock deduction for {order.job_number} ({fi.media_name} -> {st.name}{waste_note})",
+                consumption_qty=float(round2(res["consumed_sqft"] if res["consumed_sqft"] > D_ZERO else res["deduct_qty"])),
+                consumption_unit=res["consumption_unit"],
+                notes=f"Auto stock deduction for {order.job_number} ({fi.media_name} -> {st.name}{note_extra})",
                 txn_date=order.order_date.date() if order.order_date else date.today()
             )
             db.session.add(txn)
-        else:
-            costing_complete = False
 
     db.session.flush()
     for sid in affected_stock_ids:
@@ -520,6 +695,27 @@ def auto_consume_roll_stock(order: Order):
     order.printing_cost = float(printing_cost)
     order.total_cost = float(total_cost)
     order.costing_complete = costing_complete
+
+
+def refresh_order_costing_if_unlinked(order: Order) -> bool:
+    """If an active order has unlinked Flex items (e.g., created before Stock Roll was added), resolve matching rolls & recompute costing."""
+    if not order or order.payment_status == "CANCELLED" or not order.flex_items:
+        return False
+    needs_sync = (not order.costing_complete) or any(not fi.stock_item_id for fi in order.flex_items)
+    if not needs_sync:
+        return False
+    co = (order.company_id or "CASH").upper()
+    has_match = False
+    for fi in order.flex_items:
+        med = _find_media_master_by_name(fi.media_name, category="flex")
+        if (med and any(r.stock_item and r.stock_item.is_active for r in (med.recipe_items or []))) or _resolve_stock_item_for_flex(fi, co):
+            has_match = True
+            break
+    if not has_match:
+        return False
+    auto_consume_roll_stock(order)
+    db.session.commit()
+    return True
 
 
 # ----------------- CUSTOMER LEDGER & BALANCES -----------------
@@ -1115,6 +1311,24 @@ def get_non_gst_heading() -> str:
     prof = CompanyProfile.query.first()
     val = (getattr(prof, "non_gst_heading", "") or "").strip() if prof else ""
     return val or "ESTIMATE"
+
+
+def get_brand_banner_path(kind: str) -> str:
+    """Returns active custom uploaded brand banner path in data_dir, or bundled Vrishali Digital default image."""
+    import os
+    import sys
+    import glob
+    import trial_manager
+
+    k = "footer" if (kind or "").lower() == "footer" else "header"
+    data_dir = trial_manager.get_data_dir()
+    custom_matches = sorted(glob.glob(os.path.join(data_dir, f"brand_{k}_custom.*")))
+    for p in custom_matches:
+        if os.path.isfile(p):
+            return p
+    base_dir = getattr(sys, "_MEIPASS", os.path.dirname(os.path.abspath(__file__)))
+    default_path = os.path.join(base_dir, "static", "img", f"brand_{k}.jpg")
+    return default_path if os.path.isfile(default_path) else ""
 
 
 GST_REGISTER_HEADERS = [

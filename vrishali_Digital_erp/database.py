@@ -1,7 +1,7 @@
 from sqlalchemy import event, text
 from werkzeug.security import generate_password_hash
 from models import (
-    db, User, CustomerGroup, Customer, Designer, MediaMaster,
+    db, User, CustomerGroup, Customer, Designer, MediaMaster, MediaRecipeItem,
     DigitalSlabRate, OffsetBulkRate, CompanyProfile,
     ExpenseCategory, WhatsAppTemplate, StockItem, RollMediaMapping
 )
@@ -47,6 +47,7 @@ def _safe_add_columns():
         ("orders", "cgst", "FLOAT DEFAULT 0.0"),
         ("orders", "sgst", "FLOAT DEFAULT 0.0"),
         ("orders", "igst", "FLOAT DEFAULT 0.0"),
+        ("orders", "round_off", "FLOAT DEFAULT 0.0"),
         ("orders", "deposit_adjusted", "FLOAT DEFAULT 0.0"),
         ("orders", "direct_paid", "FLOAT DEFAULT 0.0"),
         ("orders", "allocated_paid", "FLOAT DEFAULT 0.0"),
@@ -117,6 +118,7 @@ def _safe_add_columns():
         ("stock_transactions", "ref_no", "VARCHAR(80) DEFAULT ''"),
         ("stock_transactions", "consumption_qty", "FLOAT"),
         ("stock_transactions", "consumption_unit", "VARCHAR(30) DEFAULT ''"),
+        ("stock_transactions", "order_item_id", "INTEGER"),
         ("roll_media_mappings", "company_id", "VARCHAR(10) DEFAULT 'CASH'"),
         ("roll_media_mappings", "consumption_basis", "VARCHAR(30) DEFAULT 'Sq.ft.'"),
         ("roll_media_mappings", "waste_percent", "FLOAT DEFAULT 0.0"),
@@ -139,6 +141,7 @@ def _safe_add_columns():
         ("company_profile", "quote_heading", "VARCHAR(150) DEFAULT 'QUOTATION / BUDGET ESTIMATE'"),
         ("company_profile", "quote_validity_days", "INTEGER DEFAULT 15"),
         ("company_profile", "quote_footer", "VARCHAR(255) DEFAULT 'Thank you for your enquiry.'"),
+        ("company_profile", "show_brand_banner", "BOOLEAN DEFAULT 1"),
         ("company_profile", "require_login", "BOOLEAN DEFAULT 0"),
         ("company_profile", "external_backup_path", "VARCHAR(255) DEFAULT ''"),
         ("company_profile", "github_repo", "VARCHAR(200) DEFAULT 'beyondexcelsolution-web/Projects'"),

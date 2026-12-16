@@ -4,16 +4,32 @@
     <meta charset="UTF-8">
     <title>Quotation {{ qt.quote_number }}</title>
     <script src="https://cdn.tailwindcss.com"></script>
-    <style>@media print { .no-print { display: none !important; } body { padding: 0; } }</style>
+    <style>@media print { * { -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; } .no-print { display: none !important; } body { padding: 0; } }</style>
 </head>
 <body class="bg-slate-100 p-6 font-sans text-slate-900">
-    <div class="max-w-3xl mx-auto bg-white p-8 rounded-2xl shadow-lg border border-slate-200">
+    {% set show_banner = (not company) or (company.show_brand_banner is not defined) or company.show_brand_banner %}
+    <div class="max-w-3xl mx-auto bg-white p-8 rounded-2xl shadow-lg border border-slate-200 print:shadow-none print:border-none">
         <div class="no-print flex justify-end gap-2 mb-4">
             <a href="{{ url_for('extra.download_quotation_pdf', quote_id=qt.id, download=1) }}" class="px-4 py-2 bg-rose-600 text-white text-xs font-bold rounded-lg">Download PDF</a>
             <button onclick="window.print()" class="px-4 py-2 bg-indigo-600 text-white text-xs font-bold rounded-lg">Print / Save PDF</button>
             <button onclick="window.close()" class="px-4 py-2 bg-slate-200 text-slate-700 text-xs font-bold rounded-lg">Close</button>
         </div>
 
+        {% if show_banner %}
+        <div class="grid grid-cols-12 gap-4 items-center border-b-2 border-violet-700 pb-4 mb-5">
+            <div class="col-span-8">
+                <img src="{{ url_for('brand_asset', kind='header') }}" alt="{{ company.company_name if company else 'Vrishali Digital' }}" class="w-full max-h-32 object-contain object-left rounded-lg">
+                {% if company and company.gstin %}<p class="text-[11px] font-bold text-slate-700 mt-1">GSTIN: {{ company.gstin }}</p>{% endif %}
+            </div>
+            <div class="col-span-4 text-right space-y-0.5">
+                <span class="inline-block px-3 py-1 bg-violet-700 text-white text-xs font-extrabold uppercase rounded">{{ company.quote_heading if company and company.quote_heading else 'Budget Quotation' }}</span>
+                <p class="text-base font-black text-indigo-700 mt-1.5">{{ qt.quote_number }}</p>
+                <p class="text-xs text-slate-500">Date: <strong>{{ qt.quote_date.strftime('%d-%b-%Y') if qt.quote_date else '' }}</strong></p>
+                <p class="text-xs text-slate-500">Valid Till: <strong>{{ qt.valid_until.strftime('%d-%b-%Y') if qt.valid_until else '-' }}</strong></p>
+                {% if qt.job_name %}<p class="text-xs text-slate-700 font-bold mt-0.5">Job: {{ qt.job_name }}</p>{% endif %}
+            </div>
+        </div>
+        {% else %}
         <div class="flex justify-between items-start border-b-2 border-slate-900 pb-4 mb-5">
             <div>
                 <h1 class="text-2xl font-black">{{ company.company_name if company else 'PRINTER FLEX ERP' }}</h1>
@@ -28,11 +44,14 @@
                 {% if qt.job_name %}<p class="text-xs text-slate-600 font-semibold mt-0.5">Job: {{ qt.job_name }}</p>{% endif %}
             </div>
         </div>
+        {% endif %}
 
         <div class="bg-slate-50 p-4 rounded-xl border border-slate-200 mb-5 text-xs">
             <span class="text-[10px] font-bold uppercase text-slate-400">Quotation For</span>
-            <h2 class="text-base font-black">{{ qt.customer.name }}</h2>
-            <p class="text-slate-600">{{ qt.customer.company_name }} • {{ qt.customer.phone }}</p>
+            <h2 class="text-base font-black text-slate-900">{{ qt.customer.name }}</h2>
+            {% if qt.customer.company_name %}<p class="font-semibold text-slate-700">{{ qt.customer.company_name }}</p>{% endif %}
+            {% if qt.customer.address %}<p class="text-slate-600 mt-0.5">{{ qt.customer.address }}</p>{% endif %}
+            <p class="text-slate-600 mt-0.5">Phone: <strong>{{ qt.customer.phone }}</strong>{% if qt.customer.gstin %} &bull; GSTIN: <strong class="font-mono">{{ qt.customer.gstin }}</strong>{% endif %}</p>
         </div>
 
         <table class="w-full text-left border-collapse text-xs mb-6">
@@ -52,7 +71,12 @@
                 <tr>
                     <td class="p-2.5">{{ loop.index }}</td>
                     <td class="p-2.5 font-bold">{{ it.media_name }} <span class="block text-[10px] text-slate-400 font-normal">{{ it.description }}</span></td>
-                    <td class="p-2.5 text-center">{% if it.total_sqft > 0 %}{{ it.width }}×{{ it.height }} {{ it.unit }} ({{ it.total_sqft }} sqft){% else %}-{% endif %}</td>
+                    <td class="p-2.5 text-center">
+                        {% if it.total_sqft > 0 %}
+                        <span class="block font-semibold text-slate-800 whitespace-nowrap">{{ "%g"|format(it.width) }} × {{ "%g"|format(it.height) }} {{ it.unit }}</span>
+                        <span class="block text-[11px] font-extrabold text-indigo-700">{{ "%g"|format(it.total_sqft) }} sq.ft</span>
+                        {% else %}-{% endif %}
+                    </td>
                     <td class="p-2.5 text-center font-bold">{{ it.quantity }}</td>
                     <td class="p-2.5 text-right">₹{{ "{:,.2f}".format(it.rate) }}</td>
                     <td class="p-2.5 text-right">₹{{ "{:,.2f}".format(it.design_charges or 0) }}</td>
@@ -62,10 +86,22 @@
             </tbody>
         </table>
 
-        <div class="flex justify-between items-end border-t pt-4 text-xs">
-            <div class="max-w-sm text-slate-500">
-                <strong class="text-slate-800 block mb-1">Terms &amp; Notes:</strong>
-                <p class="whitespace-pre-line">{{ qt.notes or (company.quote_footer if company and company.quote_footer else (company.terms if company else '')) }}</p>
+        <div class="flex justify-between items-start border-t pt-4 text-xs gap-6">
+            <div class="max-w-sm text-slate-600 space-y-2">
+                {% if qt.notes %}
+                <div>
+                    <strong class="text-slate-800 block">Notes:</strong>
+                    <p class="whitespace-pre-line">{{ qt.notes }}</p>
+                </div>
+                {% endif %}
+                {% set terms_text = (company.terms if company and company.terms else '')|trim or "1. 50% Advance with order confirmation.\n2. Design proof approval is customer responsibility.\n3. Goods delivery subject to full balance clearance." %}
+                <div>
+                    <strong class="text-slate-800 block mb-0.5">Terms &amp; Conditions:</strong>
+                    <p class="whitespace-pre-line leading-relaxed">{{ terms_text }}</p>
+                </div>
+                {% if company and company.quote_footer %}
+                <p class="italic text-slate-500">{{ company.quote_footer }}</p>
+                {% endif %}
             </div>
             <div class="w-64 space-y-1.5">
                 <div class="flex justify-between"><span>Subtotal:</span><strong>₹{{ "{:,.2f}".format(qt.subtotal) }}</strong></div>
@@ -75,6 +111,12 @@
                 <div class="flex justify-between text-base font-black border-t-2 border-slate-900 pt-2"><span>Estimated Total:</span><span>₹{{ "{:,.2f}".format(qt.grand_total) }}</span></div>
             </div>
         </div>
+
+        {% if show_banner %}
+        <div class="mt-5 pt-3 border-t border-slate-200">
+            <img src="{{ url_for('brand_asset', kind='footer') }}" alt="Our Services" class="w-full max-h-32 object-contain rounded-lg">
+        </div>
+        {% endif %}
     </div>
 </body>
 </html>

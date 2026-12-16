@@ -106,6 +106,7 @@
 
             <form method="POST" action="{{ url_for('extra.add_stock_item') }}" id="quickClientStockForm" class="space-y-2.5">
                 <input type="hidden" name="edit_item_id" id="q_edit_id" value="">
+                <input type="hidden" name="from_quick_entry" id="q_from_quick" value="1">
                 <input type="hidden" name="return_tab" value="overview">
                 <input type="hidden" name="stock_type" id="q_stock_type" value="Roll">
                 <input type="hidden" name="unit" id="q_unit" value="Sq.ft.">
@@ -185,7 +186,7 @@
                             <span id="q_tot_lbl" class="text-[9px] font-extrabold text-teal-800 uppercase block">TOTAL Sq/ft Stock</span>
                             <strong id="q_tot_preview" class="text-sm font-black text-teal-950 whitespace-nowrap">2,296.59 sq.ft</strong>
                         </div>
-                        <button type="submit" class="px-5 py-2 bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 text-white font-extrabold rounded-xl shadow shrink-0">+ Save</button>
+                        <button type="submit" id="q_save_btn" class="px-5 py-2 bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 text-white font-extrabold rounded-xl shadow shrink-0">+ Save</button>
                     </div>
                 </div>
 
@@ -272,7 +273,7 @@
                             <td class="py-2 px-2.5 text-right text-slate-600">₹{{ "{:,.2f}".format(r.gst_amt) }}</td>
                             <td class="py-2 px-2.5 text-right">
                                 <span class="font-extrabold text-slate-900 block">₹{{ "{:,.2f}".format(r.total_cost_incl) }}</span>
-                                <span class="text-[9px] font-bold text-indigo-700 block">₹{{ "{:,.2f}".format(r.landed_cost_incl_gst) }}/{{ 'sqft' if r.stock_type in ['Roll', 'Sheet'] else r.unit_disp }} incl. GST</span>
+                                <span class="text-[9px] font-bold text-indigo-700 block">₹{{ "{:,.2f}".format(r.landed_cost_incl_gst) }}/{{ 'sqft' if r.stock_type == 'Roll' else ('Sheet' if r.stock_type == 'Sheet' else r.unit_disp) }} incl. GST</span>
                             </td>
                             <td class="py-2 px-2.5 text-right font-black {{ 'text-rose-600' if r.is_low else 'text-teal-700' }}">{{ r.total_stock_disp }}</td>
                             <td class="py-2 px-2.5 text-center">
@@ -1049,11 +1050,13 @@ function editQuickClientStock(itemId) {
     } else if (it.stock_type === 'Liquid') {
         document.getElementById('q_ink_ltr').value = it.pack_size_ltr || 5;
     }
-    document.getElementById('q_pack_qty').value = it.opening_pack_qty || 1;
+    document.getElementById('q_pack_qty').value = (it.qty_disp && it.qty_disp > 0) ? it.qty_disp : (it.opening_pack_qty || 1);
     document.getElementById('q_unit_price').value = it.unit_price || it.purchase_rate || 0;
     document.getElementById('q_gst_pct').value = it.gst_rate ?? 18;
     document.getElementById('q_hsn').value = it.hsn_sac || '';
     document.getElementById('q_min').value = it.min_stock || 100;
+    const saveBtn = document.getElementById('q_save_btn');
+    if (saveBtn) saveBtn.textContent = 'Update Stock';
     document.getElementById('q_cancel_edit_btn')?.classList.remove('hidden');
     recalcQuickClientStock();
     window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -1063,9 +1066,34 @@ function resetQuickClientForm() {
     document.getElementById('q_edit_id').value = '';
     document.getElementById('quickClientStockForm')?.reset();
     document.getElementById('q_spec').dataset.auto = '1';
+    const saveBtn = document.getElementById('q_save_btn');
+    if (saveBtn) {
+        saveBtn.textContent = '+ Save';
+        saveBtn.disabled = false;
+    }
+    const qForm = document.getElementById('quickClientStockForm');
+    if (qForm) qForm.dataset.submitting = '0';
     document.getElementById('q_cancel_edit_btn')?.classList.add('hidden');
     selectQuickCat('Roll');
 }
+
+document.addEventListener('DOMContentLoaded', () => {
+    const qForm = document.getElementById('quickClientStockForm');
+    if (qForm) {
+        qForm.addEventListener('submit', (e) => {
+            if (qForm.dataset.submitting === '1') {
+                e.preventDefault();
+                return false;
+            }
+            qForm.dataset.submitting = '1';
+            const btn = document.getElementById('q_save_btn');
+            if (btn) {
+                btn.disabled = true;
+                btn.textContent = 'Saving...';
+            }
+        });
+    }
+});
 
 function filterInvRows() {
     const q = (document.getElementById('invSearchOverview')?.value || '').trim().toLowerCase();

@@ -90,7 +90,9 @@
         <div class="aesthetic-card p-4 text-xs space-y-1.5">
             <span class="text-[10px] font-extrabold text-pink-600 uppercase tracking-wider block">Dates & Production</span>
             <p><span class="text-slate-500 font-medium">Order Date:</span> <strong class="text-slate-800">{{ order.order_date.strftime('%d-%b-%Y %I:%M %p') }}</strong></p>
-            <p><span class="text-slate-500 font-medium">Due Date:</span> <strong class="text-indigo-600">{% if order.due_date %}{{ order.due_date.strftime('%d-%b-%Y') }}{% else %}Immediate{% endif %}</strong></p>
+            {% if order.company_id != 'GST' and order.due_date %}
+            <p><span class="text-slate-500 font-medium">Due Date:</span> <strong class="text-indigo-600">{{ order.due_date.strftime('%d-%b-%Y') }}</strong></p>
+            {% endif %}
             <p><span class="text-slate-500 font-medium">Assigned Designer:</span> <strong class="text-slate-800">{{ order.designer.name if order.designer else 'Unassigned' }}</strong></p>
         </div>
 
@@ -143,9 +145,20 @@
                         <td class="py-2.5 px-3">
                             <span class="font-bold text-slate-900 block">{{ item.media_name }}</span>
                             {% if fu %}
+                            {% if fu.materials and fu.materials|length > 1 %}
+                            <div class="mt-0.5 flex flex-wrap gap-1">
+                                <span class="px-1.5 py-0.5 rounded bg-purple-100 text-purple-800 text-[9px] font-black">Combo Kit ({{ fu.materials|length }})</span>
+                                {% for mat in fu.materials %}
+                                <span class="text-[10px] font-bold text-teal-800 bg-teal-50 px-1.5 py-0.5 rounded border border-teal-200">
+                                    {{ mat.name }}: {{ '%g'|format(mat.deduct_qty) }} {{ mat.canon_unit }}{% if mat.waste_sqft > 0 %} <span class="text-amber-700">(+{{ '%.1f'|format(mat.waste_sqft) }}w)</span>{% endif %}
+                                </span>
+                                {% endfor %}
+                            </div>
+                            {% else %}
                             <span class="text-[10px] font-bold text-teal-700">
                                 Roll: {{ fu.roll_name }}{% if fu.roll_width_ft %} ({{ '%g'|format(fu.roll_width_ft) }} ft){% endif %} · {{ '%.2f'|format(fu.consumed_sqft) }} sq.ft{% if fu.waste_sqft > 0 %} <span class="text-amber-700">(+{{ '%.2f'|format(fu.waste_sqft) }} waste)</span>{% endif %}
                             </span>
+                            {% endif %}
                             {% endif %}
                         </td>
                         <td class="py-2.5 px-3 text-slate-600">{{ item.job_name or '-' }}</td>
@@ -356,6 +369,12 @@
                     <span class="font-bold">₹{{ "{:,.2f}".format(order.cgst or (order.gst_amount/2)) }} + ₹{{ "{:,.2f}".format(order.sgst or (order.gst_amount/2)) }}</span>
                 </div>
                 {% endif %}
+                {% endif %}
+                {% if order.round_off and order.round_off != 0 %}
+                <div class="flex justify-between text-slate-600 font-medium">
+                    <span>Round Off:</span>
+                    <span class="font-bold">{{ '+' if order.round_off > 0 else '' }}₹{{ "{:,.2f}".format(order.round_off) }}</span>
+                </div>
                 {% endif %}
                 <div class="flex justify-between text-base font-black text-slate-900 border-t border-slate-200 pt-2">
                     <span>Grand Total:</span>

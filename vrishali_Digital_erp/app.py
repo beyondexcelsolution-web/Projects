@@ -3,7 +3,7 @@ import sys
 import shutil
 import json
 from datetime import datetime, date, timedelta
-from flask import Flask, render_template, request, redirect, url_for, flash, jsonify, session, send_from_directory
+from flask import Flask, render_template, request, redirect, url_for, flash, jsonify, session, send_from_directory, send_file
 from models import (
     db, User, CustomerGroup, Customer, CustomerMediaRate, Designer, MediaMaster,
     DigitalSlabRate, OffsetBulkRate, Order, FlexOrderItem,
@@ -579,10 +579,13 @@ def new_order():
             gst_percent = float(round2(request.form.get('gst_percent', 0) or 0))
             gst_treatment = request.form.get('gst_treatment', 'Exclusive')
             gst_kind = request.form.get('gst_kind', 'CGST-SGST')
+            round_off_in = request.form.get('round_off', 0) or 0
+            auto_round_off = (request.form.get('auto_round_off') in ('1', 'on', 'true'))
 
             totals = calc_order_totals(
                 subtotal, discount, gst_percent, bill_design,
-                company_id=co, gst_treatment=gst_treatment, gst_kind=gst_kind
+                company_id=co, gst_treatment=gst_treatment, gst_kind=gst_kind,
+                round_off=round_off_in, auto_round_off=auto_round_off
             )
             grand_total = to_dec(totals['grand_total'])
 
@@ -643,6 +646,7 @@ def new_order():
                 sgst=totals['sgst'],
                 igst=totals['igst'],
                 gst_amount=totals['gst_amount'],
+                round_off=totals['round_off'],
                 grand_total=totals['grand_total'],
                 direct_paid=float(round2(direct_paid)),
                 payment_mode=receipts_to_save[0]['payment_mode'] if receipts_to_save else payment_mode,
@@ -759,10 +763,13 @@ def new_order():
 
             db.session.commit()
             flash(f"Invoice {order.job_number} saved successfully!", "success")
-            # Immediate low-stock reorder alerts for items consumed on this bill
-            for fi_chk in FlexOrderItem.query.filter_by(order_id=order.id).all():
-                if fi_chk.stock_item_id:
-                    st_chk = db.session.get(StockItem, fi_chk.stock_item_id)
+            # Immediate low-stock reorder alerts for all materials consumed on this bill (single or combo recipe)
+            checked_sids = set()
+            consumed_txns = StockTransaction.query.filter_by(ref_id=order.id, source='ORDER_AUTO').all()
+            for tx_chk in consumed_txns:
+                if tx_chk.stock_item_id and tx_chk.stock_item_id not in checked_sids:
+                    checked_sids.add(tx_chk.stock_item_id)
+                    st_chk = db.session.get(StockItem, tx_chk.stock_item_id)
                     if st_chk:
                         m_chk = services.get_stock_item_metrics(st_chk)
                         if m_chk.get('is_low'):
@@ -841,6 +848,7 @@ def new_order():
     ]
     stock_rolls = services.get_active_stock_rolls_list()
     roll_map = {m.media_name: m.stock_item_id for m in RollMediaMapping.query.all()}
+    media_recipes = services.get_media_recipes_map()
 
     return render_template(
         'orders/create.html',
@@ -859,6 +867,7 @@ def new_order():
         offset_bulk_json=json.dumps(offset_bulk_data),
         stock_rolls_json=json.dumps(stock_rolls),
         roll_map_json=json.dumps(roll_map),
+        media_recipes_json=json.dumps(media_recipes),
         today_date=date.today().strftime('%Y-%m-%d')
     )
 
@@ -866,6 +875,7 @@ def new_order():
 @app.route('/orders/<int:order_id>')
 def view_order(order_id):
     order = Order.query.get_or_404(order_id)
+    services.refresh_order_costing_if_unlinked(order)
     company = CompanyProfile.query.first()
     wa_url = services.render_whatsapp_url("INVOICE", order.customer.phone if order.customer else "", {
         "customer": order.customer.name if order.customer else "Customer",
@@ -877,20 +887,31 @@ def view_order(order_id):
         "mode": order.payment_mode
     })
     flex_usage = {}
+    co_order = (order.company_id or "CASH").upper()
     for fi in (order.flex_items or []):
-        st = fi.stock_item
-        if st:
-            rw_ft = round(float(st.roll_width_m or 0) * 3.28084, 2) if (st.roll_width_m or 0) > 0 else 0.0
-            brk = calc_roll_consumption_breakdown(
-                fi.width, fi.height, fi.unit, fi.quantity,
-                roll_gap_inches=(st.roll_gap_inches or 0) if services.infer_stock_type(st) == "Roll" else 0,
-                roll_width_ft=rw_ft
-            )
+        mats = services._resolve_recipe_materials_for_flex(fi, co_order)
+        if mats:
+            mat_entries = []
+            for st, q_u, w_p, b_v in mats:
+                rw_ft = round(float(st.roll_width_m or 0) * 3.28084, 2) if (st.roll_width_m or 0) > 0 and services.infer_stock_type(st) == "Roll" else 0.0
+                res = services.compute_stock_consumption_for_flex(fi, st, qty_per_unit=q_u, waste_percent=w_p, basis=b_v)
+                mat_entries.append({
+                    "name": st.name,
+                    "stock_type": services.infer_stock_type(st),
+                    "roll_width_ft": rw_ft,
+                    "deduct_qty": float(res["deduct_qty"]),
+                    "canon_unit": res["canon_unit"],
+                    "consumed_sqft": float(res["consumed_sqft"]),
+                    "waste_sqft": float(res["waste_sqft"]),
+                    "cost_amt": float(res["cost_amt"]),
+                })
+            first_m = mat_entries[0]
             flex_usage[fi.id] = {
-                "roll_name": st.name,
-                "roll_width_ft": rw_ft,
-                "consumed_sqft": float(round2(brk["total_consumed_sqft"])),
-                "waste_sqft": float(round2(brk["total_waste_sqft"])),
+                "roll_name": first_m["name"],
+                "roll_width_ft": first_m["roll_width_ft"],
+                "consumed_sqft": first_m["consumed_sqft"],
+                "waste_sqft": first_m["waste_sqft"],
+                "materials": mat_entries,
             }
     return render_template('orders/view.html', order=order, company=company, wa_url=wa_url, flex_usage=flex_usage)
 
@@ -1116,12 +1137,18 @@ def settings():
         profile.tagline = request.form.get('tagline', '').strip()
         profile.phone = request.form.get('phone', '').strip()
         profile.email = request.form.get('email', '').strip()
-        profile.address = request.form.get('address', '').strip()
-        profile.state = request.form.get('state', 'Maharashtra').strip()
-        profile.gstin = request.form.get('gstin', '').strip().upper()
-        profile.upi_id = request.form.get('upi_id', '').strip()
-        profile.bank_details = request.form.get('bank_details', '').strip()
-        profile.terms = request.form.get('terms', '').strip()
+        if 'address' in request.form:
+            profile.address = request.form.get('address', '').strip()
+        if 'state' in request.form:
+            profile.state = request.form.get('state', 'Maharashtra').strip()
+        if 'gstin' in request.form:
+            profile.gstin = request.form.get('gstin', '').strip().upper()
+        if 'upi_id' in request.form:
+            profile.upi_id = request.form.get('upi_id', '').strip()
+        if 'bank_details' in request.form:
+            profile.bank_details = request.form.get('bank_details', '').strip()
+        if 'terms' in request.form:
+            profile.terms = request.form.get('terms', '').strip()
         profile.invoice_prefix = (request.form.get('invoice_prefix', 'VD-C') or 'VD-C').strip().upper()
         profile.printing_cost_per_sqft = float(round2(request.form.get('printing_cost_per_sqft', 0.0) or 0))
         if 'gst_printing_cost_per_sqft' in request.form:
@@ -1152,6 +1179,30 @@ def settings():
             profile.quote_validity_days = max(1, int(request.form.get('quote_validity_days', 15) or 15))
         if 'quote_footer' in request.form:
             profile.quote_footer = request.form.get('quote_footer', '').strip()
+        if 'has_brand_toggle' in request.form:
+            profile.show_brand_banner = (request.form.get('show_brand_banner') == 'on')
+
+        # Handle optional custom brand header/footer uploads or reset
+        import glob
+        data_dir = trial_manager.get_data_dir()
+        if request.form.get('reset_brand_banners') == '1':
+            for p in glob.glob(os.path.join(data_dir, 'brand_*_custom.*')):
+                try:
+                    os.remove(p)
+                except OSError:
+                    pass
+        for field_name, kind in (('brand_header_file', 'header'), ('brand_footer_file', 'footer')):
+            fobj = request.files.get(field_name)
+            if fobj and fobj.filename:
+                ext = os.path.splitext(fobj.filename)[1].lower()
+                if ext in ('.jpg', '.jpeg', '.png', '.webp'):
+                    for old in glob.glob(os.path.join(data_dir, f'brand_{kind}_custom.*')):
+                        try:
+                            os.remove(old)
+                        except OSError:
+                            pass
+                    fobj.save(os.path.join(data_dir, f'brand_{kind}_custom{ext}'))
+
         profile.require_login = request.form.get('require_login') == 'on'
         profile.external_backup_path = request.form.get('external_backup_path', '').strip()
         services.log_audit("UPDATE_SETTINGS", "CompanyProfile", profile.company_name, f"RequireLogin={profile.require_login}")
@@ -1173,6 +1224,15 @@ def settings():
         offset_bulk=offset_bulk,
         designers=designers
     )
+
+
+@app.route('/brand-asset/<kind>')
+def brand_asset(kind):
+    """Serves active brand header/footer banner (custom uploaded in AppData or bundled Vrishali default)."""
+    path = services.get_brand_banner_path(kind)
+    if not path or not os.path.isfile(path):
+        return "", 404
+    return send_file(path)
 
 
 # ----------------- AJAX APIS -----------------

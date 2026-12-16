@@ -8,7 +8,32 @@ from reportlab.lib import colors
 from reportlab.lib.pagesizes import A4, landscape
 from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
 from reportlab.lib.units import mm
-from reportlab.platypus import SimpleDocTemplate, Table, TableStyle, Paragraph, Spacer
+from reportlab.lib.utils import ImageReader
+from reportlab.platypus import SimpleDocTemplate, Table, TableStyle, Paragraph, Spacer, Image
+
+
+def _make_pdf_banner(kind: str, max_w_mm: float, max_h_mm: float):
+    """Returns a proportional ReportLab Image for brand header/footer banners if available."""
+    try:
+        path = services.get_brand_banner_path(kind)
+        if not path:
+            return None
+        ir = ImageReader(path)
+        iw, ih = ir.getSize()
+        if iw <= 0 or ih <= 0:
+            return None
+        w_pt = max_w_mm * mm
+        h_pt = w_pt * (float(ih) / float(iw))
+        max_h_pt = max_h_mm * mm
+        if h_pt > max_h_pt:
+            scale = max_h_pt / h_pt
+            h_pt = max_h_pt
+            w_pt = w_pt * scale
+        img = Image(path, width=w_pt, height=h_pt)
+        img.hAlign = "LEFT" if kind == "header" else "CENTER"
+        return img
+    except Exception:
+        return None
 
 from models import (
     Order, Customer, CustomerPayment, CreditWorkEntry, Quotation,
@@ -451,16 +476,24 @@ def build_order_invoice_pdf_bytes(order, company=None, book=None) -> bytes:
     cust_addr = order.customer.address if order.customer and order.customer.address else ""
     cust_gst = order.customer.gstin if order.customer and order.customer.gstin else ""
 
+    show_banner = (company is None) or getattr(company, "show_brand_banner", True)
+    hdr_img = _make_pdf_banner("header", 112, 42) if show_banner else None
+    left_cell = (
+        [hdr_img, Paragraph(f"<font size=8 color='#0F172A'><b>GSTIN: {_esc_pdf(comp_gstin)}</b></font>", meta_s)]
+        if (hdr_img and comp_gstin)
+        else (hdr_img if hdr_img else Paragraph(
+            f"<b>{_esc_pdf(comp_name)}</b><br/>"
+            f"<font size=8 color='#475569'>{_esc_pdf(comp_addr)}<br/>"
+            f"Phone: {_esc_pdf(comp_phone)}"
+            + (f" | GSTIN: {_esc_pdf(comp_gstin)}" if comp_gstin else "")
+            + "</font>",
+            title_s
+        ))
+    )
+
     header_tbl = Table([
         [
-            Paragraph(
-                f"<b>{_esc_pdf(comp_name)}</b><br/>"
-                f"<font size=8 color='#475569'>{_esc_pdf(comp_addr)}<br/>"
-                f"Phone: {_esc_pdf(comp_phone)}"
-                + (f" | GSTIN: {_esc_pdf(comp_gstin)}" if comp_gstin else "")
-                + "</font>",
-                title_s
-            ),
+            left_cell,
             Paragraph(
                 f"<b>{_esc_pdf(doc_label)}</b><br/>"
                 f"<font size=10 color='#4338CA'><b>{_esc_pdf(order.job_number)}</b></font><br/>"
@@ -470,7 +503,7 @@ def build_order_invoice_pdf_bytes(order, company=None, book=None) -> bytes:
                 ParagraphStyle("HdrRight", parent=meta_s, alignment=2)
             )
         ]
-    ], colWidths=[115 * mm, 71 * mm])
+    ], colWidths=[116 * mm, 70 * mm])
     header_tbl.setStyle(TableStyle([
         ("VALIGN", (0, 0), (-1, -1), "TOP"),
         ("LINEBELOW", (0, 0), (-1, 0), 1.2, colors.HexColor("#1E1B4B")),
@@ -594,6 +627,9 @@ def build_order_invoice_pdf_bytes(order, company=None, book=None) -> bytes:
         summary_rows.append(["Discount:", f"- Rs. {order.discount:,.2f}"])
     if (order.gst_amount or 0) > 0:
         summary_rows.append([f"GST ({order.gst_percent}%):", f"Rs. {order.gst_amount:,.2f}"])
+    ro_val = float(getattr(order, "round_off", 0) or 0)
+    if abs(ro_val) >= 0.005:
+        summary_rows.append(["Round Off:", f"{'+' if ro_val > 0 else '-'} Rs. {abs(ro_val):,.2f}"])
     summary_rows.append(["Grand Total:", f"Rs. {order.grand_total:,.2f}"])
     summary_rows.append(["Paid:", f"Rs. {order.advance_paid:,.2f}"])
     summary_rows.append(["Balance Due:", f"Rs. {order.balance_amount:,.2f}"])
@@ -611,6 +647,8 @@ def build_order_invoice_pdf_bytes(order, company=None, book=None) -> bytes:
     ]))
 
     upi_line = f"UPI ID: {_esc_pdf(company.upi_id)}" if company and company.upi_id else ""
+    terms_html = _esc_pdf((company.terms or "") if company else "").replace("\n", "<br/>")
+    ftr_img = _make_pdf_banner("footer", 186, 42) if show_banner else None
     elements = [
         header_tbl,
         Spacer(1, 4 * mm),
@@ -619,9 +657,11 @@ def build_order_invoice_pdf_bytes(order, company=None, book=None) -> bytes:
         items_tbl,
         Spacer(1, 5 * mm),
         sum_tbl,
-        Spacer(1, 6 * mm),
-        Paragraph(f"<font size=8 color='#475569'>{upi_line}<br/>{_esc_pdf(company.terms if company else '')}</font>", meta_s),
+        Spacer(1, 5 * mm),
+        Paragraph(f"<font size=8 color='#475569'>{upi_line}" + ("<br/>" if upi_line and terms_html else "") + f"{terms_html}</font>", meta_s),
     ]
+    if ftr_img:
+        elements.extend([Spacer(1, 4 * mm), ftr_img])
     doc.build(elements)
     return buf.getvalue()
 
@@ -644,15 +684,22 @@ def build_quotation_pdf_bytes(qt, company=None) -> bytes:
     comp_name = company.company_name if company else APP_DISPLAY_NAME
     heading = (company.quote_heading if company and company.quote_heading else "QUOTATION / ESTIMATE")
     cust_name = qt.customer.name if qt.customer else "Customer"
+    cust_company = qt.customer.company_name if qt.customer and qt.customer.company_name else ""
+    cust_addr = qt.customer.address if qt.customer and qt.customer.address else ""
     cust_phone = qt.customer.phone if qt.customer else ""
+    cust_gst = qt.customer.gstin if qt.customer and qt.customer.gstin else ""
+
+    show_banner = (company is None) or getattr(company, "show_brand_banner", True)
+    q_hdr_img = _make_pdf_banner("header", 112, 42) if show_banner else None
+    q_left = q_hdr_img if q_hdr_img else Paragraph(
+        f"<b>{_esc_pdf(comp_name)}</b><br/>"
+        f"<font size=8 color='#475569'>{_esc_pdf(company.address if company else '')}<br/>"
+        f"Phone: {_esc_pdf(company.phone if company else '')}</font>",
+        title_s
+    )
 
     header_tbl = Table([[
-        Paragraph(
-            f"<b>{_esc_pdf(comp_name)}</b><br/>"
-            f"<font size=8 color='#475569'>{_esc_pdf(company.address if company else '')}<br/>"
-            f"Phone: {_esc_pdf(company.phone if company else '')}</font>",
-            title_s
-        ),
+        q_left,
         Paragraph(
             f"<b>{_esc_pdf(heading)}</b><br/>"
             f"<font size=10 color='#6D28D9'><b>{_esc_pdf(qt.quote_number)}</b></font><br/>"
@@ -660,11 +707,38 @@ def build_quotation_pdf_bytes(qt, company=None) -> bytes:
             f"Valid Until: {qt.valid_until.strftime('%d-%b-%Y') if qt.valid_until else '-'}</font>",
             ParagraphStyle("QtHdrRight", parent=meta_s, alignment=2)
         )
-    ]], colWidths=[115 * mm, 71 * mm])
+    ]], colWidths=[116 * mm, 70 * mm])
     header_tbl.setStyle(TableStyle([
         ("VALIGN", (0, 0), (-1, -1), "TOP"),
         ("LINEBELOW", (0, 0), (-1, 0), 1.2, colors.HexColor("#6D28D9")),
         ("BOTTOMPADDING", (0, 0), (-1, 0), 6),
+    ]))
+
+    cust_box = Table([[
+        Paragraph(
+            f"<font size=7.5 color='#64748B'><b>QUOTATION FOR:</b></font><br/>"
+            f"<b>{_esc_pdf(cust_name)}</b>"
+            + (f"<br/>{_esc_pdf(cust_company)}" if cust_company else "")
+            + (f"<br/>{_esc_pdf(cust_addr)}" if cust_addr else "")
+            + f"<br/>Phone: {_esc_pdf(cust_phone)}"
+            + (f" &nbsp;|&nbsp; GSTIN: <b>{_esc_pdf(cust_gst)}</b>" if cust_gst else ""),
+            meta_s
+        ),
+        Paragraph(
+            f"<font size=7.5 color='#64748B'><b>QUOTATION SUMMARY:</b></font><br/>"
+            + (f"Job: <b>{_esc_pdf(qt.job_name)}</b><br/>" if qt.job_name else "")
+            + f"Items: <b>{len(qt.items)}</b><br/>"
+            + f"Estimated Total: <font color='#6D28D9'><b>Rs. {qt.grand_total:,.2f}</b></font>",
+            ParagraphStyle("QtSumRight", parent=meta_s, alignment=2)
+        )
+    ]], colWidths=[116 * mm, 70 * mm])
+    cust_box.setStyle(TableStyle([
+        ("BACKGROUND", (0, 0), (-1, -1), colors.HexColor("#FAF5FF")),
+        ("BOX", (0, 0), (-1, -1), 0.5, colors.HexColor("#DDD6FE")),
+        ("TOPPADDING", (0, 0), (-1, -1), 6),
+        ("BOTTOMPADDING", (0, 0), (-1, -1), 6),
+        ("LEFTPADDING", (0, 0), (-1, -1), 8),
+        ("RIGHTPADDING", (0, 0), (-1, -1), 8),
     ]))
 
     rows = [[
@@ -677,14 +751,20 @@ def build_quotation_pdf_bytes(qt, company=None) -> bytes:
         Paragraph("Amount (Rs.)", hdr_s),
     ]]
     for idx, it in enumerate(qt.items, start=1):
-        size_str = f"{it.width}x{it.height} {it.unit} ({it.total_sqft} sqft)" if (it.total_sqft or 0) > 0 else "-"
+        if (it.total_sqft or 0) > 0:
+            size_html = (
+                f"<b>{it.width:g} x {it.height:g} { _esc_pdf(it.unit) }</b><br/>"
+                f"<font size=7.5 color='#4338CA'><b>{it.total_sqft:g} sq.ft</b></font>"
+            )
+        else:
+            size_html = "-"
         desc = f"<b>{_esc_pdf(it.media_name)}</b>"
         if it.description:
             desc += f"<br/><font size=7 color='#475569'>{_esc_pdf(it.description)}</font>"
         rows.append([
             Paragraph(str(idx), cell_s),
             Paragraph(desc, cell_s),
-            Paragraph(_esc_pdf(size_str), cell_s),
+            Paragraph(size_html, cell_s),
             Paragraph(str(it.quantity), cell_s),
             Paragraph(f"{it.rate:,.2f}", right_s),
             Paragraph(f"{(getattr(it, 'design_charges', 0) or 0):,.2f}", right_s),
@@ -720,16 +800,32 @@ def build_quotation_pdf_bytes(qt, company=None) -> bytes:
         ("GRID", (0, 0), (-1, -1), 0.3, colors.HexColor("#E2E8F0")),
     ]))
 
+    terms_parts = []
+    if qt.notes and qt.notes.strip():
+        terms_parts.append(f"<b>Notes:</b> {_esc_pdf(qt.notes.strip()).replace(chr(10), '<br/>')}")
+    terms_raw = ((company.terms if company and company.terms else "") or "").strip() or (
+        "1. 50% Advance with order confirmation.\n"
+        "2. Design proof approval is customer responsibility.\n"
+        "3. Goods delivery subject to full balance clearance."
+    )
+    terms_parts.append(f"<b>Terms &amp; Conditions:</b><br/>{_esc_pdf(terms_raw).replace(chr(10), '<br/>')}")
+    footer_note = (company.quote_footer if company and company.quote_footer else "").strip()
+    if footer_note:
+        terms_parts.append(f"<i>{_esc_pdf(footer_note)}</i>")
+
+    q_ftr_img = _make_pdf_banner("footer", 186, 42) if show_banner else None
     elements = [
         header_tbl,
         Spacer(1, 4 * mm),
-        Paragraph(f"<b>Quotation For:</b> {_esc_pdf(cust_name)} ({_esc_pdf(cust_phone)})" + (f" &nbsp;|&nbsp; Job: {_esc_pdf(qt.job_name)}" if qt.job_name else ""), meta_s),
+        cust_box,
         Spacer(1, 4 * mm),
         items_tbl,
         Spacer(1, 5 * mm),
         sum_tbl,
-        Spacer(1, 6 * mm),
-        Paragraph(f"<font size=8 color='#475569'>{_esc_pdf(qt.notes or (company.quote_footer if company else ''))}</font>", meta_s),
+        Spacer(1, 5 * mm),
+        Paragraph("<font size=8 color='#475569'>" + "<br/><br/>".join(terms_parts) + "</font>", meta_s),
     ]
+    if q_ftr_img:
+        elements.extend([Spacer(1, 4 * mm), q_ftr_img])
     doc.build(elements)
     return buf.getvalue()

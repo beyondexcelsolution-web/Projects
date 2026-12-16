@@ -132,7 +132,8 @@ def calc_roll_consumption_sqft(width, height, unit, quantity, roll_gap_inches=0,
 
 
 def calc_order_totals(subtotal, discount=0, gst_percent=0, bill_design_charges=0,
-                      company_id="CASH", gst_treatment="Exclusive", gst_kind="CGST-SGST") -> dict:
+                      company_id="CASH", gst_treatment="Exclusive", gst_kind="CGST-SGST",
+                      round_off=0.0, auto_round_off=False) -> dict:
     """
     Exact Decimal invoice calculation supporting BOTH:
     - Simple Cash / Non-GST Book (or explicit 0% GST)
@@ -191,6 +192,15 @@ def calc_order_totals(subtotal, discount=0, gst_percent=0, bill_design_charges=0
         sgst = D_ZERO
         igst = D_ZERO
 
+    if auto_round_off:
+        rounded_grand = grand.quantize(Decimal("1"), rounding=ROUND_HALF_UP)
+        ro = round2(rounded_grand - grand)
+    elif to_dec(round_off) != D_ZERO:
+        ro = round2(round_off)
+    else:
+        ro = D_ZERO
+    final_grand = round2(max(D_ZERO, grand + ro))
+
     return {
         "subtotal": float(sub),
         "bill_design_charges": float(design),
@@ -201,7 +211,8 @@ def calc_order_totals(subtotal, discount=0, gst_percent=0, bill_design_charges=0
         "sgst": float(sgst),
         "igst": float(igst),
         "gst_amount": float(gst_amt),
-        "grand_total": float(grand),
+        "round_off": float(ro),
+        "grand_total": float(final_grand),
     }
 
 

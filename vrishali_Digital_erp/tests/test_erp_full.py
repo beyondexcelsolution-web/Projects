@@ -1150,6 +1150,391 @@ def test_18_pv_media_supplier_invoice_flow(client):
         assert fg.unit_price == pytest.approx(6000.0, abs=0.1)
 
 
+def test_19_stock_edit_qty_reconcile_and_media_categories(client):
+    """Verify Edit on Stock QTY (with prior IN txns) reconciles exact balance cleanly, Sheet shows /Sheet incl. GST, and MediaMaster groups strictly Category-wise."""
+    # 1. Create Flex 340 GSM (3ft x 50Mtr, QTY=1, Roll Price=2691.50 -> 492.13 sq.ft)
+    r_add = client.post("/stock/item/add", data={
+        "from_quick_entry": "1",
+        "stock_type": "Roll",
+        "name": "Flex 340 GSM Test",
+        "roll_width_ft": "3",
+        "roll_length_m": "50",
+        "opening_pack_qty": "1",
+        "unit_price": "2691.50",
+        "gst_rate": "18",
+        "hsn_sac": "4911",
+        "roll_gap_inches": "4",
+        "min_stock": "1",
+        "return_tab": "overview",
+    }, follow_redirects=True)
+    assert r_add.status_code == 200
+    assert b"492.13" in r_add.data
+
+    with erp_app.app.app_context():
+        st = StockItem.query.filter_by(name="Flex 340 GSM Test").first()
+        assert st is not None
+        st_id = st.id
+        m1 = services.get_stock_item_metrics(st)
+        assert m1["balance"] == pytest.approx(492.13, abs=0.05)
+
+    # 2. Add +1 QTY -> balance doubles to 984.26 (QTY=2)
+    client.post(f"/stock/item/{st_id}/quick-add-qty", data={"add_qty": "1"}, follow_redirects=True)
+    with erp_app.app.app_context():
+        st = StockItem.query.get(st_id)
+        m2 = services.get_stock_item_metrics(st)
+        assert m2["balance"] == pytest.approx(984.26, abs=0.1)
+
+    # 3. Edit item back to QTY=1 -> balance MUST reconcile down cleanly to 492.13 (QTY=1)!
+    r_edit = client.post("/stock/item/add", data={
+        "edit_item_id": str(st_id),
+        "from_quick_entry": "1",
+        "stock_type": "Roll",
+        "name": "Flex 340 GSM Test",
+        "roll_width_ft": "3",
+        "roll_length_m": "50",
+        "opening_pack_qty": "1",
+        "unit_price": "2691.50",
+        "gst_rate": "18",
+        "hsn_sac": "4911",
+        "roll_gap_inches": "4",
+        "min_stock": "1",
+        "return_tab": "overview",
+    }, follow_redirects=True)
+    assert r_edit.status_code == 200
+    with erp_app.app.app_context():
+        st = StockItem.query.get(st_id)
+        m3 = services.get_stock_item_metrics(st)
+        assert m3["balance"] == pytest.approx(492.13, abs=0.05)
+        assert m3["weighted_avg_cost"] == pytest.approx(5.47, abs=0.05)
+    html_stock = r_edit.data.decode("utf-8")
+    assert '"qty_disp": 1.0' in html_stock or '"qty_disp":1.0' in html_stock
+    # Verify Sheet item shows /Sheet incl. GST (not misleading /sqft incl. GST)
+    assert "/Sheet incl. GST" in html_stock
+
+    # 4. Verify Media & Rate Master groups strictly Category-wise and Customer Rate Matrix/Editor shows Categories
+    r_med = client.get("/media?category=all")
+    assert r_med.status_code == 200
+    med_html = r_med.data.decode("utf-8")
+    assert "1. Flex &amp; Banner (Sq.Ft)" in med_html
+    assert "syncMediaCategoryUI()" in med_html
+    pos_flex = med_html.find("1. Flex &amp; Banner (Sq.Ft)")
+    pos_dig = med_html.find("2. Digital Print Sheet")
+    pos_off = med_html.find("3. Offset Item")
+    assert pos_flex != -1 and (pos_dig == -1 or pos_flex < pos_dig) and (pos_off == -1 or pos_dig < pos_off)
+
+    with erp_app.app.app_context():
+        cust_id = Customer.query.first().id
+    r_cm = client.get(f"/customers/{cust_id}/media-rates")
+    assert r_cm.status_code == 200 and b"1. Flex &amp; Banner (Sq.Ft)" in r_cm.data
+
+
+def test_20_auto_resolve_unlinked_order_media_cost(client):
+    """Simulate VD-G/2026/0006 scenario: unlinked Flex order auto-resolves matching roll & computes real Media Cost + Net Profit."""
+    with erp_app.app.app_context():
+        cust_id = Customer.query.first().id
+        prof = erp_app.CompanyProfile.query.first()
+        comp_name = prof.company_name
+        # Create roll named 'HRD Prium 340 GSM' (no 'flex' word in name) -> 3ft roll @ Rs.5.47/sqft
+        st = StockItem(
+            name="HRD Prium 340 GSM", stock_type="Roll", category="Flex Roll",
+            unit="Sq.ft.", roll_width_m=round(3.0 / 3.28084, 4), roll_length_m=50.0,
+            opening_pack_qty=1.0, opening_qty=492.13, unit_price=2691.50, purchase_rate=5.47,
+            min_stock=50.0, roll_gap_inches=4.0, gst_rate=18.0, is_active=True,
+        )
+        db.session.add(st)
+        # Ensure an unlinked order (costing_complete=False, media_cost=0, stock_item_id=None) auto-heals on view_order
+        o_stale = Order(
+            job_number="VD-G/2026/9996", company_id="GST", document_type="GST Tax Invoice",
+            customer_id=cust_id, subtotal=362.0, discount=10.0, taxable_amount=298.31,
+            gst_percent=18.0, gst_treatment="Inclusive", gst_kind="CGST-SGST",
+            cgst=26.85, sgst=26.84, gst_amount=53.69, grand_total=352.0,
+            advance_paid=150.0, balance_amount=202.0, payment_status="PARTIALLY_PAID",
+            media_cost=0.0, ink_cost=18.0, printing_cost=18.0, total_cost=36.0, costing_complete=False,
+        )
+        db.session.add(o_stale)
+        db.session.flush()
+        from models import FlexOrderItem
+        db.session.add(FlexOrderItem(
+            order_id=o_stale.id, stock_item_id=None, media_name="HRD Prium Print",
+            width=3.0, height=2.0, unit="ft", quantity=1, total_sqft=6.0, rate_per_sqft=7.0,
+            base_amount=42.0, design_charges=100.0, total_amount=142.0,
+        ))
+        db.session.add(FlexOrderItem(
+            order_id=o_stale.id, stock_item_id=None, media_name="HRD Prium Print",
+            width=3.0, height=4.0, unit="ft", quantity=1, total_sqft=12.0, rate_per_sqft=10.0,
+            base_amount=120.0, design_charges=100.0, total_amount=220.0,
+        ))
+        db.session.commit()
+        oid = o_stale.id
+
+    client.post("/settings", data={
+        "company_name": comp_name, "printing_cost_per_sqft": "1.0", "ink_cost_per_sqft": "1.0"
+    }, follow_redirects=True)
+
+    rv = client.get(f"/orders/{oid}")
+    assert rv.status_code == 200
+    html = rv.data.decode("utf-8")
+    assert "Stock not linked for one or more items" not in html
+    assert "HRD Prium 340 GSM" in html
+
+    with erp_app.app.app_context():
+        o_fixed = Order.query.get(oid)
+        assert o_fixed.costing_complete is True
+        assert o_fixed.media_cost > 90.0
+        assert o_fixed.gap_cost > 0.0
+        assert o_fixed.total_cost > 125.0
+
+    client.post("/settings", data={
+        "company_name": comp_name, "printing_cost_per_sqft": "0", "ink_cost_per_sqft": "0"
+    }, follow_redirects=True)
+
+
+def test_21_hr_attendance_leave_details_and_all_reports(client):
+    """Verify HR detailed Attendance & Leave Records register, sidebar Reports link, and all 7 Business Reports on /reports."""
+    # 1. HR Attendance & Leave with note
+    r_emp = client.post("/hr/employee/add", data={
+        "name": "Sagar Operator", "role": "Flex Printer", "phone": "9888877777", "monthly_salary": "15000"
+    }, follow_redirects=True)
+    assert r_emp.status_code == 200
+    from datetime import date
+    from models import Employee
+    with erp_app.app.app_context():
+        emp = Employee.query.filter_by(name="Sagar Operator").first()
+        assert emp is not None
+        emp_id = emp.id
+
+    today_str = date.today().strftime("%Y-%m-%d")
+    r_att = client.post("/hr/attendance/save", data={
+        "att_date": today_str,
+        f"att_{emp_id}": "LEAVE",
+        f"note_{emp_id}": "Festival leave approved",
+    }, follow_redirects=True)
+    assert r_att.status_code == 200
+    hr_html = r_att.data.decode("utf-8")
+    assert "Attendance &amp; Leave Detailed Records" in hr_html
+    assert "Festival leave approved" in hr_html
+    assert "L:1" in hr_html
+
+    # 2. Left sidebar has prominent Reports link + /reports has all 7 reports & GST
+    r_dash = client.get("/dashboard")
+    assert r_dash.status_code == 200 and b"Reports (All &amp; P&amp;L)" in r_dash.data
+
+    r_rep = client.get("/reports?book=ALL")
+    assert r_rep.status_code == 200
+    rep_html = r_rep.data.decode("utf-8")
+    for expected in (
+        "Bill-by-Bill Costing &amp; Net Profit Statement",
+        "Selling / Sales Report",
+        "Purchase Report",
+        "Payment Collection Report",
+        "Expenses Report",
+        "Media-Wise Printing &amp; Sales Report",
+        "Pending Bill Report",
+        "GST Sales Register",
+    ):
+        assert expected in rep_html, f"Missing report section: {expected}"
+
+
+def test_22_brand_banner_on_invoice_and_quotation(client):
+    """Verify bundled Vrishali Digital header/footer banners appear on print Invoices, Quotations, Settings & PDFs."""
+    # 1. Brand asset endpoints serve images cleanly
+    rh = client.get("/brand-asset/header")
+    rf = client.get("/brand-asset/footer")
+    assert rh.status_code == 200 and len(rh.data) > 5000
+    assert rf.status_code == 200 and len(rf.data) > 5000
+
+    with erp_app.app.app_context():
+        ord_obj = Order.query.order_by(Order.id.desc()).first()
+        qt_obj = Quotation.query.order_by(Quotation.id.desc()).first()
+        comp_name = erp_app.CompanyProfile.query.first().company_name
+        assert ord_obj is not None and qt_obj is not None
+        oid, qid = ord_obj.id, qt_obj.id
+
+    # 2. Invoice & Quotation print pages contain header & footer brand assets + address + stacked Size/SqFt + Terms
+    with erp_app.app.app_context():
+        q_row = Quotation.query.get(qid)
+        if q_row and q_row.customer:
+            q_row.customer.address = "MIDC Industrial Area, Kolhapur"
+            db.session.commit()
+
+    r_inv = client.get(f"/orders/{oid}/invoice")
+    assert r_inv.status_code == 200 and b"/brand-asset/header" in r_inv.data and b"/brand-asset/footer" in r_inv.data
+    r_qt = client.get(f"/quotations/{qid}/print")
+    qt_html = r_qt.data.decode("utf-8")
+    assert r_qt.status_code == 200 and "/brand-asset/header" in qt_html and "/brand-asset/footer" in qt_html
+    assert "MIDC Industrial Area, Kolhapur" in qt_html
+    assert "Terms &amp; Conditions:" in qt_html
+    assert "sq.ft</span>" in qt_html
+
+    # 3. Order & Quotation PDFs build cleanly with embedded images
+    p_inv = client.get(f"/orders/{oid}/pdf")
+    p_qt = client.get(f"/quotations/{qid}/pdf")
+    assert p_inv.status_code == 200 and p_inv.data.startswith(b"%PDF") and len(p_inv.data) > 10000
+    assert p_qt.status_code == 200 and p_qt.data.startswith(b"%PDF") and len(p_qt.data) > 10000
+
+    # 4. Settings toggle disables and re-enables cleanly
+    client.post("/settings", data={"company_name": comp_name, "has_brand_toggle": "1"}, follow_redirects=True)
+    r_off = client.get(f"/orders/{oid}/invoice")
+    assert b"/brand-asset/header" not in r_off.data
+    client.post("/settings", data={"company_name": comp_name, "has_brand_toggle": "1", "show_brand_banner": "on"}, follow_redirects=True)
+    r_on = client.get(f"/orders/{oid}/invoice")
+    assert b"/brand-asset/header" in r_on.data
+
+
+def test_23_gst_round_off_and_single_date(client):
+    """Verify exact screenshot case: Subtotal 2430 + 18% GST = 2867.40 with Auto Round Off -0.40 -> Rs.2,867.00 & single Date (no Due Date) on GST Tax Invoice."""
+    from calculations import calc_order_totals
+    tot = calc_order_totals(2430.0, discount=0, gst_percent=18, company_id="GST", gst_treatment="Exclusive", auto_round_off=True)
+    assert tot["gst_amount"] == 437.40
+    assert tot["round_off"] == -0.40
+    assert tot["grand_total"] == 2867.00
+
+    with erp_app.app.app_context():
+        cust_id = Customer.query.first().id
+
+    client.get("/switch-company/GST", follow_redirects=True)
+    resp = client.post("/orders/new", data={
+        "customer_id": cust_id,
+        "company_id": "GST",
+        "order_date": "2026-04-05",
+        "due_date": "",
+        "flex_items_json": json.dumps([
+            {"media_name": "Normal Flex Print", "width": 10, "height": 15, "unit": "ft", "quantity": 2, "rate_per_sqft": 5.0},
+            {"media_name": "Normal Flex Print", "width": 3, "height": 18, "unit": "ft", "quantity": 2, "rate_per_sqft": 5.0},
+            {"media_name": "Normal Flex Print", "width": 3, "height": 16, "unit": "ft", "quantity": 1, "rate_per_sqft": 5.0},
+        ]),
+        "digital_items_json": "[]",
+        "offset_items_json": "[]",
+        "other_items_json": json.dumps([{"item_name": "Pasting tub", "quantity": 5, "rate_per_unit": 30.0, "total_amount": 150.0}]),
+        "discount": "0",
+        "gst_percent": "18",
+        "gst_treatment": "Exclusive",
+        "gst_kind": "CGST-SGST",
+        "auto_round_off": "1",
+        "round_off": "-0.40",
+        "advance_paid": "0",
+    }, follow_redirects=True)
+    assert resp.status_code == 200
+    view_html = resp.data.decode("utf-8")
+    assert "2,867.00" in view_html
+    assert "Round Off:" in view_html and "-0.40" in view_html
+    assert "Due Date:" not in view_html
+
+    with erp_app.app.app_context():
+        o = Order.query.order_by(Order.id.desc()).first()
+        assert o.grand_total == pytest.approx(2867.00, abs=0.01)
+        assert o.round_off == pytest.approx(-0.40, abs=0.01)
+        assert o.due_date is None
+        oid = o.id
+
+    inv_html = client.get(f"/orders/{oid}/invoice").data.decode("utf-8")
+    assert "05-Apr-2026" in inv_html
+    assert "Due: <strong>" not in inv_html
+    assert "2,867.00" in inv_html and "Round Off:" in inv_html
+    client.get("/switch-company/CASH", follow_redirects=True)
+
+
+def test_24_combo_media_recipe_costing_and_deduction(client):
+    """Verify Option 2 Combo Media Recipe: Roll + Foam Sheet + Lamination auto-costing, multi-stock deduction & void reversal."""
+    from models import MediaMaster, MediaRecipeItem, StockItem, StockTransaction
+    import services
+
+    with erp_app.app.app_context():
+        st_vinyl = StockItem(
+            company_id="CASH", name="Combo Eco Vinyl 4ft", stock_type="Roll", category="Vinyl Roll",
+            unit="Sq.ft.", roll_width_m=4.0 / 3.28084, roll_length_m=50.0, roll_gap_inches=0.0,
+            opening_qty=500.0, purchase_rate=15.0, gst_rate=18.0, min_stock=50.0, is_active=True
+        )
+        st_foam = StockItem(
+            company_id="CASH", name="Combo 5MM Foam Sheet", stock_type="Sheet", category="Sheet",
+            unit="Sheet", sheet_width_ft=8.0, sheet_length_ft=4.0,
+            opening_qty=10.0, purchase_rate=480.0, gst_rate=18.0, min_stock=2.0, is_active=True
+        )
+        st_lam = StockItem(
+            company_id="CASH", name="Combo Gloss Lamination 4ft", stock_type="Roll", category="Lamination",
+            unit="Sq.ft.", roll_width_m=4.0 / 3.28084, roll_length_m=50.0, roll_gap_inches=0.0,
+            opening_qty=500.0, purchase_rate=5.0, gst_rate=18.0, min_stock=50.0, is_active=True
+        )
+        db.session.add_all([st_vinyl, st_foam, st_lam])
+        db.session.commit()
+        v_id, f_id, l_id = st_vinyl.id, st_foam.id, st_lam.id
+        cust_id = Customer.query.first().id
+
+    # Save combo recipe product via /media/add
+    resp_med = client.post("/media/add", data={
+        "category": "flex",
+        "name": "Eco Solvent + 5 MM Foam Sheet + Gloss Lamination",
+        "default_rate": "90.00",
+        "unit": "sqft",
+        "gst_rate": "18",
+        "hsn_sac": "4911",
+        "stock_item_id": str(v_id),
+        "primary_basis": "per_sqft",
+        "primary_qty": "1",
+        "primary_waste": "0",
+        "primary_role": "Base Print Vinyl",
+        "recipe_stock_id[]": [str(f_id), str(l_id)],
+        "recipe_role[]": ["Foam Board", "Lamination"],
+        "recipe_basis[]": ["per_sqft", "per_sqft"],
+        "recipe_qty[]": ["1", "1"],
+        "recipe_waste[]": ["0", "0"],
+    }, follow_redirects=True)
+    assert resp_med.status_code == 200
+    med_html = resp_med.data.decode("utf-8")
+    assert "Combo Kit (3)" in med_html
+    assert "35.00" in med_html  # 15 (vinyl) + 15 (480/32 foam) + 5 (lam)
+    assert "55.00" in med_html  # Margin 90 - 35 = 55
+
+    # Create order with 4x4 Qty 2 = 32 sq.ft (exact 1 Foam Sheet + 32 Vinyl + 32 Gloss Lam)
+    client.get("/switch-company/GST", follow_redirects=True)
+    resp_ord = client.post("/orders/new", data={
+        "customer_id": cust_id,
+        "company_id": "GST",
+        "order_date": "2026-12-16",
+        "due_date": "",
+        "flex_items_json": json.dumps([{
+            "media_name": "Eco Solvent + 5 MM Foam Sheet + Gloss Lamination",
+            "width": 4, "height": 4, "unit": "ft", "quantity": 2, "rate_per_sqft": 90.0
+        }]),
+        "digital_items_json": "[]",
+        "offset_items_json": "[]",
+        "other_items_json": "[]",
+        "discount": "0",
+        "gst_percent": "18",
+        "gst_treatment": "Exclusive",
+        "gst_kind": "CGST-SGST",
+        "auto_round_off": "1",
+        "advance_paid": "0",
+    }, follow_redirects=True)
+    assert resp_ord.status_code == 200
+    view_html = resp_ord.data.decode("utf-8")
+    assert "Combo Kit (3)" in view_html
+    assert "Combo 5MM Foam Sheet" in view_html
+    assert "Combo Gloss Lamination 4ft" in view_html
+
+    with erp_app.app.app_context():
+        o = Order.query.order_by(Order.id.desc()).first()
+        # Cost = 32*15 (480) + 1*480 (480) + 32*5 (160) = 1120.00
+        assert o.media_cost == pytest.approx(1120.00, abs=1.0)
+        assert o.costing_complete is True
+        txns = StockTransaction.query.filter_by(ref_id=o.id, source="ORDER_AUTO").all()
+        assert len(txns) == 3
+        assert services.get_stock_item_metrics(db.session.get(StockItem, v_id))["balance"] == pytest.approx(468.0, abs=0.1)
+        assert services.get_stock_item_metrics(db.session.get(StockItem, f_id))["balance"] == pytest.approx(9.0, abs=0.05)
+        assert services.get_stock_item_metrics(db.session.get(StockItem, l_id))["balance"] == pytest.approx(468.0, abs=0.1)
+        oid = o.id
+
+    # Void order must restore ALL 3 stock balances cleanly
+    client.post(f"/orders/{oid}/cancel", follow_redirects=True)
+    with erp_app.app.app_context():
+        assert services.get_stock_item_metrics(db.session.get(StockItem, v_id))["balance"] == pytest.approx(500.0, abs=0.1)
+        assert services.get_stock_item_metrics(db.session.get(StockItem, f_id))["balance"] == pytest.approx(10.0, abs=0.05)
+        assert services.get_stock_item_metrics(db.session.get(StockItem, l_id))["balance"] == pytest.approx(500.0, abs=0.1)
+    client.get("/switch-company/CASH", follow_redirects=True)
+
+
+
+
 
 
 

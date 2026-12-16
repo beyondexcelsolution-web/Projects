@@ -40,22 +40,24 @@
                 <input type="hidden" name="att_date" value="{{ att_date }}">
                 <table class="w-full text-left border-collapse">
                     <thead class="bg-slate-100 text-slate-600 uppercase text-[10px] font-bold">
-                        <tr><th class="p-2 w-8 text-center"><input type="checkbox" id="selectAllCb" onchange="toggleSelectAllRows(this)" class="w-4 h-4 rounded text-pink-600"></th><th class="p-2.5">Employee</th><th class="p-2.5 text-center">{{ month_str }} Summary</th><th class="p-2.5 text-right">Status ({{ att_date }})</th></tr>
+                        <tr><th class="p-2 w-8 text-center"><input type="checkbox" id="selectAllCb" onchange="toggleSelectAllRows(this)" class="w-4 h-4 rounded text-pink-600"></th><th class="p-2.5">Employee</th><th class="p-2.5 text-center">{{ month_str }} Summary</th><th class="p-2.5">Status ({{ att_date }})</th><th class="p-2.5">Leave / Note</th></tr>
                     </thead>
                     <tbody class="divide-y divide-slate-100">
                         {% for emp in employees %}
                         {% set ms = month_summary.get(emp.id, {}) %}
                         {% set cur_st = day_atts.get(emp.id, 'PRESENT') %}
+                        {% set cur_note = day_notes.get(emp.id, '') %}
                         <tr>
                             <td class="p-2 text-center"><input type="checkbox" class="row-select-cb w-4 h-4 rounded text-pink-600" value="{{ emp.id }}" onchange="onRowSelectChange(this)"></td>
                             <td class="p-2.5 font-bold text-slate-900">{{ emp.name }} <span class="block text-[10px] text-slate-400 font-normal">{{ emp.role }} • ₹{{ "{:,.0f}".format(emp.monthly_salary) }}/mo</span></td>
                             <td class="p-2.5 text-center text-[11px]">
                                 <span class="text-emerald-700 font-bold">P:{{ ms.get('present',0) }}</span> /
                                 <span class="text-amber-600 font-bold">H:{{ ms.get('half',0) }}</span> /
+                                <span class="text-purple-700 font-bold">L:{{ ms.get('leave',0) }}</span> /
                                 <span class="text-rose-600 font-bold">A:{{ ms.get('absent',0) }}</span>
                                 <span class="block text-[10px] text-indigo-700 font-bold">Est: ₹{{ "{:,.0f}".format(ms.get('earned',0)) }}</span>
                             </td>
-                            <td class="p-2.5 text-right">
+                            <td class="p-2.5">
                                 <select name="att_{{ emp.id }}" class="px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-xl font-bold">
                                     <option value="PRESENT" {% if cur_st=='PRESENT' %}selected{% endif %}>Present</option>
                                     <option value="HALF_DAY" {% if cur_st=='HALF_DAY' %}selected{% endif %}>Half Day (0.5x)</option>
@@ -63,9 +65,12 @@
                                     <option value="LEAVE" {% if cur_st=='LEAVE' %}selected{% endif %}>Leave</option>
                                 </select>
                             </td>
+                            <td class="p-2.5">
+                                <input type="text" name="note_{{ emp.id }}" value="{{ cur_note }}" placeholder="Leave reason / shift note..." class="w-full min-w-[130px] px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-xl text-[11px] outline-none focus:bg-white">
+                            </td>
                         </tr>
                         {% else %}
-                        <tr><td colspan="3" class="py-6 text-center text-slate-400">Add employees first to mark attendance.</td></tr>
+                        <tr><td colspan="5" class="py-6 text-center text-slate-400">Add employees first to mark attendance.</td></tr>
                         {% endfor %}
                     </tbody>
                 </table>
@@ -140,7 +145,86 @@
             </table>
         </div>
     </div>
+
+    <!-- 4. Detailed Attendance & Leave History Register -->
+    <div class="aesthetic-card overflow-hidden text-xs">
+        <div class="p-4 border-b border-slate-100 flex flex-wrap items-center justify-between gap-3 bg-gradient-to-r from-indigo-50/40 via-white to-purple-50/40">
+            <div>
+                <h2 class="font-extrabold text-sm text-slate-900">
+                    <i class="fa-solid fa-calendar-days text-purple-600 mr-1.5"></i> Attendance &amp; Leave Detailed Records ({{ month_str }})
+                </h2>
+                <p class="text-[11px] text-slate-500">
+                    Total Records: <strong>{{ att_records|length }}</strong> • Leave Entries: <strong class="text-purple-700">{{ leave_count }}</strong> • Absent: <strong class="text-rose-600">{{ absent_count }}</strong>
+                </p>
+            </div>
+            <div class="flex flex-wrap items-center gap-2">
+                <form method="GET" class="flex items-center gap-1.5">
+                    <input type="hidden" name="att_date" value="{{ att_date }}">
+                    <input type="hidden" name="month" value="{{ month_str }}">
+                    <select name="emp_id" onchange="this.form.submit()" class="px-2.5 py-1.5 bg-white border border-slate-200 rounded-xl font-bold text-xs">
+                        <option value="">All Employees</option>
+                        {% for emp in employees %}
+                        <option value="{{ emp.id }}" {% if emp_filter == emp.id %}selected{% endif %}>{{ emp.name }}</option>
+                        {% endfor %}
+                    </select>
+                </form>
+                <div class="flex gap-1 text-[11px] font-bold">
+                    <button type="button" onclick="filterAttLog('ALL', this)" class="att-log-btn px-3 py-1.5 rounded-xl bg-indigo-600 text-white">All ({{ att_records|length }})</button>
+                    <button type="button" onclick="filterAttLog('LEAVE_ABSENT', this)" class="att-log-btn px-3 py-1.5 rounded-xl bg-slate-100 text-slate-700 hover:bg-purple-50">Leave / Absent ({{ leave_count + absent_count }})</button>
+                </div>
+            </div>
+        </div>
+        <div class="overflow-x-auto max-h-80 overflow-y-auto">
+            <table class="w-full text-left border-collapse">
+                <thead class="bg-slate-100 text-slate-600 uppercase text-[10px] font-bold sticky top-0">
+                    <tr>
+                        <th class="py-2.5 px-3">Date</th>
+                        <th class="py-2.5 px-3">Employee</th>
+                        <th class="py-2.5 px-3">Role</th>
+                        <th class="py-2.5 px-3 text-center">Status</th>
+                        <th class="py-2.5 px-3">Leave Reason / Notes</th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-100" id="attLogBody">
+                    {% for rec in att_records %}
+                    <tr class="att-log-row hover:bg-slate-50/70" data-status="{{ rec.status }}">
+                        <td class="py-2.5 px-3 font-bold text-slate-700 whitespace-nowrap">{{ rec.att_date.strftime('%d-%b-%Y (%a)') if rec.att_date else '-' }}</td>
+                        <td class="py-2.5 px-3 font-extrabold text-slate-900">{{ rec.employee.name if rec.employee else '-' }}</td>
+                        <td class="py-2.5 px-3 text-slate-500">{{ rec.employee.role if rec.employee else '-' }}</td>
+                        <td class="py-2.5 px-3 text-center">
+                            {% if rec.status == 'PRESENT' %}
+                            <span class="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 font-extrabold text-[10px]">PRESENT</span>
+                            {% elif rec.status == 'HALF_DAY' %}
+                            <span class="px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 font-extrabold text-[10px]">HALF DAY</span>
+                            {% elif rec.status == 'LEAVE' %}
+                            <span class="px-2 py-0.5 rounded-full bg-purple-100 text-purple-800 font-extrabold text-[10px]">LEAVE</span>
+                            {% else %}
+                            <span class="px-2 py-0.5 rounded-full bg-rose-100 text-rose-800 font-extrabold text-[10px]">ABSENT</span>
+                            {% endif %}
+                        </td>
+                        <td class="py-2.5 px-3 text-slate-600">{{ rec.notes or '—' }}</td>
+                    </tr>
+                    {% else %}
+                    <tr><td colspan="5" class="py-8 text-center text-slate-400">No attendance or leave records saved for {{ month_str }} yet. Mark statuses above &amp; click Save Attendance.</td></tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
 </div>
+<script>
+function filterAttLog(mode, btn) {
+    document.querySelectorAll('.att-log-btn').forEach(b => {
+        b.className = 'att-log-btn px-3 py-1.5 rounded-xl bg-slate-100 text-slate-700 hover:bg-purple-50';
+    });
+    if (btn) btn.className = 'att-log-btn px-3 py-1.5 rounded-xl bg-indigo-600 text-white';
+    document.querySelectorAll('#attLogBody .att-log-row').forEach(tr => {
+        const st = tr.dataset.status || '';
+        const show = (mode === 'ALL') || (st === 'LEAVE' || st === 'ABSENT');
+        tr.classList.toggle('hidden', !show);
+    });
+}
+</script>
 
 <!-- Bulk Edit Employees Modal -->
 <div id="bulkEditModal" class="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-50 flex items-center justify-center hidden">

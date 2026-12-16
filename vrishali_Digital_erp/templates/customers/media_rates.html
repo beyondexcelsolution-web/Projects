@@ -38,18 +38,37 @@
                 <input type="number" step="0.01" name="custom_flex_rate" value="{{ customer.custom_flex_rate if customer.custom_flex_rate else '' }}" placeholder="e.g. 8.00" class="w-40 px-3 py-2 bg-white border border-amber-300 rounded-xl font-black text-right text-amber-900 outline-none">
             </div>
 
-            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 text-xs">
-                {% for m in medias %}
-                {% set saved_val = existing_map.get(m.name) %}
-                <div class="p-3 rounded-xl border {{ 'border-emerald-300 bg-emerald-50/30' if saved_val else 'border-slate-200 bg-slate-50/50' }} space-y-1.5">
-                    <div class="flex items-center justify-between gap-2">
-                        <label class="font-extrabold text-slate-800 truncate" title="{{ m.name }}">{{ m.name }}</label>
-                        <span class="px-1.5 py-0.5 rounded text-[9px] font-extrabold uppercase {{ 'bg-pink-100 text-pink-700' if m.category == 'flex' else ('bg-indigo-100 text-indigo-700' if m.category == 'digital' else 'bg-slate-200 text-slate-700') }}">{{ m.category }}</span>
+            {% set cat_sections = [
+                ('flex', '1. Flex & Banner (Sq.Ft)', 'from-pink-600 to-rose-600'),
+                ('digital', '2. Digital Print Sheet', 'from-blue-600 to-indigo-600'),
+                ('offset', '3. Offset Item', 'from-emerald-600 to-teal-600'),
+                ('other', '4. Other / Custom Job', 'from-purple-600 to-violet-700')
+            ] %}
+            <div class="space-y-4 text-xs">
+                {% for ck, clbl, cgrad in cat_sections %}
+                {% set cmedias = medias | selectattr('category', 'equalto', ck) | list %}
+                {% if cmedias %}
+                <div class="rounded-2xl border border-slate-200 overflow-hidden">
+                    <div class="px-4 py-2 bg-gradient-to-r {{ cgrad }} text-white font-extrabold text-[11px] uppercase tracking-wider flex justify-between items-center">
+                        <span>{{ clbl }}</span>
+                        <span>{{ cmedias|length }} Items</span>
                     </div>
-                    <input type="number" step="0.01" min="0" name="rate_{{ m.id }}" value="{{ saved_val if saved_val is not none else '' }}" placeholder="{{ m.name }} (Master: ₹{{ '{:g}'.format(m.default_rate) }}/{{ m.unit }})" class="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg font-bold text-slate-900 outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100">
+                    <div class="p-3.5 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 bg-white">
+                        {% for m in cmedias %}
+                        {% set saved_val = existing_map.get(m.name) %}
+                        <div class="p-3 rounded-xl border {{ 'border-emerald-300 bg-emerald-50/30' if saved_val else 'border-slate-200 bg-slate-50/50' }} space-y-1.5">
+                            <div class="flex items-center justify-between gap-2">
+                                <label class="font-extrabold text-slate-800 truncate" title="{{ m.name }}">{{ m.name }}</label>
+                                <span class="px-1.5 py-0.5 rounded text-[9px] font-extrabold uppercase {{ 'bg-pink-100 text-pink-700' if m.category == 'flex' else ('bg-indigo-100 text-indigo-700' if m.category == 'digital' else ('bg-emerald-100 text-emerald-700' if m.category == 'offset' else 'bg-purple-100 text-purple-700')) }}">{{ m.category }}</span>
+                            </div>
+                            <input type="number" step="0.01" min="0" name="rate_{{ m.id }}" value="{{ saved_val if saved_val is not none else '' }}" placeholder="{{ m.name }} (Master: ₹{{ '{:g}'.format(m.default_rate) }}/{{ m.unit }})" class="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg font-bold text-slate-900 outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100">
+                        </div>
+                        {% endfor %}
+                    </div>
                 </div>
+                {% endif %}
                 {% else %}
-                <p class="col-span-3 py-8 text-center text-slate-400">No active media items configured in Media &amp; Rate Master yet.</p>
+                <p class="py-8 text-center text-slate-400">No active media items configured in Media &amp; Rate Master yet.</p>
                 {% endfor %}
             </div>
 

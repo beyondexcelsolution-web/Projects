@@ -327,10 +327,33 @@ function escAttr(v) {
         .replace(/>/g, '&gt;');
 }
 
+function getMediaRecipeList(mediaName) {
+    if (typeof MEDIA_RECIPES === 'undefined' || !MEDIA_RECIPES || !mediaName) return [];
+    if (MEDIA_RECIPES[mediaName]) return MEDIA_RECIPES[mediaName];
+    const target = String(mediaName).trim().toLowerCase();
+    for (const k of Object.keys(MEDIA_RECIPES)) {
+        if (k.trim().toLowerCase() === target) return MEDIA_RECIPES[k];
+    }
+    return [];
+}
+
+function getRecipeBadgeHtml(mediaName) {
+    const rec = getMediaRecipeList(mediaName);
+    if (rec.length <= 1) return '';
+    const extraNames = rec.slice(1).map(x => x.stock_name).join(' + ');
+    return `<span class="inline-block mt-0.5 px-1.5 py-0.5 rounded bg-purple-100 text-purple-800 text-[9px] font-extrabold truncate max-w-full" title="Combo Recipe: ${escAttr(rec.map(x => x.stock_name).join(' + '))}">+${rec.length - 1} Kit: ${escAttr(extraNames)}</span>`;
+}
+
 function getDefaultStockRollForMedia(mediaName, wFt, hFt) {
     const rollsList = (typeof STOCK_ROLLS !== 'undefined' && STOCK_ROLLS) ? STOCK_ROLLS : [];
     const w = parseFloat(wFt || 0) || 0;
     const h = parseFloat(hFt || 0) || 0;
+
+    const rec = getMediaRecipeList(mediaName);
+    if (rec.length > 0 && rec[0].stock_item_id) {
+        const recRoll = rollsList.find(r => String(r.id) === String(rec[0].stock_item_id));
+        if (recRoll) return String(recRoll.id);
+    }
 
     let mappedRoll = null;
     if (typeof ROLL_MAPPINGS !== 'undefined' && ROLL_MAPPINGS && ROLL_MAPPINGS[mediaName]) {
@@ -358,11 +381,15 @@ function getDefaultStockRollForMedia(mediaName, wFt, hFt) {
         }
         if (!candidates.length) {
             if (rollsList.length === 1) candidates = [rollsList[0]];
-            else if (/(flex|regular|hoarding|banner|frontlit)/.test(lower)) {
+            else if (/(flex|regular|hoarding|banner|frontlit|backlit|star)/.test(lower)) {
                 const normals = rollsList.filter(r => (r.name || '').toLowerCase().includes('normal') && (r.name || '').toLowerCase().includes('flex'));
-                candidates = normals.length ? normals : rollsList.filter(r => (r.name || '').toLowerCase().includes('flex'));
+                const nonVinyl = rollsList.filter(r => r.type === 'Roll' && !(r.name || '').toLowerCase().includes('vinyl'));
+                candidates = normals.length ? normals : (nonVinyl.length ? nonVinyl : rollsList.filter(r => r.type === 'Roll'));
             } else if (/(vinyl|sunboard)/.test(lower)) {
                 candidates = rollsList.filter(r => (r.name || '').toLowerCase().includes('vinyl'));
+            } else {
+                const nonVinyl = rollsList.filter(r => r.type === 'Roll' && !(r.name || '').toLowerCase().includes('vinyl'));
+                candidates = nonVinyl.length ? nonVinyl : rollsList.filter(r => r.type === 'Roll');
             }
         }
         if (candidates.length) {
@@ -466,6 +493,8 @@ function updateFlexRow(id, field, value) {
         row._manual_stock = false;
         const stockSel = document.getElementById(`flex_stock_${idx}`);
         if (stockSel) stockSel.value = row.stock_item_id;
+        const recBadgeEl = document.getElementById(`flex_recipe_${idx}`);
+        if (recBadgeEl) recBadgeEl.innerHTML = getRecipeBadgeHtml(value);
         // Do NOT auto-fill rate until width & height are entered!
         if (!value || !(parseFloat(row.width) > 0 && parseFloat(row.height) > 0)) {
             if (!row._manual_rate) row.rate_per_sqft = "";
@@ -606,6 +635,7 @@ function renderFlexRows() {
                 <select id="flex_stock_${idx}" onchange="updateFlexRow(${r.id}, 'stock_item_id', this.value)" class="w-full text-[11px] p-1 bg-teal-50/70 border border-teal-200 rounded font-semibold text-teal-900">
                     ${rollOptions}
                 </select>
+                <div id="flex_recipe_${idx}" class="leading-tight">${getRecipeBadgeHtml(r.media_name)}</div>
             </td>
             <td class="p-1.5">
                 <input type="text" placeholder="Job/Board title" value="${escAttr(r.job_name || '')}" oninput="updateFlexRow(${r.id}, 'job_name', this.value)" class="w-full text-xs p-1 bg-white border border-slate-200 rounded">
@@ -1038,6 +1068,21 @@ function onOrderBookChange(co) {
     recalculateGrandTotal();
 }
 
+function onRoundOffToggle() {
+    const cb = document.getElementById('calc_auto_round');
+    const roInp = document.getElementById('calc_round_off');
+    if (cb && !cb.checked && roInp) {
+        roInp.value = '0.00';
+    }
+    recalculateGrandTotal();
+}
+
+function onManualRoundOffInput() {
+    const cb = document.getElementById('calc_auto_round');
+    if (cb) cb.checked = false;
+    recalculateGrandTotal();
+}
+
 function recalculateGrandTotal() {
     const flexSum = flexRows.reduce((acc, r) => acc + (r.total_amount || 0), 0);
     const digitalSum = digitalRows.reduce((acc, r) => acc + (r.total_amount || 0), 0);
@@ -1100,10 +1145,21 @@ function recalculateGrandTotal() {
         }
     }
 
+    const autoRoundCb = document.getElementById('calc_auto_round');
+    const roundOffInp = document.getElementById('calc_round_off');
+    let roundOffVal = 0.0;
+    if (autoRoundCb && autoRoundCb.checked) {
+        roundOffVal = Math.round((Math.round(grandTotal) - grandTotal) * 100) / 100;
+        if (roundOffInp) roundOffInp.value = roundOffVal.toFixed(2);
+    } else if (roundOffInp) {
+        roundOffVal = parseFloat(roundOffInp.value) || 0.0;
+    }
+    const finalGrandTotal = Math.max(0, Math.round((grandTotal + roundOffVal) * 100) / 100);
+
     const gstAmtEl = document.getElementById('calc_gst_amount');
     if (gstAmtEl) gstAmtEl.value = gstAmount.toFixed(2);
     const grandEl = document.getElementById('calc_grand_total');
-    if (grandEl) grandEl.value = grandTotal.toFixed(2);
+    if (grandEl) grandEl.value = finalGrandTotal.toFixed(2);
 
     recalculateLiveCosting(taxableAmount);
     recalculateBalance();
@@ -1125,31 +1181,69 @@ function recalculateLiveCosting(taxableAmount) {
         const w0 = parseFloat(r.width) || 0, h0 = parseFloat(r.height) || 0;
         const wFt0 = r.unit === 'in' ? w0 / 12.0 : (r.unit === 'cm' ? w0 / 30.48 : w0);
         const hFt0 = r.unit === 'in' ? h0 / 12.0 : (r.unit === 'cm' ? h0 / 30.48 : h0);
-        const stId = r.stock_item_id || getDefaultStockRollForMedia(r.media_name, wFt0, hFt0);
-        const st = rollsList.find(x => String(x.id) === String(stId));
-        if (st) {
+        const explicitId = r.stock_item_id || getDefaultStockRollForMedia(r.media_name, wFt0, hFt0);
+        const recipe = getMediaRecipeList(r.media_name);
+
+        let matSpecs = [];
+        if (recipe.length > 0) {
+            const recipeIds = recipe.map(x => String(x.stock_item_id));
+            if (explicitId && !recipeIds.includes(String(explicitId))) {
+                matSpecs.push({
+                    stock_item_id: explicitId,
+                    qty_per_unit: recipe[0].qty_per_unit || 1,
+                    waste_percent: recipe[0].waste_percent || 0,
+                    basis: recipe[0].basis || 'per_sqft'
+                });
+                recipe.slice(1).forEach(x => matSpecs.push(x));
+            } else {
+                matSpecs = recipe.slice();
+            }
+        } else if (explicitId) {
+            matSpecs.push({ stock_item_id: explicitId, qty_per_unit: 1, waste_percent: 0, basis: 'per_sqft' });
+        }
+
+        matSpecs.forEach((mSpec, mIdx) => {
+            const st = rollsList.find(x => String(x.id) === String(mSpec.stock_item_id));
+            if (!st) return;
             const unitCost = parseFloat(st.cost || 0);
             if (st.type === 'Roll' && unitCost >= 200) highRateWarn = true;
             const gstPct = parseFloat(st.gst_rate ?? 18);
-            const usage = calcFlexRowRollUsage(r, st);
-            totalRollUsed += usage.consumedSqft;
-            totalWasteSqft += usage.wasteSqft;
+            const scale = Math.max(0.0001, parseFloat(mSpec.qty_per_unit ?? 1) || 1);
+            const wPct = Math.max(0, parseFloat(mSpec.waste_percent ?? 0) || 0) / 100.0;
 
             let rowBaseMedia = 0, rowWasteCost = 0;
-            if (st.type === 'Sheet' && st.area_per_sheet > 0) {
-                rowBaseMedia = (sqft / st.area_per_sheet) * unitCost;
-            } else if (st.type === 'Roll' && st.unit === 'Meter' && st.roll_width_m > 0) {
-                const factor = st.roll_width_m * 3.28084;
-                rowBaseMedia = (sqft / factor) * unitCost;
-                rowWasteCost = (usage.wasteSqft / factor) * unitCost;
+            if ((mSpec.basis || 'per_sqft') === 'per_qty') {
+                const qUnits = (parseInt(r.quantity) || 1) * scale;
+                rowBaseMedia = qUnits * unitCost;
+                rowWasteCost = qUnits * wPct * unitCost;
             } else {
-                rowBaseMedia = sqft * unitCost;
-                rowWasteCost = usage.wasteSqft * unitCost;
+                const usage = calcFlexRowRollUsage(r, st);
+                const baseConsSqft = usage.consumedSqft * scale;
+                const extraWasteSqft = baseConsSqft * wPct;
+                const rollWasteSqft = (st.type === 'Roll' ? usage.wasteSqft * scale : 0);
+                const totWasteSqft = rollWasteSqft + extraWasteSqft;
+                const consSqft = baseConsSqft + extraWasteSqft;
+                if (mIdx === 0) {
+                    totalRollUsed += consSqft;
+                    totalWasteSqft += totWasteSqft;
+                }
+                const printedScaled = (st.type === 'Roll' ? usage.printedSqft : sqft) * scale;
+                if (st.type === 'Sheet' && st.area_per_sheet > 0) {
+                    rowBaseMedia = (printedScaled / st.area_per_sheet) * unitCost;
+                    rowWasteCost = (totWasteSqft / st.area_per_sheet) * unitCost;
+                } else if (st.type === 'Roll' && st.unit === 'Meter' && st.roll_width_m > 0) {
+                    const factor = st.roll_width_m * 3.28084;
+                    rowBaseMedia = (printedScaled / factor) * unitCost;
+                    rowWasteCost = (totWasteSqft / factor) * unitCost;
+                } else {
+                    rowBaseMedia = printedScaled * unitCost;
+                    rowWasteCost = totWasteSqft * unitCost;
+                }
             }
             rawMedia += rowBaseMedia;
             wasteCost += rowWasteCost;
             purGst += (rowBaseMedia + rowWasteCost) * (gstPct / 100.0);
-        }
+        });
     });
 
     if (printedSqft <= 0 && taxableAmount <= 0) {
@@ -1161,7 +1255,7 @@ function recalculateLiveCosting(taxableAmount) {
     const printCost = printedSqft * printPerSqft;
     const baseTotalCost = rawMedia + wasteCost + inkCost + printCost;
     const inclGstTotalCost = baseTotalCost + purGst;
-    const coBook = (document.getElementById('company_id')?.value || 'CASH').toUpperCase();
+    const coBook = (document.getElementById('order_company_id')?.value || document.getElementById('company_id')?.value || 'CASH').toUpperCase();
     const grandTotal = parseFloat(document.getElementById('calc_grand_total')?.value || taxableAmount || 0);
     // Cash/Non-GST book cannot claim Input GST, so landed Purchase GST is part of real cash cost; GST book recovers Input GST via ITC
     const effectiveCost = (coBook === 'CASH') ? inclGstTotalCost : baseTotalCost;

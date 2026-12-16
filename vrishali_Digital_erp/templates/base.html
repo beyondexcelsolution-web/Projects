@@ -169,6 +169,11 @@
                         <i class="fa-solid fa-clipboard-list w-5 text-amber-400"></i> Credit Work Entry
                     </a>
                     {% endif %}
+                    {% if has_perm('reports') %}
+                    <a href="{{ url_for('extra.reports_page') }}" class="flex items-center px-3 py-2 rounded-xl transition {% if 'report' in ep %}bg-gradient-to-r from-blue-600 to-indigo-600 text-white font-extrabold shadow-md{% else %}text-slate-200 hover:bg-white/10 hover:text-white{% endif %}">
+                        <i class="fa-solid fa-chart-line w-5 text-sky-400"></i> Reports (All &amp; P&amp;L)
+                    </a>
+                    {% endif %}
                 </div>
             </div>
 
@@ -246,11 +251,6 @@
                     {% if has_perm('expenses') %}
                     <a href="{{ url_for('extra.expenses_page') }}" class="flex items-center px-3 py-2 rounded-xl transition {% if 'expense' in ep %}bg-gradient-to-r from-blue-600 to-indigo-600 text-white font-extrabold shadow-md{% else %}text-slate-200 hover:bg-white/10 hover:text-white{% endif %}">
                         <i class="fa-solid fa-wallet w-5 text-rose-400"></i> Business Expenses
-                    </a>
-                    {% endif %}
-                    {% if has_perm('reports') %}
-                    <a href="{{ url_for('extra.reports_page') }}" class="flex items-center px-3 py-2 rounded-xl transition {% if 'report' in ep %}bg-gradient-to-r from-blue-600 to-indigo-600 text-white font-extrabold shadow-md{% else %}text-slate-200 hover:bg-white/10 hover:text-white{% endif %}">
-                        <i class="fa-solid fa-chart-line w-5 text-sky-400"></i> P&amp;L &amp; GST Registers
                     </a>
                     {% endif %}
                     {% if has_perm('hr') %}

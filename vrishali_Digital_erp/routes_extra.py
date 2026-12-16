@@ -13,7 +13,7 @@ from flask import (
 from werkzeug.security import generate_password_hash, check_password_hash
 from models import (
     db, User, Customer, CustomerGroup, CustomerMediaRate, Designer,
-    MediaMaster, DigitalSlabRate, OffsetBulkRate,
+    MediaMaster, MediaRecipeItem, DigitalSlabRate, OffsetBulkRate,
     Order, FlexOrderItem, DigitalOrderItem, OffsetOrderItem, OtherOrderItem,
     PaymentReceipt, CustomerPayment, PaymentAllocation,
     CreditWorkEntry, Quotation, QuotationItem,
@@ -23,7 +23,7 @@ from models import (
     Employee, Attendance, SalaryPayout,
     WhatsAppTemplate, AuditLog, ImportLog, CompanyProfile, MachineCounterLog, ProductPriceItem
 )
-from calculations import to_dec, round2, calc_sqft, calc_flex_item, calc_order_totals, calc_prorata_salary
+from calculations import D_ZERO, to_dec, round2, calc_sqft, calc_flex_item, calc_order_totals, calc_prorata_salary
 import services
 import backup_manager
 import excel_io
@@ -535,9 +535,12 @@ def edit_order(order_id):
             gst_percent = float(round2(request.form.get('gst_percent', 0) or 0))
             gst_treatment = request.form.get('gst_treatment', order.gst_treatment or 'Exclusive')
             gst_kind = request.form.get('gst_kind', order.gst_kind or 'CGST-SGST')
+            round_off_in = request.form.get('round_off', 0) or 0
+            auto_round_off = (request.form.get('auto_round_off') in ('1', 'on', 'true'))
             totals = calc_order_totals(
                 subtotal, discount, gst_percent, bill_design,
-                company_id=order.company_id or 'CASH', gst_treatment=gst_treatment, gst_kind=gst_kind
+                company_id=order.company_id or 'CASH', gst_treatment=gst_treatment, gst_kind=gst_kind,
+                round_off=round_off_in, auto_round_off=auto_round_off
             )
 
             order.subtotal = totals['subtotal']
@@ -551,6 +554,7 @@ def edit_order(order_id):
             order.sgst = totals['sgst']
             order.igst = totals['igst']
             order.gst_amount = totals['gst_amount']
+            order.round_off = totals['round_off']
             order.grand_total = totals['grand_total']
 
             paid_so_far = to_dec(order.advance_paid or 0)
@@ -634,6 +638,7 @@ def edit_order(order_id):
         offset_bulk_json=json.dumps([{"item_name": o.item_name, "paper_gsm": o.paper_gsm, "size": o.size, "qty": o.quantity, "price": o.total_price} for o in offset_bulk]),
         stock_rolls_json=json.dumps(services.get_active_stock_rolls_list()),
         roll_map_json=json.dumps({m.media_name: m.stock_item_id for m in RollMediaMapping.query.all()}),
+        media_recipes_json=json.dumps(services.get_media_recipes_map()),
         today_date=order.due_date.strftime('%Y-%m-%d') if order.due_date else date.today().strftime('%Y-%m-%d')
     )
 
@@ -1831,6 +1836,7 @@ def stock_page():
             "roll_length_m": float(r["item"].roll_length_m or 0),
             "pack_size_ltr": float(getattr(r["item"], "pack_size_ltr", 1) or 1),
             "opening_pack_qty": float(getattr(r["item"], "opening_pack_qty", 0) or 0),
+            "qty_disp": float(r.get("qty_disp", 0) or 0),
             "unit_price": float(getattr(r["item"], "unit_price", 0) or 0),
             "opening_qty": float(r["item"].opening_qty or 0),
             "purchase_rate": float(r["item"].purchase_rate or 0),
@@ -1991,7 +1997,25 @@ def add_stock_item():
             it.roll_gap_inches = float(round2(request.form.get('roll_gap_inches', 0) or 0))
             it.hsn_sac = request.form.get('hsn_sac', '').strip()
             it.gst_rate = float(round2(request.form.get('gst_rate', 18) or 0))
-            services.log_audit("EDIT_STOCK_ITEM", "StockItem", it.name, f"Type:{stype}, Unit:{unit}")
+            db.session.flush()
+            if request.form.get('from_quick_entry') == '1' or pack_qty > 0:
+                cur_m = services.get_stock_item_metrics(it)
+                diff_bal = float(round2(to_dec(op_qty_in) - to_dec(cur_m["balance"])))
+                if abs(diff_bal) > 0.01:
+                    db.session.add(StockTransaction(
+                        company_id=it.company_id or co,
+                        stock_item_id=it.id,
+                        txn_type='ADJUST',
+                        quantity=diff_bal,
+                        unit_cost=0.0,
+                        cost_amount=0.0,
+                        source='QUICK_EDIT',
+                        notes=f"Reconciled QTY to {pack_qty:g} ({op_qty_in:,.2f} {it.unit}) via Edit",
+                        txn_date=date.today(),
+                    ))
+                    db.session.flush()
+            services.sync_physical_rolls_remaining(it.id)
+            services.log_audit("EDIT_STOCK_ITEM", "StockItem", it.name, f"Type:{stype}, Unit:{unit}, QTY:{pack_qty:g}")
             db.session.commit()
             flash(f"Updated stock item '{it.name}'!", "success")
         else:
@@ -2673,17 +2697,197 @@ def reports_page():
     date_from = request.args.get('date_from', '').strip()
     date_to = request.args.get('date_to', '').strip()
     co = services.get_active_company_id()
+    book_filter = (request.args.get('book') or co).strip().upper()
+    if book_filter not in ('CASH', 'GST', 'ALL'):
+        book_filter = co
+    active_report_tab = (request.args.get('tab') or 'pnl').strip().lower()
 
-    pnl = services.compute_operational_pnl(date_from or None, date_to or None, company_id=co)
+    pnl = services.compute_operational_pnl(date_from or None, date_to or None, company_id=book_filter)
     gst_reg = services.compute_gst_registers(date_from or None, date_to or None)
     audit_logs = AuditLog.query.order_by(AuditLog.id.desc()).limit(100).all()
+
+    # 1. Selling / Sales Report
+    o_q = Order.query.filter(Order.payment_status != 'CANCELLED')
+    if book_filter in ('CASH', 'GST'):
+        o_q = o_q.filter(Order.company_id == book_filter)
+    if date_from:
+        o_q = o_q.filter(db.func.date(Order.order_date) >= date_from)
+    if date_to:
+        o_q = o_q.filter(db.func.date(Order.order_date) <= date_to)
+    sales_orders = o_q.order_by(Order.order_date.desc(), Order.id.desc()).all()
+    sales_totals = {
+        'count': len(sales_orders),
+        'subtotal': float(round2(sum((to_dec(o.subtotal or 0) for o in sales_orders), D_ZERO))),
+        'discount': float(round2(sum((to_dec(o.discount or 0) for o in sales_orders), D_ZERO))),
+        'gst': float(round2(sum((to_dec(o.gst_amount or 0) for o in sales_orders), D_ZERO))),
+        'grand_total': float(round2(sum((to_dec(o.grand_total or 0) for o in sales_orders), D_ZERO))),
+        'paid': float(round2(sum((to_dec(o.advance_paid or 0) for o in sales_orders), D_ZERO))),
+        'balance': float(round2(sum((to_dec(o.balance_amount or 0) for o in sales_orders), D_ZERO))),
+    }
+
+    # 2. Purchase Report
+    p_q = Purchase.query
+    if book_filter in ('CASH', 'GST'):
+        p_q = p_q.filter(Purchase.company_id == book_filter)
+    if date_from:
+        p_q = p_q.filter(Purchase.purchase_date >= date_from)
+    if date_to:
+        p_q = p_q.filter(Purchase.purchase_date <= date_to)
+    purchase_rows = p_q.order_by(Purchase.purchase_date.desc(), Purchase.id.desc()).all()
+    purchase_totals = {
+        'count': len(purchase_rows),
+        'subtotal': float(round2(sum((to_dec(p.subtotal or 0) for p in purchase_rows), D_ZERO))),
+        'gst': float(round2(sum((to_dec(p.gst_amount or 0) for p in purchase_rows), D_ZERO))),
+        'grand_total': float(round2(sum((to_dec(p.grand_total or 0) for p in purchase_rows), D_ZERO))),
+        'paid': float(round2(sum((to_dec(p.paid_amount or 0) for p in purchase_rows), D_ZERO))),
+        'due': float(round2(sum((to_dec(p.due_amount or 0) for p in purchase_rows), D_ZERO))),
+    }
+
+    # 3. Payment Report (CustomerPayment + Invoice PaymentReceipts)
+    cp_q = CustomerPayment.query
+    if book_filter in ('CASH', 'GST'):
+        cp_q = cp_q.filter(CustomerPayment.company_id == book_filter)
+    if date_from:
+        cp_q = cp_q.filter(CustomerPayment.payment_date >= date_from)
+    if date_to:
+        cp_q = cp_q.filter(CustomerPayment.payment_date <= date_to)
+    cust_payments = cp_q.order_by(CustomerPayment.payment_date.desc(), CustomerPayment.id.desc()).all()
+
+    pr_q = PaymentReceipt.query.join(Order, PaymentReceipt.order_id == Order.id).filter(Order.payment_status != 'CANCELLED')
+    if book_filter in ('CASH', 'GST'):
+        pr_q = pr_q.filter(Order.company_id == book_filter)
+    if date_from:
+        pr_q = pr_q.filter(db.func.date(PaymentReceipt.created_at) >= date_from)
+    if date_to:
+        pr_q = pr_q.filter(db.func.date(PaymentReceipt.created_at) <= date_to)
+    inv_receipts = pr_q.order_by(PaymentReceipt.id.desc()).all()
+
+    payment_rows = []
+    for cp in cust_payments:
+        payment_rows.append({
+            'date': cp.payment_date,
+            'ref': cp.receipt_no,
+            'customer': cp.customer.name if cp.customer else '-',
+            'kind': 'Advance Deposit' if cp.payment_type == 'DEPOSIT' else ('Refund' if cp.payment_type == 'CANCEL_REFUND' else 'Payment Entry'),
+            'mode': cp.payment_mode or 'Cash',
+            'reference_no': cp.reference_no or '',
+            'amount': float(cp.amount or 0),
+            'is_refund': cp.payment_type == 'CANCEL_REFUND',
+            'book': cp.company_id or 'CASH',
+        })
+    for pr in inv_receipts:
+        ord_obj = pr.order
+        payment_rows.append({
+            'date': pr.created_at.date() if pr.created_at else date.today(),
+            'ref': ord_obj.job_number if ord_obj else f"ORD-{pr.order_id}",
+            'customer': (ord_obj.customer.name if ord_obj and ord_obj.customer else '-'),
+            'kind': 'Bill Advance / Receipt',
+            'mode': pr.payment_mode or 'Cash',
+            'reference_no': pr.reference_no or '',
+            'amount': float(pr.amount or 0),
+            'is_refund': False,
+            'book': (ord_obj.company_id if ord_obj else 'CASH') or 'CASH',
+        })
+    payment_rows.sort(key=lambda r: r['date'] or date.min, reverse=True)
+    pm_cash = sum((to_dec(r['amount']) for r in payment_rows if not r['is_refund'] and 'cash' in (r['mode'] or '').lower()), D_ZERO)
+    pm_upi = sum((to_dec(r['amount']) for r in payment_rows if not r['is_refund'] and 'upi' in (r['mode'] or '').lower()), D_ZERO)
+    pm_bank = sum((to_dec(r['amount']) for r in payment_rows if not r['is_refund'] and 'cash' not in (r['mode'] or '').lower() and 'upi' not in (r['mode'] or '').lower()), D_ZERO)
+    pm_total = pm_cash + pm_upi + pm_bank
+    payment_totals = {
+        'count': len(payment_rows),
+        'cash': float(round2(pm_cash)),
+        'upi': float(round2(pm_upi)),
+        'bank': float(round2(pm_bank)),
+        'total': float(round2(pm_total)),
+    }
+
+    # 4. Expenses Report
+    ex_q = Expense.query
+    if book_filter in ('CASH', 'GST'):
+        ex_q = ex_q.filter(Expense.company_id == book_filter)
+    if date_from:
+        ex_q = ex_q.filter(Expense.expense_date >= date_from)
+    if date_to:
+        ex_q = ex_q.filter(Expense.expense_date <= date_to)
+    expense_rows = ex_q.order_by(Expense.expense_date.desc(), Expense.id.desc()).all()
+    expense_totals = {
+        'count': len(expense_rows),
+        'total': float(round2(sum((to_dec(ex.amount or 0) for ex in expense_rows), D_ZERO))),
+    }
+
+    # 5. Media-Wise Report (All 4 printing categories aggregated cleanly)
+    media_agg = {}
+    def _acc_media(cat_lbl, mname, qty_val, unit_lbl, design_val, rev_val, order_id):
+        key = (cat_lbl, (mname or 'Unnamed').strip())
+        if key not in media_agg:
+            media_agg[key] = {
+                'category': cat_lbl, 'media_name': key[1], 'unit': unit_lbl,
+                'order_ids': set(), 'qty_total': 0.0, 'design_total': 0.0, 'revenue': 0.0
+            }
+        rec = media_agg[key]
+        rec['order_ids'].add(order_id)
+        rec['qty_total'] = float(round2(to_dec(rec['qty_total']) + to_dec(qty_val)))
+        rec['design_total'] = float(round2(to_dec(rec['design_total']) + to_dec(design_val)))
+        rec['revenue'] = float(round2(to_dec(rec['revenue']) + to_dec(rev_val)))
+
+    for o in sales_orders:
+        for fi in (o.flex_items or []):
+            _acc_media('Flex', fi.media_name, fi.total_sqft or 0, 'SqFt', fi.design_charges or 0, fi.total_amount or 0, o.id)
+        for di in (o.digital_items or []):
+            _acc_media('Digital', di.media_name, di.quantity or 0, 'Sheets', di.design_charges or 0, di.total_amount or 0, o.id)
+        for oi in (o.offset_items or []):
+            _acc_media('Offset', oi.item_name, oi.quantity or 0, 'Pcs', oi.design_charges or 0, oi.total_amount or 0, o.id)
+        for othi in (o.other_items or []):
+            _acc_media('Other', othi.item_name, othi.quantity or 0, 'Qty', othi.design_charges or 0, othi.total_amount or 0, o.id)
+
+    media_report_rows = [
+        {**v, 'orders_count': len(v['order_ids'])}
+        for v in media_agg.values()
+    ]
+    media_report_rows.sort(key=lambda r: r['revenue'], reverse=True)
+    media_report_totals = {
+        'count': len(media_report_rows),
+        'revenue': float(round2(sum((to_dec(r['revenue']) for r in media_report_rows), D_ZERO))),
+    }
+
+    # 6. Pending Bill Report (Filtered Unpaid & Partially Paid Bills)
+    pend_q = Order.query.filter(Order.payment_status != 'CANCELLED', Order.balance_amount > 0.01)
+    if book_filter in ('CASH', 'GST'):
+        pend_q = pend_q.filter(Order.company_id == book_filter)
+    if date_from:
+        pend_q = pend_q.filter(db.func.date(Order.order_date) >= date_from)
+    if date_to:
+        pend_q = pend_q.filter(db.func.date(Order.order_date) <= date_to)
+    pending_orders = pend_q.order_by(Order.balance_amount.desc(), Order.id.desc()).all()
+    pending_totals = {
+        'count': len(pending_orders),
+        'grand_total': float(round2(sum((to_dec(o.grand_total or 0) for o in pending_orders), D_ZERO))),
+        'paid': float(round2(sum((to_dec(o.advance_paid or 0) for o in pending_orders), D_ZERO))),
+        'balance_due': float(round2(sum((to_dec(o.balance_amount or 0) for o in pending_orders), D_ZERO))),
+    }
+
     return render_template(
         'reports.html',
         pnl=pnl,
         gst_reg=gst_reg,
         audit_logs=audit_logs,
+        sales_orders=sales_orders,
+        sales_totals=sales_totals,
+        purchase_rows=purchase_rows,
+        purchase_totals=purchase_totals,
+        payment_rows=payment_rows,
+        payment_totals=payment_totals,
+        expense_rows=expense_rows,
+        expense_totals=expense_totals,
+        media_report_rows=media_report_rows,
+        media_report_totals=media_report_totals,
+        pending_orders=pending_orders,
+        pending_totals=pending_totals,
+        book_filter=book_filter,
+        active_report_tab=active_report_tab,
         date_from=date_from,
-        date_to=date_to
+        date_to=date_to,
+        today_date=date.today(),
     )
 
 
@@ -2760,14 +2964,18 @@ def api_legacy_json_import():
 @admin_required
 def hr_page():
     att_date_str = request.args.get('att_date', date.today().strftime('%Y-%m-%d'))
-    month_str = request.args.get('month', date.today().strftime('%Y-%m'))
+    month_str = request.args.get('month', att_date_str[:7] if len(att_date_str) >= 7 else date.today().strftime('%Y-%m'))
+    emp_filter_raw = (request.args.get('emp_id') or '').strip()
+    emp_filter = int(emp_filter_raw) if emp_filter_raw.isdigit() else None
     att_date = datetime.strptime(att_date_str, '%Y-%m-%d').date()
 
     employees = Employee.query.order_by(Employee.name.asc()).all()
-    day_atts = {a.employee_id: a.status for a in Attendance.query.filter_by(att_date=att_date).all()}
+    day_rows = Attendance.query.filter_by(att_date=att_date).all()
+    day_atts = {a.employee_id: a.status for a in day_rows}
+    day_notes = {a.employee_id: (a.notes or '') for a in day_rows}
     payouts = SalaryPayout.query.order_by(SalaryPayout.id.desc()).limit(30).all()
 
-    # Compute monthly attendance summary per employee for quick preview
+    # Compute monthly attendance & leave summary per employee
     month_summary = {}
     for emp in employees:
         m_atts = Attendance.query.filter(
@@ -2776,19 +2984,33 @@ def hr_page():
         ).all()
         p_days = sum(1 for a in m_atts if a.status == 'PRESENT')
         h_days = sum(1 for a in m_atts if a.status == 'HALF_DAY')
-        ab_days = sum(1 for a in m_atts if a.status in ('ABSENT', 'LEAVE'))
+        ab_days = sum(1 for a in m_atts if a.status == 'ABSENT')
+        lv_days = sum(1 for a in m_atts if a.status == 'LEAVE')
         sal_calc = calc_prorata_salary(emp.monthly_salary, p_days, h_days)
         month_summary[emp.id] = {
-            "present": p_days, "half": h_days, "absent": ab_days,
+            "present": p_days, "half": h_days, "absent": ab_days, "leave": lv_days,
             "earned": sal_calc['earned_salary']
         }
+
+    # Detailed Attendance & Leave History Register for selected month (+ optional employee)
+    rec_q = Attendance.query.filter(db.func.strftime('%Y-%m', Attendance.att_date) == month_str)
+    if emp_filter:
+        rec_q = rec_q.filter(Attendance.employee_id == emp_filter)
+    att_records = rec_q.order_by(Attendance.att_date.desc(), Attendance.id.desc()).all()
+    leave_count = sum(1 for a in att_records if a.status == 'LEAVE')
+    absent_count = sum(1 for a in att_records if a.status == 'ABSENT')
 
     return render_template(
         'hr.html',
         employees=employees,
         day_atts=day_atts,
+        day_notes=day_notes,
         payouts=payouts,
         month_summary=month_summary,
+        att_records=att_records,
+        leave_count=leave_count,
+        absent_count=absent_count,
+        emp_filter=emp_filter,
         att_date=att_date_str,
         month_str=month_str
     )
@@ -2819,15 +3041,17 @@ def save_attendance():
     employees = Employee.query.filter_by(is_active=True).all()
     for emp in employees:
         st = request.form.get(f"att_{emp.id}")
+        note_val = (request.form.get(f"note_{emp.id}") or "").strip()[:200]
         if st in ('PRESENT', 'HALF_DAY', 'ABSENT', 'LEAVE'):
             rec = Attendance.query.filter_by(employee_id=emp.id, att_date=att_date).first()
             if rec:
                 rec.status = st
+                rec.notes = note_val
             else:
-                db.session.add(Attendance(employee_id=emp.id, att_date=att_date, status=st))
+                db.session.add(Attendance(employee_id=emp.id, att_date=att_date, status=st, notes=note_val))
     db.session.commit()
-    flash(f"Attendance saved for {att_date_str}!", "success")
-    return redirect(url_for('extra.hr_page', att_date=att_date_str))
+    flash(f"Attendance & Leave saved for {att_date_str}!", "success")
+    return redirect(url_for('extra.hr_page', att_date=att_date_str, month=att_date_str[:7]))
 
 
 @extra_bp.route('/hr/salary/generate', methods=['POST'])
@@ -2969,30 +3193,121 @@ def media_master_page():
     q = MediaMaster.query
     if cat in ('flex', 'digital', 'offset', 'other'):
         q = q.filter(MediaMaster.category == cat)
-    medias = q.order_by(MediaMaster.id.desc()).all()
+    raw_medias = q.order_by(MediaMaster.id.desc()).all()
+    cat_meta = [
+        ('flex', '1. Flex & Banner (Sq.Ft)', 'bg-gradient-to-r from-pink-600 to-rose-600 text-white'),
+        ('digital', '2. Digital Print Sheet', 'bg-gradient-to-r from-blue-600 to-indigo-600 text-white'),
+        ('offset', '3. Offset Item', 'bg-gradient-to-r from-emerald-600 to-teal-600 text-white'),
+        ('other', '4. Other / Custom Job', 'bg-gradient-to-r from-purple-600 to-violet-600 text-white'),
+    ]
+    cat_rank = {k: idx for idx, (k, _, _) in enumerate(cat_meta)}
+    medias = sorted(raw_medias, key=lambda m: (cat_rank.get((m.category or 'other').lower(), 9), -(m.id or 0)))
+    media_groups = []
+    for ck, clabel, cgrad in cat_meta:
+        grp_items = [m for m in medias if (m.category or 'other').lower() == ck]
+        if grp_items and (cat == 'all' or cat == ck):
+            media_groups.append({'key': ck, 'label': clabel, 'grad': cgrad, 'rows': grp_items})
     digital_slabs = DigitalSlabRate.query.all()
     offset_bulk = OffsetBulkRate.query.all()
     stock_items = StockItem.query.filter_by(is_active=True).order_by(StockItem.id.desc()).all()
-    stock_cost_map = {st.id: services.get_stock_item_metrics(st)["weighted_avg_cost"] for st in stock_items}
+    stock_meta_map = {}
+    for st in stock_items:
+        sm = services.get_stock_item_metrics(st)
+        sqft_base, sqft_landed = services.get_stock_item_cost_per_sqft(st, sm)
+        stock_meta_map[st.id] = {
+            "id": st.id,
+            "name": st.name,
+            "stock_type": sm["stock_type"],
+            "unit": sm["stock_unit"],
+            "unit_cost": round(float(sm["weighted_avg_cost"] or 0), 4),
+            "unit_landed": round(float(sm["landed_cost_incl_gst"] or 0), 4),
+            "sqft_cost": round(float(sqft_base), 4),
+            "sqft_landed": round(float(sqft_landed), 4),
+            "area_per_sheet": float(sm.get("area_per_sheet") or 0),
+        }
+
     mappings = {m.media_name.lower(): m for m in RollMediaMapping.query.all()}
     media_roll_map = {}
     for med in medias:
-        mp = mappings.get((med.name or '').lower())
-        if mp and mp.stock_item and mp.stock_item.is_active:
-            c = stock_cost_map.get(mp.stock_item_id, 0.0)
+        active_recipe = [r for r in (med.recipe_items or []) if r.stock_item and r.stock_item.is_active]
+        if active_recipe:
+            recipe_rows = []
+            tot_base = 0.0
+            tot_landed = 0.0
+            for r in active_recipe:
+                smeta = stock_meta_map.get(r.stock_item_id) or {}
+                b_type = r.basis or "per_sqft"
+                q_u = float(r.qty_per_unit or 1.0)
+                w_p = float(r.waste_percent or 0.0)
+                mult = q_u * (1.0 + w_p / 100.0)
+                base_u = smeta.get("unit_cost", 0.0) if b_type == "per_qty" else smeta.get("sqft_cost", 0.0)
+                land_u = smeta.get("unit_landed", 0.0) if b_type == "per_qty" else smeta.get("sqft_landed", 0.0)
+                c_b = round(base_u * mult, 2)
+                c_l = round(land_u * mult, 2)
+                tot_base += c_b
+                tot_landed += c_l
+                recipe_rows.append({
+                    "stock_id": r.stock_item_id,
+                    "stock_name": r.stock_item.name,
+                    "stock_type": smeta.get("stock_type", "Roll"),
+                    "unit": smeta.get("unit", "sqft"),
+                    "role_label": r.role_label or "",
+                    "basis": b_type,
+                    "qty_per_unit": q_u,
+                    "waste_percent": w_p,
+                    "cost": c_b,
+                    "landed_cost": c_l,
+                })
             media_roll_map[med.id] = {
-                "stock_id": mp.stock_item_id,
-                "stock_name": mp.stock_item.name,
-                "cost": round(float(c), 2),
-                "margin": round(float(med.default_rate or 0) - float(c), 2),
+                "stock_id": recipe_rows[0]["stock_id"],
+                "stock_name": recipe_rows[0]["stock_name"],
+                "cost": round(tot_base, 2),
+                "landed_cost": round(tot_landed, 2),
+                "margin": round(float(med.default_rate or 0) - tot_base, 2),
+                "recipe": recipe_rows,
+                "is_combo": len(recipe_rows) > 1,
             }
+        else:
+            mp = mappings.get((med.name or '').lower())
+            if mp and mp.stock_item and mp.stock_item.is_active:
+                smeta = stock_meta_map.get(mp.stock_item_id) or {}
+                c = round(float(smeta.get("sqft_cost", 0.0)), 2)
+                c_l = round(float(smeta.get("sqft_landed", 0.0)), 2)
+                media_roll_map[med.id] = {
+                    "stock_id": mp.stock_item_id,
+                    "stock_name": mp.stock_item.name,
+                    "cost": c,
+                    "landed_cost": c_l,
+                    "margin": round(float(med.default_rate or 0) - c, 2),
+                    "recipe": [{
+                        "stock_id": mp.stock_item_id,
+                        "stock_name": mp.stock_item.name,
+                        "stock_type": smeta.get("stock_type", "Roll"),
+                        "unit": smeta.get("unit", "sqft"),
+                        "role_label": "Primary",
+                        "basis": "per_sqft",
+                        "qty_per_unit": 1.0,
+                        "waste_percent": 0.0,
+                        "cost": c,
+                        "landed_cost": c_l,
+                    }],
+                    "is_combo": False,
+                }
+    book_prof = services.get_book_profile()
+    shop_overhead_per_sqft = round(
+        float(book_prof.get("ink_cost_per_sqft", 0) or 0) + float(book_prof.get("printing_cost_per_sqft", 0) or 0),
+        2
+    )
     return render_template(
         'media_master.html',
         medias=medias,
+        media_groups=media_groups,
         digital_slabs=digital_slabs,
         offset_bulk=offset_bulk,
         stock_items=stock_items,
+        stock_meta_map=stock_meta_map,
         media_roll_map=media_roll_map,
+        shop_overhead_per_sqft=shop_overhead_per_sqft,
         active_tile=cat
     )
 
@@ -3009,6 +3324,64 @@ def media_add_item():
         hsn_sac = request.form.get('hsn_sac', '4911').strip()
         stock_id_raw = (request.form.get('stock_item_id') or '').strip()
         stock_id = int(stock_id_raw) if stock_id_raw.isdigit() else None
+        primary_basis = (request.form.get('primary_basis') or 'per_sqft').strip()
+        if primary_basis not in ('per_sqft', 'per_qty'):
+            primary_basis = 'per_sqft'
+        try:
+            primary_qty = max(0.0001, float(request.form.get('primary_qty', 1) or 1))
+        except Exception:
+            primary_qty = 1.0
+        try:
+            primary_waste = max(0.0, float(request.form.get('primary_waste', 0) or 0))
+        except Exception:
+            primary_waste = 0.0
+
+        # Parse extra combo recipe materials (e.g. Foam Sheet + Lamination Roll)
+        extra_sids = request.form.getlist('recipe_stock_id[]')
+        extra_roles = request.form.getlist('recipe_role[]')
+        extra_bases = request.form.getlist('recipe_basis[]')
+        extra_qtys = request.form.getlist('recipe_qty[]')
+        extra_wastes = request.form.getlist('recipe_waste[]')
+
+        recipe_entries = []
+        seen_sids = set()
+        if stock_id:
+            recipe_entries.append({
+                "stock_item_id": stock_id,
+                "role_label": (request.form.get('primary_role') or 'Primary Material').strip() or 'Primary Material',
+                "basis": primary_basis,
+                "qty_per_unit": primary_qty,
+                "waste_percent": primary_waste,
+            })
+            seen_sids.add(stock_id)
+
+        for idx, sid_raw in enumerate(extra_sids):
+            sid_s = (sid_raw or '').strip()
+            if not sid_s.isdigit():
+                continue
+            sid_int = int(sid_s)
+            if sid_int in seen_sids:
+                continue
+            seen_sids.add(sid_int)
+            r_role = (extra_roles[idx] if idx < len(extra_roles) else '').strip() or f'Material {len(recipe_entries) + 1}'
+            r_basis = (extra_bases[idx] if idx < len(extra_bases) else 'per_sqft').strip()
+            if r_basis not in ('per_sqft', 'per_qty'):
+                r_basis = 'per_sqft'
+            try:
+                r_qty = max(0.0001, float((extra_qtys[idx] if idx < len(extra_qtys) else '') or 1))
+            except Exception:
+                r_qty = 1.0
+            try:
+                r_waste = max(0.0, float((extra_wastes[idx] if idx < len(extra_wastes) else '') or 0))
+            except Exception:
+                r_waste = 0.0
+            recipe_entries.append({
+                "stock_item_id": sid_int,
+                "role_label": r_role,
+                "basis": r_basis,
+                "qty_per_unit": r_qty,
+                "waste_percent": r_waste,
+            })
 
         if edit_id.isdigit():
             existing = MediaMaster.query.get(int(edit_id))
@@ -3025,22 +3398,40 @@ def media_add_item():
             existing.gst_rate = gst_rate
             existing.hsn_sac = hsn_sac
             existing.is_active = True
+            target_med = existing
             flash(f"Updated media '{name}'!", "success")
         else:
-            db.session.add(MediaMaster(
+            target_med = MediaMaster(
                 category=cat, name=name, unit=unit, default_rate=rate,
                 gst_rate=gst_rate, hsn_sac=hsn_sac, is_active=True
-            ))
+            )
+            db.session.add(target_med)
             flash(f"Media '{name}' saved (newest shown at top)!", "success")
 
-        if stock_id:
-            co = services.get_active_company_id()
-            mp = RollMediaMapping.query.filter(db.func.lower(RollMediaMapping.media_name) == name.lower()).first()
+        db.session.flush()
+        MediaRecipeItem.query.filter_by(media_id=target_med.id).delete()
+        for sort_idx, ent in enumerate(recipe_entries):
+            db.session.add(MediaRecipeItem(
+                media_id=target_med.id,
+                stock_item_id=ent["stock_item_id"],
+                role_label=ent["role_label"],
+                basis=ent["basis"],
+                qty_per_unit=ent["qty_per_unit"],
+                waste_percent=ent["waste_percent"],
+                sort_order=sort_idx,
+            ))
+
+        primary_map_sid = recipe_entries[0]["stock_item_id"] if recipe_entries else stock_id
+        co = services.get_active_company_id()
+        mp = RollMediaMapping.query.filter(db.func.lower(RollMediaMapping.media_name) == name.lower()).first()
+        if primary_map_sid:
             if mp:
                 mp.media_name = name
-                mp.stock_item_id = stock_id
+                mp.stock_item_id = primary_map_sid
             else:
-                db.session.add(RollMediaMapping(company_id=co, media_name=name, stock_item_id=stock_id))
+                db.session.add(RollMediaMapping(company_id=co, media_name=name, stock_item_id=primary_map_sid))
+        elif mp and edit_id.isdigit():
+            db.session.delete(mp)
         db.session.commit()
     return redirect(url_for('extra.media_master_page', category=request.form.get('return_tile', 'all')))
 

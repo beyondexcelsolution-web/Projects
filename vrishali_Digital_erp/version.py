@@ -1,13 +1,14 @@
 APP_NAME = "vrishali_Digital_erp"
 APP_DISPLAY_NAME = "vrishali_Digital_erp"
-APP_VERSION = "2.6.0"
+APP_VERSION = "2.7.0"
 DEFAULT_GITHUB_REPO = "beyondexcelsolution-web/Projects"
 RELEASE_TAG_PREFIX = "vderp-v"
 INSTALLER_ASSET_KEYWORD = "vrishali_Digital_erp"
 
 CURRENT_VERSION_CHANGES = [
-    "Simplified 3-Tab Stock & Roll Master: 4-category Quick Entry (Roll Stock, Sheet Stock, Piece, Ink Stock) with Pack QTY (1, 2...), ft or Meter widths (1.02M, 1.30M -> exact Sq.Ft.), per-Roll/per-sqf pricing, live GST + Landed Cost Incl. GST preview, +QTY quick increment & auto-repair guard for legacy rates.",
-    "Supplier Roll Purchase Invoice Format: multi-row Meter/ft Roll bill entry (per sqf + per Roll mix), HSN, CGST+SGST/IGST, Round Off, auto StockItem creation & automatic Purchase Register payable sync.",
-    "Smart Roll Width Fit & End-to-End Costing: billing auto-suggests fitting Roll size (or lets user pick any Roll), deducts Print + Trim Waste + Cutting Gap, displays live Media + Waste + Purchase GST + Ink/Print Cost & Net Profit, with Extra Rs. and Design Rs. preserved.",
-    "Upgraded Media Master & Actionable Dashboard: newest-first product sorting, instant live Search, Stock Roll linking, Low Stock Reorder Alerts (Dashboard, Top Bar, Sidebar & Invoice save) & FIFO PhysicalRoll deduction/restoration.",
+    "Combo Product Recipe (BOM) in Media & Rate Master: define multi-material kits (e.g. Eco Solvent Roll + 5mm Foam Sheet + Gloss Lamination) with auto Cost/Sq.Ft preview, live Invoice profit margin calculation, automatic multi-material stock deduction & FIFO roll restoration on void/cancel.",
+    "GST Invoice Round Off & Single Date: Auto/Manual Round Off to nearest Rupee (e.g. 2867.40 - 0.40 = 2867.00) and clean single Invoice Date on GST Tax Invoices (Due Date optional and hidden on GST Tax Invoice prints/views).",
+    "Vrishali Digital Branded Print & Quotation Overhaul: custom header/footer brand banners across Invoices, Quotations & PDFs, stacked Size + Sq.Ft columns, Customer Address/GSTIN box & full Terms & Conditions.",
+    "HR Attendance & Leave Register + 8-in-1 Reports Hub (/reports) in left sidebar with Profit & Loss, Payments, Expenses, Receipts, Selling, Media-wise & Pending Bills reports.",
+    "Stock QTY Edit Reconciliation, Category-grouped Media Master & automatic costing sync for previously unlinked Flex jobs.",
 ]

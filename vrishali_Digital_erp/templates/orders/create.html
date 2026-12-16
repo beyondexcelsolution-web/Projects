@@ -125,8 +125,8 @@
                             </select>
                         </div>
                         <div>
-                            <label class="block text-[10px] font-bold text-slate-600 uppercase mb-1">Due Date</label>
-                            <input type="date" name="due_date" value="{{ today_date }}" class="w-full px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold outline-none">
+                            <label class="block text-[10px] font-bold text-slate-600 uppercase mb-1">Due Date <span class="text-slate-400 font-normal">(Optional)</span></label>
+                            <input type="date" name="due_date" value="{{ edit_order.due_date.strftime('%Y-%m-%d') if edit_order and edit_order.due_date else '' }}" class="w-full px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold outline-none">
                         </div>
                     </div>
 
@@ -175,8 +175,8 @@
                     </div>
                 </div>
 
-                <!-- Row 2: Unclipped GST Options Strip -->
-                <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 p-2 rounded-xl bg-indigo-50/50 border border-indigo-100 items-center">
+                <!-- Row 2: Unclipped GST Options Strip + Round Off -->
+                <div class="grid grid-cols-2 sm:grid-cols-5 gap-2 p-2 rounded-xl bg-indigo-50/50 border border-indigo-100 items-center">
                     <div class="flex items-center justify-between gap-1">
                         <label class="text-[10px] font-bold text-slate-600 uppercase whitespace-nowrap">GST %</label>
                         {% set cur_gst = edit_order.gst_percent if edit_order else (book_profile.default_gst_rate if active_company == 'GST' else 0) %}
@@ -206,7 +206,14 @@
                     </div>
                     <div class="flex items-center justify-between">
                         <span class="text-[10px] font-bold text-slate-600 uppercase">GST Amt</span>
-                        <input type="number" step="0.01" name="gst_amount" id="calc_gst_amount" value="{{ edit_order.gst_amount if edit_order else '0.00' }}" readonly class="w-20 text-right font-black text-indigo-800 bg-transparent border-none outline-none text-xs">
+                        <input type="number" step="0.01" name="gst_amount" id="calc_gst_amount" value="{{ edit_order.gst_amount if edit_order else '0.00' }}" readonly class="w-16 text-right font-black text-indigo-800 bg-transparent border-none outline-none text-xs">
+                    </div>
+                    <div class="col-span-2 sm:col-span-1 flex items-center justify-between gap-1 bg-white px-2 py-1 rounded-lg border border-indigo-200">
+                        <label class="flex items-center gap-1 cursor-pointer text-[10px] font-bold text-slate-700 uppercase whitespace-nowrap" title="Auto round off paise to nearest ₹">
+                            <input type="checkbox" name="auto_round_off" id="calc_auto_round" value="1" {% if not edit_order or (edit_order.round_off or 0) != 0 %}checked{% endif %} onchange="onRoundOffToggle()" class="w-3.5 h-3.5 text-indigo-600 rounded">
+                            <span>Round</span>
+                        </label>
+                        <input type="number" step="0.01" name="round_off" id="calc_round_off" value="{{ '%.2f'|format(edit_order.round_off or 0) if edit_order else '0.00' }}" oninput="onManualRoundOffInput()" class="w-14 text-right text-xs font-extrabold text-rose-700 bg-transparent outline-none">
                     </div>
                 </div>
 
@@ -300,6 +307,7 @@
     const OFFSET_BULK_DATA = {{ offset_bulk_json | safe }};
     const STOCK_ROLLS = {{ stock_rolls_json | safe if stock_rolls_json is defined else '[]' }};
     const ROLL_MAPPINGS = {{ roll_map_json | safe if roll_map_json is defined else '{}' }};
+    const MEDIA_RECIPES = {{ media_recipes_json | safe if media_recipes_json is defined else '{}' }};
     const OTHER_MEDIAS = [
         {% for m in other_medias %}{ name: "{{ m.name | e }}", rate: {{ m.default_rate }} },{% endfor %}
     ];
