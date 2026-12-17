@@ -1,0 +1,139 @@
+{% extends "base.html" %}
+{% block title %}Live Sales Employee Map{% endblock %}
+{% block page_title %}Live Sales Employee Location Tracker (Google Maps &amp; Trail){% endblock %}
+
+{% block content %}
+<div style="display:grid; grid-template-columns: 360px 1fr; gap:18px; align-items:start;">
+  <!-- Left Panel: Sales Employees Only -->
+  <div class="card" style="margin-bottom:0;">
+    <div class="card-header">
+      <h2 class="card-title">Sales Employees ({{ staff|length }})</h2>
+      <span class="badge badge-primary">Sales Staff Only</span>
+    </div>
+    <div style="max-height:680px; overflow-y:auto;">
+      {% for s in staff %}
+      <a href="{{ url_for('hr_live_tracking', employee_id=s.id) }}"
+         style="display:block; padding:12px 14px; border-bottom:1px solid var(--border); text-decoration:none; color:inherit; {% if selected and selected.id == s.id %}background:var(--primary-soft); border-left:4px solid var(--primary);{% endif %}">
+        <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:8px;">
+          <div>
+            <strong style="font-size:13.5px;">{{ s.full_name }}</strong>
+            <div style="font-size:11.5px; color:var(--text-muted);"><code>{{ s.emp_code }}</code> &middot; {{ s.branch_code }}</div>
+            <div style="font-size:11px; color:var(--primary);">{{ s.staff_type or 'Staff' }}</div>
+          </div>
+          <div style="text-align:right;">
+            {% if s.last_lat and s.last_lng %}
+              <span class="badge badge-success" style="font-size:10.5px;">&#9679; GPS Live</span>
+            {% else %}
+              <span class="badge badge-muted" style="font-size:10.5px;">Offline</span>
+            {% endif %}
+            {% if s.today_exp_cnt > 0 %}
+              <div style="font-size:10.5px; color:var(--warning); margin-top:3px;">{{ s.today_exp_cnt }} exp (&#8377;{{ "%.0f"|format(s.today_exp_amt) }})</div>
+            {% endif %}
+          </div>
+        </div>
+        {% if s.last_location %}
+          <div style="font-size:11.5px; color:var(--text-muted); margin-top:5px;">&#128205; {{ s.last_location }}</div>
+        {% endif %}
+      </a>
+      {% else %}
+      <div style="padding:24px; text-align:center; color:var(--text-muted);">No staff found.</div>
+      {% endfor %}
+    </div>
+  </div>
+
+  <!-- Right Panel: Interactive Embedded Google Map + Today's GPS Movement Trail -->
+  <div>
+    {% if selected %}
+    <div class="card">
+      <div class="card-header">
+        <div>
+          <h2 class="card-title">&#128506; {{ selected.full_name }} ({{ selected.emp_code }}) &mdash; {{ selected.branch_code }}</h2>
+          <div style="font-size:12px; color:var(--text-muted);">
+            {{ selected.staff_type }} &middot; Phone: {{ selected.phone or '-' }}
+            {% if selected.last_seen_at %} &middot; Last GPS Update: <strong>{{ selected.last_seen_at }}</strong>{% endif %}
+          </div>
+        </div>
+        <div style="display:flex; gap:8px;">
+          <button type="button" class="btn btn-sm btn-soft" onclick="window.location.reload()">&#8635; Refresh Live GPS</button>
+          {% if selected.last_lat and selected.last_lng %}
+            <a id="extMapBtn" href="https://maps.google.com/?q={{ selected.last_lat }},{{ selected.last_lng }}" target="_blank" class="btn btn-sm btn-primary">Open Google Maps</a>
+          {% endif %}
+        </div>
+      </div>
+      <div class="card-body">
+        {% if selected.last_lat and selected.last_lng %}
+          <div id="liveBanner" style="background:var(--success-soft); border:1px solid #a7f3d0; color:#065f46; border-radius:8px; padding:9px 12px; font-size:12.5px; margin-bottom:12px; display:flex; justify-content:space-between; flex-wrap:wrap; gap:8px;">
+            <span>&#128205; <strong id="liveAddrText">{{ selected.last_location }}</strong></span>
+            <span>Coords: <code id="liveCoordsText">{{ "%.5f"|format(selected.last_lat) }}, {{ "%.5f"|format(selected.last_lng) }}</code>{% if selected.last_accuracy %} (&plusmn;{{ "%.0f"|format(selected.last_accuracy) }}m){% endif %}</span>
+          </div>
+          <iframe id="liveGoogleMap"
+                  src="https://maps.google.com/maps?q={{ selected.last_lat }},{{ selected.last_lng }}&z=16&output=embed"
+                  width="100%" height="370"
+                  style="border:1px solid var(--border); border-radius:10px;"
+                  loading="lazy" referrerpolicy="no-referrer-when-downgrade"></iframe>
+        {% else %}
+          <div class="alert alert-info">This staff member has not logged into the Mobile PWA with Live GPS yet. Once they sign in, their real-time Google Maps location will appear here automatically.</div>
+        {% endif %}
+      </div>
+    </div>
+
+    <!-- Movement & Anti-Fraud GPS Trail -->
+    <div class="card">
+      <div class="card-header">
+        <h2 class="card-title">&#128205; GPS Location History / Trail (Click Any Row to View Pin on Map)</h2>
+        <a href="{{ url_for('expenses_list', employee_id=selected.id) }}" class="btn btn-sm btn-outline">View All Expenses</a>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Time (UTC)</th>
+              <th>Activity / Event</th>
+              <th>Mapped Address</th>
+              <th>Coordinates</th>
+              <th>Map</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for t in trail %}
+            <tr>
+              <td><strong>{{ t.captured_at }}</strong></td>
+              <td>
+                {% if t.event_type == 'EXPENSE_SUBMIT' %}<span class="badge badge-warning">Expense Claim ({{ t.reference_no }})</span>
+                {% elif t.event_type == 'SPOT_SALE' %}<span class="badge badge-success">Spot Sale ({{ t.reference_no }})</span>
+                {% elif t.event_type == 'LOGIN_GPS' %}<span class="badge badge-primary">App Login / Check-In</span>
+                {% elif t.event_type == 'CHECK_OUT' %}<span class="badge badge-danger">Check-Out</span>
+                {% else %}<span class="badge badge-info">Live GPS Ping</span>{% endif %}
+              </td>
+              <td>{{ t.address or '-' }}</td>
+              <td><code>{{ "%.5f"|format(t.latitude) }}, {{ "%.5f"|format(t.longitude) }}</code></td>
+              <td>
+                <button type="button" class="btn btn-sm btn-soft" style="padding:2px 8px;" onclick='focusMapPin({{ t.latitude }}, {{ t.longitude }}, {{ (t.address or "")|tojson }}, {{ t.event_type|tojson }})'>Show Pin</button>
+              </td>
+            </tr>
+            {% else %}
+            <tr><td colspan="5" style="text-align:center; padding:20px; color:var(--text-muted);">No GPS events logged yet.</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+function focusMapPin(lat, lng, addr, evt) {
+  const frame = document.getElementById("liveGoogleMap");
+  if (frame) frame.src = `https://maps.google.com/maps?q=${lat},${lng}&z=16&output=embed`;
+  const txt = document.getElementById("liveAddrText");
+  if (txt) txt.textContent = `[${evt}] ${addr}`;
+  const crd = document.getElementById("liveCoordsText");
+  if (crd) crd.textContent = `${lat.toFixed(5)}, ${lng.toFixed(5)}`;
+  const ext = document.getElementById("extMapBtn");
+  if (ext) ext.href = `https://maps.google.com/?q=${lat},${lng}`;
+}
+</script>
+{% endblock %}

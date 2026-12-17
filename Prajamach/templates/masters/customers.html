@@ -1,0 +1,121 @@
+{% extends "base.html" %}
+{% block title %}Customers Master{% endblock %}
+{% block page_title %}Customers Information{% endblock %}
+
+{% block content %}
+<div class="card">
+  <div class="card-header">
+    <form method="GET" style="display:flex; gap:8px; flex:1; max-width:360px;">
+      <input type="text" name="q" value="{{ q }}" placeholder="Search customer name, phone, city...">
+      <button type="submit" class="btn btn-outline btn-sm">Search</button>
+    </form>
+    <div style="display:flex; gap:8px; flex-wrap:wrap;">
+      <button type="button" class="btn btn-sm btn-danger btn-bulk-delete" data-entity="customers" style="display:none;">Delete Selected (<span class="sel-count">0</span>)</button>
+      <button class="btn btn-primary btn-sm" onclick="openAddCustomer()">+ Add Customer</button>
+    </div>
+  </div>
+  <div class="table-wrap">
+    <table data-bulk-entity="customers">
+      <thead>
+        <tr>
+          <th style="width:34px;"><input type="checkbox" class="select-all-cb" title="Select All"></th>
+          <th>Branch</th>
+          <th>Customer Name</th>
+          <th>Phone</th>
+          <th>Email</th>
+          <th>GSTIN</th>
+          <th>City &amp; Address</th>
+          <th class="num">Opening Bal.</th>
+          <th>Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for c in customers %}
+        <tr>
+          <td><input type="checkbox" class="row-cb" value="{{ c.id }}"></td>
+          <td><span class="badge badge-primary">{{ c.branch_code }}</span></td>
+          <td><strong>{{ c.name }}</strong></td>
+          <td>{{ c.phone or '-' }}</td>
+          <td>{{ c.email or '-' }}</td>
+          <td><code>{{ c.gstin or '-' }}</code></td>
+          <td>{{ c.address }}{% if c.city %}, {{ c.city }}{% endif %}</td>
+          <td class="num">&#8377;{{ "%.2f"|format(c.opening_balance) }}</td>
+          <td style="white-space:nowrap;">
+            {% if session.get('role') == 'super_admin' %}
+              <button type="button" class="btn btn-sm btn-warning" onclick='openEditCustomer({{ c.id|tojson }}, {{ c.branch_id|tojson }}, {{ c.name|tojson }}, {{ (c.phone or "")|tojson }}, {{ (c.email or "")|tojson }}, {{ (c.gstin or "")|tojson }}, {{ (c.city or "")|tojson }}, {{ (c.address or "")|tojson }}, {{ c.opening_balance }})'>Edit</button>
+            {% else %}
+              <button type="button" class="btn btn-sm btn-outline" onclick='openQuickEdit("customers", {{ c.id|tojson }}, "Edit Customer", [
+                {name:"name", label:"Name", type:"text", value:{{ c.name|tojson }}},
+                {name:"phone", label:"Phone", type:"text", value:{{ (c.phone or "")|tojson }}},
+                {name:"city", label:"City", type:"text", value:{{ (c.city or "")|tojson }}},
+                {name:"address", label:"Address", type:"text", value:{{ (c.address or "")|tojson }}}
+              ])'>Edit</button>
+            {% endif %}
+            <button type="button" class="btn btn-sm btn-danger" onclick='deleteSingleRecord("customers", {{ c.id|tojson }})'>Delete</button>
+          </td>
+        </tr>
+        {% else %}
+        <tr><td colspan="9" style="text-align:center; padding:26px; color:var(--text-muted);">No customers added yet.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<div class="modal-backdrop" id="customerModal">
+  <div class="modal-box">
+    <div class="modal-header">
+      <h3 class="card-title" id="custModalTitle">Add Customer</h3>
+      <button class="btn btn-sm btn-outline" onclick="closeModal('customerModal')">&times;</button>
+    </div>
+    <form method="POST">
+      <input type="hidden" name="id" id="cmId" value="">
+      <div class="modal-body form-grid">
+        {% if session.get('role') == 'super_admin' %}
+        <div class="form-group">
+          <label>Branch *</label>
+          <select name="branch_id" id="cmBr" required>
+            {% for br in all_branches %}<option value="{{ br.id }}" {% if active_branch_id == br.id %}selected{% endif %}>{{ br.code }} - {{ br.name }}</option>{% endfor %}
+          </select>
+        </div>
+        {% endif %}
+        <div class="form-group"><label>Customer Name *</label><input type="text" name="name" id="cmName" required></div>
+        <div class="form-group"><label>Phone *</label><input type="text" name="phone" id="cmPhone" required></div>
+        <div class="form-group"><label>Email</label><input type="email" name="email" id="cmEmail"></div>
+        <div class="form-group"><label>GSTIN</label><input type="text" name="gstin" id="cmGst"></div>
+        <div class="form-group"><label>City</label><input type="text" name="city" id="cmCity"></div>
+        <div class="form-group"><label>Opening Balance (&#8377;)</label><input type="number" name="opening_balance" id="cmBal" step="0.01" value="0"></div>
+        <div class="form-group" style="grid-column:1/-1;"><label>Address</label><input type="text" name="address" id="cmAddr"></div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-outline" onclick="closeModal('customerModal')">Cancel</button>
+        <button type="submit" class="btn btn-primary">Save Customer</button>
+      </div>
+    </form>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+function openAddCustomer() {
+  document.getElementById("custModalTitle").textContent = "Add Customer";
+  ["cmId","cmName","cmPhone","cmEmail","cmGst","cmCity","cmAddr"].forEach(id => document.getElementById(id).value = "");
+  document.getElementById("cmBal").value = "0";
+  openModal("customerModal");
+}
+function openEditCustomer(id, br, name, phone, email, gst, city, addr, bal) {
+  document.getElementById("custModalTitle").textContent = "Edit Customer (Super Admin Only)";
+  document.getElementById("cmId").value = id;
+  if (document.getElementById("cmBr")) document.getElementById("cmBr").value = br;
+  document.getElementById("cmName").value = name;
+  document.getElementById("cmPhone").value = phone;
+  document.getElementById("cmEmail").value = email;
+  document.getElementById("cmGst").value = gst;
+  document.getElementById("cmCity").value = city;
+  document.getElementById("cmAddr").value = addr;
+  document.getElementById("cmBal").value = bal;
+  openModal("customerModal");
+}
+</script>
+{% endblock %}

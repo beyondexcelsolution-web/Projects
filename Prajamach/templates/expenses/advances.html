@@ -1,0 +1,129 @@
+{% extends "base.html" %}
+{% block title %}Office Advances & Member Balance{% endblock %}
+{% block page_title %}Amount Received from Accounts/Office &amp; Member Balance{% endblock %}
+
+{% block content %}
+<div class="card">
+  <div class="card-header">
+    <h2 class="card-title">&#128181; Issue Cash / UPI Advance from Accounts / Office</h2>
+  </div>
+  <div class="card-body">
+    <form method="POST" class="form-grid">
+      <div class="form-group">
+        <label>Sales Employee *</label>
+        <select name="employee_id" required>
+          <option value="">-- Select Employee --</option>
+          {% for emp in employees %}
+            <option value="{{ emp.id }}">{{ emp.emp_code }} - {{ emp.full_name }} ({{ emp.branch_code }})</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="form-group">
+        <label>Date *</label>
+        <input type="date" name="advance_date" value="{{ today_date }}" required>
+      </div>
+      <div class="form-group">
+        <label>Amount Issued (&#8377;) *</label>
+        <input type="number" name="amount" step="0.01" min="1" placeholder="e.g. 5000" required>
+      </div>
+      <div class="form-group">
+        <label>Mode</label>
+        <select name="payment_mode"><option>UPI</option><option>Cash</option><option>Bank Transfer</option><option>Cheque</option></select>
+      </div>
+      <div class="form-group">
+        <label>UTR / Voucher Ref</label>
+        <input type="text" name="reference_no" placeholder="UTR / Voucher No">
+      </div>
+      <div class="form-group">
+        <label>Remarks</label>
+        <input type="text" name="remarks" placeholder="Weekly field tour advance">
+      </div>
+      <div class="form-group" style="justify-content:flex-end;">
+        <button type="submit" class="btn btn-primary">+ Issue Office Advance</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<div class="card">
+  <div class="card-header">
+    <h2 class="card-title">&#128179; Live Balance Available with Each Member</h2>
+  </div>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>Branch</th>
+          <th>Employee</th>
+          <th class="num">Received from Office (&#8377;)</th>
+          <th class="num">Field Expenses Spent (&#8377;)</th>
+          <th class="num">Pending Claims (&#8377;)</th>
+          <th class="num">Balance Available at Member (&#8377;)</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for w in wallets %}
+        <tr>
+          <td><span class="badge badge-primary">{{ w.branch_code }}</span></td>
+          <td><strong>{{ w.full_name }}</strong> <span style="font-size:11.5px;color:var(--text-muted);">({{ w.emp_code }})</span></td>
+          <td class="num" style="color:var(--primary-dark); font-weight:600;">&#8377;{{ "%.2f"|format(w.received_from_office) }}</td>
+          <td class="num">&#8377;{{ "%.2f"|format(w.total_expenses) }}</td>
+          <td class="num" style="color:var(--warning);">&#8377;{{ "%.2f"|format(w.pending_expenses) }}</td>
+          <td class="num">
+            {% if w.balance_available >= 0 %}
+              <span class="badge badge-success" style="font-size:12.5px;">&#8377;{{ "%.2f"|format(w.balance_available) }} In Hand</span>
+            {% else %}
+              <span class="badge badge-danger" style="font-size:12.5px;">&#8377;{{ "%.2f"|format(w.balance_available) }} Payable to Emp</span>
+            {% endif %}
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<div class="card">
+  <div class="card-header">
+    <h2 class="card-title">Office Advance Ledger</h2>
+    <button type="button" class="btn btn-sm btn-danger btn-bulk-delete" data-entity="employee_advances" style="display:none;">Delete Selected (<span class="sel-count">0</span>)</button>
+  </div>
+  <div class="table-wrap">
+    <table data-bulk-entity="employee_advances">
+      <thead>
+        <tr>
+          <th style="width:34px;"><input type="checkbox" class="select-all-cb" title="Select All"></th>
+          <th>Date</th><th>Voucher No</th><th>Branch</th><th>Employee</th><th>Mode &amp; Ref</th><th>Remarks</th><th class="num">Amount</th><th>Issued By</th><th>Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for a in advances %}
+        <tr>
+          <td><input type="checkbox" class="row-cb" value="{{ a.id }}"></td>
+          <td>{{ a.advance_date }}</td>
+          <td><code>{{ a.advance_no }}</code></td>
+          <td><span class="badge badge-primary">{{ a.branch_code }}</span></td>
+          <td><strong>{{ a.emp_name }}</strong> ({{ a.emp_code }})</td>
+          <td>{{ a.payment_mode }}{% if a.reference_no %} &middot; <code>{{ a.reference_no }}</code>{% endif %}</td>
+          <td>{{ a.remarks or '-' }}</td>
+          <td class="num"><strong>&#8377;{{ "%.2f"|format(a.amount) }}</strong></td>
+          <td>{{ a.issued_by }}</td>
+          <td style="white-space:nowrap;">
+            <button type="button" class="btn btn-sm btn-outline" onclick='openQuickEdit("employee_advances", {{ a.id|tojson }}, "Edit Advance {{ a.advance_no }}", [
+              {name:"advance_date", label:"Date", type:"date", value:{{ a.advance_date|tojson }}},
+              {name:"amount", label:"Amount (Rs)", type:"number", value:{{ a.amount }}},
+              {name:"payment_mode", label:"Mode", type:"select", value:{{ a.payment_mode|tojson }}, options:["Cash","UPI","Bank Transfer","Cheque"]},
+              {name:"reference_no", label:"UTR / Voucher Ref", type:"text", value:{{ (a.reference_no or "")|tojson }}},
+              {name:"remarks", label:"Remarks", type:"text", value:{{ (a.remarks or "")|tojson }}}
+            ])'>Edit</button>
+            <button type="button" class="btn btn-sm btn-danger" onclick='deleteSingleRecord("employee_advances", {{ a.id|tojson }})'>Delete</button>
+          </td>
+        </tr>
+        {% else %}
+        <tr><td colspan="10" style="text-align:center; padding:22px; color:var(--text-muted);">No advances issued yet.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

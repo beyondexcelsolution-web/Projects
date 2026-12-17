@@ -1,0 +1,10 @@
+Flask>=2.2.2
+Werkzeug>=2.2.2
+openpyxl>=3.1.2
+requests>=2.28.2
+waitress>=2.1.2
+pyinstaller>=5.8.0
+Pillow>=10.0.0
+# Optional (auto-detected if installed; built-in pure-Python fallbacks included):
+# reportlab>=4.0.0
+# firebase-admin>=6.0.0

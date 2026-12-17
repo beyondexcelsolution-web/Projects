@@ -1,0 +1,100 @@
+{% extends "base.html" %}
+{% block title %}Categories & Units{% endblock %}
+{% block page_title %}Common Masters &mdash; Categories &amp; Units{% endblock %}
+
+{% block content %}
+<div class="grid-3">
+  <!-- Product Categories -->
+  <div class="card">
+    <div class="card-header">
+      <h2 class="card-title">Product Categories</h2>
+      <button type="button" class="btn btn-sm btn-danger btn-bulk-delete" data-entity="product_categories" style="display:none;">Del (<span class="sel-count">0</span>)</button>
+    </div>
+    <div class="card-body">
+      <form method="POST" style="display:flex; flex-direction:column; gap:8px; margin-bottom:14px;">
+        <input type="hidden" name="kind" value="product_category">
+        <input type="text" name="name" placeholder="Category Name *" required>
+        <input type="text" name="extra" placeholder="Short description">
+        <button type="submit" class="btn btn-primary btn-sm">+ Add Product Category</button>
+      </form>
+      <table data-bulk-entity="product_categories">
+        <thead><tr><th style="width:28px;"><input type="checkbox" class="select-all-cb"></th><th>Category</th><th>Actions</th></tr></thead>
+        <tbody>
+          {% for c in p_cats %}
+          <tr>
+            <td><input type="checkbox" class="row-cb" value="{{ c.id }}"></td>
+            <td><strong>{{ c.name }}</strong><div style="font-size:11.5px;color:var(--text-muted);">{{ c.description }}</div></td>
+            <td style="white-space:nowrap;">
+              <button type="button" class="btn btn-sm btn-outline" style="padding:2px 6px;" onclick='openQuickEdit("product_categories", {{ c.id|tojson }}, "Edit Category", [{name:"name",label:"Name",value:{{ c.name|tojson }}},{name:"description",label:"Description",value:{{ (c.description or "")|tojson }}}])'>Edit</button>
+              <button type="button" class="btn btn-sm btn-danger" style="padding:2px 6px;" onclick='deleteSingleRecord("product_categories", {{ c.id|tojson }})'>Del</button>
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- Units -->
+  <div class="card">
+    <div class="card-header">
+      <h2 class="card-title">Measurement Units</h2>
+      <button type="button" class="btn btn-sm btn-danger btn-bulk-delete" data-entity="units" style="display:none;">Del (<span class="sel-count">0</span>)</button>
+    </div>
+    <div class="card-body">
+      <form method="POST" style="display:flex; flex-direction:column; gap:8px; margin-bottom:14px;">
+        <input type="hidden" name="kind" value="unit">
+        <input type="text" name="name" placeholder="Unit Name (e.g. Carton) *" required>
+        <input type="text" name="extra" placeholder="Short Code (e.g. CTN) *" required>
+        <button type="submit" class="btn btn-primary btn-sm">+ Add Unit</button>
+      </form>
+      <table data-bulk-entity="units">
+        <thead><tr><th style="width:28px;"><input type="checkbox" class="select-all-cb"></th><th>Unit</th><th>Actions</th></tr></thead>
+        <tbody>
+          {% for u in units %}
+          <tr>
+            <td><input type="checkbox" class="row-cb" value="{{ u.id }}"></td>
+            <td><strong>{{ u.name }}</strong> <span class="badge badge-muted">{{ u.short_name }}</span></td>
+            <td style="white-space:nowrap;">
+              <button type="button" class="btn btn-sm btn-outline" style="padding:2px 6px;" onclick='openQuickEdit("units", {{ u.id|tojson }}, "Edit Unit", [{name:"name",label:"Unit Name",value:{{ u.name|tojson }}},{name:"short_name",label:"Short Code",value:{{ u.short_name|tojson }}}])'>Edit</button>
+              <button type="button" class="btn btn-sm btn-danger" style="padding:2px 6px;" onclick='deleteSingleRecord("units", {{ u.id|tojson }})'>Del</button>
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- Expense Categories -->
+  <div class="card">
+    <div class="card-header">
+      <h2 class="card-title">Expense Categories</h2>
+      <button type="button" class="btn btn-sm btn-danger btn-bulk-delete" data-entity="expense_categories" style="display:none;">Del (<span class="sel-count">0</span>)</button>
+    </div>
+    <div class="card-body">
+      <form method="POST" style="display:flex; flex-direction:column; gap:8px; margin-bottom:14px;">
+        <input type="hidden" name="kind" value="expense_category">
+        <input type="text" name="name" placeholder="Expense Category *" required>
+        <input type="text" name="extra" placeholder="Description">
+        <button type="submit" class="btn btn-primary btn-sm">+ Add Expense Category</button>
+      </form>
+      <table data-bulk-entity="expense_categories">
+        <thead><tr><th style="width:28px;"><input type="checkbox" class="select-all-cb"></th><th>Category</th><th>Actions</th></tr></thead>
+        <tbody>
+          {% for ec in e_cats %}
+          <tr>
+            <td><input type="checkbox" class="row-cb" value="{{ ec.id }}"></td>
+            <td><strong>{{ ec.name }}</strong><div style="font-size:11.5px;color:var(--text-muted);">{{ ec.description }}</div></td>
+            <td style="white-space:nowrap;">
+              <button type="button" class="btn btn-sm btn-outline" style="padding:2px 6px;" onclick='openQuickEdit("expense_categories", {{ ec.id|tojson }}, "Edit Expense Category", [{name:"name",label:"Name",value:{{ ec.name|tojson }}},{name:"description",label:"Description",value:{{ (ec.description or "")|tojson }}}])'>Edit</button>
+              <button type="button" class="btn btn-sm btn-danger" style="padding:2px 6px;" onclick='deleteSingleRecord("expense_categories", {{ ec.id|tojson }})'>Del</button>
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+{% endblock %}

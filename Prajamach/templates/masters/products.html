@@ -1,0 +1,148 @@
+{% extends "base.html" %}
+{% block title %}Products Master{% endblock %}
+{% block page_title %}Products Master (Common Catalog){% endblock %}
+
+{% block content %}
+<div class="card">
+  <div class="card-header">
+    <form method="GET" style="display:flex; gap:8px; flex:1; max-width:380px;">
+      <input type="text" name="q" value="{{ q }}" placeholder="Search product name, SKU, HSN...">
+      <button type="submit" class="btn btn-outline btn-sm">Search</button>
+    </form>
+    <div style="display:flex; gap:8px; flex-wrap:wrap;">
+      <button type="button" class="btn btn-sm btn-danger btn-bulk-delete" data-entity="products" style="display:none;">Delete Selected (<span class="sel-count">0</span>)</button>
+      <a href="{{ url_for('export_products', fmt='excel') }}" class="btn btn-outline btn-sm">Export Excel</a>
+      <a href="{{ url_for('export_products', fmt='pdf') }}" class="btn btn-outline btn-sm">Export PDF</a>
+      <button class="btn btn-primary btn-sm" onclick="openAddProduct()">+ Add Product</button>
+    </div>
+  </div>
+  <div class="table-wrap">
+    <table data-bulk-entity="products">
+      <thead>
+        <tr>
+          <th style="width:34px;"><input type="checkbox" class="select-all-cb" title="Select All"></th>
+          <th>SKU</th>
+          <th>Product Name</th>
+          <th>Category</th>
+          <th>Unit</th>
+          <th>HSN</th>
+          <th class="num">Purchase Rate</th>
+          <th class="num">Sale Rate</th>
+          <th class="num">GST %</th>
+          <th class="num">Reorder</th>
+          <th>Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for p in products %}
+        <tr>
+          <td><input type="checkbox" class="row-cb" value="{{ p.id }}"></td>
+          <td><code>{{ p.sku }}</code></td>
+          <td><strong>{{ p.name }}</strong></td>
+          <td>{{ p.category_name or '-' }}</td>
+          <td><span class="badge badge-muted">{{ p.unit_short or 'PCS' }}</span></td>
+          <td>{{ p.hsn_code or '-' }}</td>
+          <td class="num">&#8377;{{ "%.2f"|format(p.purchase_price) }}</td>
+          <td class="num" style="font-weight:600; color:var(--primary-dark);">&#8377;{{ "%.2f"|format(p.sale_price) }}</td>
+          <td class="num">{{ "%g"|format(p.gst_rate) }}%</td>
+          <td class="num">{{ "%g"|format(p.reorder_level) }}</td>
+          <td style="white-space:nowrap;">
+            {% if session.get('role') == 'super_admin' %}
+              <button type="button" class="btn btn-sm btn-warning" onclick='openEditProduct({{ p.id|tojson }}, {{ p.sku|tojson }}, {{ p.name|tojson }}, {{ (p.category_id or "")|tojson }}, {{ (p.unit_id or "")|tojson }}, {{ (p.hsn_code or "")|tojson }}, {{ p.purchase_price }}, {{ p.sale_price }}, {{ p.gst_rate }}, {{ p.reorder_level }}, {{ (p.description or "")|tojson }})'>Edit</button>
+              <button type="button" class="btn btn-sm btn-danger" onclick='deleteSingleRecord("products", {{ p.id|tojson }})'>Delete</button>
+            {% else %}
+              <span class="badge badge-muted" style="font-size:11px;">Super Admin</span>
+            {% endif %}
+          </td>
+        </tr>
+        {% else %}
+        <tr><td colspan="11" style="text-align:center; padding:26px; color:var(--text-muted);">No products added yet.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<div class="modal-backdrop" id="productModal">
+  <div class="modal-box">
+    <div class="modal-header">
+      <h3 class="card-title" id="prodModalTitle">Add New Product</h3>
+      <button class="btn btn-sm btn-outline" onclick="closeModal('productModal')">&times;</button>
+    </div>
+    <form method="POST">
+      <input type="hidden" name="id" id="pmId" value="">
+      <div class="modal-body form-grid">
+        <div class="form-group"><label>SKU / Item Code *</label><input type="text" name="sku" id="pmSku" placeholder="e.g. PGS-AG09" required></div>
+        <div class="form-group"><label>Puja Samagri Product Name *</label><input type="text" name="name" id="pmName" placeholder="e.g. Rose Agarbatti / Pure Camphor" required></div>
+        <div class="form-group">
+          <label>Category</label>
+          <select name="category_id" id="pmCat">
+            <option value="">-- Select --</option>
+            {% for c in p_cats %}<option value="{{ c.id }}">{{ c.name }}</option>{% endfor %}
+          </select>
+        </div>
+        <div class="form-group">
+          <label>Unit</label>
+          <select name="unit_id" id="pmUnit">
+            {% for u in units %}<option value="{{ u.id }}">{{ u.name }} ({{ u.short_name }})</option>{% endfor %}
+          </select>
+        </div>
+        <div class="form-group"><label>HSN / SAC Code</label><input type="text" name="hsn_code" id="pmHsn" placeholder="e.g. 3307"></div>
+        <div class="form-group"><label>GST Rate (%)</label><input type="number" name="gst_rate" id="pmGst" step="0.1" value="5"></div>
+        <div class="form-group"><label>Purchase Rate (&#8377;)</label><input type="number" name="purchase_price" id="pmBuy" step="0.01" value="0" required></div>
+        <div class="form-group"><label>Sale Rate (&#8377;)</label><input type="number" name="sale_price" id="pmSell" step="0.01" value="0" required></div>
+        <div class="form-group"><label>Reorder Alert Level</label><input type="number" name="reorder_level" id="pmReord" step="1" value="10"></div>
+        <div class="form-group" id="pmOpenWrap"><label>Opening Stock (Optional)</label><input type="number" name="opening_stock" step="0.01" value="0"></div>
+        {% if session.get('role') == 'super_admin' %}
+        <div class="form-group" id="pmBrWrap">
+          <label>Opening Stock Branch</label>
+          <select name="branch_id">{% for br in all_branches %}<option value="{{ br.id }}" {% if active_branch_id == br.id %}selected{% endif %}>{{ br.code }} - {{ br.name }}</option>{% endfor %}</select>
+        </div>
+        {% endif %}
+        <div class="form-group" style="grid-column:1/-1;"><label>Description</label><input type="text" name="description" id="pmDesc"></div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-outline" onclick="closeModal('productModal')">Cancel</button>
+        <button type="submit" class="btn btn-primary">Save Product</button>
+      </div>
+    </form>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+function openAddProduct() {
+  document.getElementById("prodModalTitle").textContent = "Add New Product";
+  document.getElementById("pmId").value = "";
+  document.getElementById("pmSku").value = "";
+  document.getElementById("pmName").value = "";
+  document.getElementById("pmHsn").value = "";
+  document.getElementById("pmGst").value = "5";
+  document.getElementById("pmBuy").value = "0";
+  document.getElementById("pmSell").value = "0";
+  document.getElementById("pmReord").value = "10";
+  document.getElementById("pmDesc").value = "";
+  document.getElementById("pmOpenWrap").style.display = "flex";
+  if (document.getElementById("pmBrWrap")) document.getElementById("pmBrWrap").style.display = "flex";
+  openModal("productModal");
+}
+function openEditProduct(id, sku, name, cat, unit, hsn, buy, sell, gst, reord, desc) {
+  document.getElementById("prodModalTitle").textContent = "Edit Product (Super Admin Only)";
+  document.getElementById("pmId").value = id;
+  document.getElementById("pmSku").value = sku;
+  document.getElementById("pmName").value = name;
+  document.getElementById("pmCat").value = cat;
+  document.getElementById("pmUnit").value = unit;
+  document.getElementById("pmHsn").value = hsn;
+  document.getElementById("pmBuy").value = buy;
+  document.getElementById("pmSell").value = sell;
+  document.getElementById("pmGst").value = gst;
+  document.getElementById("pmReord").value = reord;
+  document.getElementById("pmDesc").value = desc;
+  document.getElementById("pmOpenWrap").style.display = "none";
+  if (document.getElementById("pmBrWrap")) document.getElementById("pmBrWrap").style.display = "none";
+  openModal("productModal");
+}
+</script>
+{% endblock %}

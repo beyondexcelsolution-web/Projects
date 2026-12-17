@@ -1,5 +1,6 @@
 {
   "hosting": {
+    "site": "prajamach-erp",
     "public": ".",
     "ignore": ["firebase.json", "**/.*", "**/node_modules/**"],
     "headers": [

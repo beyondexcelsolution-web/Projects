@@ -1,20 +1,19 @@
 /* ==========================================================================
    Prajamach Global Solution — Field Executive Mobile PWA
-   Architecture:
-     - Client's Laptop = Main Server (SQLite + Google Drive Backup)
-     - Firebase RTDB   = Zero-Storage Temporary Relay / Queue Link ONLY
-     - Works seamlessly BOTH when Office Laptop is ON (real-time ~2s sync)
-       AND when Office Laptop is OFF (queued safely -> auto-syncs when ON!)
-   Features:
+   Security & Attendance Upgrades:
+     - ALWAYS requires Login on app reopen (NO direct bypass!)
+     - Supports Password OR Hardware Fingerprint / Face Biometric Unlock (WebAuthn)
+     - Dedicated Check-In & Check-Out Attendance buttons (auto-syncs to ERP)
      - Silent Live GPS STRICTLY for Sales Employees (zero map shown to staff)
-     - Member Office Advance & Available Balance Wallet
-     - Spot Sale Bill + Instant WhatsApp / Company SIM SMS Invoice Dispatch
-     - Offline Queue + Compressed Receipt Capture
+     - Zero-Storage Firebase RTDB Relay + Full Offline Queue when Office Laptop is OFF
    ========================================================================== */
 
-const STORAGE_SESSION = "prajamach_pwa_session_v3";
-const STORAGE_QUEUE = "prajamach_pwa_offline_queue_v3";
-const STORAGE_CACHE = "prajamach_pwa_expenses_cache_v3";
+const STORAGE_ACTIVE_SESSION = "prajamach_pwa_active_session_v4"; // sessionStorage only (cleared on app close!)
+const STORAGE_LOCKED_PROFILE = "prajamach_pwa_locked_profile_v4"; // cached employee/products for biometric/offline unlock
+const STORAGE_BIO_CRED = "prajamach_pwa_bio_cred_v4";             // WebAuthn fingerprint credential ID
+const STORAGE_QUEUE = "prajamach_pwa_offline_queue_v4";
+const STORAGE_CACHE = "prajamach_pwa_expenses_cache_v4";
+const STORAGE_ATT_TODAY = "prajamach_pwa_att_today_v4";
 
 let currentSession = null;
 let compressedPhotoDataUrl = "";
@@ -37,9 +36,7 @@ function isLocalFlaskHost() {
 }
 
 function useRelayMode() {
-  // On GitHub Pages / static mobile hosting, always use Zero-Storage RTDB Relay
-  if (!isLocalFlaskHost() && getRtdbUrl()) return true;
-  return false;
+  return !isLocalFlaskHost() && Boolean(getRtdbUrl());
 }
 
 function showToast(msg) {
@@ -65,7 +62,7 @@ function genId(prefix) {
 }
 
 // ---------------------------------------------------------------------------
-// ZERO-STORAGE FIREBASE RTDB RELAY HELPERS (EPHEMERAL LINK ONLY)
+// ZERO-STORAGE FIREBASE RTDB RELAY HELPERS
 // ---------------------------------------------------------------------------
 async function rtdbFetch(path, method = "GET", body = null) {
   const base = getRtdbUrl();
@@ -91,12 +88,10 @@ async function relayRpcCall(payload, timeoutMs = 14000) {
     await new Promise((r) => setTimeout(r, 900));
     const resp = await rtdbFetch(`relay/rpc_res/${reqId}`, "GET");
     if (resp && typeof resp === "object") {
-      // Immediately clean up temporary response from Firebase!
       rtdbFetch(`relay/rpc_res/${reqId}`, "DELETE").catch(() => {});
       return resp;
     }
   }
-  // Clean up unanswered request if laptop is currently OFF
   rtdbFetch(`relay/rpc_req/${reqId}`, "DELETE").catch(() => {});
   throw new Error("OFFICE_OFFLINE");
 }
@@ -110,61 +105,146 @@ async function relayEnqueue(txType, payload, waitAckMs = 6000) {
     created_at: new Date().toISOString(),
   };
 
-  // Push to temporary RTDB relay queue
   await rtdbFetch(`relay/queue/${txId}`, "PUT", envelope);
+  if (waitAckMs <= 0) return { queued: true, id: txId };
 
-  if (waitAckMs <= 0) {
-    return { queued: true, id: txId };
-  }
-
-  // Wait briefly to see if Office Laptop is ON and processes it immediately (~2-3s)
   const start = Date.now();
   while (Date.now() - start < waitAckMs) {
     await new Promise((r) => setTimeout(r, 900));
     const ack = await rtdbFetch(`relay/ack/${txId}`, "GET");
     if (ack && typeof ack === "object") {
-      // Delete ACK immediately so Firebase stays 100% empty!
       rtdbFetch(`relay/ack/${txId}`, "DELETE").catch(() => {});
       return { synced: true, ...ack };
     }
   }
-  // Office Laptop is currently OFF — transaction stays safely in queue until Laptop turns ON!
   return { queued: true, id: txId };
 }
 
-function buildLocalSpotInvoice(payload, emp) {
-  const prodSel = document.getElementById("sbProd");
-  const opt = prodSel && prodSel.options[prodSel.selectedIndex];
-  const prodName = opt ? opt.textContent.split(" (")[0] : "Puja Samagri Item";
-  const gstRate = opt ? parseFloat(opt.dataset.gst || "0") : 0;
-  const qty = Number(payload.items[0]?.quantity || 1);
-  const rate = Number(payload.items[0]?.unit_price || 0);
-  const base = qty * rate;
-  const tax = base * (gstRate / 100);
-  const grand = +(base + tax).toFixed(2);
-  const paid = payload.paid_amount !== null ? Number(payload.paid_amount) : grand;
-  const billNo = `SPOT-${emp.branch_code}-${Date.now().toString().slice(-4)}`;
-  const cname = currentSession?.company_name || "Prajamach Global Solution";
-  const msg = [
-    `*${cname}*`,
-    `Branch: ${emp.branch_name}`,
-    `Spot Invoice: ${billNo} | Date: ${todayISO()}`,
-    `Customer: ${payload.customer_name}`,
-    payload.customer_address ? `Address: ${payload.customer_address}` : "",
-    `Item: ${prodName} x ${qty} = Rs.${grand.toFixed(2)}`,
-    `Paid (${payload.payment_mode}): Rs.${paid.toFixed(2)}`,
-    `Sales Exec: ${emp.full_name} (${emp.emp_code})`,
-    `Thank you for your business!`,
-  ].filter(Boolean).join("\n");
-  const digits = String(payload.customer_phone || "").replace(/\D/g, "");
-  const phoneIntl = digits.length === 10 ? "91" + digits : digits;
-  return {
-    bill_no: billNo,
-    total_amount: grand,
-    whatsapp_status: "Queued (Ready to Send via WhatsApp/SIM)",
-    whatsapp_url: `https://wa.me/${phoneIntl}?text=${encodeURIComponent(msg)}`,
-    sms_url: `sms:${phoneIntl}?body=${encodeURIComponent(msg)}`,
-  };
+// ---------------------------------------------------------------------------
+// FINGERPRINT / BIOMETRIC UNLOCK (WEBAUTHN PLATFORM AUTHENTICATOR)
+// ---------------------------------------------------------------------------
+function b64ToBuf(b64) {
+  const bin = atob(b64);
+  const arr = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
+  return arr.buffer;
+}
+
+function bufToB64(buf) {
+  const bytes = new Uint8Array(buf);
+  let bin = "";
+  for (let i = 0; i < bytes.byteLength; i++) bin += String.fromCharCode(bytes[i]);
+  return btoa(bin);
+}
+
+function getBiometricCred() {
+  try { return JSON.parse(localStorage.getItem(STORAGE_BIO_CRED) || "null"); }
+  catch (_) { return null; }
+}
+
+async function setupFingerprintUnlock() {
+  if (!currentSession || !currentSession.employee) return;
+  if (!window.PublicKeyCredential || !navigator.credentials) {
+    alert("Fingerprint / Biometric unlock requires HTTPS on a modern Android/iOS browser.");
+    return;
+  }
+  const btn = document.getElementById("btnEnableBio");
+  if (btn) { btn.disabled = true; btn.textContent = "Touch Fingerprint Sensor..."; }
+  try {
+    const emp = currentSession.employee;
+    const challenge = new Uint8Array(32);
+    crypto.getRandomValues(challenge);
+    const userId = new TextEncoder().encode(emp.id);
+
+    const cred = await navigator.credentials.create({
+      publicKey: {
+        challenge,
+        rp: { name: "Prajamach Global Solution" },
+        user: { id: userId, name: emp.emp_code, displayName: emp.full_name },
+        pubKeyCredParams: [{ alg: -7, type: "public-key" }, { alg: -257, type: "public-key" }],
+        authenticatorSelection: { authenticatorAttachment: "platform", userVerification: "required" },
+        timeout: 60000,
+      },
+    });
+
+    if (cred && cred.rawId) {
+      localStorage.setItem(STORAGE_BIO_CRED, JSON.stringify({
+        credId: bufToB64(cred.rawId),
+        emp_code: emp.emp_code,
+        full_name: emp.full_name,
+      }));
+      localStorage.setItem(STORAGE_LOCKED_PROFILE, JSON.stringify(currentSession));
+      const msg = document.getElementById("bioStatusMsg");
+      if (msg) msg.textContent = "Fingerprint / Biometric Unlock enabled on this device!";
+      showToast("Fingerprint Unlock Enabled!");
+    }
+  } catch (err) {
+    alert("Biometric setup cancelled or not supported on this device: " + (err.message || err));
+  } finally {
+    if (btn) { btn.disabled = false; btn.innerHTML = "&#128070; Enable Fingerprint / Face Unlock"; }
+  }
+}
+
+async function unlockWithFingerprint() {
+  const bio = getBiometricCred();
+  let savedProfile = null;
+  try { savedProfile = JSON.parse(localStorage.getItem(STORAGE_LOCKED_PROFILE) || "null"); } catch (_) {}
+  if (!bio || !savedProfile || !savedProfile.employee) {
+    alert("Please sign in once with your password first.");
+    return;
+  }
+
+  const btn = document.getElementById("btnBiometricUnlock");
+  if (btn) { btn.disabled = true; btn.textContent = "Verifying Fingerprint..."; }
+  try {
+    const challenge = new Uint8Array(32);
+    crypto.getRandomValues(challenge);
+    const assertion = await navigator.credentials.get({
+      publicKey: {
+        challenge,
+        allowCredentials: [{ id: b64ToBuf(bio.credId), type: "public-key" }],
+        userVerification: "required",
+        timeout: 60000,
+      },
+    });
+    if (!assertion) throw new Error("Fingerprint verification failed.");
+
+    // Silently verify GPS for sales employees
+    if (savedProfile.employee.is_sales) {
+      await captureLiveGps(false).catch(() => {});
+      if (liveGps.lat === null || liveGps.lng === null) {
+        throw new Error("Please turn ON Device Location/GPS to unlock.");
+      }
+    }
+
+    currentSession = savedProfile;
+    sessionStorage.setItem(STORAGE_ACTIVE_SESSION, JSON.stringify(currentSession));
+    enterApp();
+    showToast(`Unlocked as ${currentSession.employee.full_name}!`);
+  } catch (err) {
+    alert(err.message || "Fingerprint unlock cancelled. You can sign in using your password.");
+  } finally {
+    if (btn) {
+      btn.disabled = false;
+      btn.innerHTML = '<span style="font-size:18px;">&#128070;</span> Unlock with Fingerprint / Biometric';
+    }
+  }
+}
+
+function updateLoginScreenUI() {
+  const bio = getBiometricCred();
+  const savedProfile = (() => { try { return JSON.parse(localStorage.getItem(STORAGE_LOCKED_PROFILE) || "null"); } catch (_) { return null; } })();
+  const bioBox = document.getElementById("biometricBox");
+  const empInput = document.getElementById("loginEmpCode");
+
+  if (bio && savedProfile && savedProfile.employee && window.PublicKeyCredential) {
+    if (bioBox) bioBox.style.display = "block";
+    const lbl = document.getElementById("bioEmpLabel");
+    if (lbl) lbl.textContent = `${bio.full_name} (${bio.emp_code})`;
+    if (empInput && !empInput.value) empInput.value = bio.emp_code;
+  } else if (bioBox) {
+    bioBox.style.display = "none";
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -200,7 +280,6 @@ function captureLiveGps(showAlertOnFail = false) {
         liveGps.accuracy = Math.round(pos.coords.accuracy || 0);
         const addr = await reverseGeocode(liveGps.lat, liveGps.lng);
         liveGps.label = addr || `GPS: ${liveGps.lat.toFixed(4)}, ${liveGps.lng.toFixed(4)}`;
-        // Keep location completely silent on employee screen
         if (boxEl) boxEl.style.display = "none";
         resolve(liveGps);
       },
@@ -277,7 +356,7 @@ window.addEventListener("online", () => {
 });
 
 // ---------------------------------------------------------------------------
-// AUTHENTICATION (LIVE HANDSHAKE WITH OFFICE LAPTOP SERVER)
+// PASSWORD LOGIN (REQUIRED EVERY TIME APP OPENS, OR USE FINGERPRINT)
 // ---------------------------------------------------------------------------
 document.getElementById("loginForm").addEventListener("submit", async (e) => {
   e.preventDefault();
@@ -285,7 +364,7 @@ document.getElementById("loginForm").addEventListener("submit", async (e) => {
   const empCode = document.getElementById("loginEmpCode").value.trim().toUpperCase();
   const password = document.getElementById("loginPassword").value;
   btn.disabled = true;
-  btn.textContent = "Connecting to Office Server...";
+  btn.textContent = "Signing in...";
 
   try {
     if (liveGps.lat === null || liveGps.lng === null) {
@@ -317,13 +396,18 @@ document.getElementById("loginForm").addEventListener("submit", async (e) => {
     if (!data || !data.ok) throw new Error((data && data.error) || "Login failed");
 
     currentSession = data;
-    localStorage.setItem(STORAGE_SESSION, JSON.stringify(currentSession));
+    // Active session lives ONLY in sessionStorage -> closes cleanly when app is closed!
+    sessionStorage.setItem(STORAGE_ACTIVE_SESSION, JSON.stringify(currentSession));
+    localStorage.setItem(STORAGE_LOCKED_PROFILE, JSON.stringify(currentSession));
     if (data.expenses) localStorage.setItem(STORAGE_CACHE, JSON.stringify(data.expenses));
+    if (data.today_attendance) saveTodayAttendanceLocal(data.today_attendance);
+
+    document.getElementById("loginPassword").value = "";
     enterApp();
-    showToast(`Signed in! Attendance marked at ${data.employee.check_in_time || nowTimeStr()}`);
+    showToast(`Welcome, ${data.employee.full_name}!`);
   } catch (err) {
     if (err.message === "OFFICE_OFFLINE") {
-      alert("Office Laptop Server is currently OFF or offline. Please make sure the Office ERP laptop is ON for first-time sign-in.");
+      alert("Office Laptop Server is currently OFF. Please ensure the Office ERP laptop is ON for sign-in, or use Fingerprint Unlock if previously enabled.");
     } else {
       alert(err.message || "Could not sign in. Please check Employee ID, password & GPS.");
     }
@@ -346,13 +430,184 @@ function enterApp() {
   populateCategories(currentSession.categories || []);
   populateSpotProducts(currentSession.products || []);
   updateWalletUI(currentSession.wallet || {});
+  renderAttendanceBar(currentSession.today_attendance || getTodayAttendanceLocal());
   renderProfile(currentSession);
   renderAdvances(currentSession.advances || []);
   updateOfflineBanner();
+
+  const bio = getBiometricCred();
+  const bioMsg = document.getElementById("bioStatusMsg");
+  if (bioMsg) {
+    bioMsg.textContent = bio && bio.emp_code === emp.emp_code ? "Fingerprint / Face Unlock is active on this device." : "";
+  }
+
   syncAndLoad();
   startGpsHeartbeat();
 }
 
+// ---------------------------------------------------------------------------
+// BASIC ATTENDANCE: CHECK-IN & CHECK-OUT (AUTO-SYNCS TO ERP REGISTER)
+// ---------------------------------------------------------------------------
+function getTodayAttendanceLocal() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(STORAGE_ATT_TODAY) || "null");
+    if (raw && raw.att_date === todayISO()) return raw;
+  } catch (_) {}
+  return { att_date: todayISO(), check_in_time: "", check_out_time: "" };
+}
+
+function saveTodayAttendanceLocal(att) {
+  if (!att) return;
+  localStorage.setItem(STORAGE_ATT_TODAY, JSON.stringify({
+    att_date: att.att_date || todayISO(),
+    check_in_time: att.check_in_time || "",
+    check_out_time: att.check_out_time || "",
+  }));
+}
+
+function renderAttendanceBar(att) {
+  const a = att || getTodayAttendanceLocal();
+  const statusEl = document.getElementById("attStatusText");
+  const badgeEl = document.getElementById("attBadge");
+  const btnIn = document.getElementById("btnCheckIn");
+  const btnOut = document.getElementById("btnCheckOut");
+  if (!statusEl || !badgeEl) return;
+
+  if (a.check_in_time && a.check_out_time) {
+    statusEl.textContent = `In: ${a.check_in_time}  |  Out: ${a.check_out_time}`;
+    badgeEl.textContent = "Completed";
+    badgeEl.className = "pill pill-Approved";
+    if (btnIn) btnIn.disabled = true;
+    if (btnOut) btnOut.disabled = true;
+  } else if (a.check_in_time) {
+    statusEl.textContent = `Checked In at ${a.check_in_time}`;
+    badgeEl.textContent = "Checked In";
+    badgeEl.className = "pill pill-Paid";
+    if (btnIn) btnIn.disabled = true;
+    if (btnOut) btnOut.disabled = false;
+  } else {
+    statusEl.textContent = "Tap Check-In to mark today's attendance";
+    badgeEl.textContent = "Not Punched";
+    badgeEl.className = "pill pill-Pending";
+    if (btnIn) btnIn.disabled = false;
+    if (btnOut) btnOut.disabled = true;
+  }
+}
+
+async function punchCheckIn() {
+  const emp = currentSession.employee;
+  const btn = document.getElementById("btnCheckIn");
+  if (btn) { btn.disabled = true; btn.textContent = "Punching In..."; }
+  try {
+    if (emp.is_sales) {
+      await captureLiveGps(false).catch(() => {});
+      if (liveGps.lat === null || liveGps.lng === null) {
+        alert("Please turn ON Device Location/GPS to Check-In.");
+        if (btn) { btn.disabled = false; btn.innerHTML = "&#9989; Check-In"; }
+        return;
+      }
+    }
+    const payload = {
+      _txType: "CHECKIN",
+      id: genId("cin"),
+      employee_id: emp.id,
+      token: emp.token,
+      att_date: todayISO(),
+      check_in_time: nowTimeStr(),
+      latitude: emp.is_sales ? liveGps.lat : null,
+      longitude: emp.is_sales ? liveGps.lng : null,
+      accuracy: emp.is_sales ? liveGps.accuracy : 0,
+      address: emp.is_sales ? liveGps.label : "Office / App Check-In",
+    };
+
+    let cinTime = payload.check_in_time;
+    try {
+      if (useRelayMode()) {
+        const r = await relayEnqueue("CHECKIN", payload, 5000);
+        if (r.synced && r.check_in_time) cinTime = r.check_in_time;
+        showToast(r.synced ? `Checked In at ${cinTime}!` : `Checked In at ${cinTime} (queued for Office Laptop)!`);
+      } else {
+        const res = await fetch("/api/pwa/checkin", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload),
+        });
+        const d = await res.json();
+        if (d.check_in_time) cinTime = d.check_in_time;
+        showToast(`Checked In at ${cinTime}!`);
+      }
+    } catch (_) {
+      const q = getOfflineQueue();
+      q.push(payload);
+      setOfflineQueue(q);
+      showToast(`Checked In at ${cinTime} (saved offline)!`);
+    }
+
+    const att = getTodayAttendanceLocal();
+    att.check_in_time = cinTime;
+    saveTodayAttendanceLocal(att);
+    currentSession.today_attendance = att;
+    renderAttendanceBar(att);
+  } finally {
+    if (btn) btn.innerHTML = "&#9989; Check-In";
+  }
+}
+
+async function punchCheckOut() {
+  const emp = currentSession.employee;
+  const btn = document.getElementById("btnCheckOut");
+  if (btn) { btn.disabled = true; btn.textContent = "Punching Out..."; }
+  try {
+    if (emp.is_sales) await captureLiveGps(false).catch(() => {});
+    const payload = {
+      _txType: "CHECKOUT",
+      id: genId("cout"),
+      employee_id: emp.id,
+      token: emp.token,
+      att_date: todayISO(),
+      check_out_time: nowTimeStr(),
+      latitude: emp.is_sales ? liveGps.lat : null,
+      longitude: emp.is_sales ? liveGps.lng : null,
+      accuracy: emp.is_sales ? liveGps.accuracy : 0,
+      address: emp.is_sales ? liveGps.label : "",
+    };
+
+    let coutTime = payload.check_out_time;
+    try {
+      if (useRelayMode()) {
+        const r = await relayEnqueue("CHECKOUT", payload, 5000);
+        if (r.synced && r.check_out_time) coutTime = r.check_out_time;
+        showToast(r.synced ? `Checked Out at ${coutTime}!` : `Checked Out at ${coutTime} (queued)!`);
+      } else {
+        const res = await fetch("/api/pwa/checkout", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload),
+        });
+        const d = await res.json();
+        if (d.check_out_time) coutTime = d.check_out_time;
+        showToast(`Checked Out at ${coutTime}!`);
+      }
+    } catch (_) {
+      const q = getOfflineQueue();
+      q.push(payload);
+      setOfflineQueue(q);
+      showToast(`Checked Out at ${coutTime} (saved offline)!`);
+    }
+
+    const att = getTodayAttendanceLocal();
+    att.check_out_time = coutTime;
+    saveTodayAttendanceLocal(att);
+    currentSession.today_attendance = att;
+    renderAttendanceBar(att);
+  } finally {
+    if (btn) btn.innerHTML = "&#128682; Check-Out";
+  }
+}
+
+// ---------------------------------------------------------------------------
+// WALLET, PRODUCTS, PROFILE & NAVIGATION
+// ---------------------------------------------------------------------------
 function updateWalletUI(w) {
   document.getElementById("walReceived").innerHTML = `&#8377;${Number(w.received_from_office || 0).toFixed(0)}`;
   document.getElementById("walSpent").innerHTML = `&#8377;${Number(w.total_expenses || 0).toFixed(0)}`;
@@ -413,8 +668,8 @@ function renderProfile(extra = {}) {
   document.getElementById("profileInfo").innerHTML = `
     <div><strong>Name:</strong> ${emp.full_name} (<code>${emp.emp_code}</code>)</div>
     <div><strong>Branch:</strong> ${emp.branch_code} &mdash; ${emp.branch_name}</div>
+    <div><strong>Staff Type:</strong> ${emp.staff_type || "Staff"}</div>
     <div><strong>Company SIM:</strong> ${emp.assigned_sim_number || "Company Official SIM"}</div>
-    <div><strong>Today Check-In:</strong> ${emp.check_in_time || "-"}</div>
     <div><strong>Monthly Base Salary:</strong> &#8377;${Number(emp.base_salary || 0).toLocaleString()}</div>
     <div><strong>Sales Incentive Rate:</strong> ${emp.incentive_percent || 0}% on Sales</div>
     ${extra.month_sales !== undefined ? `<div><strong>This Month Sales:</strong> &#8377;${Number(extra.month_sales).toFixed(2)} &nbsp;|&nbsp; <strong style="color:#059669;">Est. Incentive: &#8377;${Number(extra.est_incentive || 0).toFixed(2)}</strong></div>` : ""}
@@ -432,51 +687,17 @@ function switchTab(tabId, btnEl) {
 }
 
 function logoutEmployee() {
-  if (!confirm("Logout from Field App?")) return;
+  if (!confirm("Lock / Logout from Field App?")) return;
   if (gpsHeartbeatTimer) { clearInterval(gpsHeartbeatTimer); gpsHeartbeatTimer = null; }
-  localStorage.removeItem(STORAGE_SESSION);
+  sessionStorage.removeItem(STORAGE_ACTIVE_SESSION);
   currentSession = null;
   document.getElementById("appView").classList.add("hidden");
   document.getElementById("loginView").classList.remove("hidden");
   document.getElementById("btnRefresh").style.display = "none";
   document.getElementById("hdrTitle").textContent = "Prajamach Global Solution";
-  document.getElementById("hdrSub").textContent = "Field Sales & Expense App";
+  document.getElementById("hdrSub").textContent = "Staff Field & Attendance App";
+  updateLoginScreenUI();
   captureLiveGps(false).catch(() => {});
-}
-
-async function punchCheckOut() {
-  try {
-    await captureLiveGps(false).catch(() => {});
-    const emp = currentSession.employee;
-    const payload = {
-      id: genId("chk"),
-      employee_id: emp.id,
-      token: emp.token,
-      att_date: todayISO(),
-      check_out_time: nowTimeStr(),
-      latitude: liveGps.lat,
-      longitude: liveGps.lng,
-      accuracy: liveGps.accuracy,
-      address: liveGps.label,
-    };
-    if (useRelayMode()) {
-      const r = await relayEnqueue("CHECKOUT", payload, 5000);
-      showToast(r.synced ? `Checked out at ${r.check_out_time || payload.check_out_time}!` : "Check-out queued (will sync when Office Laptop is ON)!");
-    } else {
-      const res = await fetch("/api/pwa/checkout", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload),
-      });
-      const d = await res.json();
-      if (d.ok) showToast(`Checked out at ${d.check_out_time}!`);
-    }
-  } catch (_) {
-    const q = getOfflineQueue();
-    q.push({ _txType: "CHECKOUT", employee_id: currentSession.employee.id, token: currentSession.employee.token, att_date: todayISO(), check_out_time: nowTimeStr() });
-    setOfflineQueue(q);
-    showToast("Check-out saved offline!");
-  }
 }
 
 // ---------------------------------------------------------------------------
@@ -509,7 +730,7 @@ document.getElementById("expPhoto").addEventListener("change", (e) => {
 });
 
 // ---------------------------------------------------------------------------
-// OFFLINE QUEUE (WORKS WHEN PHONE HAS NO NET OR OFFICE LAPTOP IS OFF)
+// OFFLINE QUEUE
 // ---------------------------------------------------------------------------
 function getOfflineQueue() {
   try { return JSON.parse(localStorage.getItem(STORAGE_QUEUE) || "[]"); }
@@ -543,7 +764,10 @@ async function flushOfflineQueue() {
         await relayEnqueue(txType, item, 0);
         synced++;
       } else {
-        const endpoint = txType === "SPOT_SALE" ? "/api/pwa/spot-sale" : (txType === "CHECKOUT" ? "/api/pwa/checkout" : "/api/pwa/expenses");
+        const endpoint =
+          txType === "SPOT_SALE" ? "/api/pwa/spot-sale" :
+          txType === "CHECKIN" ? "/api/pwa/checkin" :
+          txType === "CHECKOUT" ? "/api/pwa/checkout" : "/api/pwa/expenses";
         const r = await fetch(endpoint, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
@@ -560,8 +784,43 @@ async function flushOfflineQueue() {
   if (synced > 0) showToast(`Uploaded ${synced} queued entry(s)!`);
 }
 
+function buildLocalSpotInvoice(payload, emp) {
+  const prodSel = document.getElementById("sbProd");
+  const opt = prodSel && prodSel.options[prodSel.selectedIndex];
+  const prodName = opt ? opt.textContent.split(" (")[0] : "Puja Samagri Item";
+  const gstRate = opt ? parseFloat(opt.dataset.gst || "0") : 0;
+  const qty = Number(payload.items[0]?.quantity || 1);
+  const rate = Number(payload.items[0]?.unit_price || 0);
+  const base = qty * rate;
+  const tax = base * (gstRate / 100);
+  const grand = +(base + tax).toFixed(2);
+  const paid = payload.paid_amount !== null ? Number(payload.paid_amount) : grand;
+  const billNo = `SPOT-${emp.branch_code}-${Date.now().toString().slice(-4)}`;
+  const cname = currentSession?.company_name || "Prajamach Global Solution";
+  const msg = [
+    `*${cname}*`,
+    `Branch: ${emp.branch_name}`,
+    `Spot Invoice: ${billNo} | Date: ${todayISO()}`,
+    `Customer: ${payload.customer_name}`,
+    payload.customer_address ? `Address: ${payload.customer_address}` : "",
+    `Item: ${prodName} x ${qty} = Rs.${grand.toFixed(2)}`,
+    `Paid (${payload.payment_mode}): Rs.${paid.toFixed(2)}`,
+    `Sales Exec: ${emp.full_name} (${emp.emp_code})`,
+    `Thank you for your business!`,
+  ].filter(Boolean).join("\n");
+  const digits = String(payload.customer_phone || "").replace(/\D/g, "");
+  const phoneIntl = digits.length === 10 ? "91" + digits : digits;
+  return {
+    bill_no: billNo,
+    total_amount: grand,
+    whatsapp_status: "Queued (Ready to Send via WhatsApp/SIM)",
+    whatsapp_url: `https://wa.me/${phoneIntl}?text=${encodeURIComponent(msg)}`,
+    sms_url: `sms:${phoneIntl}?body=${encodeURIComponent(msg)}`,
+  };
+}
+
 // ---------------------------------------------------------------------------
-// SUBMIT EXPENSE (SILENT LIVE GPS FOR SALES + QUEUE IF OFFICE LAPTOP IS OFF)
+// SUBMIT EXPENSE
 // ---------------------------------------------------------------------------
 document.getElementById("expenseForm").addEventListener("submit", async (e) => {
   e.preventDefault();
@@ -612,7 +871,6 @@ document.getElementById("expenseForm").addEventListener("submit", async (e) => {
       } else if (r.synced && !r.ok) {
         throw new Error(r.error || "Rejected by Office Server");
       } else {
-        // Queued cleanly in RTDB waiting for Office Laptop to turn ON
         const cached = JSON.parse(localStorage.getItem(STORAGE_CACHE) || "[]");
         cached.unshift({ ...payload, status: "Queued" });
         localStorage.setItem(STORAGE_CACHE, JSON.stringify(cached));
@@ -629,8 +887,7 @@ document.getElementById("expenseForm").addEventListener("submit", async (e) => {
       if (d.wallet) updateWalletUI(d.wallet);
       showToast("Expense submitted to your Branch!");
     }
-  } catch (err) {
-    // Phone completely offline -> keep in phone localStorage queue
+  } catch (_) {
     const q = getOfflineQueue();
     q.push(payload);
     setOfflineQueue(q);
@@ -647,7 +904,7 @@ document.getElementById("expenseForm").addEventListener("submit", async (e) => {
 });
 
 // ---------------------------------------------------------------------------
-// SPOT SALE BILL (WORKS EVEN WHEN OFFICE LAPTOP IS OFF -> QUEUES + INSTANT WA/SMS)
+// SPOT SALE BILL
 // ---------------------------------------------------------------------------
 document.getElementById("spotSaleForm").addEventListener("submit", async (e) => {
   e.preventDefault();
@@ -693,7 +950,7 @@ document.getElementById("spotSaleForm").addEventListener("submit", async (e) => 
         throw new Error(r.error || "Spot sale rejected");
       } else {
         d = buildLocalSpotInvoice(payload, emp);
-        showToast("Spot Bill queued! Send WhatsApp/SMS now — syncs when Laptop is ON.");
+        showToast("Spot Bill queued! Send WhatsApp/SMS now.");
       }
     } else {
       const res = await fetch("/api/pwa/spot-sale", {
@@ -705,8 +962,7 @@ document.getElementById("spotSaleForm").addEventListener("submit", async (e) => 
       if (!res.ok || !d.ok) throw new Error(d.error || "Spot sale failed");
       showToast(`Spot Bill ${d.bill_no} created!`);
     }
-  } catch (err) {
-    // Completely offline on phone -> queue locally & still let salesperson send WA/SMS invoice!
+  } catch (_) {
     const q = getOfflineQueue();
     q.push(payload);
     setOfflineQueue(q);
@@ -730,7 +986,7 @@ document.getElementById("spotSaleForm").addEventListener("submit", async (e) => 
 });
 
 // ---------------------------------------------------------------------------
-// LOAD HISTORY, WALLET & ADVANCES (FROM OFFICE LAPTOP OR LOCAL CACHE)
+// SYNC & LOAD HISTORY, WALLET, ADVANCES & ATTENDANCE
 // ---------------------------------------------------------------------------
 async function syncAndLoad() {
   if (!currentSession) return;
@@ -747,24 +1003,18 @@ async function syncAndLoad() {
     }
     if (data && data.ok) {
       expenses = data.expenses || [];
-      if (data.wallet) {
-        currentSession.wallet = data.wallet;
-        updateWalletUI(data.wallet);
-      }
-      if (data.categories && data.categories.length) {
-        currentSession.categories = data.categories;
-        populateCategories(data.categories);
-      }
-      if (data.products && data.products.length) {
-        currentSession.products = data.products;
-        populateSpotProducts(data.products);
-      }
-      if (data.advances) {
-        currentSession.advances = data.advances;
-        renderAdvances(data.advances);
+      if (data.wallet) { currentSession.wallet = data.wallet; updateWalletUI(data.wallet); }
+      if (data.categories && data.categories.length) { currentSession.categories = data.categories; populateCategories(data.categories); }
+      if (data.products && data.products.length) { currentSession.products = data.products; populateSpotProducts(data.products); }
+      if (data.advances) { currentSession.advances = data.advances; renderAdvances(data.advances); }
+      if (data.today_attendance) {
+        saveTodayAttendanceLocal(data.today_attendance);
+        currentSession.today_attendance = data.today_attendance;
+        renderAttendanceBar(data.today_attendance);
       }
       renderProfile(data);
-      localStorage.setItem(STORAGE_SESSION, JSON.stringify(currentSession));
+      sessionStorage.setItem(STORAGE_ACTIVE_SESSION, JSON.stringify(currentSession));
+      localStorage.setItem(STORAGE_LOCKED_PROFILE, JSON.stringify(currentSession));
       localStorage.setItem(STORAGE_CACHE, JSON.stringify(expenses));
     }
   } catch (_) {
@@ -812,22 +1062,43 @@ function renderExpenses(onlineExpenses) {
   `).join("");
 }
 
-// Boot
+// Boot: ALWAYS show Login/Fingerprint Lock Screen on fresh open (NEVER bypass directly!)
 (function boot() {
+  // Clean up any legacy v2/v3 auto-login keys from older PWA versions
+  ["prajamach_pwa_session_v2", "prajamach_pwa_session_v3"].forEach((k) => localStorage.removeItem(k));
+
+  let urlEmp = "";
   try {
-    const urlEmp = new URLSearchParams(window.location.search).get("emp");
-    if (urlEmp) {
-      const inp = document.getElementById("loginEmpCode");
-      if (inp) inp.value = urlEmp.trim().toUpperCase();
-    }
+    urlEmp = (new URLSearchParams(window.location.search).get("emp") || "").trim().toUpperCase();
   } catch (_) {}
 
+  if (urlEmp) {
+    // Opening a specific employee's Share Login link (?emp=...) ALWAYS starts fresh from Login Screen!
+    const inp = document.getElementById("loginEmpCode");
+    if (inp) inp.value = urlEmp;
+    sessionStorage.removeItem(STORAGE_ACTIVE_SESSION);
+    try {
+      const prev = JSON.parse(localStorage.getItem(STORAGE_LOCKED_PROFILE) || "null");
+      if (!prev || !prev.employee || prev.employee.emp_code !== urlEmp) {
+        localStorage.removeItem(STORAGE_LOCKED_PROFILE);
+        localStorage.removeItem(STORAGE_BIO_CRED);
+        localStorage.removeItem(STORAGE_CACHE);
+        localStorage.removeItem(STORAGE_ATT_TODAY);
+      }
+    } catch (_) {}
+  }
+
+  updateLoginScreenUI();
   captureLiveGps(false).catch(() => {});
-  try {
-    const saved = localStorage.getItem(STORAGE_SESSION);
-    if (saved) {
-      currentSession = JSON.parse(saved);
-      if (currentSession && currentSession.employee) enterApp();
-    }
-  } catch (_) {}
+
+  // Only stay unlocked during the CURRENT active tab session (closing/reopening app always locks!)
+  if (!urlEmp) {
+    try {
+      const active = sessionStorage.getItem(STORAGE_ACTIVE_SESSION);
+      if (active) {
+        currentSession = JSON.parse(active);
+        if (currentSession && currentSession.employee) enterApp();
+      }
+    } catch (_) {}
+  }
 })();

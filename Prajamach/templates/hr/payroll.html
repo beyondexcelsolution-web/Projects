@@ -1,0 +1,99 @@
+{% extends "base.html" %}
+{% block title %}Salary & Incentive Payslips{% endblock %}
+{% block page_title %}Monthly Salary Payslips &amp; Sales Incentives ({{ month }}){% endblock %}
+
+{% block content %}
+<div class="card">
+  <div class="card-header">
+    <form method="GET" style="display:flex; gap:8px; align-items:center;">
+      <label style="font-size:13px; font-weight:600;">Select Pay Month:</label>
+      <input type="month" name="month" value="{{ month }}" onchange="this.form.submit()" style="width:170px;">
+    </form>
+    <div style="display:flex; gap:8px;">
+      <button type="button" class="btn btn-sm btn-danger btn-bulk-delete" data-entity="payslips" style="display:none;">Delete Selected (<span class="sel-count">0</span>)</button>
+      <a href="{{ url_for('export_payroll_excel', month=month) }}" class="btn btn-outline btn-sm">Export Payroll Excel</a>
+    </div>
+  </div>
+  <div class="table-wrap">
+    <table data-bulk-entity="payslips">
+      <thead>
+        <tr>
+          <th style="width:34px;"><input type="checkbox" class="select-all-cb" title="Select All"></th>
+          <th>Branch</th>
+          <th>Employee</th>
+          <th class="num">Present / Half</th>
+          <th class="num">Base Salary</th>
+          <th class="num">Month Sales</th>
+          <th class="num">Sales Incentive</th>
+          <th class="num">Net Payslip</th>
+          <th>Status</th>
+          <th>Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for row in preview_rows %}
+        <tr>
+          <td>{% if row.slip %}<input type="checkbox" class="row-cb" value="{{ row.slip.id }}">{% endif %}</td>
+          <td><span class="badge badge-primary">{{ row.branch_code }}</span></td>
+          <td>
+            <strong>{{ row.full_name }}</strong> <span style="font-size:11.5px;color:var(--text-muted);">({{ row.emp_code }})</span>
+            <div style="font-size:11px; color:var(--text-muted);">{{ row.designation }} &middot; Incentive: {{ "%g"|format(row.incentive_percent) }}%</div>
+          </td>
+          <td class="num"><strong>{{ row.present_days }}</strong> P / {{ row.half_days }} H</td>
+          <td class="num">&#8377;{{ "%.2f"|format(row.base_salary) }}</td>
+          <td class="num" style="color:var(--primary-dark); font-weight:600;">&#8377;{{ "%.2f"|format(row.month_sales) }}</td>
+          <td class="num" style="color:var(--success); font-weight:700;">+ &#8377;{{ "%.2f"|format(row.est_incentive) }}</td>
+          <td class="num">
+            {% if row.slip %}
+              <strong>&#8377;{{ "%.2f"|format(row.slip.net_salary) }}</strong>
+              <div style="font-size:11px;color:var(--text-muted);"><code>{{ row.slip.payslip_no }}</code></div>
+            {% else %}
+              <span style="color:var(--text-muted);">Not generated</span>
+            {% endif %}
+          </td>
+          <td>
+            {% if row.slip %}
+              <span class="badge {% if row.slip.status == 'Paid' %}badge-success{% else %}badge-info{% endif %}">{{ row.slip.status }}</span>
+            {% else %}
+              <span class="badge badge-muted">Pending</span>
+            {% endif %}
+          </td>
+          <td>
+            <div style="display:flex; gap:5px; flex-wrap:wrap; align-items:center;">
+              {% if row.slip %}
+                <a href="{{ url_for('payslip_pdf', payslip_id=row.slip.id) }}" class="btn btn-sm btn-primary">PDF Payslip</a>
+                {% if row.slip.status != 'Paid' %}
+                <form method="POST" style="display:inline;">
+                  <input type="hidden" name="month" value="{{ month }}">
+                  <input type="hidden" name="action" value="mark_paid">
+                  <input type="hidden" name="payslip_id" value="{{ row.slip.id }}">
+                  <button type="submit" class="btn btn-sm btn-success">Mark Paid</button>
+                </form>
+                {% endif %}
+                <button type="button" class="btn btn-sm btn-outline" onclick='openQuickEdit("payslips", {{ row.slip.id|tojson }}, "Edit Payslip {{ row.slip.payslip_no }}", [
+                  {name:"working_days", label:"Working Days", type:"number", value:{{ row.slip.working_days }}},
+                  {name:"present_days", label:"Present Days", type:"number", value:{{ row.slip.present_days }}},
+                  {name:"half_days", label:"Half Days", type:"number", value:{{ row.slip.half_days }}},
+                  {name:"reimbursement", label:"Reimbursement (Rs)", type:"number", value:{{ row.slip.reimbursement }}},
+                  {name:"deductions", label:"Deductions (Rs)", type:"number", value:{{ row.slip.deductions }}},
+                  {name:"status", label:"Status", type:"select", value:{{ row.slip.status|tojson }}, options:["Generated","Paid"]}
+                ])'>Edit</button>
+                <button type="button" class="btn btn-sm btn-danger" onclick='deleteSingleRecord("payslips", {{ row.slip.id|tojson }})'>Delete</button>
+              {% else %}
+                <form method="POST" style="display:flex; gap:4px; align-items:center;">
+                  <input type="hidden" name="month" value="{{ month }}">
+                  <input type="hidden" name="action" value="generate_one">
+                  <input type="hidden" name="employee_id" value="{{ row.id }}">
+                  <input type="number" name="deductions" placeholder="Deduct" value="0" style="width:72px; padding:4px 6px; font-size:11.5px;" title="Deductions">
+                  <button type="submit" class="btn btn-sm btn-primary">Generate Slip</button>
+                </form>
+              {% endif %}
+            </div>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

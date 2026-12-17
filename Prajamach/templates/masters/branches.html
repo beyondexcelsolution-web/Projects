@@ -1,0 +1,106 @@
+{% extends "base.html" %}
+{% block title %}Branches Master{% endblock %}
+{% block page_title %}Branches Master (Super Admin){% endblock %}
+
+{% block content %}
+<div class="card">
+  <div class="card-header">
+    <h2 class="card-title">All Branches ({{ branches|length }})</h2>
+    <div style="display:flex; gap:8px;">
+      <button type="button" class="btn btn-sm btn-danger btn-bulk-delete" data-entity="branches" style="display:none;">Delete Selected (<span class="sel-count">0</span>)</button>
+      <button class="btn btn-primary btn-sm" onclick="openModal('branchModal')">+ Add New Branch</button>
+    </div>
+  </div>
+  <div class="table-wrap">
+    <table data-bulk-entity="branches">
+      <thead>
+        <tr>
+          <th style="width:34px;"><input type="checkbox" class="select-all-cb" title="Select All"></th>
+          <th>Code</th>
+          <th>Branch Name</th>
+          <th>City &amp; Address</th>
+          <th>Phone</th>
+          <th>GSTIN</th>
+          <th>Status</th>
+          <th>Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for b in branches %}
+        <tr>
+          <td><input type="checkbox" class="row-cb" value="{{ b.id }}"></td>
+          <td><span class="badge badge-primary">{{ b.code }}</span></td>
+          <td><strong>{{ b.name }}</strong></td>
+          <td>{{ b.address }}{% if b.city %}, {{ b.city }}{% endif %}</td>
+          <td>{{ b.phone or '-' }}</td>
+          <td><code>{{ b.gstin or '-' }}</code></td>
+          <td><span class="badge badge-success">Active</span></td>
+          <td style="white-space:nowrap;">
+            <button type="button" class="btn btn-sm btn-outline" onclick='openQuickEdit("branches", {{ b.id|tojson }}, "Edit Branch {{ b.code }}", [
+              {name:"name", label:"Branch Name", value:{{ b.name|tojson }}},
+              {name:"city", label:"City", value:{{ (b.city or "")|tojson }}},
+              {name:"address", label:"Address", value:{{ (b.address or "")|tojson }}},
+              {name:"phone", label:"Phone", value:{{ (b.phone or "")|tojson }}},
+              {name:"gstin", label:"GSTIN", value:{{ (b.gstin or "")|tojson }}}
+            ])'>Edit</button>
+            <button type="button" class="btn btn-sm btn-danger" onclick='deleteSingleRecord("branches", {{ b.id|tojson }})'>Delete</button>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<div class="modal-backdrop" id="branchModal">
+  <div class="modal-box">
+    <div class="modal-header">
+      <h3 class="card-title">Add New Branch</h3>
+      <button class="btn btn-sm btn-outline" onclick="closeModal('branchModal')">&times;</button>
+    </div>
+    <form method="POST">
+      <div class="modal-body form-grid">
+        <div class="form-group">
+          <label>Branch Code *</label>
+          <input type="text" name="code" placeholder="e.g. BR04" required>
+        </div>
+        <div class="form-group">
+          <label>Branch Name *</label>
+          <input type="text" name="name" placeholder="e.g. Branch 4 - West Hub" required>
+        </div>
+        <div class="form-group">
+          <label>Phone</label>
+          <input type="text" name="phone" placeholder="98XXXXXXXX">
+        </div>
+        <div class="form-group">
+          <label>City</label>
+          <input type="text" name="city" placeholder="City">
+        </div>
+        <div class="form-group">
+          <label>GSTIN</label>
+          <input type="text" name="gstin" placeholder="27XXXXX0000X1Z5">
+        </div>
+        <div class="form-group" style="grid-column: 1 / -1;">
+          <label>Address</label>
+          <input type="text" name="address" placeholder="Full branch address">
+        </div>
+        <div class="form-group" style="grid-column: 1 / -1; border-top:1px solid var(--border); padding-top:10px; margin-top:4px;">
+          <strong style="font-size:12.5px; color:var(--primary-dark);">Optional: Create Branch Admin Login Immediately</strong>
+        </div>
+        <div class="form-group">
+          <label>Branch Admin Username</label>
+          <input type="text" name="admin_username" placeholder="e.g. branch4">
+        </div>
+        <div class="form-group">
+          <label>Branch Admin Password</label>
+          <input type="text" name="admin_password" placeholder="e.g. branch123">
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-outline" onclick="closeModal('branchModal')">Cancel</button>
+        <button type="submit" class="btn btn-primary">Save Branch</button>
+      </div>
+    </form>
+  </div>
+</div>
+{% endblock %}

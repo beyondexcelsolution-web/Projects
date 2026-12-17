@@ -1,0 +1,11 @@
+{
+  "company_name": "Prajamach Global Solution",
+  "firebase_project_id": "prajamach-erp",
+  "firebase_rtdb_url": "https://prajamach-erp-default-rtdb.asia-southeast1.firebasedatabase.app",
+  "firebase_api_key": "",
+  "pwa_public_url": "https://prajamach-erp.web.app/",
+  "auto_sync_enabled": "1",
+  "company_sim_number": "919800000001",
+  "whatsapp_phone_number_id": "",
+  "whatsapp_access_token": ""
+}

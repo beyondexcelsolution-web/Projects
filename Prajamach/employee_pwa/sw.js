@@ -1,4 +1,4 @@
-const CACHE_NAME = "prajamach-field-pwa-v1";
+const CACHE_NAME = "prajamach-field-pwa-v4";
 const ASSETS = [
   "./",
   "./index.html",
@@ -24,13 +24,27 @@ self.addEventListener("activate", (event) => {
   );
 });
 
+// Network-first so phones always pick up latest app updates, with offline cache fallback
 self.addEventListener("fetch", (event) => {
   if (event.request.method !== "GET") return;
   const url = new URL(event.request.url);
-  if (url.pathname.startsWith("/api/") || url.hostname.includes("googleapis.com")) {
+  if (
+    url.pathname.startsWith("/api/") ||
+    url.hostname.includes("googleapis.com") ||
+    url.hostname.includes("firebasedatabase.app") ||
+    url.hostname.includes("openstreetmap.org")
+  ) {
     return;
   }
   event.respondWith(
-    caches.match(event.request).then((cached) => cached || fetch(event.request).catch(() => caches.match("./index.html")))
+    fetch(event.request)
+      .then((res) => {
+        if (res && res.status === 200) {
+          const clone = res.clone();
+          caches.open(CACHE_NAME).then((c) => c.put(event.request, clone)).catch(() => {});
+        }
+        return res;
+      })
+      .catch(() => caches.match(event.request).then((cached) => cached || caches.match("./index.html")))
   );
 });

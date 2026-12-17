@@ -1,0 +1,65 @@
+name: Build & Publish Prajamach Global Solution ERP Update
+
+on:
+  push:
+    tags:
+      - 'prajamach-v*'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-windows-installer:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout Projects Repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install Dependencies
+        working-directory: Prajamach
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: Extract Version & Release Notes
+        working-directory: Prajamach
+        shell: pwsh
+        run: |
+          python -c "import version; open('release_notes.txt','w',encoding='utf-8').write('\n'.join('- ' + x for x in version.CURRENT_RELEASE_NOTES)); print(version.APP_VERSION)" | Tee-Object -Variable ver
+          $appVer = ($ver | Select-Object -Last 1).Trim()
+          echo "APP_VER=$appVer" >> $env:GITHUB_ENV
+          (Get-Content installer.nsi) -replace '!define APP_VERSION\s+"[^"]+"', "!define APP_VERSION     `"$appVer`"" | Set-Content installer.nsi
+
+      - name: Generate Icons & Build Console-less EXE
+        working-directory: Prajamach
+        shell: cmd
+        run: call build_exe.bat
+
+      - name: Compile NSIS Setup Installer
+        working-directory: Prajamach
+        shell: pwsh
+        run: |
+          $makensis = (Get-Command makensis -ErrorAction SilentlyContinue).Source
+          if (-not $makensis -and (Test-Path "C:\Program Files (x86)\NSIS\makensis.exe")) {
+            $makensis = "C:\Program Files (x86)\NSIS\makensis.exe"
+          }
+          if (-not $makensis) {
+            choco install nsis -y --no-progress
+            $makensis = "C:\Program Files (x86)\NSIS\makensis.exe"
+          }
+          & $makensis installer.nsi
+
+      - name: Publish GitHub Release with Prajamach_ERP_Setup.exe
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: "prajamach-v${{ env.APP_VER }}"
+          name: "Prajamach Global Solution ERP v${{ env.APP_VER }}"
+          body_path: Prajamach/release_notes.txt
+          files: Prajamach/dist/Prajamach_ERP_Setup.exe
+          generate_release_notes: false

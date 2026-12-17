@@ -20,7 +20,7 @@
     <header class="app-header">
       <div>
         <h1 id="hdrTitle">Prajamach Global Solution</h1>
-        <div class="sub" id="hdrSub">Field Sales &amp; Expense App</div>
+        <div class="sub" id="hdrSub">Staff Field &amp; Attendance App</div>
       </div>
       <div id="hdrRight" style="display:flex; gap:6px; align-items:center;">
         <button id="btnRefresh" class="btn btn-sm" style="background:rgba(255,255,255,0.2); color:#fff; display:none;" onclick="syncAndLoad()">&#8635; Sync</button>
@@ -39,18 +39,29 @@
       <button class="btn btn-sm btn-outline" onclick="flushOfflineQueue()">Retry Sync</button>
     </div>
 
-    <!-- LOGIN SCREEN (MANDATORY LIVE GPS LOCATION) -->
+    <!-- SECURE LOGIN / UNLOCK SCREEN (ALWAYS REQUIRED WHEN APP REOPENS) -->
     <section id="loginView" class="page-pad">
       <div class="card" style="margin-top:12px;">
         <div style="text-align:center; margin-bottom:14px;">
           <img src="./icon-192.svg" alt="Prajamach Logo" style="width:56px;height:56px;margin-bottom:8px;">
-          <h2 style="margin:0; font-size:19px; color:#1d4ed8;">Staff App Login</h2>
-          <p style="margin:4px 0 0; font-size:12.5px; color:#64748b;">Sign in with your Employee ID &amp; Password</p>
+          <h2 id="loginHeading" style="margin:0; font-size:19px; color:#1d4ed8;">Staff App Login</h2>
+          <p id="loginSubtext" style="margin:4px 0 0; font-size:12.5px; color:#64748b;">Sign in with your Employee ID &amp; Password</p>
         </div>
 
         <div id="gpsLoginBox" style="display:none; padding:9px 12px; border-radius:10px; background:#fef2f2; border:1px solid #fecaca; font-size:12.5px; color:#991b1b; margin-bottom:14px; justify-content:space-between; align-items:center; gap:8px;">
           <span id="gpsLoginStatus">Please turn ON Device Location to sign in.</span>
           <button type="button" class="btn btn-sm btn-outline" onclick="captureLiveGps(true)">Retry</button>
+        </div>
+
+        <!-- Fingerprint / Biometric Quick Unlock (Shown once user enables Fingerprint on this phone) -->
+        <div id="biometricBox" style="display:none; margin-bottom:14px; padding:12px; border-radius:12px; background:#eff6ff; border:1px solid #bfdbfe; text-align:center;">
+          <div style="font-size:12.5px; color:#1e3a8a; margin-bottom:8px;">
+            Welcome back, <strong id="bioEmpLabel"></strong>
+          </div>
+          <button type="button" id="btnBiometricUnlock" class="btn btn-primary" onclick="unlockWithFingerprint()" style="display:flex; align-items:center; justify-content:center; gap:8px;">
+            <span style="font-size:18px;">&#128070;</span> Unlock with Fingerprint / Biometric
+          </button>
+          <div style="font-size:11.5px; color:#64748b; margin-top:6px;">or enter your password below</div>
         </div>
 
         <form id="loginForm">
@@ -71,7 +82,7 @@
     <main id="appView" class="hidden">
       <!-- Member Office Advance & Balance Strip -->
       <div class="page-pad" style="padding-bottom:0;">
-        <div class="summary-strip" style="margin-bottom:4px;">
+        <div class="summary-strip" style="margin-bottom:8px;">
           <div class="stat-box">
             <div class="lbl">Office Received</div>
             <div class="val" style="color:#1d4ed8;" id="walReceived">&#8377;0</div>
@@ -85,9 +96,24 @@
             <div class="val" style="color:#059669;" id="walBalance">&#8377;0</div>
           </div>
         </div>
+
+        <!-- Daily Attendance Check-In / Check-Out Bar -->
+        <div class="card" style="padding:12px 14px; margin-bottom:6px; border:1px solid #dbeafe; background:#f8fbff;">
+          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
+            <div>
+              <div style="font-size:12px; font-weight:700; color:#1d4ed8; text-transform:uppercase; letter-spacing:0.3px;">&#128337; Today's Attendance</div>
+              <div id="attStatusText" style="font-size:12.5px; color:#475569; margin-top:2px;">Not Checked In yet</div>
+            </div>
+            <span id="attBadge" class="pill pill-Pending">Pending</span>
+          </div>
+          <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
+            <button type="button" id="btnCheckIn" class="btn btn-success" style="padding:9px 10px; font-size:13px;" onclick="punchCheckIn()">&#9989; Check-In</button>
+            <button type="button" id="btnCheckOut" class="btn btn-outline" style="padding:9px 10px; font-size:13px;" onclick="punchCheckOut()">&#128682; Check-Out</button>
+          </div>
+        </div>
       </div>
 
-      <!-- TAB 1: ADD FIELD EXPENSE (SILENT BACKGROUND GPS CAPTURE — NO MAP SHOWN TO EMPLOYEE) -->
+      <!-- TAB 1: ADD FIELD EXPENSE -->
       <section id="tabAdd" class="page-pad">
         <div class="card">
           <h3 class="card-title">&#128179; Raise Field Expense</h3>
@@ -121,7 +147,7 @@
 
             <div class="field">
               <label>Market / Shop Landmark</label>
-              <input type="text" id="expLocation" placeholder="Auto-filled with GPS / Shop area">
+              <input type="text" id="expLocation" placeholder="Area / Shop landmark">
             </div>
 
             <div class="field">
@@ -140,7 +166,7 @@
         </div>
       </section>
 
-      <!-- TAB 2: SPOT SALE BILL (WHATSAPP API / COMPANY SIM INVOICE) -->
+      <!-- TAB 2: SPOT SALE BILL -->
       <section id="tabSpotBill" class="page-pad hidden">
         <div class="card">
           <h3 class="card-title">&#129534; Spot Sale Bill &amp; Instant Invoice</h3>
@@ -213,12 +239,17 @@
         <div id="expenseList"></div>
       </section>
 
-      <!-- TAB 4: PROFILE, ATTENDANCE & INCENTIVES -->
+      <!-- TAB 4: PROFILE, SECURITY & ADVANCES -->
       <section id="tabProfile" class="page-pad hidden">
         <div class="card">
-          <h3 class="card-title">&#128100; Executive Profile &amp; Attendance</h3>
+          <h3 class="card-title">&#128100; Executive Profile</h3>
           <div id="profileInfo" style="font-size:13.5px; line-height:1.85;"></div>
-          <button type="button" class="btn btn-primary" style="margin-top:12px;" onclick="punchCheckOut()">Punch Check-Out (End Day)</button>
+        </div>
+        <div class="card">
+          <h3 class="card-title">&#128274; App Lock &amp; Fingerprint</h3>
+          <p style="font-size:12.5px; color:#475569; margin:0 0 10px;">For security, closing the app locks your session automatically. Enable fingerprint / face unlock for instant sign-in next time.</p>
+          <button type="button" id="btnEnableBio" class="btn btn-primary" onclick="setupFingerprintUnlock()">&#128070; Enable Fingerprint / Face Unlock</button>
+          <div id="bioStatusMsg" style="font-size:12px; color:#059669; margin-top:6px;"></div>
         </div>
         <div class="card">
           <h3 class="card-title">&#128181; Recent Advances from Accounts/Office</h3>
@@ -226,7 +257,7 @@
         </div>
         <div class="card">
           <button type="button" class="btn btn-outline" style="margin-bottom:8px;" onclick="syncAndLoad()">&#8635; Sync Now</button>
-          <button type="button" class="btn" style="background:#fef2f2; color:#dc2626; border:1px solid #fecaca;" onclick="logoutEmployee()">Logout</button>
+          <button type="button" class="btn" style="background:#fef2f2; color:#dc2626; border:1px solid #fecaca;" onclick="logoutEmployee()">Lock / Logout</button>
         </div>
       </section>
 

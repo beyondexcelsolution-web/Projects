@@ -1,0 +1,200 @@
+{% extends "base.html" %}
+{% block title %}Dashboard{% endblock %}
+{% block page_title %}Dashboard Overview{% endblock %}
+
+{% block content %}
+<div class="kpi-grid">
+  <div class="kpi-card amber">
+    <div class="kpi-label">Pending Field Expenses</div>
+    <div class="kpi-value">&#8377; {{ "%.2f"|format(kpis.pending_exp_amount) }}</div>
+    <div class="kpi-sub">{{ kpis.pending_exp_count }} claim(s) awaiting review &middot; <a href="{{ url_for('expenses_list', status='Pending') }}">Review now</a></div>
+  </div>
+  <div class="kpi-card green">
+    <div class="kpi-label">Total Sales</div>
+    <div class="kpi-value">&#8377; {{ "%.2f"|format(kpis.total_sales) }}</div>
+    <div class="kpi-sub">{{ kpis.sales_count }} sale bills &middot; <a href="{{ url_for('sale_new') }}">+ New Sale Bill</a></div>
+  </div>
+  <div class="kpi-card">
+    <div class="kpi-label">Total Purchases</div>
+    <div class="kpi-value">&#8377; {{ "%.2f"|format(kpis.total_purchases) }}</div>
+    <div class="kpi-sub">{{ kpis.purchases_count }} purchase bills &middot; <a href="{{ url_for('purchase_new') }}">+ New Purchase</a></div>
+  </div>
+  <div class="kpi-card sky">
+    <div class="kpi-label">Inventory Stock Value</div>
+    <div class="kpi-value">&#8377; {{ "%.2f"|format(kpis.stock_val) }}</div>
+    <div class="kpi-sub">Active Sales Staff: {{ kpis.emp_count }} &middot; <a href="{{ url_for('inventory_stock') }}">View Stock</a></div>
+  </div>
+</div>
+
+<!-- Quick Actions -->
+<div class="card">
+  <div class="card-body" style="display:flex; gap:10px; flex-wrap:wrap; align-items:center; padding:12px 18px;">
+    <span style="font-weight:700; color:var(--text-muted); margin-right:6px;">
+      {{ 'Super Admin Center:' if session.get('role') == 'super_admin' else session.get('branch_code') ~ ' Branch Operations:' }}
+    </span>
+    <a href="{{ url_for('sale_new') }}" class="btn btn-sm btn-primary">+ New Sale Bill</a>
+    <a href="{{ url_for('purchase_new') }}" class="btn btn-sm btn-success">+ New Purchase Bill</a>
+    <a href="{{ url_for('stock_movements') }}" class="btn btn-sm btn-outline">&#8644; Stock-In / Out</a>
+    <a href="{{ url_for('expenses_list') }}" class="btn btn-sm btn-warning">&#128179; Expense Tracker</a>
+    <a href="{{ url_for('expenses_advances') }}" class="btn btn-sm btn-outline">&#128181; Office Advances</a>
+    <a href="{{ url_for('hr_live_tracking') }}" class="btn btn-sm btn-soft">&#128506; Live Sales Map</a>
+    <a href="{{ url_for('employees_master') }}" class="btn btn-sm btn-outline">+ Add Branch Staff</a>
+    <a href="{{ url_for('hr_payroll') }}" class="btn btn-sm btn-outline">&#128176; Payslips</a>
+  </div>
+</div>
+
+{% if session.get('role') == 'super_admin' and branch_summary %}
+<div class="card">
+  <div class="card-header">
+    <h2 class="card-title">&#127970; Branch-Wise Live Performance (All 3 Branches)</h2>
+    <div style="display:flex; gap:8px;">
+      <a href="{{ url_for('export_expenses', fmt='excel') }}" class="btn btn-sm btn-outline">Expenses Excel</a>
+      <a href="{{ url_for('export_expenses', fmt='pdf') }}" class="btn btn-sm btn-outline">Expenses PDF</a>
+    </div>
+  </div>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>Branch</th>
+          <th class="num">Field Employees</th>
+          <th class="num">Stock Value (&#8377;)</th>
+          <th class="num">Purchases (&#8377;)</th>
+          <th class="num">Sales (&#8377;)</th>
+          <th class="num">Total Expenses (&#8377;)</th>
+          <th class="num">Pending Claims</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for b in branch_summary %}
+        <tr>
+          <td><strong>{{ b.code }}</strong> &mdash; {{ b.name }}</td>
+          <td class="num">{{ b.employees }}</td>
+          <td class="num">{{ "%.2f"|format(b.stock_val) }}</td>
+          <td class="num">{{ "%.2f"|format(b.purchases) }}</td>
+          <td class="num" style="color:var(--success);font-weight:600;">{{ "%.2f"|format(b.sales) }}</td>
+          <td class="num">{{ "%.2f"|format(b.expenses) }}</td>
+          <td class="num">
+            {% if b.pending_exp > 0 %}
+              <span class="badge badge-warning">{{ b.pending_exp }} Pending</span>
+            {% else %}
+              <span class="badge badge-success">0</span>
+            {% endif %}
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endif %}
+
+<div class="grid-2">
+  <!-- Latest Field & Branch Expenses -->
+  <div class="card">
+    <div class="card-header">
+      <h2 class="card-title">&#128179; Recent Field Employee &amp; Branch Expenses</h2>
+      <a href="{{ url_for('expenses_list') }}" class="btn btn-sm btn-outline">View All</a>
+    </div>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Date</th>
+            <th>Employee / Branch</th>
+            <th>Category</th>
+            <th class="num">Amount</th>
+            <th>Status</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for ex in recent_expenses %}
+          <tr>
+            <td>{{ ex.expense_date }}</td>
+            <td>
+              <strong>{{ ex.emp_name or 'Branch Office' }}</strong>
+              <div style="font-size:11.5px; color:var(--text-muted);">{{ ex.branch_code }} &middot; {{ 'Mobile App' if ex.source == 'FIELD_PWA' else 'Office' }}</div>
+            </td>
+            <td>{{ ex.category_name }}</td>
+            <td class="num"><strong>&#8377;{{ "%.2f"|format(ex.amount) }}</strong></td>
+            <td>
+              {% if ex.status == 'Pending' %}<span class="badge badge-warning">Pending</span>
+              {% elif ex.status == 'Approved' %}<span class="badge badge-info">Approved</span>
+              {% elif ex.status == 'Paid' %}<span class="badge badge-success">Paid</span>
+              {% else %}<span class="badge badge-danger">Rejected</span>{% endif %}
+            </td>
+          </tr>
+          {% else %}
+          <tr><td colspan="5" style="text-align:center; color:var(--text-muted); padding:24px;">No expenses recorded yet. Field employees can submit expenses from the Mobile PWA!</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- Low Stock Alerts & Recent Sales -->
+  <div>
+    <div class="card">
+      <div class="card-header">
+        <h2 class="card-title">&#9888; Low Stock Alerts</h2>
+        <a href="{{ url_for('inventory_stock', low_only=1) }}" class="btn btn-sm btn-outline">View All</a>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Branch</th>
+              <th>Product</th>
+              <th class="num">In Stock</th>
+              <th class="num">Reorder Lvl</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for ls in low_stock_items %}
+            <tr>
+              <td><span class="badge badge-primary">{{ ls.branch_code }}</span></td>
+              <td>{{ ls.name }} <span style="color:var(--text-muted); font-size:11.5px;">({{ ls.sku }})</span></td>
+              <td class="num" style="color:var(--danger); font-weight:700;">{{ ls.quantity }}</td>
+              <td class="num">{{ ls.reorder_level }}</td>
+            </tr>
+            {% else %}
+            <tr><td colspan="4" style="text-align:center; color:var(--text-muted); padding:18px;">All stocked items are above reorder levels.</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-header">
+        <h2 class="card-title">&#129534; Recent Sale Bills</h2>
+        <a href="{{ url_for('sales_list') }}" class="btn btn-sm btn-outline">View All</a>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Bill No</th>
+              <th>Customer</th>
+              <th class="num">Total</th>
+              <th>Status</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for s in recent_sales %}
+            <tr>
+              <td><a href="{{ url_for('sale_view', sale_id=s.id) }}"><strong>{{ s.bill_no }}</strong></a></td>
+              <td>{{ s.customer_name }} <span style="font-size:11px;color:var(--text-muted);">({{ s.branch_code }})</span></td>
+              <td class="num">&#8377;{{ "%.2f"|format(s.total_amount) }}</td>
+              <td><span class="badge {% if s.payment_status == 'Paid' %}badge-success{% elif s.payment_status == 'Partial' %}badge-warning{% else %}badge-danger{% endif %}">{{ s.payment_status }}</span></td>
+            </tr>
+            {% else %}
+            <tr><td colspan="4" style="text-align:center; color:var(--text-muted); padding:18px;">No sale bills yet.</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

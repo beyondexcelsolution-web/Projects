@@ -1,0 +1,186 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>{% block title %}Dashboard{% endblock %} | {{ company_name or app_name }}</title>
+  <link rel="icon" type="image/svg+xml" href="{{ url_for('static', filename='icons/icon.svg') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Light Theme Sidebar -->
+    <aside class="sidebar" id="sidebar">
+      <div class="sidebar-brand">
+        <img src="{{ url_for('static', filename='icons/icon.svg') }}" alt="Logo">
+        <div>
+          <div class="brand-title">{{ company_name or 'Prajamach Global Solution' }}</div>
+          <div class="brand-sub">Puja Samagri &middot; 3-Branch ERP</div>
+        </div>
+      </div>
+
+      <div class="nav-section">
+        <div class="nav-section-title">Overview</div>
+        <a href="{{ url_for('dashboard') }}" class="nav-link {% if request.endpoint == 'dashboard' %}active{% endif %}">
+          <span class="nav-link-left">&#128202; Dashboard</span>
+        </a>
+      </div>
+
+      <div class="nav-section">
+        <div class="nav-section-title">Field Expenses &amp; Wallet</div>
+        <a href="{{ url_for('expenses_list') }}" class="nav-link {% if request.endpoint == 'expenses_list' %}active{% endif %}">
+          <span class="nav-link-left">&#128179; Expense Tracker</span>
+          {% if pending_expense_count > 0 %}
+            <span class="nav-badge">{{ pending_expense_count }}</span>
+          {% endif %}
+        </a>
+        <a href="{{ url_for('expenses_advances') }}" class="nav-link {% if request.endpoint == 'expenses_advances' %}active{% endif %}">
+          <span class="nav-link-left">&#128181; Office Advances &amp; Balance</span>
+        </a>
+        <a href="{{ url_for('expenses_summary') }}" class="nav-link {% if request.endpoint == 'expenses_summary' %}active{% endif %}">
+          <span class="nav-link-left">&#128203; Member Balance Summary</span>
+        </a>
+      </div>
+
+      <div class="nav-section">
+        <div class="nav-section-title">HR, Live Map &amp; Payroll</div>
+        <a href="{{ url_for('hr_live_tracking') }}" class="nav-link {% if request.endpoint == 'hr_live_tracking' %}active{% endif %}">
+          <span class="nav-link-left">&#128506; Live Sales Map</span>
+        </a>
+        <a href="{{ url_for('hr_attendance') }}" class="nav-link {% if request.endpoint == 'hr_attendance' %}active{% endif %}">
+          <span class="nav-link-left">&#128205; GPS Attendance</span>
+        </a>
+        <a href="{{ url_for('hr_payroll') }}" class="nav-link {% if request.endpoint == 'hr_payroll' %}active{% endif %}">
+          <span class="nav-link-left">&#128176; Salary &amp; Incentive Slips</span>
+        </a>
+      </div>
+
+      <div class="nav-section">
+        <div class="nav-section-title">Inventory & Billing</div>
+        <a href="{{ url_for('inventory_stock') }}" class="nav-link {% if request.endpoint == 'inventory_stock' %}active{% endif %}">
+          <span class="nav-link-left">&#128230; Inventory Stock</span>
+        </a>
+        <a href="{{ url_for('stock_movements') }}" class="nav-link {% if request.endpoint == 'stock_movements' %}active{% endif %}">
+          <span class="nav-link-left">&#8644; Stock-In / Stock-Out</span>
+        </a>
+        <a href="{{ url_for('purchases_list') }}" class="nav-link {% if request.endpoint in ('purchases_list', 'purchase_new', 'purchase_view') %}active{% endif %}">
+          <span class="nav-link-left">&#128722; Purchase & Bills</span>
+        </a>
+        <a href="{{ url_for('sales_list') }}" class="nav-link {% if request.endpoint in ('sales_list', 'sale_new', 'sale_view') %}active{% endif %}">
+          <span class="nav-link-left">&#129534; Sales & Sale Bills</span>
+        </a>
+      </div>
+
+      <div class="nav-section">
+        <div class="nav-section-title">Masters</div>
+        <a href="{{ url_for('products_master') }}" class="nav-link {% if request.endpoint == 'products_master' %}active{% endif %}">
+          <span class="nav-link-left">&#127991; Products</span>
+        </a>
+        <a href="{{ url_for('customers_master') }}" class="nav-link {% if request.endpoint == 'customers_master' %}active{% endif %}">
+          <span class="nav-link-left">&#128101; Customers</span>
+        </a>
+        <a href="{{ url_for('vendors_master') }}" class="nav-link {% if request.endpoint == 'vendors_master' %}active{% endif %}">
+          <span class="nav-link-left">&#127981; Vendors / Suppliers</span>
+        </a>
+        <a href="{{ url_for('employees_master') }}" class="nav-link {% if request.endpoint == 'employees_master' %}active{% endif %}">
+          <span class="nav-link-left">&#128188; All Staff &amp; Employees</span>
+        </a>
+        <a href="{{ url_for('categories_master') }}" class="nav-link {% if request.endpoint == 'categories_master' %}active{% endif %}">
+          <span class="nav-link-left">&#128194; Categories & Units</span>
+        </a>
+        {% if session.get('role') == 'super_admin' %}
+        <a href="{{ url_for('branches_master') }}" class="nav-link {% if request.endpoint == 'branches_master' %}active{% endif %}">
+          <span class="nav-link-left">&#127970; Branches (3+)</span>
+        </a>
+        <a href="{{ url_for('users_master') }}" class="nav-link {% if request.endpoint == 'users_master' %}active{% endif %}">
+          <span class="nav-link-left">&#128272; Branch Admins</span>
+        </a>
+        {% endif %}
+      </div>
+
+      <div class="nav-section" style="margin-top:auto; border-top:1px solid var(--border); padding-top:12px;">
+        <a href="{{ url_for('updates_page') }}" class="nav-link {% if request.endpoint == 'updates_page' %}active{% endif %}">
+          <span class="nav-link-left">&#11015; App Updates</span>
+          <span class="badge badge-muted" style="font-size:10px;">v{{ app_version }}</span>
+        </a>
+        <a href="{{ url_for('sync_settings') }}" class="nav-link {% if request.endpoint == 'sync_settings' %}active{% endif %}">
+          <span class="nav-link-left">&#9729; Sync &amp; Backup</span>
+        </a>
+        <a href="{{ url_for('logout') }}" class="nav-link" style="color:var(--danger);">
+          <span class="nav-link-left">&#10162; Logout ({{ session.get('username') }})</span>
+        </a>
+      </div>
+    </aside>
+
+    <!-- Main Content -->
+    <div class="main-wrap">
+      <header class="topbar">
+        <div class="topbar-left">
+          <button type="button" class="menu-toggle" onclick="toggleSidebar()">&#9776;</button>
+          <h1 class="page-title">{% block page_title %}Dashboard{% endblock %}</h1>
+        </div>
+
+        <div class="topbar-right">
+          {% if session.get('role') == 'super_admin' %}
+          <form method="POST" action="{{ url_for('set_branch_filter') }}" class="branch-select-form">
+            <select name="branch_id" onchange="this.form.submit()" title="Switch Branch Scope">
+              <option value="" {% if not active_branch_id %}selected{% endif %}>All 3 Branches (Super Admin)</option>
+              {% for br in all_branches %}
+                <option value="{{ br.id }}" {% if active_branch_id == br.id %}selected{% endif %}>{{ br.code }} - {{ br.name }}</option>
+              {% endfor %}
+            </select>
+          </form>
+          {% else %}
+          <span class="branch-pill">&#127970; {{ session.get('branch_code') }} &middot; {{ session.get('branch_name') }}</span>
+          {% endif %}
+
+          <button type="button" class="btn btn-sm btn-soft" onclick="triggerFirebaseSync(this)" title="{{ sync_mode_msg }}">
+            &#8635; Sync Firebase
+            {% if sync_mode == 'unconfigured' %}
+              <span class="badge badge-muted" style="margin-left:2px;">Local</span>
+            {% else %}
+              <span class="badge badge-success" style="margin-left:2px;">Cloud</span>
+            {% endif %}
+          </button>
+
+          <span style="font-size:12.5px; color:var(--text-muted); font-weight:600;">
+            {{ session.get('full_name') }}
+          </span>
+        </div>
+      </header>
+
+      <main class="content">
+        {% with messages = get_flashed_messages(with_categories=true) %}
+          {% if messages %}
+            {% for cat, msg in messages %}
+              <div class="alert alert-{{ cat }}">{{ msg }}</div>
+            {% endfor %}
+          {% endif %}
+        {% endwith %}
+
+        {% block content %}{% endblock %}
+      </main>
+    </div>
+  </div>
+
+  <!-- Reusable Quick Edit Modal (Available on Every Page) -->
+  <div id="quickEditModal" style="display:none; position:fixed; inset:0; background:rgba(15,23,42,0.55); z-index:9999; align-items:center; justify-content:center; padding:16px;">
+    <div style="background:#fff; border-radius:14px; width:100%; max-width:520px; box-shadow:0 20px 50px rgba(0,0,0,0.22); overflow:hidden;">
+      <div style="background:linear-gradient(135deg,#2563eb,#1d4ed8); color:#fff; padding:14px 18px; display:flex; justify-content:space-between; align-items:center;">
+        <h3 id="qeTitle" style="margin:0; font-size:16px; font-weight:700;">Edit Record</h3>
+        <button type="button" onclick="closeQuickEdit()" style="background:none; border:none; color:#fff; font-size:20px; cursor:pointer;">&times;</button>
+      </div>
+      <form id="quickEditForm" style="padding:18px; display:flex; flex-direction:column; gap:12px;">
+        <div id="qeFields" style="display:flex; flex-direction:column; gap:10px; max-height:60vh; overflow-y:auto;"></div>
+        <div style="display:flex; justify-content:flex-end; gap:8px; margin-top:6px;">
+          <button type="button" class="btn btn-outline btn-sm" onclick="closeQuickEdit()">Cancel</button>
+          <button type="submit" id="qeSaveBtn" class="btn btn-primary btn-sm">Save Changes</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <script src="{{ url_for('static', filename='js/app.js') }}"></script>
+  {% block scripts %}{% endblock %}
+</body>
+</html>

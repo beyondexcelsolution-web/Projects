@@ -1,0 +1,105 @@
+{% extends "base.html" %}
+{% block title %}{{ 'Edit Purchase Bill ' ~ edit_bill.bill_no if edit_bill else 'New Purchase Bill' }}{% endblock %}
+{% block page_title %}{{ 'Edit Purchase Bill ' ~ edit_bill.bill_no ~ ' (Super Admin)' if edit_bill else 'Create Purchase Bill (Auto Stock-In)' }}{% endblock %}
+
+{% block content %}
+<form method="POST" class="card">
+  <div class="card-header">
+    <h2 class="card-title">Purchase Bill Details</h2>
+    <a href="{{ url_for('purchases_list') }}" class="btn btn-sm btn-outline">&larr; Back to Purchases</a>
+  </div>
+  <div class="card-body">
+    <div class="form-grid" style="margin-bottom:18px;">
+      {% if session.get('role') == 'super_admin' %}
+      <div class="form-group">
+        <label>Branch *</label>
+        <select name="branch_id" required>
+          {% for br in all_branches %}<option value="{{ br.id }}" {% if active_branch_id == br.id %}selected{% endif %}>{{ br.code }} - {{ br.name }}</option>{% endfor %}
+        </select>
+      </div>
+      {% endif %}
+      <div class="form-group">
+        <label>Vendor / Supplier *</label>
+        <select name="vendor_id" required>
+          <option value="">-- Select Vendor --</option>
+          {% for v in vendors %}<option value="{{ v.id }}" {% if edit_bill and edit_bill.vendor_id == v.id %}selected{% endif %}>{{ v.name }}{% if v.branch_code is defined %} ({{ v.branch_code }}){% endif %}</option>{% endfor %}
+        </select>
+      </div>
+      <div class="form-group">
+        <label>Bill Date *</label>
+        <input type="date" name="bill_date" value="{{ edit_bill.bill_date if edit_bill else today_date }}" required>
+      </div>
+      <div class="form-group">
+        <label>Vendor Invoice / Ref No</label>
+        <input type="text" name="vendor_bill_no" placeholder="Supplier bill number">
+      </div>
+    </div>
+
+    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
+      <strong>Line Items</strong>
+      <button type="button" id="add-item-btn" class="btn btn-sm btn-soft">+ Add Row</button>
+    </div>
+    <div class="table-wrap" style="border:1px solid var(--border); border-radius:8px; margin-bottom:16px;">
+      <table>
+        <thead>
+          <tr>
+            <th>Product</th>
+            <th class="num">Qty</th>
+            <th class="num">Rate (&#8377;)</th>
+            <th class="num">GST %</th>
+            <th class="num">Tax (&#8377;)</th>
+            <th class="num">Total (&#8377;)</th>
+            <th></th>
+          </tr>
+        </thead>
+        <tbody id="items-tbody"></tbody>
+      </table>
+    </div>
+
+    <div class="grid-2">
+      <div class="form-grid">
+        <div class="form-group">
+          <label>Payment Mode</label>
+          <select name="payment_mode">
+            <option>Cash</option>
+            <option>UPI</option>
+            <option>Bank Transfer / NEFT</option>
+            <option>Cheque</option>
+            <option>Credit</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label>Paid Amount (&#8377;) <button type="button" id="fill-full-paid" class="btn btn-sm btn-soft" style="padding:1px 6px; font-size:11px; margin-left:6px;">Full Paid</button></label>
+          <input type="number" name="paid_amount" id="bill-paid" step="0.01" min="0" value="{{ edit_bill.paid_amount if edit_bill else 0 }}">
+        </div>
+        <div class="form-group" style="grid-column:1/-1;">
+          <label>Notes</label>
+          <input type="text" name="notes" placeholder="Optional delivery/payment notes">
+        </div>
+      </div>
+
+      <div style="background:var(--bg-subtle); border:1px solid var(--border); border-radius:10px; padding:16px;">
+        <div style="display:flex; justify-content:space-between; margin-bottom:8px;"><span>Subtotal:</span><strong>&#8377; <span id="sum-subtotal">0.00</span></strong></div>
+        <div style="display:flex; justify-content:space-between; margin-bottom:8px;"><span>GST / Tax:</span><strong>&#8377; <span id="sum-tax">0.00</span></strong></div>
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
+          <span>Discount (&#8377;):</span>
+          <input type="number" name="discount" id="bill-discount" step="0.01" min="0" value="{{ edit_bill.discount if edit_bill else 0 }}" style="width:110px; text-align:right;">
+        </div>
+        <div style="display:flex; justify-content:space-between; font-size:18px; border-top:1px solid var(--border-strong); padding-top:10px; color:var(--primary-dark);">
+          <strong>Grand Total:</strong><strong>&#8377; <span id="sum-grand">0.00</span></strong>
+        </div>
+      </div>
+    </div>
+
+    <div style="margin-top:18px; text-align:right;">
+      <button type="submit" class="btn btn-primary" style="padding:10px 24px;">Save Purchase Bill &amp; Update Stock</button>
+    </div>
+  </div>
+</form>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  initInvoiceBuilder({{ products_json|safe }}, "purchase", {{ edit_items_json|safe }});
+</script>
+{% endblock %}

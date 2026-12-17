@@ -1,0 +1,53 @@
+{% extends "base.html" %}
+{% block title %}Member Balance & Expense Summary{% endblock %}
+{% block page_title %}Member Office Advances, Expenses &amp; Available Balance{% endblock %}
+
+{% block content %}
+<div class="card">
+  <div class="card-header">
+    <h2 class="card-title">Sales Employee Financial Summary</h2>
+    <div style="display:flex; gap:8px;">
+      <a href="{{ url_for('expenses_advances') }}" class="btn btn-primary btn-sm">+ Issue Office Advance</a>
+      <a href="{{ url_for('export_expenses', fmt='excel') }}" class="btn btn-outline btn-sm">Export Excel</a>
+      <a href="{{ url_for('export_expenses', fmt='pdf') }}" class="btn btn-outline btn-sm">Export PDF</a>
+    </div>
+  </div>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>Branch</th>
+          <th>Employee</th>
+          <th class="num">Claims</th>
+          <th class="num">Received from Office</th>
+          <th class="num">Pending</th>
+          <th class="num">Approved</th>
+          <th class="num">Paid</th>
+          <th class="num">Total Valid Spent</th>
+          <th class="num">Balance at Member</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for r in emp_rows %}
+        {% set bal = (r.received_amt or 0) - (r.net_valid or 0) %}
+        <tr>
+          <td><span class="badge badge-primary">{{ r.branch_code }}</span></td>
+          <td><strong>{{ r.emp_name }}</strong> <span style="font-size:11.5px; color:var(--text-muted);">({{ r.emp_code }})</span></td>
+          <td class="num">{{ r.total_claims }}</td>
+          <td class="num" style="color:var(--primary-dark); font-weight:600;">&#8377;{{ "%.2f"|format(r.received_amt or 0) }}</td>
+          <td class="num" style="color:var(--warning);">&#8377;{{ "%.2f"|format(r.pending_amt) }}</td>
+          <td class="num" style="color:var(--info);">&#8377;{{ "%.2f"|format(r.approved_amt) }}</td>
+          <td class="num" style="color:var(--success);">&#8377;{{ "%.2f"|format(r.paid_amt) }}</td>
+          <td class="num"><strong>&#8377;{{ "%.2f"|format(r.net_valid) }}</strong></td>
+          <td class="num">
+            <span class="badge {% if bal >= 0 %}badge-success{% else %}badge-danger{% endif %}">&#8377;{{ "%.2f"|format(bal) }}</span>
+          </td>
+        </tr>
+        {% else %}
+        <tr><td colspan="9" style="text-align:center; padding:26px; color:var(--text-muted);">No employees found.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

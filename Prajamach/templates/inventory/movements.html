@@ -1,0 +1,129 @@
+{% extends "base.html" %}
+{% block title %}Stock-In / Stock-Out{% endblock %}
+{% block page_title %}Stock-In &amp; Stock-Out Register{% endblock %}
+
+{% block content %}
+<div class="card">
+  <div class="card-header">
+    <h2 class="card-title">Manual Stock-In / Stock-Out Entry</h2>
+    <div style="display:flex; gap:8px;">
+      <a href="{{ url_for('export_movements', fmt='excel') }}" class="btn btn-outline btn-sm">Export Excel</a>
+      <a href="{{ url_for('export_movements', fmt='pdf') }}" class="btn btn-outline btn-sm">Export PDF</a>
+    </div>
+  </div>
+  <div class="card-body">
+    <form method="POST" class="form-grid">
+      {% if session.get('role') == 'super_admin' %}
+      <div class="form-group">
+        <label>Branch *</label>
+        <select name="branch_id" required>
+          {% for br in all_branches %}<option value="{{ br.id }}" {% if active_branch_id == br.id %}selected{% endif %}>{{ br.code }} - {{ br.name }}</option>{% endfor %}
+        </select>
+      </div>
+      {% endif %}
+      <div class="form-group">
+        <label>Movement Type *</label>
+        <select name="movement_type" required>
+          <option value="IN">Stock-IN (+ Add Stock)</option>
+          <option value="OUT">Stock-OUT (- Deduct Stock)</option>
+        </select>
+      </div>
+      <div class="form-group">
+        <label>Product *</label>
+        <select name="product_id" required>
+          <option value="">-- Select Product --</option>
+          {% for p in products %}<option value="{{ p.id }}">{{ p.sku }} - {{ p.name }}</option>{% endfor %}
+        </select>
+      </div>
+      <div class="form-group">
+        <label>Quantity *</label>
+        <input type="number" name="quantity" step="0.01" min="0.01" required>
+      </div>
+      <div class="form-group">
+        <label>Unit Rate (&#8377;)</label>
+        <input type="number" name="unit_price" step="0.01" value="0">
+      </div>
+      <div class="form-group">
+        <label>Date *</label>
+        <input type="date" name="movement_date" value="{{ today_date }}" required>
+      </div>
+      <div class="form-group">
+        <label>Reason / Notes</label>
+        <input type="text" name="notes" placeholder="e.g. Opening stock, damaged adjustment">
+      </div>
+      <div class="form-group" style="justify-content:flex-end;">
+        <button type="submit" class="btn btn-primary">Record Movement</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<div class="card">
+  <div class="card-header">
+    <h2 class="card-title">Stock Movement Ledger</h2>
+    <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+      <button type="button" class="btn btn-sm btn-danger btn-bulk-delete" data-entity="stock_movements" style="display:none;">Delete Selected (<span class="sel-count">0</span>)</button>
+      <form method="GET" style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+        <select name="type" style="width:140px;">
+          <option value="">All Types</option>
+          <option value="IN" {% if mtype == 'IN' %}selected{% endif %}>Stock-IN</option>
+          <option value="OUT" {% if mtype == 'OUT' %}selected{% endif %}>Stock-OUT</option>
+        </select>
+        <input type="date" name="date_from" value="{{ date_from }}" style="width:145px;">
+        <input type="date" name="date_to" value="{{ date_to }}" style="width:145px;">
+        <button type="submit" class="btn btn-outline btn-sm">Filter</button>
+      </form>
+    </div>
+  </div>
+  <div class="table-wrap">
+    <table data-bulk-entity="stock_movements">
+      <thead>
+        <tr>
+          <th style="width:34px;"><input type="checkbox" class="select-all-cb" title="Select All"></th>
+          <th>Date</th>
+          <th>Branch</th>
+          <th>Product</th>
+          <th>Type</th>
+          <th class="num">Qty</th>
+          <th class="num">Rate</th>
+          <th>Source</th>
+          <th>Ref No</th>
+          <th>Notes</th>
+          <th>Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for m in movements %}
+        <tr>
+          <td><input type="checkbox" class="row-cb" value="{{ m.id }}"></td>
+          <td>{{ m.movement_date }}</td>
+          <td><span class="badge badge-primary">{{ m.branch_code }}</span></td>
+          <td><strong>{{ m.product_name }}</strong> <span style="font-size:11.5px;color:var(--text-muted);">({{ m.sku }})</span></td>
+          <td>
+            {% if m.movement_type == 'IN' %}
+              <span class="badge badge-success">STOCK IN</span>
+            {% else %}
+              <span class="badge badge-danger">STOCK OUT</span>
+            {% endif %}
+          </td>
+          <td class="num"><strong>{{ "%g"|format(m.quantity) }} {{ m.unit_short }}</strong></td>
+          <td class="num">&#8377;{{ "%.2f"|format(m.unit_price) }}</td>
+          <td><span class="badge badge-muted">{{ m.reference_type }}</span></td>
+          <td><code>{{ m.reference_no or '-' }}</code></td>
+          <td>{{ m.notes or '-' }}</td>
+          <td style="white-space:nowrap;">
+            <button type="button" class="btn btn-sm btn-outline" onclick='openQuickEdit("stock_movements", {{ m.id|tojson }}, "Edit Movement", [
+              {name:"movement_date", label:"Date", type:"date", value:{{ m.movement_date|tojson }}},
+              {name:"notes", label:"Notes", type:"text", value:{{ (m.notes or "")|tojson }}}
+            ])'>Edit</button>
+            <button type="button" class="btn btn-sm btn-danger" onclick='deleteSingleRecord("stock_movements", {{ m.id|tojson }})'>Delete</button>
+          </td>
+        </tr>
+        {% else %}
+        <tr><td colspan="11" style="text-align:center; padding:26px; color:var(--text-muted);">No stock movements recorded yet.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

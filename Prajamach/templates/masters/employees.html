@@ -1,0 +1,308 @@
+{% extends "base.html" %}
+{% block title %}All Staff & Employees{% endblock %}
+{% block page_title %}All Staff Master &mdash; Auto Employee IDs &amp; Mobile App Access{% endblock %}
+
+{% block content %}
+{% if onboarding_card %}
+{% set wa_msg = "Hello " ~ onboarding_card.full_name ~ ", your Prajamach Global Solution Staff App is ready!\nRole: " ~ onboarding_card.staff_type ~ "\nApp Link: " ~ pwa_url ~ "\nEmployee ID: " ~ onboarding_card.emp_code ~ "\nPassword: " ~ onboarding_card.password ~ "\n(Open in Chrome -> Turn ON Live GPS -> Login -> Tap 'Install App')" %}
+<div class="card" style="border:2px solid var(--success); background:var(--success-soft);">
+  <div class="card-header" style="border-bottom-color:#a7f3d0;">
+    <h2 class="card-title" style="color:#065f46;">&#128241; Staff Mobile App Login Generated &mdash; Share via WhatsApp!</h2>
+    <div style="display:flex; gap:8px;">
+      <button type="button" class="btn btn-sm btn-outline" onclick='copyTextValue({{ wa_msg|tojson }}, this)'>Copy Login Message</button>
+      <a class="btn btn-sm btn-success" target="_blank" href="https://wa.me/{{ onboarding_card.phone|replace(' ','')|replace('+','') }}?text={{ wa_msg|urlencode }}">Send on WhatsApp</a>
+    </div>
+  </div>
+  <div class="card-body" style="font-size:13px; color:#065f46;">
+    <div><strong>Staff:</strong> {{ onboarding_card.full_name }} ({{ onboarding_card.staff_type }}) &nbsp;|&nbsp; <strong>Auto ID:</strong> <code>{{ onboarding_card.emp_code }}</code> &nbsp;|&nbsp; <strong>Password:</strong> <code>{{ onboarding_card.password }}</code></div>
+    <div style="margin-top:4px;"><strong>PWA URL:</strong> <a href="{{ pwa_url }}" target="_blank">{{ pwa_url }}</a></div>
+  </div>
+</div>
+{% endif %}
+
+<!-- ID Generation Rule Bar -->
+<div class="card" style="background:var(--primary-soft); border-color:var(--primary-border);">
+  <div class="card-body" style="padding:11px 16px; display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:10px; font-size:12.5px;">
+    <div>
+      <strong style="color:var(--primary-dark);">&#127380; Automatic Staff ID Formula:</strong>
+      <code>PGS-[BRANCH]-[ROLE]-[001]</code> &nbsp;&middot;&nbsp;
+      <span style="color:var(--text-muted);">
+        <code>SLS</code> Field Sales &middot; <code>DLV</code> Delivery &middot; <code>GDN</code> Godown &middot; <code>ACC</code> Accounts &middot; <code>OFC</code> Office &middot; <code>MGR</code> Manager &middot; <code>DRV</code> Driver
+      </span>
+    </div>
+    <a href="{{ url_for('hr_live_tracking') }}" class="btn btn-sm btn-primary">&#128506; Live Sales Map</a>
+  </div>
+</div>
+
+<div class="card">
+  <div class="card-header">
+    <div style="display:flex; gap:10px; align-items:center; flex-wrap:wrap;">
+      <h2 class="card-title">All Staff ({{ employees|length }})</h2>
+      <form method="GET" style="display:flex; gap:6px; align-items:center;">
+        <select name="staff_type" onchange="this.form.submit()" style="width:210px; padding:5px 9px; font-size:12.5px;">
+          <option value="">All Staff Types</option>
+          {% for st in staff_types %}
+            <option value="{{ st }}" {% if type_filter == st %}selected{% endif %}>{{ st }}</option>
+          {% endfor %}
+        </select>
+      </form>
+    </div>
+    <div style="display:flex; gap:8px; flex-wrap:wrap;">
+      <button type="button" class="btn btn-sm btn-danger btn-bulk-delete" data-entity="employees" style="display:none;">Delete Selected (<span class="sel-count">0</span>)</button>
+      <button class="btn btn-primary btn-sm" onclick="openAddEmp()">+ Add New Staff</button>
+    </div>
+  </div>
+  <div class="table-wrap">
+    <table data-bulk-entity="employees">
+      <thead>
+        <tr>
+          <th style="width:34px;"><input type="checkbox" class="select-all-cb" title="Select All"></th>
+          <th>Branch</th>
+          <th>Auto Emp ID</th>
+          <th>Name &amp; Staff Type</th>
+          <th>Phone / SIM</th>
+          <th class="num">Salary / Inc%</th>
+          <th class="num">Balance in Hand</th>
+          <th>Live Location</th>
+          <th>Share Login</th>
+          <th>Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for e in employees %}
+        {% set bal = (e.total_adv or 0) - (e.total_exp or 0) %}
+        <tr>
+          <td><input type="checkbox" class="row-cb" value="{{ e.id }}"></td>
+          <td><span class="badge badge-primary">{{ e.branch_code }}</span></td>
+          <td><strong><code>{{ e.emp_code }}</code></strong></td>
+          <td>
+            <strong>{{ e.full_name }}</strong>
+            <div><span class="badge badge-info" style="font-size:10.5px;">{{ e.staff_type or 'Field Sales Executive' }}</span></div>
+          </td>
+          <td>
+            <div>{{ e.phone or '-' }}</div>
+            {% if e.assigned_sim_number %}<div style="font-size:11px; color:var(--primary);">SIM: {{ e.assigned_sim_number }}</div>{% endif %}
+          </td>
+          <td class="num">
+            <strong>&#8377;{{ "%.0f"|format(e.base_salary or 0) }}</strong>
+            {% if (e.incentive_percent or 0) > 0 %}<div style="font-size:11px; color:var(--success);">{{ "%g"|format(e.incentive_percent) }}% Sales Inc.</div>{% endif %}
+          </td>
+          <td class="num">
+            <span class="badge {% if bal >= 0 %}badge-success{% else %}badge-danger{% endif %}">&#8377;{{ "%.2f"|format(bal) }}</span>
+          </td>
+          <td>
+            {% if e.staff_type == 'Field Sales Executive' %}
+              {% if e.last_lat and e.last_lng %}
+                <a href="{{ url_for('hr_live_tracking', employee_id=e.id) }}" class="btn btn-sm btn-soft" style="padding:3px 8px;">&#128205; Live Map</a>
+                <div style="font-size:10.5px; color:var(--text-muted); max-width:150px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">{{ e.last_location }}</div>
+              {% else %}
+                <span class="badge badge-muted">Offline</span>
+              {% endif %}
+            {% else %}
+              <span style="font-size:11.5px; color:var(--text-light);">Sales only</span>
+            {% endif %}
+          </td>
+          <td>
+            <button type="button" class="btn btn-sm btn-success" onclick='openShareLogin({{ e.emp_code|tojson }}, {{ e.full_name|tojson }}, {{ (e.staff_type or "Staff")|tojson }}, {{ e.branch_code|tojson }}, {{ (e.phone or "")|tojson }}, {{ (e.app_pass_hint or "emp123")|tojson }})'>&#128242; Share Login</button>
+          </td>
+          <td>
+            <div style="display:flex; gap:4px; flex-wrap:wrap; align-items:center;">
+              {% if session.get('role') == 'super_admin' %}
+                <button type="button" class="btn btn-sm btn-warning" onclick='openEditEmp({{ e.id|tojson }}, {{ e.branch_id|tojson }}, {{ (e.staff_type or "Field Sales Executive")|tojson }}, {{ e.emp_code|tojson }}, {{ e.full_name|tojson }}, {{ (e.phone or "")|tojson }}, {{ (e.email or "")|tojson }}, {{ (e.designation or "")|tojson }}, {{ e.monthly_budget or 0 }}, {{ e.base_salary or 18000 }}, {{ e.incentive_percent or 0 }}, {{ (e.assigned_sim_number or "")|tojson }})'>Edit</button>
+                <form method="POST" style="display:flex; gap:4px; max-width:140px;">
+                  <input type="hidden" name="action" value="reset_password"><input type="hidden" name="emp_id" value="{{ e.id }}">
+                  <input type="text" name="new_password" placeholder="New pass" required style="padding:3px 6px; font-size:11.5px;">
+                  <button type="submit" class="btn btn-sm btn-outline">Set</button>
+                </form>
+              {% else %}
+                <button type="button" class="btn btn-sm btn-outline" onclick='openQuickEdit("employees", {{ e.id|tojson }}, "Edit Staff {{ e.emp_code }}", [
+                  {name:"full_name", label:"Full Name", type:"text", value:{{ e.full_name|tojson }}},
+                  {name:"phone", label:"Phone", type:"text", value:{{ (e.phone or "")|tojson }}},
+                  {name:"designation", label:"Designation", type:"text", value:{{ (e.designation or "")|tojson }}},
+                  {name:"base_salary", label:"Base Salary", type:"number", value:{{ e.base_salary or 18000 }}}
+                ])'>Edit</button>
+              {% endif %}
+              <button type="button" class="btn btn-sm btn-danger" onclick='deleteSingleRecord("employees", {{ e.id|tojson }})'>Delete</button>
+            </div>
+          </td>
+        </tr>
+        {% else %}
+        <tr><td colspan="10" style="text-align:center; padding:26px; color:var(--text-muted);">No staff added yet. Click "+ Add New Staff" to create your first employee!</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<!-- Share Staff Login Modal (WhatsApp, SMS, Copy & Live QR Code) -->
+<div class="modal-backdrop" id="shareLoginModal">
+  <div class="modal-box" style="max-width:580px;">
+    <div class="modal-header">
+      <h3 class="card-title" id="shareModalTitle">&#128242; Share Staff App Login</h3>
+      <button class="btn btn-sm btn-outline" onclick="closeModal('shareLoginModal')">&times;</button>
+    </div>
+    <div class="modal-body">
+      <div style="display:grid; grid-template-columns: 165px 1fr; gap:16px; align-items:center; margin-bottom:14px;">
+        <div style="text-align:center; background:var(--bg-subtle); border:1px solid var(--border); border-radius:10px; padding:10px;">
+          <img id="shareQrImg" src="" alt="Scan QR" style="width:140px; height:140px; border-radius:6px;">
+          <div style="font-size:11px; color:var(--text-muted); margin-top:4px;">Scan with Phone Camera</div>
+        </div>
+        <div style="font-size:13px; line-height:1.8;">
+          <div><strong>Name:</strong> <span id="shName"></span></div>
+          <div><strong>Role &amp; Branch:</strong> <span id="shRole"></span></div>
+          <div><strong>Employee ID:</strong> <code id="shCode" style="font-size:13.5px; font-weight:700;"></code></div>
+          <div><strong>Password:</strong> <code id="shPass" style="font-size:13.5px; font-weight:700;"></code></div>
+          <div><strong>Phone:</strong> <span id="shPhone"></span></div>
+        </div>
+      </div>
+
+      <div class="form-group" style="margin-bottom:12px;">
+        <label>Ready-to-Send Login Message (Employee ID auto-fills when link is opened)</label>
+        <textarea id="shareMsgBox" rows="6" readonly style="background:var(--bg-subtle); font-size:12.5px;"></textarea>
+      </div>
+
+      <div style="display:flex; gap:8px; flex-wrap:wrap;">
+        <a id="shWaBtn" href="#" target="_blank" class="btn btn-success" style="flex:1;">&#128172; Send on WhatsApp</a>
+        <a id="shSmsBtn" href="#" class="btn btn-primary" style="flex:1;">&#128241; Send via SMS</a>
+        <button type="button" class="btn btn-outline" onclick="copyTextValue(document.getElementById('shareMsgBox').value, this)">&#128203; Copy Text</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Add / Edit Staff Modal -->
+<div class="modal-backdrop" id="empModal">
+  <div class="modal-box">
+    <div class="modal-header">
+      <h3 class="card-title" id="empModalTitle">Add New Staff (Auto Employee ID)</h3>
+      <button class="btn btn-sm btn-outline" onclick="closeModal('empModal')">&times;</button>
+    </div>
+    <form method="POST">
+      <input type="hidden" name="id" id="emId" value="">
+      <div class="modal-body form-grid">
+        {% if session.get('role') == 'super_admin' %}
+        <div class="form-group">
+          <label>Assigned Branch *</label>
+          <select name="branch_id" id="emBr" onchange="refreshAutoEmpCode()" required>
+            {% for br in all_branches %}<option value="{{ br.id }}" {% if active_branch_id == br.id %}selected{% endif %}>{{ br.code }} - {{ br.name }}</option>{% endfor %}
+          </select>
+        </div>
+        {% else %}
+        <input type="hidden" id="emBr" value="{{ session.get('branch_id') }}">
+        {% endif %}
+        <div class="form-group">
+          <label>Staff Type / Department *</label>
+          <select name="staff_type" id="emType" onchange="onStaffTypeChange()" required>
+            {% for st in staff_types %}<option value="{{ st }}">{{ st }}</option>{% endfor %}
+          </select>
+        </div>
+        <div class="form-group">
+          <label>Auto-Generated Employee ID *</label>
+          <input type="text" name="emp_code" id="emCode" value="{{ next_emp_code }}" style="font-weight:700; color:var(--primary-dark); background:var(--primary-soft);" required>
+        </div>
+        <div class="form-group"><label>Full Name *</label><input type="text" name="full_name" id="emName" required></div>
+        <div class="form-group"><label>Mobile / WhatsApp No *</label><input type="text" name="phone" id="emPhone" placeholder="9198XXXXXXXX" required></div>
+        <div class="form-group"><label>Company Assigned SIM No</label><input type="text" name="assigned_sim_number" id="emSim" placeholder="9198000XXXXX"></div>
+        <div class="form-group"><label>Designation</label><input type="text" name="designation" id="emDesig" value="Field Sales Executive"></div>
+        <div class="form-group"><label>Monthly Base Salary (&#8377;)</label><input type="number" name="base_salary" id="emSal" step="100" value="18000"></div>
+        <div class="form-group"><label>Sales Incentive (%)</label><input type="number" name="incentive_percent" id="emInc" step="0.1" value="2.0"></div>
+        <div class="form-group"><label>Monthly Expense Budget (&#8377;)</label><input type="number" name="monthly_budget" id="emBud" step="100" value="12000"></div>
+        <div class="form-group" id="emPassWrap"><label>Mobile App Password *</label><input type="text" name="password" id="emPass" value="emp123" minlength="4"></div>
+        <div class="form-group"><label>Email</label><input type="email" name="email" id="emEmail"></div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-outline" onclick="closeModal('empModal')">Cancel</button>
+        <button type="submit" class="btn btn-primary">Create Staff &amp; Generate Login</button>
+      </div>
+    </form>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+const BASE_PWA_URL = {{ pwa_url|tojson }};
+
+function openShareLogin(code, name, role, branch, phone, pass) {
+  const cleanNum = String(phone || "").replace(/\D+/g, "");
+  const waNum = cleanNum.length === 10 ? "91" + cleanNum : cleanNum;
+  const directUrl = BASE_PWA_URL + (BASE_PWA_URL.includes("?") ? "&" : "?") + "emp=" + encodeURIComponent(code);
+  const msg =
+    `Hello ${name},\n` +
+    `Your Prajamach Global Solution Staff App login is ready!\n\n` +
+    `Branch: ${branch} (${role})\n` +
+    `App Link: ${directUrl}\n` +
+    `Employee ID: ${code}\n` +
+    `Password: ${pass}\n\n` +
+    `Steps:\n1. Open the link in Chrome\n2. Allow Live GPS Location\n3. Login & tap "Install App / Add to Home Screen"`;
+
+  document.getElementById("shareModalTitle").innerHTML = `&#128242; Share Login &mdash; ${name} (${code})`;
+  document.getElementById("shName").textContent = name;
+  document.getElementById("shRole").textContent = `${role} (${branch})`;
+  document.getElementById("shCode").textContent = code;
+  document.getElementById("shPass").textContent = pass;
+  document.getElementById("shPhone").textContent = phone || "-";
+  document.getElementById("shareMsgBox").value = msg;
+  document.getElementById("shWaBtn").href = waNum ? `https://wa.me/${waNum}?text=${encodeURIComponent(msg)}` : `https://wa.me/?text=${encodeURIComponent(msg)}`;
+  document.getElementById("shSmsBtn").href = waNum ? `sms:+${waNum}?body=${encodeURIComponent(msg)}` : `sms:?body=${encodeURIComponent(msg)}`;
+  document.getElementById("shareQrImg").src = `https://api.qrserver.com/v1/create-qr-code/?size=160x160&data=${encodeURIComponent(directUrl)}`;
+  openModal("shareLoginModal");
+}
+
+async function refreshAutoEmpCode() {
+  if (document.getElementById("emId").value) return; // Don't overwrite ID when editing
+  const brId = document.getElementById("emBr")?.value || "";
+  const stype = document.getElementById("emType")?.value || "Field Sales Executive";
+  try {
+    const res = await fetch(`/api/next-emp-code?branch_id=${encodeURIComponent(brId)}&staff_type=${encodeURIComponent(stype)}`);
+    const data = await res.json();
+    if (data.ok) document.getElementById("emCode").value = data.emp_code;
+  } catch (_) {}
+}
+
+function onStaffTypeChange() {
+  const st = document.getElementById("emType").value;
+  if (!document.getElementById("emId").value) {
+    document.getElementById("emDesig").value = st;
+    document.getElementById("emInc").value = st === "Field Sales Executive" ? "2.0" : "0";
+  }
+  refreshAutoEmpCode();
+}
+
+function openAddEmp() {
+  document.getElementById("empModalTitle").textContent = "Add New Staff (Auto Employee ID)";
+  ["emId","emName","emPhone","emSim","emEmail"].forEach(id => document.getElementById(id).value = "");
+  document.getElementById("emCode").readOnly = false;
+  document.getElementById("emType").value = "Field Sales Executive";
+  document.getElementById("emDesig").value = "Field Sales Executive";
+  document.getElementById("emSal").value = "18000";
+  document.getElementById("emInc").value = "2.0";
+  document.getElementById("emBud").value = "12000";
+  document.getElementById("emPass").value = "emp123";
+  document.getElementById("emPass").required = true;
+  document.getElementById("emPassWrap").style.display = "flex";
+  openModal("empModal");
+  refreshAutoEmpCode();
+}
+
+function openEditEmp(id, br, stype, code, name, phone, email, desig, bud, sal, inc, sim) {
+  document.getElementById("empModalTitle").textContent = "Edit Staff (Super Admin Only)";
+  document.getElementById("emId").value = id;
+  if (document.getElementById("emBr")) document.getElementById("emBr").value = br;
+  document.getElementById("emType").value = stype;
+  document.getElementById("emCode").value = code;
+  document.getElementById("emCode").readOnly = true;
+  document.getElementById("emName").value = name;
+  document.getElementById("emPhone").value = phone;
+  document.getElementById("emEmail").value = email;
+  document.getElementById("emDesig").value = desig;
+  document.getElementById("emBud").value = bud;
+  document.getElementById("emSal").value = sal;
+  document.getElementById("emInc").value = inc;
+  document.getElementById("emSim").value = sim;
+  document.getElementById("emPass").required = false;
+  document.getElementById("emPassWrap").style.display = "none";
+  openModal("empModal");
+}
+</script>
+{% endblock %}

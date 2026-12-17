@@ -1,0 +1,321 @@
+{% extends "base.html" %}
+{% block title %}Field & Branch Expenses{% endblock %}
+{% block page_title %}Field Employee &amp; Branch Expense Tracker{% endblock %}
+
+{% block content %}
+<div class="kpi-grid">
+  <div class="kpi-card">
+    <div class="kpi-label">Filtered Total Expenses</div>
+    <div class="kpi-value">&#8377; {{ "%.2f"|format(totals.all) }}</div>
+  </div>
+  <div class="kpi-card amber">
+    <div class="kpi-label">Pending Approval</div>
+    <div class="kpi-value">&#8377; {{ "%.2f"|format(totals.pending) }}</div>
+  </div>
+  <div class="kpi-card sky">
+    <div class="kpi-label">Approved (Unpaid)</div>
+    <div class="kpi-value">&#8377; {{ "%.2f"|format(totals.approved) }}</div>
+  </div>
+  <div class="kpi-card green">
+    <div class="kpi-label">Paid / Settled</div>
+    <div class="kpi-value">&#8377; {{ "%.2f"|format(totals.paid) }}</div>
+  </div>
+</div>
+
+<div class="card">
+  <div class="card-header">
+    <h2 class="card-title">Expense Register ({{ expenses|length }} entries)</h2>
+    <div style="display:flex; gap:8px; flex-wrap:wrap;">
+      <button type="button" class="btn btn-sm btn-danger btn-bulk-delete" data-entity="expenses" style="display:none;">Delete Selected (<span class="sel-count">0</span>)</button>
+      <a href="{{ url_for('export_expenses', fmt='excel', employee_id=emp_filter, status=status_filter, date_from=date_from, date_to=date_to) }}" class="btn btn-outline btn-sm">Export Excel</a>
+      <a href="{{ url_for('export_expenses', fmt='pdf', employee_id=emp_filter, status=status_filter, date_from=date_from, date_to=date_to) }}" class="btn btn-outline btn-sm">Export PDF</a>
+      <button class="btn btn-primary btn-sm" onclick="openModal('expModal')">+ Add Office Expense</button>
+    </div>
+  </div>
+  <div class="card-body">
+    <form method="GET" class="filter-bar">
+      <div class="form-group">
+        <label>Sales Employee</label>
+        <select name="employee_id">
+          <option value="">All Employees</option>
+          {% for emp in employees %}
+            <option value="{{ emp.id }}" {% if emp_filter == emp.id %}selected{% endif %}>{{ emp.emp_code }} - {{ emp.full_name }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="form-group">
+        <label>Channel</label>
+        <select name="source">
+          <option value="">All Channels</option>
+          <option value="FIELD_PWA" {% if source_filter == 'FIELD_PWA' %}selected{% endif %}>Field Mobile App</option>
+          <option value="BRANCH_OFFICE" {% if source_filter == 'BRANCH_OFFICE' %}selected{% endif %}>Branch Office</option>
+        </select>
+      </div>
+      <div class="form-group">
+        <label>Status</label>
+        <select name="status">
+          <option value="">All Status</option>
+          <option value="Pending" {% if status_filter == 'Pending' %}selected{% endif %}>Pending</option>
+          <option value="Approved" {% if status_filter == 'Approved' %}selected{% endif %}>Approved</option>
+          <option value="Paid" {% if status_filter == 'Paid' %}selected{% endif %}>Paid</option>
+          <option value="Rejected" {% if status_filter == 'Rejected' %}selected{% endif %}>Rejected</option>
+        </select>
+      </div>
+      <div class="form-group">
+        <label>From Date</label>
+        <input type="date" name="date_from" value="{{ date_from }}">
+      </div>
+      <div class="form-group">
+        <label>To Date</label>
+        <input type="date" name="date_to" value="{{ date_to }}">
+      </div>
+      <button type="submit" class="btn btn-primary btn-sm">Apply Filter</button>
+      <a href="{{ url_for('expenses_list') }}" class="btn btn-outline btn-sm">Reset</a>
+    </form>
+
+    <div class="table-wrap">
+      <table data-bulk-entity="expenses">
+        <thead>
+          <tr>
+            <th style="width:34px;"><input type="checkbox" class="select-all-cb" title="Select All"></th>
+            <th>Date / No</th>
+            <th>Branch</th>
+            <th>Employee &amp; Source</th>
+            <th>Category &amp; Details</th>
+            <th class="num">Amount</th>
+            <th>Receipt</th>
+            <th>Status</th>
+            <th>Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for ex in expenses %}
+          <tr>
+            <td><input type="checkbox" class="row-cb" value="{{ ex.id }}"></td>
+            <td>
+              <strong>{{ ex.expense_date }}</strong>
+              <div style="font-size:11.5px; color:var(--text-muted);"><code>{{ ex.expense_no }}</code></div>
+            </td>
+            <td><span class="badge badge-primary">{{ ex.branch_code }}</span></td>
+            <td>
+              <strong>{{ ex.emp_name or 'Branch Office' }}</strong>
+              {% if ex.emp_code %}<span style="font-size:11.5px;color:var(--text-muted);">({{ ex.emp_code }})</span>{% endif %}
+              <div>
+                {% if ex.source == 'FIELD_PWA' %}
+                  <span class="badge badge-info" style="font-size:10.5px;">&#128241; Field App</span>
+                {% else %}
+                  <span class="badge badge-muted" style="font-size:10.5px;">Branch Office</span>
+                {% endif %}
+              </div>
+            </td>
+            <td>
+              <strong>{{ ex.category_name }}</strong>
+              {% if ex.location %}<span style="font-size:11.5px; color:var(--primary);"> &middot; {{ ex.location }}</span>{% endif %}
+              {% if ex.latitude and ex.longitude %}
+                <div style="margin-top:3px; display:flex; gap:5px; align-items:center; flex-wrap:wrap;">
+                  <button type="button" class="btn btn-sm btn-soft" style="padding:2px 8px; font-size:11px;" onclick='openExpenseMap({{ ex.latitude }}, {{ ex.longitude }}, {{ (ex.emp_name or "Staff")|tojson }}, {{ ex.expense_no|tojson }}, {{ (ex.category_name ~ " - Rs." ~ "%.2f"|format(ex.amount))|tojson }}, {{ (ex.location or "")|tojson }}, {{ ex.gps_accuracy or 0 }})'>&#128506; Verify on Google Map</button>
+                  {% if ex.employee_id %}
+                    <a href="{{ url_for('hr_live_tracking', employee_id=ex.employee_id) }}" style="font-size:11px; font-weight:600;">Live Location</a>
+                  {% endif %}
+                </div>
+              {% endif %}
+              <div style="font-size:12px; color:var(--text-muted); max-width:260px;">{{ ex.description or '-' }}</div>
+              {% if ex.review_remarks %}<div style="font-size:11.5px; color:var(--info);">Remark: {{ ex.review_remarks }}</div>{% endif %}
+            </td>
+            <td class="num">
+              <strong>&#8377;{{ "%.2f"|format(ex.amount) }}</strong>
+              <div style="font-size:11px; color:var(--text-muted);">{{ ex.payment_mode }}</div>
+            </td>
+            <td>
+              {% if ex.receipt_data %}
+                <button type="button" class="btn btn-sm btn-soft" onclick="viewReceipt({{ ex.receipt_data|tojson }}, '{{ ex.expense_no }}')">View Bill</button>
+              {% else %}
+                <span style="font-size:12px; color:var(--text-light);">None</span>
+              {% endif %}
+            </td>
+            <td>
+              {% if ex.status == 'Pending' %}<span class="badge badge-warning">Pending</span>
+              {% elif ex.status == 'Approved' %}<span class="badge badge-info">Approved</span>
+              {% elif ex.status == 'Paid' %}<span class="badge badge-success">Paid</span>
+              {% else %}<span class="badge badge-danger">Rejected</span>{% endif %}
+              {% if ex.reviewed_by %}<div style="font-size:10.5px; color:var(--text-muted);">by {{ ex.reviewed_by }}</div>{% endif %}
+            </td>
+            <td>
+              <form method="POST" style="display:flex; gap:4px; flex-wrap:wrap; align-items:center;">
+                <input type="hidden" name="expense_id" value="{{ ex.id }}">
+                <input type="text" name="review_remarks" placeholder="Remark" style="width:95px; padding:4px 6px; font-size:11.5px;">
+                {% if ex.status == 'Pending' %}
+                  <button type="submit" name="action" value="Approve" class="btn btn-sm btn-success" style="padding:4px 8px;">Approve</button>
+                  <button type="submit" name="action" value="Reject" class="btn btn-sm btn-danger" style="padding:4px 8px;">Reject</button>
+                {% endif %}
+                {% if ex.status in ('Pending', 'Approved') %}
+                  <button type="submit" name="action" value="Paid" class="btn btn-sm btn-primary" style="padding:4px 8px;">Mark Paid</button>
+                {% endif %}
+                <button type="button" class="btn btn-sm btn-outline" style="padding:4px 8px;" onclick='openQuickEdit("expenses", {{ ex.id|tojson }}, "Edit Expense {{ ex.expense_no }}", [
+                  {name:"expense_date", label:"Date", type:"date", value:{{ (ex.expense_date or "")|tojson }}},
+                  {name:"amount", label:"Amount (Rs)", type:"number", value:{{ ex.amount }}},
+                  {name:"payment_mode", label:"Payment Mode", type:"select", value:{{ (ex.payment_mode or "Cash")|tojson }}, options:["Cash","UPI","Card","Online"]},
+                  {name:"location", label:"Location", type:"text", value:{{ (ex.location or "")|tojson }}},
+                  {name:"description", label:"Description", type:"textarea", value:{{ (ex.description or "")|tojson }}},
+                  {name:"status", label:"Status", type:"select", value:{{ ex.status|tojson }}, options:["Pending","Approved","Paid","Rejected"]}
+                ])'>Edit</button>
+                <button type="button" class="btn btn-sm btn-danger" style="padding:4px 8px;" onclick='deleteSingleRecord("expenses", {{ ex.id|tojson }})'>Delete</button>
+              </form>
+            </td>
+          </tr>
+          {% else %}
+          <tr><td colspan="9" style="text-align:center; padding:28px; color:var(--text-muted);">No expenses recorded yet.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<!-- Add Branch Office Expense Modal -->
+<div class="modal-backdrop" id="expModal">
+  <div class="modal-box">
+    <div class="modal-header">
+      <h3 class="card-title">Record Branch / Employee Expense</h3>
+      <button class="btn btn-sm btn-outline" onclick="closeModal('expModal')">&times;</button>
+    </div>
+    <form method="POST">
+      <input type="hidden" name="action" value="create">
+      <div class="modal-body form-grid">
+        {% if session.get('role') == 'super_admin' %}
+        <div class="form-group">
+          <label>Branch *</label>
+          <select name="branch_id" required>
+            {% for br in all_branches %}<option value="{{ br.id }}" {% if active_branch_id == br.id %}selected{% endif %}>{{ br.code }} - {{ br.name }}</option>{% endfor %}
+          </select>
+        </div>
+        {% endif %}
+        <div class="form-group">
+          <label>Employee (Optional - leave blank for Office Expense)</label>
+          <select name="employee_id">
+            <option value="">-- General Branch Office Expense --</option>
+            {% for emp in employees %}<option value="{{ emp.id }}">{{ emp.emp_code }} - {{ emp.full_name }}</option>{% endfor %}
+          </select>
+        </div>
+        <div class="form-group">
+          <label>Expense Category *</label>
+          <select name="category_id" required>
+            {% for c in categories %}<option value="{{ c.id }}">{{ c.name }}</option>{% endfor %}
+          </select>
+        </div>
+        <div class="form-group">
+          <label>Date *</label>
+          <input type="date" name="expense_date" value="{{ today_date }}" required>
+        </div>
+        <div class="form-group">
+          <label>Amount (&#8377;) *</label>
+          <input type="number" name="amount" step="0.01" min="0.01" required>
+        </div>
+        <div class="form-group">
+          <label>Payment Mode</label>
+          <select name="payment_mode"><option>Cash</option><option>UPI</option><option>Bank Transfer</option><option>Card</option></select>
+        </div>
+        <div class="form-group">
+          <label>Market / Route Location</label>
+          <input type="text" name="location" placeholder="e.g. Kalbadevi / Temple Bazaar">
+        </div>
+        <div class="form-group">
+          <label>Status</label>
+          <select name="status"><option value="Paid">Paid</option><option value="Approved">Approved</option><option value="Pending">Pending</option></select>
+        </div>
+        <div class="form-group" style="grid-column:1/-1;">
+          <label>Description / Purpose *</label>
+          <input type="text" name="description" placeholder="Expense details" required>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-outline" onclick="closeModal('expModal')">Cancel</button>
+        <button type="submit" class="btn btn-primary">Save Expense</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- Super Admin Only: Edit Expense Modal -->
+{% if session.get('role') == 'super_admin' %}
+<div class="modal-backdrop" id="editExpModal">
+  <div class="modal-box" style="max-width:480px;">
+    <div class="modal-header">
+      <h3 class="card-title">Edit Expense (Super Admin Only)</h3>
+      <button class="btn btn-sm btn-outline" onclick="closeModal('editExpModal')">&times;</button>
+    </div>
+    <form method="POST">
+      <input type="hidden" name="action" value="edit">
+      <input type="hidden" name="expense_id" id="eeId">
+      <div class="modal-body" style="display:flex; flex-direction:column; gap:12px;">
+        <div class="form-group"><label>Amount (&#8377;)</label><input type="number" step="0.01" name="amount" id="eeAmt" required></div>
+        <div class="form-group"><label>Location</label><input type="text" name="location" id="eeLoc"></div>
+        <div class="form-group"><label>Description</label><input type="text" name="description" id="eeDesc" required></div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-outline" onclick="closeModal('editExpModal')">Cancel</button>
+        <button type="submit" class="btn btn-primary">Save Changes</button>
+      </div>
+    </form>
+  </div>
+</div>
+{% endif %}
+
+<!-- Embedded Google Maps Expense Verification Modal -->
+<div class="modal-backdrop" id="mapModal">
+  <div class="modal-box" style="max-width:760px;">
+    <div class="modal-header">
+      <h3 class="card-title" id="mapModalTitle">&#128506; Expense Submission Live GPS Location</h3>
+      <button class="btn btn-sm btn-outline" onclick="closeModal('mapModal')">&times;</button>
+    </div>
+    <div class="modal-body">
+      <div id="mapModalMeta" style="background:var(--primary-soft); border:1px solid var(--primary-border); border-radius:8px; padding:10px 12px; font-size:12.5px; margin-bottom:12px;"></div>
+      <iframe id="expenseMapFrame" src="" width="100%" height="380" style="border:1px solid var(--border); border-radius:10px;" loading="lazy" referrerpolicy="no-referrer-when-downgrade"></iframe>
+    </div>
+    <div class="modal-footer">
+      <a id="mapExternalLink" href="#" target="_blank" class="btn btn-sm btn-primary">Open in Full Google Maps</a>
+      <button type="button" class="btn btn-sm btn-outline" onclick="closeModal('mapModal')">Close</button>
+    </div>
+  </div>
+</div>
+
+<!-- Receipt Viewer Modal -->
+<div class="modal-backdrop" id="receiptModal">
+  <div class="modal-box" style="max-width:520px;">
+    <div class="modal-header">
+      <h3 class="card-title" id="receiptModalTitle">Receipt Preview</h3>
+      <button class="btn btn-sm btn-outline" onclick="closeModal('receiptModal')">&times;</button>
+    </div>
+    <div class="modal-body" style="text-align:center;">
+      <img id="receiptPreviewImg" src="" alt="Bill Receipt" style="max-width:100%; border-radius:8px; border:1px solid var(--border);">
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+function openExpenseMap(lat, lng, empName, expNo, summary, addr, acc) {
+  document.getElementById("mapModalTitle").innerHTML = `&#128506; Exact Submission Location &mdash; ${expNo}`;
+  document.getElementById("mapModalMeta").innerHTML = `
+    <div><strong>Employee:</strong> ${empName} &nbsp;|&nbsp; <strong>Claim:</strong> ${summary}</div>
+    <div style="margin-top:3px;"><strong>Mapped Address:</strong> ${addr || "GPS Pin"} &nbsp;|&nbsp; <strong>Coordinates:</strong> <code>${lat.toFixed(5)}, ${lng.toFixed(5)}</code>${acc ? ` (&plusmn;${Math.round(acc)}m)` : ""}</div>
+  `;
+  document.getElementById("expenseMapFrame").src = `https://maps.google.com/maps?q=${lat},${lng}&z=16&output=embed`;
+  document.getElementById("mapExternalLink").href = `https://maps.google.com/?q=${lat},${lng}`;
+  openModal("mapModal");
+}
+function viewReceipt(dataUrl, expNo) {
+  document.getElementById("receiptModalTitle").textContent = "Receipt Photo — " + expNo;
+  document.getElementById("receiptPreviewImg").src = dataUrl;
+  openModal("receiptModal");
+}
+function openEditExpense(id, amt, loc, desc) {
+  document.getElementById("eeId").value = id;
+  document.getElementById("eeAmt").value = amt;
+  document.getElementById("eeLoc").value = loc;
+  document.getElementById("eeDesc").value = desc;
+  openModal("editExpModal");
+}
+</script>
+{% endblock %}

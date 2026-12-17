@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Login | Prajamach Global Solution</title>
+  <link rel="icon" type="image/svg+xml" href="{{ url_for('static', filename='icons/icon.svg') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+  <style>
+    .login-tabs { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-bottom:16px; background:var(--bg-subtle); padding:4px; border-radius:10px; border:1px solid var(--border); }
+    .login-tab { padding:8px 10px; border-radius:8px; border:none; background:transparent; font-weight:600; font-size:13px; color:var(--text-muted); cursor:pointer; font-family:inherit; }
+    .login-tab.active { background:var(--primary); color:#ffffff; box-shadow:0 2px 6px rgba(37,99,235,0.2); }
+    .quick-chip { padding:4px 9px; border-radius:999px; border:1px solid var(--primary-border); background:var(--primary-soft); color:var(--primary-dark); font-size:11.5px; font-weight:600; cursor:pointer; }
+    .quick-chip:hover { background:var(--primary); color:#fff; }
+  </style>
+</head>
+<body>
+  <div class="login-page">
+    <div class="login-card" style="max-width:460px;">
+      <div style="text-align:center; margin-bottom:18px;">
+        <img src="{{ url_for('static', filename='icons/icon.svg') }}" alt="Prajamach Logo" style="width:52px;height:52px;margin-bottom:8px;">
+        <h2 style="margin:0; font-size:21px; color:var(--primary-dark);">Prajamach Global Solution</h2>
+        <p style="margin:4px 0 0; font-size:13px; color:var(--text-muted);">Multi-Branch ERP &amp; Field Expense Portal</p>
+      </div>
+
+      {% with messages = get_flashed_messages(with_categories=true) %}
+        {% if messages %}
+          {% for cat, msg in messages %}
+            <div class="alert alert-{{ cat }}">{{ msg }}</div>
+          {% endfor %}
+        {% endif %}
+      {% endwith %}
+
+      <div class="login-tabs">
+        <button type="button" class="login-tab active" id="tabBranch" onclick="setLoginMode('branch')">&#127970; Branch Manager Login</button>
+        <button type="button" class="login-tab" id="tabSuper" onclick="setLoginMode('super')">&#128272; Super Admin Center</button>
+      </div>
+
+      <form method="POST">
+        <input type="hidden" name="login_type" id="loginType" value="branch">
+
+        <div class="form-group" id="branchSelectGroup" style="margin-bottom:13px;">
+          <label for="branch_id">Select Your Branch *</label>
+          <select id="branch_id" name="branch_id">
+            {% for br in branches %}
+              <option value="{{ br.id }}">{{ br.code }} &mdash; {{ br.name }} ({{ br.city }})</option>
+            {% endfor %}
+          </select>
+        </div>
+
+        <div class="form-group" style="margin-bottom:13px;">
+          <label for="username" id="userLbl">Branch Manager Username</label>
+          <input type="text" id="username" name="username" placeholder="e.g. branch1" required autofocus>
+        </div>
+
+        <div class="form-group" style="margin-bottom:18px;">
+          <label for="password">Password</label>
+          <input type="password" id="password" name="password" placeholder="Enter password" required>
+        </div>
+
+        <button type="submit" class="btn btn-primary" style="width:100%; padding:10px;" id="loginSubmitBtn">Sign In to Branch ERP</button>
+      </form>
+
+      <div style="margin-top:16px; padding:12px; background:var(--bg-subtle); border:1px solid var(--border); border-radius:8px; font-size:12px; color:var(--text-muted);">
+        <div style="font-weight:700; color:var(--text-main); margin-bottom:7px;">Quick Fill Default Logins (Click to test):</div>
+        <div style="display:flex; flex-wrap:wrap; gap:6px;">
+          <button type="button" class="quick-chip" onclick="fillLogin('super', '', 'superadmin', 'admin123')">Super Admin</button>
+          {% for br in branches %}
+            <button type="button" class="quick-chip" onclick="fillLogin('branch', '{{ br.id }}', 'branch{{ loop.index }}', 'branch123')">{{ br.code }} Manager ({{ br.city }})</button>
+          {% endfor %}
+        </div>
+      </div>
+
+      <div style="text-align:center; margin-top:14px;">
+        <a href="/field-app/" class="btn btn-soft btn-sm" style="width:100%;">&#128241; Sales / Field Staff? Open Staff Mobile App</a>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    function setLoginMode(mode) {
+      document.getElementById("loginType").value = mode;
+      document.getElementById("tabBranch").classList.toggle("active", mode === "branch");
+      document.getElementById("tabSuper").classList.toggle("active", mode === "super");
+      document.getElementById("branchSelectGroup").style.display = mode === "branch" ? "flex" : "none";
+      document.getElementById("userLbl").textContent = mode === "branch" ? "Branch Manager Username" : "Super Admin Username";
+      document.getElementById("username").placeholder = mode === "branch" ? "e.g. branch1 / branch2 / branch3" : "superadmin";
+      document.getElementById("loginSubmitBtn").textContent = mode === "branch" ? "Sign In to Branch ERP" : "Sign In to Super Admin Center";
+    }
+    function fillLogin(mode, brId, user, pass) {
+      setLoginMode(mode);
+      if (mode === "branch" && brId) document.getElementById("branch_id").value = brId;
+      document.getElementById("username").value = user;
+      document.getElementById("password").value = pass;
+    }
+  </script>
+</body>
+</html>

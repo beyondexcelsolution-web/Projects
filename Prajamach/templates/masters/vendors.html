@@ -1,0 +1,121 @@
+{% extends "base.html" %}
+{% block title %}Vendors Master{% endblock %}
+{% block page_title %}Vendors / Suppliers Master{% endblock %}
+
+{% block content %}
+<div class="card">
+  <div class="card-header">
+    <form method="GET" style="display:flex; gap:8px; flex:1; max-width:360px;">
+      <input type="text" name="q" value="{{ q }}" placeholder="Search vendor name, phone, city...">
+      <button type="submit" class="btn btn-outline btn-sm">Search</button>
+    </form>
+    <div style="display:flex; gap:8px; flex-wrap:wrap;">
+      <button type="button" class="btn btn-sm btn-danger btn-bulk-delete" data-entity="vendors" style="display:none;">Delete Selected (<span class="sel-count">0</span>)</button>
+      <button class="btn btn-primary btn-sm" onclick="openAddVendor()">+ Add Supplier / Vendor</button>
+    </div>
+  </div>
+  <div class="table-wrap">
+    <table data-bulk-entity="vendors">
+      <thead>
+        <tr>
+          <th style="width:34px;"><input type="checkbox" class="select-all-cb" title="Select All"></th>
+          <th>Branch</th>
+          <th>Vendor Name</th>
+          <th>Phone</th>
+          <th>Email</th>
+          <th>GSTIN</th>
+          <th>City &amp; Address</th>
+          <th class="num">Opening Bal.</th>
+          <th>Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for v in vendors %}
+        <tr>
+          <td><input type="checkbox" class="row-cb" value="{{ v.id }}"></td>
+          <td><span class="badge badge-primary">{{ v.branch_code }}</span></td>
+          <td><strong>{{ v.name }}</strong></td>
+          <td>{{ v.phone or '-' }}</td>
+          <td>{{ v.email or '-' }}</td>
+          <td><code>{{ v.gstin or '-' }}</code></td>
+          <td>{{ v.address }}{% if v.city %}, {{ v.city }}{% endif %}</td>
+          <td class="num">&#8377;{{ "%.2f"|format(v.opening_balance) }}</td>
+          <td style="white-space:nowrap;">
+            {% if session.get('role') == 'super_admin' %}
+              <button type="button" class="btn btn-sm btn-warning" onclick='openEditVendor({{ v.id|tojson }}, {{ v.branch_id|tojson }}, {{ v.name|tojson }}, {{ (v.phone or "")|tojson }}, {{ (v.email or "")|tojson }}, {{ (v.gstin or "")|tojson }}, {{ (v.city or "")|tojson }}, {{ (v.address or "")|tojson }}, {{ v.opening_balance }})'>Edit</button>
+            {% else %}
+              <button type="button" class="btn btn-sm btn-outline" onclick='openQuickEdit("vendors", {{ v.id|tojson }}, "Edit Supplier", [
+                {name:"name", label:"Name", type:"text", value:{{ v.name|tojson }}},
+                {name:"phone", label:"Phone", type:"text", value:{{ (v.phone or "")|tojson }}},
+                {name:"city", label:"City", type:"text", value:{{ (v.city or "")|tojson }}},
+                {name:"address", label:"Address", type:"text", value:{{ (v.address or "")|tojson }}}
+              ])'>Edit</button>
+            {% endif %}
+            <button type="button" class="btn btn-sm btn-danger" onclick='deleteSingleRecord("vendors", {{ v.id|tojson }})'>Delete</button>
+          </td>
+        </tr>
+        {% else %}
+        <tr><td colspan="9" style="text-align:center; padding:26px; color:var(--text-muted);">No suppliers added yet.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<div class="modal-backdrop" id="vendorModal">
+  <div class="modal-box">
+    <div class="modal-header">
+      <h3 class="card-title" id="vndModalTitle">Add Vendor / Supplier</h3>
+      <button class="btn btn-sm btn-outline" onclick="closeModal('vendorModal')">&times;</button>
+    </div>
+    <form method="POST">
+      <input type="hidden" name="id" id="vmId" value="">
+      <div class="modal-body form-grid">
+        {% if session.get('role') == 'super_admin' %}
+        <div class="form-group">
+          <label>Branch *</label>
+          <select name="branch_id" id="vmBr" required>
+            {% for br in all_branches %}<option value="{{ br.id }}" {% if active_branch_id == br.id %}selected{% endif %}>{{ br.code }} - {{ br.name }}</option>{% endfor %}
+          </select>
+        </div>
+        {% endif %}
+        <div class="form-group"><label>Vendor / Supplier Name *</label><input type="text" name="name" id="vmName" required></div>
+        <div class="form-group"><label>Phone *</label><input type="text" name="phone" id="vmPhone" required></div>
+        <div class="form-group"><label>Email</label><input type="email" name="email" id="vmEmail"></div>
+        <div class="form-group"><label>GSTIN</label><input type="text" name="gstin" id="vmGst"></div>
+        <div class="form-group"><label>City</label><input type="text" name="city" id="vmCity"></div>
+        <div class="form-group"><label>Opening Balance (&#8377;)</label><input type="number" name="opening_balance" id="vmBal" step="0.01" value="0"></div>
+        <div class="form-group" style="grid-column:1/-1;"><label>Address</label><input type="text" name="address" id="vmAddr"></div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-outline" onclick="closeModal('vendorModal')">Cancel</button>
+        <button type="submit" class="btn btn-primary">Save Supplier</button>
+      </div>
+    </form>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+function openAddVendor() {
+  document.getElementById("vndModalTitle").textContent = "Add Vendor / Supplier";
+  ["vmId","vmName","vmPhone","vmEmail","vmGst","vmCity","vmAddr"].forEach(id => document.getElementById(id).value = "");
+  document.getElementById("vmBal").value = "0";
+  openModal("vendorModal");
+}
+function openEditVendor(id, br, name, phone, email, gst, city, addr, bal) {
+  document.getElementById("vndModalTitle").textContent = "Edit Supplier (Super Admin Only)";
+  document.getElementById("vmId").value = id;
+  if (document.getElementById("vmBr")) document.getElementById("vmBr").value = br;
+  document.getElementById("vmName").value = name;
+  document.getElementById("vmPhone").value = phone;
+  document.getElementById("vmEmail").value = email;
+  document.getElementById("vmGst").value = gst;
+  document.getElementById("vmCity").value = city;
+  document.getElementById("vmAddr").value = addr;
+  document.getElementById("vmBal").value = bal;
+  openModal("vendorModal");
+}
+</script>
+{% endblock %}

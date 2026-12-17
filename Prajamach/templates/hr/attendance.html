@@ -1,0 +1,71 @@
+{% extends "base.html" %}
+{% block title %}Automatic Attendance{% endblock %}
+{% block page_title %}Automatic Employee Attendance Register{% endblock %}
+
+{% block content %}
+<div class="card">
+  <div class="card-header">
+    <div>
+      <h2 class="card-title">Attendance Log &mdash; {{ month }} ({{ records|length }} entries)</h2>
+      <div style="font-size:12px; color:var(--text-muted); margin-top:2px;">Automatically populated from Employee Mobile App Check-In &amp; Check-Out.</div>
+    </div>
+    <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+      <button type="button" class="btn btn-sm btn-danger btn-bulk-delete" data-entity="employee_attendance" style="display:none;">Delete Selected (<span class="sel-count">0</span>)</button>
+      <form method="GET" style="display:flex; gap:8px; align-items:center;">
+        <label style="font-size:12.5px; font-weight:600;">Month:</label>
+        <input type="month" name="month" value="{{ month }}" onchange="this.form.submit()" style="width:165px;">
+      </form>
+    </div>
+  </div>
+  <div class="table-wrap">
+    <table data-bulk-entity="employee_attendance">
+      <thead>
+        <tr>
+          <th style="width:34px;"><input type="checkbox" class="select-all-cb" title="Select All"></th>
+          <th>Date</th>
+          <th>Branch</th>
+          <th>Employee</th>
+          <th>Check-In</th>
+          <th>Check-In Location</th>
+          <th>Check-Out</th>
+          <th>Status</th>
+          <th>Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for r in records %}
+        <tr>
+          <td><input type="checkbox" class="row-cb" value="{{ r.id }}"></td>
+          <td><strong>{{ r.att_date }}</strong></td>
+          <td><span class="badge badge-primary">{{ r.branch_code }}</span></td>
+          <td><strong>{{ r.emp_name }}</strong> <span style="font-size:11.5px;color:var(--text-muted);">({{ r.emp_code }})</span></td>
+          <td>{{ r.check_in_time or '-' }}</td>
+          <td>
+            {% if r.check_in_lat and r.check_in_lng %}
+              <a href="https://maps.google.com/?q={{ r.check_in_lat }},{{ r.check_in_lng }}" target="_blank" class="btn btn-sm btn-soft" style="padding:2px 8px;">&#128205; {{ r.check_in_location or ('%.4f, %.4f'|format(r.check_in_lat, r.check_in_lng)) }}</a>
+            {% else %}
+              <span style="color:var(--text-muted);">{{ r.check_in_location or '-' }}</span>
+            {% endif %}
+          </td>
+          <td>{{ r.check_out_time or '-' }}</td>
+          <td>
+            <span class="badge {% if r.status == 'Present' %}badge-success{% elif r.status == 'Half Day' %}badge-warning{% else %}badge-danger{% endif %}">{{ r.status }}</span>
+          </td>
+          <td style="white-space:nowrap;">
+            <button type="button" class="btn btn-sm btn-outline" onclick='openQuickEdit("employee_attendance", {{ r.id|tojson }}, "Edit Attendance ({{ r.emp_name }})", [
+              {name:"status", label:"Status", type:"select", value:{{ r.status|tojson }}, options:["Present","Half Day","Absent","Leave"]},
+              {name:"check_in_time", label:"Check-In Time (HH:MM:SS)", type:"text", value:{{ (r.check_in_time or "")|tojson }}},
+              {name:"check_out_time", label:"Check-Out Time (HH:MM:SS)", type:"text", value:{{ (r.check_out_time or "")|tojson }}},
+              {name:"notes", label:"Notes", type:"text", value:{{ (r.notes or "")|tojson }}}
+            ])'>Edit</button>
+            <button type="button" class="btn btn-sm btn-danger" onclick='deleteSingleRecord("employee_attendance", {{ r.id|tojson }})'>Delete</button>
+          </td>
+        </tr>
+        {% else %}
+        <tr><td colspan="9" style="text-align:center; padding:26px; color:var(--text-muted);">No attendance logged for {{ month }} yet. Attendance appears automatically when employees tap Check-In / Check-Out in the Mobile App!</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

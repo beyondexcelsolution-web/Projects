@@ -1,0 +1,85 @@
+{% extends "base.html" %}
+{% block title %}Purchases & Purchase Bills{% endblock %}
+{% block page_title %}Purchases &amp; Purchase Bills{% endblock %}
+
+{% block content %}
+<div class="kpi-grid">
+  <div class="kpi-card">
+    <div class="kpi-label">Total Purchase Value</div>
+    <div class="kpi-value">&#8377; {{ "%.2f"|format(total_amt) }}</div>
+  </div>
+  <div class="kpi-card green">
+    <div class="kpi-label">Total Paid to Vendors</div>
+    <div class="kpi-value">&#8377; {{ "%.2f"|format(paid_amt) }}</div>
+  </div>
+  <div class="kpi-card rose">
+    <div class="kpi-label">Pending Payable</div>
+    <div class="kpi-value">&#8377; {{ "%.2f"|format(total_amt - paid_amt) }}</div>
+  </div>
+</div>
+
+<div class="card">
+  <div class="card-header">
+    <form method="GET" style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+      <input type="date" name="date_from" value="{{ date_from }}" style="width:145px;">
+      <input type="date" name="date_to" value="{{ date_to }}" style="width:145px;">
+      <select name="status" style="width:130px;">
+        <option value="">All Status</option>
+        <option value="Paid" {% if status == 'Paid' %}selected{% endif %}>Paid</option>
+        <option value="Partial" {% if status == 'Partial' %}selected{% endif %}>Partial</option>
+        <option value="Pending" {% if status == 'Pending' %}selected{% endif %}>Pending</option>
+      </select>
+      <button type="submit" class="btn btn-outline btn-sm">Filter</button>
+    </form>
+    <div style="display:flex; gap:8px; flex-wrap:wrap;">
+      <button type="button" class="btn btn-sm btn-danger btn-bulk-delete" data-entity="purchases" style="display:none;">Delete Selected (<span class="sel-count">0</span>)</button>
+      <a href="{{ url_for('export_purchases', fmt='excel') }}" class="btn btn-outline btn-sm">Export Excel</a>
+      <a href="{{ url_for('export_purchases', fmt='pdf') }}" class="btn btn-outline btn-sm">Export PDF</a>
+      <a href="{{ url_for('purchase_new') }}" class="btn btn-primary btn-sm">+ New Purchase Bill</a>
+    </div>
+  </div>
+  <div class="table-wrap">
+    <table data-bulk-entity="purchases">
+      <thead>
+        <tr>
+          <th style="width:34px;"><input type="checkbox" class="select-all-cb" title="Select All"></th>
+          <th>Date</th>
+          <th>Bill No</th>
+          <th>Branch</th>
+          <th>Vendor</th>
+          <th class="num">Total (&#8377;)</th>
+          <th class="num">Paid (&#8377;)</th>
+          <th class="num">Balance (&#8377;)</th>
+          <th>Status</th>
+          <th>Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for pu in purchases %}
+        <tr>
+          <td><input type="checkbox" class="row-cb" value="{{ pu.id }}"></td>
+          <td>{{ pu.bill_date }}</td>
+          <td><a href="{{ url_for('purchase_view', purchase_id=pu.id) }}"><strong>{{ pu.bill_no }}</strong></a></td>
+          <td><span class="badge badge-primary">{{ pu.branch_code }}</span></td>
+          <td>{{ pu.vendor_name }}</td>
+          <td class="num"><strong>&#8377;{{ "%.2f"|format(pu.total_amount) }}</strong></td>
+          <td class="num">&#8377;{{ "%.2f"|format(pu.paid_amount) }}</td>
+          <td class="num" style="color:var(--danger);">&#8377;{{ "%.2f"|format(pu.total_amount - pu.paid_amount) }}</td>
+          <td><span class="badge {% if pu.payment_status == 'Paid' %}badge-success{% elif pu.payment_status == 'Partial' %}badge-warning{% else %}badge-danger{% endif %}">{{ pu.payment_status }}</span></td>
+          <td style="white-space:nowrap;">
+            <a href="{{ url_for('purchase_view', purchase_id=pu.id) }}" class="btn btn-sm btn-outline">View</a>
+            <a href="{{ url_for('purchase_pdf', purchase_id=pu.id) }}" class="btn btn-sm btn-soft">PDF</a>
+            {% if session.get('role') == 'super_admin' %}
+              <a href="{{ url_for('purchase_edit', purchase_id=pu.id) }}" class="btn btn-sm btn-warning">Edit</a>
+            {% endif %}
+            <button type="button" class="btn btn-sm btn-danger" onclick='deleteSingleRecord("purchases", {{ pu.id|tojson }})'>Delete</button>
+          </td>
+        </tr>
+        {% else %}
+        <tr><td colspan="10" style="text-align:center; padding:26px; color:var(--text-muted);">No purchase bills recorded yet.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

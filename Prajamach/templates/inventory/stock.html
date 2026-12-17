@@ -1,0 +1,77 @@
+{% extends "base.html" %}
+{% block title %}Inventory Stock{% endblock %}
+{% block page_title %}Branch-Wise Inventory Stock{% endblock %}
+
+{% block content %}
+<div class="kpi-grid">
+  <div class="kpi-card">
+    <div class="kpi-label">Total Units in Stock</div>
+    <div class="kpi-value">{{ "%.2f"|format(total_qty) }}</div>
+  </div>
+  <div class="kpi-card green">
+    <div class="kpi-label">Total Stock Valuation (Cost)</div>
+    <div class="kpi-value">&#8377; {{ "%.2f"|format(total_val) }}</div>
+  </div>
+</div>
+
+<div class="card">
+  <div class="card-header">
+    <form method="GET" style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+      <input type="text" name="q" value="{{ q }}" placeholder="Search product / SKU..." style="width:220px;">
+      <label style="display:flex; align-items:center; gap:6px; font-size:13px;">
+        <input type="checkbox" name="low_only" value="1" {% if low_only %}checked{% endif %} onchange="this.form.submit()"> Low Stock Only
+      </label>
+      <button type="submit" class="btn btn-outline btn-sm">Filter</button>
+    </form>
+    <div style="display:flex; gap:8px; flex-wrap:wrap;">
+      <a href="{{ url_for('export_stock', fmt='excel') }}" class="btn btn-outline btn-sm">Export Excel</a>
+      <a href="{{ url_for('export_stock', fmt='pdf') }}" class="btn btn-outline btn-sm">Export PDF</a>
+      <a href="{{ url_for('stock_movements') }}" class="btn btn-primary btn-sm">&#8644; Stock-In / Out Entry</a>
+    </div>
+  </div>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>Branch</th>
+          <th>SKU</th>
+          <th>Product</th>
+          <th>Category</th>
+          <th class="num">In Stock</th>
+          <th class="num">Reorder Lvl</th>
+          <th class="num">Purchase Rate</th>
+          <th class="num">Sale Rate</th>
+          <th class="num">Stock Value</th>
+          <th>Health</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for it in items %}
+        <tr>
+          <td><span class="badge badge-primary">{{ it.branch_code }}</span></td>
+          <td><code>{{ it.sku }}</code></td>
+          <td><strong>{{ it.product_name }}</strong></td>
+          <td>{{ it.category_name }}</td>
+          <td class="num" style="font-weight:700;">{{ "%g"|format(it.quantity) }} {{ it.unit_short }}</td>
+          <td class="num">{{ "%g"|format(it.reorder_level) }}</td>
+          <td class="num">&#8377;{{ "%.2f"|format(it.purchase_price) }}</td>
+          <td class="num">&#8377;{{ "%.2f"|format(it.sale_price) }}</td>
+          <td class="num"><strong>&#8377;{{ "%.2f"|format(it.stock_value) }}</strong></td>
+          <td>
+            {% if it.quantity <= 0 %}
+              <span class="badge badge-danger">Out of Stock</span>
+            {% elif it.quantity <= it.reorder_level %}
+              <span class="badge badge-warning">Low Stock</span>
+            {% else %}
+              <span class="badge badge-success">Healthy</span>
+            {% endif %}
+          </td>
+        </tr>
+        {% else %}
+        <tr><td colspan="10" style="text-align:center; padding:26px; color:var(--text-muted);">No products found. Add products first in Masters &rarr; Products.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

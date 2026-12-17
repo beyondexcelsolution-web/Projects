@@ -1,0 +1,168 @@
+{% extends "base.html" %}
+{% block title %}Relay Sync &amp; Google Drive Backup{% endblock %}
+{% block page_title %}Zero-Storage Mobile Relay &amp; Google Drive Backup{% endblock %}
+
+{% block content %}
+<div class="grid-2">
+  <!-- Zero-Storage Relay Status + Google Drive Backup -->
+  <div style="display:flex; flex-direction:column; gap:16px;">
+    <div class="card">
+      <div class="card-header">
+        <h2 class="card-title">&#9889; Zero-Storage Firebase RTDB Relay</h2>
+        <button type="button" class="btn btn-primary btn-sm" onclick="triggerFirebaseSync(this)">&#8635; Pull Queue Now</button>
+      </div>
+      <div class="card-body">
+        <div class="alert {% if sync_mode == 'unconfigured' %}alert-info{% else %}alert-success{% endif %}">
+          <strong>Status:</strong> {{ sync_mode|upper }}<br>
+          <span style="font-size:12.5px;">{{ sync_mode_msg }}</span>
+        </div>
+
+        <div style="background:#eff6ff; border:1px solid #bfdbfe; border-radius:8px; padding:12px; font-size:12.5px; color:#1e3a8a; margin-bottom:12px;">
+          <strong>100% Client-Owned Data Guarantee:</strong>
+          <ul style="margin:6px 0 0 18px; line-height:1.6;">
+            <li><strong>Main Database:</strong> Stored exclusively on this laptop (<code>{{ db_path }}</code>).</li>
+            <li><strong>Zero Data in Firebase:</strong> Firebase RTDB only links mobile phones to this laptop — every entry is <strong>deleted from Firebase immediately</strong> after saving to your laptop!</li>
+            <li><strong>Laptop OFF Support:</strong> If this laptop is OFF, field mobile entries wait safely in queue and auto-sync the moment this laptop turns back ON.</li>
+          </ul>
+        </div>
+
+        {% if settings.pwa_public_url %}
+        <div style="background:var(--bg-subtle); border:1px solid var(--border); border-radius:8px; padding:12px; font-size:12.5px;">
+          <div><strong>Live Employee Mobile App URL:</strong> <a href="{{ settings.pwa_public_url }}" target="_blank">{{ settings.pwa_public_url }}</a></div>
+        </div>
+        {% endif %}
+      </div>
+    </div>
+
+    <!-- Google Drive & Local Backup -->
+    <div class="card">
+      <div class="card-header">
+        <h2 class="card-title">&#128190; Laptop &amp; Google Drive Backup</h2>
+        <div style="display:flex; gap:8px;">
+          <form method="POST" style="margin:0;">
+            <input type="hidden" name="action" value="backup_now">
+            <button type="submit" class="btn btn-primary btn-sm">Backup Now</button>
+          </form>
+          <a href="{{ url_for('download_db_backup') }}" class="btn btn-outline btn-sm">Download .db</a>
+        </div>
+      </div>
+      <div class="card-body">
+        <div style="font-size:12.5px; margin-bottom:10px;">
+          <div><strong>Google Drive Backup Folder:</strong>
+            {% if detected_gdrive %}
+              <span class="badge badge-success">Active</span> <code>{{ detected_gdrive }}</code>
+            {% else %}
+              <span class="badge badge-warning">Not Set</span> <span class="text-muted">(Install Google Drive for Desktop or set folder path on right)</span>
+            {% endif %}
+          </div>
+          {% if settings.last_backup_at %}
+            <div style="margin-top:4px; color:var(--text-muted);">Last Backup (UTC): <strong>{{ settings.last_backup_at }}</strong></div>
+          {% endif %}
+        </div>
+
+        {% if backups %}
+        <div style="max-height:140px; overflow:auto; border:1px solid var(--border); border-radius:8px; padding:8px; font-size:12px; margin-bottom:12px;">
+          {% for b in backups[:6] %}
+            <div style="display:flex; justify-content:space-between; padding:3px 0; border-bottom:1px dashed var(--border);">
+              <span>{{ b.name }}</span>
+              <span style="color:var(--text-muted);">{{ b.size_kb }} KB &middot; {{ b.modified }}</span>
+            </div>
+          {% endfor %}
+        </div>
+        {% endif %}
+
+        {% if session.get('role') == 'super_admin' %}
+        <form method="POST" enctype="multipart/form-data" style="display:flex; gap:8px; align-items:flex-end; flex-wrap:wrap;" onsubmit="return confirm('Restore database from this backup file? Current DB will be backed up first.');">
+          <input type="hidden" name="action" value="restore_backup">
+          <div class="form-group" style="flex:1;">
+            <label>Restore Database from Backup (<code>.db</code>)</label>
+            <input type="file" name="backup_file" accept=".db" required>
+          </div>
+          <button type="submit" class="btn btn-outline btn-sm">Restore DB</button>
+        </form>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+
+  <!-- Configuration Form -->
+  <div class="card">
+    <div class="card-header"><h2 class="card-title">&#9881; Relay, Google Drive &amp; WhatsApp Settings</h2></div>
+    <div class="card-body">
+      <form method="POST" style="display:flex; flex-direction:column; gap:12px;">
+        <input type="hidden" name="action" value="save_settings">
+        <div class="form-group">
+          <label>Company Name (Printed on PDF Bills &amp; PWA)</label>
+          <input type="text" name="company_name" value="{{ settings.company_name }}" {% if session.get('role') != 'super_admin' %}readonly{% endif %}>
+        </div>
+        <div class="form-group">
+          <label>Firebase Realtime Database Relay URL (Temporary Link Only — Zero Storage)</label>
+          <input type="url" name="firebase_rtdb_url" value="{{ settings.firebase_rtdb_url }}" placeholder="https://prajamach-erp-default-rtdb.asia-southeast1.firebasedatabase.app" {% if session.get('role') != 'super_admin' %}readonly{% endif %}>
+        </div>
+        <div class="form-group">
+          <label>Firebase Project ID</label>
+          <input type="text" name="firebase_project_id" value="{{ settings.firebase_project_id }}" placeholder="prajamach-erp" {% if session.get('role') != 'super_admin' %}readonly{% endif %}>
+        </div>
+        <div class="form-group">
+          <label>Public Employee Mobile App (PWA) URL</label>
+          <input type="url" name="pwa_public_url" value="{{ settings.pwa_public_url }}" placeholder="https://beyondexcelsolution-web.github.io/Projects/Prajamach/employee_pwa/" {% if session.get('role') != 'super_admin' %}readonly{% endif %}>
+        </div>
+        <div class="form-group">
+          <label>Google Drive / External Backup Folder Path (Optional — Auto-detects G:\My Drive)</label>
+          <input type="text" name="gdrive_backup_dir" value="{{ settings.gdrive_backup_dir }}" placeholder="e.g. G:\My Drive\Prajamach_ERP_Backups" {% if session.get('role') != 'super_admin' %}readonly{% endif %}>
+        </div>
+        <hr style="border:none; border-top:1px solid var(--border); margin:6px 0;">
+        <strong style="font-size:13px; color:var(--primary-dark);">&#128172; WhatsApp Cloud API &amp; Company Assigned SIM (Spot Invoicing)</strong>
+        <div class="form-group">
+          <label>Company Official SIM / WhatsApp Number</label>
+          <input type="text" name="company_sim_number" value="{{ settings.company_sim_number }}" placeholder="e.g. 919800000001" {% if session.get('role') != 'super_admin' %}readonly{% endif %}>
+        </div>
+        <div class="form-group">
+          <label>WhatsApp Cloud API — Phone Number ID (Optional)</label>
+          <input type="text" name="whatsapp_phone_number_id" value="{{ settings.whatsapp_phone_number_id }}" placeholder="Meta WhatsApp Business Phone Number ID" {% if session.get('role') != 'super_admin' %}readonly{% endif %}>
+        </div>
+        <div class="form-group">
+          <label>WhatsApp Cloud API — Permanent Access Token (Optional)</label>
+          <input type="password" name="whatsapp_access_token" value="{{ settings.whatsapp_access_token }}" placeholder="EAAG..." {% if session.get('role') != 'super_admin' %}readonly{% endif %}>
+        </div>
+        {% if session.get('role') == 'super_admin' %}
+          <button type="submit" class="btn btn-primary btn-sm">Save Configuration</button>
+        {% endif %}
+      </form>
+    </div>
+  </div>
+</div>
+
+<!-- Recent Relay Activity Logs -->
+<div class="card">
+  <div class="card-header"><h2 class="card-title">Recent Mobile Relay Sync Logs</h2></div>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>Timestamp (UTC)</th>
+          <th>Channel</th>
+          <th>Status</th>
+          <th class="num">Handshakes</th>
+          <th class="num">Entries Saved &amp; Purged</th>
+          <th>Message</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for lg in logs %}
+        <tr>
+          <td>{{ lg.created_at }}</td>
+          <td><code>{{ lg.direction }}</code></td>
+          <td><span class="badge {% if lg.status == 'SUCCESS' %}badge-success{% else %}badge-danger{% endif %}">{{ lg.status }}</span></td>
+          <td class="num">{{ lg.pushed_count }}</td>
+          <td class="num">{{ lg.pulled_count }}</td>
+          <td>{{ lg.message }}</td>
+        </tr>
+        {% else %}
+        <tr><td colspan="6" style="text-align:center; padding:20px; color:var(--text-muted);">No mobile relay entries processed yet.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

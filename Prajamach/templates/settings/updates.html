@@ -1,0 +1,168 @@
+{% extends "base.html" %}
+{% block title %}App Updates{% endblock %}
+{% block page_title %}Software Updates{% endblock %}
+
+{% block content %}
+<div style="max-width:740px;">
+  <!-- Version & Download Card -->
+  <div class="card">
+    <div class="card-header">
+      <div>
+        <h2 class="card-title">Installed Version: <span class="badge badge-primary" style="font-size:13px;">v{{ current_version }}</span></h2>
+      </div>
+      <button type="button" class="btn btn-outline btn-sm" id="btnCheckUpdate" onclick="checkUpdatesNow()">&#8635; Check for Updates</button>
+    </div>
+    <div class="card-body">
+      <div id="updateStatusBox">
+        {% if not info.ok %}
+          <div class="alert alert-warning" style="margin:0;">Unable to check updates right now. Please check your internet connection and click <strong>Check for Updates</strong>.</div>
+        {% elif info.update_available %}
+          <div style="background:#eff6ff; border:1px solid #bfdbfe; border-radius:10px; padding:16px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px;">
+            <div>
+              <div style="font-size:16px; font-weight:700; color:#1d4ed8;">New Update Available: v{{ info.latest_version }}</div>
+              <div style="font-size:12.5px; color:#475569; margin-top:2px;">
+                {% if info.published_at %}Released {{ info.published_at }}{% endif %}
+                {% if info.size_mb %} &middot; {{ info.size_mb }} MB{% endif %}
+              </div>
+            </div>
+            <div style="display:flex; gap:8px; flex-wrap:wrap;">
+              <button type="button" class="btn btn-primary" id="btnInstallUpdate" onclick="installUpdateNow({{ info.download_url|tojson }}, {{ info.latest_version|tojson }})">
+                &#11015; Download &amp; Update Now
+              </button>
+              <a href="{{ info.download_url }}" target="_blank" class="btn btn-outline">Download Setup (.exe)</a>
+            </div>
+          </div>
+          <div style="font-size:12px; color:#059669; margin-top:10px; font-weight:600;">
+            &#10004; Your existing database &amp; records stay 100% safe and automatically connect after update.
+          </div>
+        {% else %}
+          <div style="background:#ecfdf5; border:1px solid #a7f3d0; border-radius:10px; padding:14px 16px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
+            <div>
+              <div style="font-size:15px; font-weight:700; color:#065f46;">&#10004; You are on the latest version (v{{ current_version }})</div>
+              <div style="font-size:12.5px; color:#047857; margin-top:2px;">No pending updates right now.</div>
+            </div>
+            {% if info.download_url %}
+              <a href="{{ info.download_url }}" target="_blank" class="btn btn-outline btn-sm">Download Latest Setup</a>
+            {% endif %}
+          </div>
+        {% endif %}
+      </div>
+
+      <!-- Live Progress Bar (hidden until Download & Update is clicked) -->
+      <div id="updateProgressWrap" style="display:none; margin-top:16px;">
+        <div style="display:flex; justify-content:space-between; font-size:13px; font-weight:600; color:#1e293b; margin-bottom:6px;">
+          <span id="updateProgressText">Starting update...</span>
+          <span id="updateProgressPct">0%</span>
+        </div>
+        <div style="height:10px; background:#e2e8f0; border-radius:999px; overflow:hidden;">
+          <div id="updateProgressBar" style="height:100%; width:0%; background:linear-gradient(90deg,#2563eb,#1d4ed8); transition:width 0.3s;"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- What's New / Changes List -->
+  <div class="card">
+    <div class="card-header">
+      <h2 class="card-title">
+        {% if info.update_available %}
+          What's New in v{{ info.latest_version }}
+        {% else %}
+          What's Included in v{{ current_version }}
+        {% endif %}
+      </h2>
+    </div>
+    <div class="card-body">
+      {% set notes = info.changes if (info.ok and info.changes) else current_notes %}
+      {% if notes %}
+      <ul style="margin:0; padding-left:20px; line-height:1.9; font-size:13.5px; color:#334155;">
+        {% for item in notes %}
+          <li>{{ item }}</li>
+        {% endfor %}
+      </ul>
+      {% else %}
+      <div style="color:var(--text-muted); font-size:13px;">Bug fixes and stability improvements.</div>
+      {% endif %}
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+async function checkUpdatesNow() {
+  const btn = document.getElementById("btnCheckUpdate");
+  btn.disabled = true;
+  btn.textContent = "Checking...";
+  window.location.reload();
+}
+
+async function installUpdateNow(url, ver) {
+  if (!confirm("Download and install update v" + ver + "? The app will update automatically and restart in a few seconds. Your database will remain untouched.")) return;
+  const btn = document.getElementById("btnInstallUpdate");
+  if (btn) btn.disabled = true;
+  document.getElementById("updateProgressWrap").style.display = "block";
+
+  try {
+    const res = await fetch("/api/updates/install", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ download_url: url, target_version: ver }),
+    });
+    const d = await res.json();
+    if (!d.ok) {
+      alert(d.error || "Could not start update.");
+      if (btn) btn.disabled = false;
+      return;
+    }
+    pollUpdateProgress();
+  } catch (err) {
+    alert("Error starting update: " + err.message);
+    if (btn) btn.disabled = false;
+  }
+}
+
+function pollUpdateProgress() {
+  const timer = setInterval(async () => {
+    try {
+      const res = await fetch("/api/updates/status");
+      const st = await res.json();
+      document.getElementById("updateProgressText").textContent = st.message || "Updating...";
+      document.getElementById("updateProgressPct").textContent = (st.progress || 0) + "%";
+      document.getElementById("updateProgressBar").style.width = (st.progress || 0) + "%";
+      if (st.status === "error") {
+        clearInterval(timer);
+        alert(st.message);
+        const btn = document.getElementById("btnInstallUpdate");
+        if (btn) btn.disabled = false;
+      } else if (st.status === "installing") {
+        clearInterval(timer);
+        waitForRestartAndReload();
+      }
+    } catch (_) {
+      // Server stopped to apply update -> wait for new version to boot!
+      clearInterval(timer);
+      document.getElementById("updateProgressText").textContent = "Installing new version & restarting...";
+      document.getElementById("updateProgressPct").textContent = "98%";
+      document.getElementById("updateProgressBar").style.width = "98%";
+      waitForRestartAndReload();
+    }
+  }, 1000);
+}
+
+function waitForRestartAndReload() {
+  const reconn = setInterval(async () => {
+    try {
+      const r = await fetch("/login");
+      if (r.ok) {
+        clearInterval(reconn);
+        document.getElementById("updateProgressText").textContent = "Updated! Reloading app...";
+        document.getElementById("updateProgressPct").textContent = "100%";
+        document.getElementById("updateProgressBar").style.width = "100%";
+        setTimeout(() => window.location.reload(), 800);
+      }
+    } catch (_) {}
+  }, 2000);
+}
+</script>
+{% endblock %}

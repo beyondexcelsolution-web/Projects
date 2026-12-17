@@ -1,0 +1,120 @@
+{% extends "base.html" %}
+{% block title %}Branch Admins{% endblock %}
+{% block page_title %}Super Admin &amp; Branch Admins{% endblock %}
+
+{% block content %}
+<div class="card">
+  <div class="card-header">
+    <h2 class="card-title">Admin Accounts ({{ users|length }})</h2>
+    <div style="display:flex; gap:8px;">
+      <button type="button" class="btn btn-sm btn-danger btn-bulk-delete" data-entity="users" style="display:none;">Delete Selected (<span class="sel-count">0</span>)</button>
+      <button class="btn btn-primary btn-sm" onclick="openModal('userModal')">+ Add Branch Admin</button>
+    </div>
+  </div>
+  <div class="table-wrap">
+    <table data-bulk-entity="users">
+      <thead>
+        <tr>
+          <th style="width:34px;"><input type="checkbox" class="select-all-cb" title="Select All"></th>
+          <th>Username</th>
+          <th>Full Name</th>
+          <th>Role</th>
+          <th>Assigned Branch</th>
+          <th>Phone / Email</th>
+          <th>Reset Password</th>
+          <th>Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for u in users %}
+        <tr>
+          <td>{% if u.id != session.get('user_id') %}<input type="checkbox" class="row-cb" value="{{ u.id }}">{% endif %}</td>
+          <td><strong><code>{{ u.username }}</code></strong></td>
+          <td>{{ u.full_name }}</td>
+          <td>
+            {% if u.role == 'super_admin' %}
+              <span class="badge badge-primary">Super Admin</span>
+            {% else %}
+              <span class="badge badge-info">Branch Admin</span>
+            {% endif %}
+          </td>
+          <td>{{ (u.branch_code ~ ' - ' ~ u.branch_name) if u.branch_name else 'All Branches' }}</td>
+          <td>{{ u.phone or '-' }}<div style="font-size:11.5px;color:var(--text-muted);">{{ u.email or '' }}</div></td>
+          <td>
+            <form method="POST" style="display:flex; gap:6px; max-width:210px;">
+              <input type="hidden" name="action" value="reset_password">
+              <input type="hidden" name="user_id" value="{{ u.id }}">
+              <input type="password" name="new_password" placeholder="New password" required style="padding:5px 8px; font-size:12px;">
+              <button type="submit" class="btn btn-sm btn-outline">Reset</button>
+            </form>
+          </td>
+          <td style="white-space:nowrap;">
+            <button type="button" class="btn btn-sm btn-outline" onclick='openQuickEdit("users", {{ u.id|tojson }}, "Edit Admin {{ u.username }}", [
+              {name:"full_name", label:"Full Name", value:{{ u.full_name|tojson }}},
+              {name:"phone", label:"Phone", value:{{ (u.phone or "")|tojson }}},
+              {name:"email", label:"Email", value:{{ (u.email or "")|tojson }}}
+            ])'>Edit</button>
+            {% if u.id != session.get('user_id') %}
+              <button type="button" class="btn btn-sm btn-danger" onclick='deleteSingleRecord("users", {{ u.id|tojson }})'>Delete</button>
+            {% endif %}
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<div class="modal-backdrop" id="userModal">
+  <div class="modal-box">
+    <div class="modal-header">
+      <h3 class="card-title">Create Admin User</h3>
+      <button class="btn btn-sm btn-outline" onclick="closeModal('userModal')">&times;</button>
+    </div>
+    <form method="POST">
+      <input type="hidden" name="action" value="create">
+      <div class="modal-body form-grid">
+        <div class="form-group">
+          <label>Username *</label>
+          <input type="text" name="username" placeholder="e.g. branch1_mgr" required>
+        </div>
+        <div class="form-group">
+          <label>Full Name *</label>
+          <input type="text" name="full_name" required>
+        </div>
+        <div class="form-group">
+          <label>Role *</label>
+          <select name="role">
+            <option value="branch_admin">Branch Admin</option>
+            <option value="super_admin">Super Admin</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label>Assigned Branch</label>
+          <select name="branch_id">
+            {% for br in branches %}
+              <option value="{{ br.id }}">{{ br.code }} - {{ br.name }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="form-group">
+          <label>Password *</label>
+          <input type="password" name="password" minlength="4" required>
+        </div>
+        <div class="form-group">
+          <label>Phone</label>
+          <input type="text" name="phone">
+        </div>
+        <div class="form-group" style="grid-column:1/-1;">
+          <label>Email</label>
+          <input type="email" name="email">
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-outline" onclick="closeModal('userModal')">Cancel</button>
+        <button type="submit" class="btn btn-primary">Create Admin</button>
+      </div>
+    </form>
+  </div>
+</div>
+{% endblock %}
