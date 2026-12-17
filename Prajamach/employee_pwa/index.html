@@ -1,0 +1,254 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <meta name="theme-color" content="#2563eb">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <title>Field App | Prajamach Global Solution</title>
+  <link rel="manifest" href="./manifest.json">
+  <link rel="icon" type="image/svg+xml" href="./icon-192.svg">
+  <link rel="apple-touch-icon" href="./icon-192.svg">
+  <link rel="stylesheet" href="./style.css">
+</head>
+<body>
+  <div id="toast" class="toast"></div>
+
+  <div class="mobile-container">
+    <!-- Top Header -->
+    <header class="app-header">
+      <div>
+        <h1 id="hdrTitle">Prajamach Global Solution</h1>
+        <div class="sub" id="hdrSub">Field Sales &amp; Expense App</div>
+      </div>
+      <div id="hdrRight" style="display:flex; gap:6px; align-items:center;">
+        <button id="btnRefresh" class="btn btn-sm" style="background:rgba(255,255,255,0.2); color:#fff; display:none;" onclick="syncAndLoad()">&#8635; Sync</button>
+      </div>
+    </header>
+
+    <!-- One-Tap Install PWA Banner -->
+    <div id="installBanner" class="install-banner">
+      <span><strong>Install on Home Screen</strong> for app-like experience</span>
+      <button id="btnInstallApp" class="btn btn-sm btn-primary">Install App</button>
+    </div>
+
+    <!-- Offline Queue Banner -->
+    <div id="offlineBanner" class="offline-banner">
+      <span id="offlineText">Offline items waiting to sync</span>
+      <button class="btn btn-sm btn-outline" onclick="flushOfflineQueue()">Retry Sync</button>
+    </div>
+
+    <!-- LOGIN SCREEN (MANDATORY LIVE GPS LOCATION) -->
+    <section id="loginView" class="page-pad">
+      <div class="card" style="margin-top:12px;">
+        <div style="text-align:center; margin-bottom:14px;">
+          <img src="./icon-192.svg" alt="Prajamach Logo" style="width:56px;height:56px;margin-bottom:8px;">
+          <h2 style="margin:0; font-size:19px; color:#1d4ed8;">Staff App Login</h2>
+          <p style="margin:4px 0 0; font-size:12.5px; color:#64748b;">Sign in with your Employee ID &amp; Password</p>
+        </div>
+
+        <div id="gpsLoginBox" style="display:none; padding:9px 12px; border-radius:10px; background:#fef2f2; border:1px solid #fecaca; font-size:12.5px; color:#991b1b; margin-bottom:14px; justify-content:space-between; align-items:center; gap:8px;">
+          <span id="gpsLoginStatus">Please turn ON Device Location to sign in.</span>
+          <button type="button" class="btn btn-sm btn-outline" onclick="captureLiveGps(true)">Retry</button>
+        </div>
+
+        <form id="loginForm">
+          <div class="field">
+            <label for="loginEmpCode">Employee ID</label>
+            <input type="text" id="loginEmpCode" placeholder="e.g. PGS-BR01-SLS-001" required autocomplete="username" style="text-transform:uppercase;">
+          </div>
+          <div class="field">
+            <label for="loginPassword">Password</label>
+            <input type="password" id="loginPassword" placeholder="Enter password" required autocomplete="current-password">
+          </div>
+          <button type="submit" id="loginBtn" class="btn btn-primary">Sign In</button>
+        </form>
+      </div>
+    </section>
+
+    <!-- AUTHENTICATED APP VIEWS -->
+    <main id="appView" class="hidden">
+      <!-- Member Office Advance & Balance Strip -->
+      <div class="page-pad" style="padding-bottom:0;">
+        <div class="summary-strip" style="margin-bottom:4px;">
+          <div class="stat-box">
+            <div class="lbl">Office Received</div>
+            <div class="val" style="color:#1d4ed8;" id="walReceived">&#8377;0</div>
+          </div>
+          <div class="stat-box">
+            <div class="lbl">Field Spent</div>
+            <div class="val" style="color:#d97706;" id="walSpent">&#8377;0</div>
+          </div>
+          <div class="stat-box">
+            <div class="lbl">Balance in Hand</div>
+            <div class="val" style="color:#059669;" id="walBalance">&#8377;0</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- TAB 1: ADD FIELD EXPENSE (SILENT BACKGROUND GPS CAPTURE — NO MAP SHOWN TO EMPLOYEE) -->
+      <section id="tabAdd" class="page-pad">
+        <div class="card">
+          <h3 class="card-title">&#128179; Raise Field Expense</h3>
+          <form id="expenseForm">
+            <div class="row-2">
+              <div class="field">
+                <label>Date *</label>
+                <input type="date" id="expDate" required>
+              </div>
+              <div class="field">
+                <label>Amount (&#8377;) *</label>
+                <input type="number" id="expAmount" step="0.01" min="1" placeholder="0.00" required>
+              </div>
+            </div>
+
+            <div class="row-2">
+              <div class="field">
+                <label>Category *</label>
+                <select id="expCategory" required></select>
+              </div>
+              <div class="field">
+                <label>Paid Via</label>
+                <select id="expMode">
+                  <option>Cash</option>
+                  <option>UPI</option>
+                  <option>Card</option>
+                  <option>Online</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="field">
+              <label>Market / Shop Landmark</label>
+              <input type="text" id="expLocation" placeholder="Auto-filled with GPS / Shop area">
+            </div>
+
+            <div class="field">
+              <label>Expense Details / Purpose *</label>
+              <textarea id="expDesc" rows="2" placeholder="e.g. Petrol for puja bhandar visits, lunch bill..." required></textarea>
+            </div>
+
+            <div class="field">
+              <label>Bill / Receipt Photo (Optional)</label>
+              <input type="file" id="expPhoto" accept="image/*" capture="environment">
+              <img id="photoPreview" class="photo-preview" alt="Receipt Preview">
+            </div>
+
+            <button type="submit" id="submitExpBtn" class="btn btn-primary">Submit Expense to Branch</button>
+          </form>
+        </div>
+      </section>
+
+      <!-- TAB 2: SPOT SALE BILL (WHATSAPP API / COMPANY SIM INVOICE) -->
+      <section id="tabSpotBill" class="page-pad hidden">
+        <div class="card">
+          <h3 class="card-title">&#129534; Spot Sale Bill &amp; Instant Invoice</h3>
+          <form id="spotSaleForm">
+            <div class="field">
+              <label>Retail Shop / Buyer Name *</label>
+              <input type="text" id="sbCustName" placeholder="e.g. Shree Ganesh Puja Bhandar" required>
+            </div>
+            <div class="row-2">
+              <div class="field">
+                <label>Buyer Phone / WhatsApp *</label>
+                <input type="tel" id="sbCustPhone" placeholder="98XXXXXXXX" required>
+              </div>
+              <div class="field">
+                <label>Payment Mode</label>
+                <select id="sbPayMode"><option>Cash</option><option>UPI</option><option>Credit</option></select>
+              </div>
+            </div>
+            <div class="field">
+              <label>Shop Address *</label>
+              <input type="text" id="sbCustAddr" placeholder="Shop No, Market Road, Area" required>
+            </div>
+
+            <div class="field">
+              <label>Select Puja Samagri Item *</label>
+              <select id="sbProd" onchange="recalcSpotTotal()" required></select>
+            </div>
+            <div class="row-2">
+              <div class="field">
+                <label>Quantity *</label>
+                <input type="number" id="sbQty" min="1" step="1" value="10" oninput="recalcSpotTotal()" required>
+              </div>
+              <div class="field">
+                <label>Rate (&#8377;)</label>
+                <input type="number" id="sbRate" step="0.01" min="0" oninput="recalcSpotTotal()" required>
+              </div>
+            </div>
+            <div class="row-2">
+              <div class="field">
+                <label>Received Amount (&#8377;)</label>
+                <input type="number" id="sbPaid" step="0.01" min="0" placeholder="Auto full">
+              </div>
+              <div class="field">
+                <label>Bill Total (incl. GST)</label>
+                <div id="sbGrandTotal" style="padding:10px; font-weight:800; font-size:17px; color:#1d4ed8; background:#eff6ff; border-radius:10px; text-align:right;">&#8377;0.00</div>
+              </div>
+            </div>
+
+            <button type="submit" id="submitSpotBtn" class="btn btn-success">Generate Spot Bill &amp; Send Invoice</button>
+          </form>
+        </div>
+
+        <div id="spotSuccessCard" class="card hidden" style="border:2px solid #059669; background:#ecfdf5;">
+          <h3 class="card-title" style="color:#065f46;">&#10004; Spot Invoice Ready!</h3>
+          <div id="spotSuccessInfo" style="font-size:13px; color:#065f46; margin-bottom:10px;"></div>
+          <div style="display:flex; flex-direction:column; gap:8px;">
+            <a id="spotWaLink" href="#" target="_blank" class="btn btn-success">&#128172; Send Invoice on WhatsApp</a>
+            <a id="spotSmsLink" href="#" class="btn btn-outline">&#128242; Send via Company SIM SMS</a>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 3: MY EXPENSE HISTORY -->
+      <section id="tabHistory" class="page-pad hidden">
+        <div class="summary-strip">
+          <div class="stat-box"><div class="lbl">Pending</div><div class="val" style="color:#d97706;" id="sumPending">&#8377;0</div></div>
+          <div class="stat-box"><div class="lbl">Approved</div><div class="val" style="color:#2563eb;" id="sumApproved">&#8377;0</div></div>
+          <div class="stat-box"><div class="lbl">Paid</div><div class="val" style="color:#059669;" id="sumPaid">&#8377;0</div></div>
+        </div>
+        <div id="expenseList"></div>
+      </section>
+
+      <!-- TAB 4: PROFILE, ATTENDANCE & INCENTIVES -->
+      <section id="tabProfile" class="page-pad hidden">
+        <div class="card">
+          <h3 class="card-title">&#128100; Executive Profile &amp; Attendance</h3>
+          <div id="profileInfo" style="font-size:13.5px; line-height:1.85;"></div>
+          <button type="button" class="btn btn-primary" style="margin-top:12px;" onclick="punchCheckOut()">Punch Check-Out (End Day)</button>
+        </div>
+        <div class="card">
+          <h3 class="card-title">&#128181; Recent Advances from Accounts/Office</h3>
+          <div id="advancesList" style="font-size:13px; color:#475569;"></div>
+        </div>
+        <div class="card">
+          <button type="button" class="btn btn-outline" style="margin-bottom:8px;" onclick="syncAndLoad()">&#8635; Sync Now</button>
+          <button type="button" class="btn" style="background:#fef2f2; color:#dc2626; border:1px solid #fecaca;" onclick="logoutEmployee()">Logout</button>
+        </div>
+      </section>
+
+      <!-- Bottom Nav -->
+      <nav class="bottom-nav">
+        <button class="nav-btn active" data-tab="tabAdd" onclick="switchTab('tabAdd', this)">
+          <span class="ico">&#10133;</span><span>Expense</span>
+        </button>
+        <button class="nav-btn" data-tab="tabSpotBill" onclick="switchTab('tabSpotBill', this)">
+          <span class="ico">&#129534;</span><span>Spot Bill</span>
+        </button>
+        <button class="nav-btn" data-tab="tabHistory" onclick="switchTab('tabHistory', this)">
+          <span class="ico">&#128203;</span><span>History</span>
+        </button>
+        <button class="nav-btn" data-tab="tabProfile" onclick="switchTab('tabProfile', this)">
+          <span class="ico">&#128100;</span><span>Profile</span>
+        </button>
+      </nav>
+    </main>
+  </div>
+
+  <script src="./firebase-config.js"></script>
+  <script src="./app.js"></script>
+</body>
+</html>

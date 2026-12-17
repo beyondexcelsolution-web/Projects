@@ -1,0 +1,2194 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Prajamach Global Solution — Multi-Branch ERP</title>
+  <style>
+    /* Prajamach Global Solution — Clean Royal Blue Light Theme Only */
+    :root {
+      --bg-page: #f4f7fb;
+      --bg-surface: #ffffff;
+      --bg-subtle: #f8fafc;
+      --bg-hover: #eff6ff;
+      --border: #e2e8f0;
+      --border-strong: #cbd5e1;
+      --text-main: #1e293b;
+      --text-muted: #64748b;
+      --text-light: #94a3b8;
+      --primary: #2563eb;
+      --primary-dark: #1d4ed8;
+      --primary-soft: #eff6ff;
+      --primary-border: #bfdbfe;
+      --success: #059669;
+      --success-soft: #ecfdf5;
+      --warning: #d97706;
+      --warning-soft: #fffbeb;
+      --danger: #dc2626;
+      --danger-soft: #fef2f2;
+      --info: #0284c7;
+      --info-soft: #f0f9ff;
+      --sidebar-w: 256px;
+      --radius: 12px;
+      --radius-sm: 8px;
+    }
+
+    *, *::before, *::after { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: 'Segoe UI', -apple-system, BlinkMacSystemFont, Roboto, Arial, sans-serif;
+      background: var(--bg-page);
+      color: var(--text-main);
+      font-size: 14px;
+      line-height: 1.5;
+    }
+
+    .app-shell { display: flex; min-height: 100vh; }
+
+    .sidebar {
+      width: var(--sidebar-w);
+      background: var(--bg-surface);
+      border-right: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      position: fixed;
+      top: 0;
+      bottom: 0;
+      left: 0;
+      overflow-y: auto;
+      z-index: 40;
+    }
+    .brand-box {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 16px 18px;
+      border-bottom: 1px solid var(--border);
+    }
+    .brand-logo {
+      width: 36px;
+      height: 36px;
+      border-radius: 10px;
+      background: linear-gradient(135deg, #2563eb, #1d4ed8);
+      color: #ffffff;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: 800;
+      font-size: 19px;
+      flex-shrink: 0;
+    }
+    .brand-title { font-weight: 700; font-size: 14.5px; color: var(--primary-dark); line-height: 1.2; }
+    .brand-sub { font-size: 11px; color: var(--text-muted); }
+
+    .nav-group { padding: 10px 10px 4px; }
+    .nav-label {
+      font-size: 10.5px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--text-light);
+      padding: 0 10px 4px;
+    }
+    .nav-item {
+      width: 100%;
+      background: transparent;
+      border: 1px solid transparent;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 7.5px 11px;
+      border-radius: var(--radius-sm);
+      color: var(--text-main);
+      font-size: 13.5px;
+      font-weight: 500;
+      cursor: pointer;
+      margin-bottom: 2px;
+      text-align: left;
+      font-family: inherit;
+    }
+    .nav-item:hover { background: var(--bg-hover); color: var(--primary-dark); }
+    .nav-item.active {
+      background: var(--primary-soft);
+      color: var(--primary-dark);
+      border-color: var(--primary-border);
+      font-weight: 600;
+    }
+    .nav-count {
+      background: var(--warning);
+      color: #fff;
+      font-size: 11px;
+      font-weight: 700;
+      padding: 1px 7px;
+      border-radius: 999px;
+    }
+
+    .main-wrap { margin-left: var(--sidebar-w); flex: 1; display: flex; flex-direction: column; min-width: 0; }
+    .topbar {
+      background: var(--bg-surface);
+      border-bottom: 1px solid var(--border);
+      padding: 12px 22px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+      position: sticky;
+      top: 0;
+      z-index: 30;
+    }
+    .page-title { margin: 0; font-size: 18px; font-weight: 700; }
+    .topbar-right { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+    .role-select {
+      padding: 6px 10px;
+      border: 1px solid var(--primary-border);
+      border-radius: var(--radius-sm);
+      background: var(--primary-soft);
+      color: var(--primary-dark);
+      font-weight: 600;
+      font-size: 13px;
+      cursor: pointer;
+      width: auto;
+    }
+    .content { padding: 20px 22px 44px; max-width: 1440px; width: 100%; }
+
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+      gap: 14px;
+      margin-bottom: 18px;
+    }
+    .kpi-card {
+      background: var(--bg-surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 15px 17px;
+      border-top: 3px solid var(--primary);
+      box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
+    }
+    .kpi-card.green { border-top-color: var(--success); }
+    .kpi-card.amber { border-top-color: var(--warning); }
+    .kpi-card.sky   { border-top-color: var(--info); }
+    .kpi-card.rose  { border-top-color: var(--danger); }
+    .kpi-label { font-size: 11.5px; font-weight: 700; text-transform: uppercase; color: var(--text-muted); }
+    .kpi-value { font-size: 22px; font-weight: 700; margin: 5px 0 2px; color: var(--text-main); }
+    .kpi-sub { font-size: 12px; color: var(--text-muted); }
+
+    .card {
+      background: var(--bg-surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      margin-bottom: 16px;
+      box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
+    }
+    .card-header {
+      padding: 13px 16px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .card-title { margin: 0; font-size: 15px; font-weight: 700; }
+    .card-body { padding: 16px; }
+    .grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+    .grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+
+    .table-wrap { width: 100%; overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+    th {
+      text-align: left;
+      background: var(--bg-subtle);
+      color: var(--text-muted);
+      font-size: 11.5px;
+      font-weight: 700;
+      text-transform: uppercase;
+      padding: 9px 11px;
+      border-bottom: 1px solid var(--border);
+      white-space: nowrap;
+    }
+    td { padding: 9px 11px; border-bottom: 1px solid var(--border); vertical-align: middle; }
+    tbody tr:hover { background: #f8fbff; }
+    .num { text-align: right; font-variant-numeric: tabular-nums; }
+
+    .badge {
+      display: inline-block;
+      padding: 2px 9px;
+      border-radius: 999px;
+      font-size: 11.5px;
+      font-weight: 600;
+      white-space: nowrap;
+    }
+    .badge-primary { background: var(--primary-soft); color: var(--primary-dark); border: 1px solid var(--primary-border); }
+    .badge-success { background: var(--success-soft); color: var(--success); border: 1px solid #a7f3d0; }
+    .badge-warning { background: var(--warning-soft); color: var(--warning); border: 1px solid #fde68a; }
+    .badge-danger  { background: var(--danger-soft);  color: var(--danger);  border: 1px solid #fecaca; }
+    .badge-info    { background: var(--info-soft);    color: var(--info);    border: 1px solid #bae6fd; }
+    .badge-muted   { background: #f1f5f9; color: #475569; border: 1px solid #e2e8f0; }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 5px;
+      padding: 7px 13px;
+      border-radius: var(--radius-sm);
+      font-size: 13px;
+      font-weight: 600;
+      border: 1px solid transparent;
+      cursor: pointer;
+      font-family: inherit;
+      text-decoration: none;
+    }
+    .btn-sm { padding: 4px 10px; font-size: 12px; }
+    .btn-primary { background: var(--primary); color: #fff; }
+    .btn-success { background: var(--success); color: #fff; }
+    .btn-danger  { background: var(--danger);  color: #fff; }
+    .btn-warning { background: var(--warning); color: #fff; }
+    .btn-outline { background: #fff; color: var(--text-main); border-color: var(--border-strong); }
+    .btn-soft    { background: var(--primary-soft); color: var(--primary-dark); border-color: var(--primary-border); }
+
+    .form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; }
+    .form-group { display: flex; flex-direction: column; gap: 4px; }
+    .form-group label { font-size: 12px; font-weight: 600; color: var(--text-muted); }
+    input, select, textarea {
+      padding: 8px 10px;
+      border: 1px solid var(--border-strong);
+      border-radius: var(--radius-sm);
+      background: #ffffff;
+      color: var(--text-main);
+      font-size: 13.5px;
+      font-family: inherit;
+      width: 100%;
+    }
+    input:focus, select:focus, textarea:focus {
+      outline: none;
+      border-color: var(--primary);
+      box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12);
+    }
+    .filter-bar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      align-items: flex-end;
+      background: var(--bg-subtle);
+      padding: 12px 14px;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--border);
+      margin-bottom: 14px;
+    }
+    .filter-bar .form-group { min-width: 140px; flex: 1; max-width: 210px; }
+
+    /* Clean Standalone Mobile App Mode */
+    .pwa-fullscreen {
+      min-height: 100vh;
+      background: var(--bg-page);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 16px 14px 36px;
+    }
+    .pwa-top-switch {
+      width: 100%;
+      max-width: 420px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 12px;
+      gap: 8px;
+    }
+    .phone-app {
+      width: 100%;
+      max-width: 420px;
+      background: #f4f7fb;
+      border: 1px solid var(--border-strong);
+      border-radius: 22px;
+      overflow: hidden;
+      box-shadow: 0 12px 34px rgba(37, 99, 235, 0.10);
+      display: flex;
+      flex-direction: column;
+      min-height: 650px;
+    }
+    .phone-header {
+      background: linear-gradient(135deg, #2563eb, #1d4ed8);
+      color: #ffffff;
+      padding: 15px 18px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .phone-body { padding: 13px; flex: 1; overflow-y: auto; }
+    .phone-nav {
+      background: #ffffff;
+      border-top: 1px solid var(--border);
+      display: flex;
+      justify-content: space-around;
+      padding: 7px 4px;
+    }
+    .phone-nav button {
+      background: transparent;
+      border: none;
+      font-size: 11.5px;
+      font-weight: 600;
+      color: var(--text-muted);
+      cursor: pointer;
+      padding: 5px 10px;
+      border-radius: 8px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 2px;
+    }
+    .phone-nav button.active { background: var(--primary-soft); color: var(--primary-dark); }
+
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(15, 23, 42, 0.35);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      z-index: 120;
+      padding: 16px;
+    }
+    .modal-backdrop.open { display: flex; }
+    .modal-box {
+      background: #ffffff;
+      border-radius: 14px;
+      max-width: 720px;
+      width: 100%;
+      max-height: 90vh;
+      overflow-y: auto;
+      border: 1px solid var(--border);
+      box-shadow: 0 20px 50px rgba(15, 23, 42, 0.18);
+    }
+    .modal-header { padding: 14px 18px; border-bottom: 1px solid var(--border); display: flex; justify-content: space-between; align-items: center; }
+    .modal-body { padding: 18px; }
+    .modal-footer { padding: 12px 18px; border-top: 1px solid var(--border); display: flex; justify-content: flex-end; gap: 8px; }
+
+    .toast {
+      position: fixed;
+      bottom: 22px;
+      right: 22px;
+      background: #1e40af;
+      color: #ffffff;
+      padding: 10px 18px;
+      border-radius: 10px;
+      font-size: 13px;
+      font-weight: 600;
+      box-shadow: 0 10px 26px rgba(30, 64, 175, 0.25);
+      display: none;
+      z-index: 200;
+    }
+    .toast.show { display: block; }
+    .hidden { display: none !important; }
+
+    /* Branch-Wise Login Screen */
+    .login-screen {
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: linear-gradient(135deg, #eff6ff 0%, #f8fafc 50%, #e0f2fe 100%);
+      padding: 20px;
+    }
+    .login-card {
+      width: 100%;
+      max-width: 460px;
+      background: #ffffff;
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 28px;
+      box-shadow: 0 12px 32px rgba(37, 99, 235, 0.10);
+    }
+    .login-tabs { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-bottom:16px; background:var(--bg-subtle); padding:4px; border-radius:10px; border:1px solid var(--border); }
+    .login-tab { padding:8px 10px; border-radius:8px; border:none; background:transparent; font-weight:600; font-size:13px; color:var(--text-muted); cursor:pointer; font-family:inherit; }
+    .login-tab.active { background:var(--primary); color:#ffffff; }
+    .quick-chip { padding:4px 9px; border-radius:999px; border:1px solid var(--primary-border); background:var(--primary-soft); color:var(--primary-dark); font-size:11.5px; font-weight:600; cursor:pointer; font-family:inherit; }
+    .quick-chip:hover { background:var(--primary); color:#fff; }
+
+    @media print {
+      .sidebar, .topbar, .no-print { display: none !important; }
+      .main-wrap { margin-left: 0 !important; }
+      .content { padding: 0 !important; }
+    }
+    @media (max-width: 960px) {
+      .sidebar { position: static; width: 100%; border-right: none; border-bottom: 1px solid var(--border); }
+      .app-shell { flex-direction: column; }
+      .main-wrap { margin-left: 0; }
+      .grid-2, .grid-3 { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+
+  <!-- BRANCH-WISE & SUPER ADMIN LOGIN SCREEN -->
+  <div id="loginShell" class="login-screen">
+    <div class="login-card">
+      <div style="text-align:center; margin-bottom:18px;">
+        <div class="brand-logo" style="margin:0 auto 10px; width:52px; height:52px; font-size:26px;">P</div>
+        <h2 style="margin:0; font-size:21px; color:var(--primary-dark);">Prajamach Global Solution</h2>
+        <p style="margin:4px 0 0; font-size:13px; color:var(--text-muted);">Multi-Branch ERP &amp; Field Expense Portal</p>
+      </div>
+
+      <div class="login-tabs">
+        <button type="button" class="login-tab active" id="dTabBranch" onclick="setDemoLoginMode('branch')">&#127970; Branch Manager Login</button>
+        <button type="button" class="login-tab" id="dTabSuper" onclick="setDemoLoginMode('super')">&#128272; Super Admin Center</button>
+      </div>
+
+      <form onsubmit="handleDemoLogin(event)" style="display:flex; flex-direction:column; gap:13px;">
+        <div class="form-group" id="dBrGroup">
+          <label>Select Your Branch *</label>
+          <select id="dLoginBranch"></select>
+        </div>
+        <div class="form-group">
+          <label id="dUserLbl">Branch Manager Username</label>
+          <input type="text" id="dLoginUser" value="branch1" required>
+        </div>
+        <div class="form-group">
+          <label>Password</label>
+          <input type="password" id="dLoginPass" value="branch123" required>
+        </div>
+        <button type="submit" class="btn btn-primary" style="width:100%; padding:10px;" id="dLoginBtn">Sign In to Branch ERP</button>
+      </form>
+
+      <div style="margin-top:16px; padding:12px; background:var(--bg-subtle); border:1px solid var(--border); border-radius:8px; font-size:12px; color:var(--text-muted);">
+        <div style="font-weight:700; color:var(--text-main); margin-bottom:7px;">Branch-Wise Logins (Click to fill):</div>
+        <div id="dQuickChips" style="display:flex; flex-wrap:wrap; gap:6px;"></div>
+      </div>
+
+      <div style="margin-top:12px;">
+        <button type="button" class="btn btn-soft btn-sm" style="width:100%; padding:8px;" onclick="openMobileApp()">&#128241; Sales / Field Staff? Open Employee Mobile App</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ADMIN ERP PORTAL -->
+  <div id="erpShell" class="app-shell hidden">
+    <aside class="sidebar">
+      <div class="brand-box">
+        <div class="brand-logo">P</div>
+        <div>
+          <div class="brand-title">Prajamach Global Solution</div>
+          <div class="brand-sub">Puja Samagri &middot; 3-Branch ERP</div>
+        </div>
+      </div>
+
+      <div class="nav-group">
+        <div class="nav-label">Overview</div>
+        <button class="nav-item active" data-sec="dashboard" onclick="openSection('dashboard')"><span>&#128202; Dashboard</span></button>
+      </div>
+
+      <div class="nav-group">
+        <div class="nav-label">Field Expenses &amp; Wallet</div>
+        <button class="nav-item" data-sec="expenses" onclick="openSection('expenses')">
+          <span>&#128179; Expense Tracker</span>
+          <span class="nav-count" id="navPendingBadge">0</span>
+        </button>
+        <button class="nav-item" data-sec="advances" onclick="openSection('advances')"><span>&#128181; Office Advances &amp; Balance</span></button>
+        <button class="nav-item" onclick="openMobileApp()"><span>&#128241; Open Employee App</span></button>
+      </div>
+
+      <div class="nav-group">
+        <div class="nav-label">HR, Live Map &amp; Payroll</div>
+        <button class="nav-item" data-sec="live_map" onclick="openSection('live_map')"><span>&#128506; Live Sales Map</span></button>
+        <button class="nav-item" data-sec="attendance" onclick="openSection('attendance')"><span>&#128205; GPS Attendance</span></button>
+        <button class="nav-item" data-sec="payroll" onclick="openSection('payroll')"><span>&#128176; Salary &amp; Incentive Slips</span></button>
+      </div>
+
+      <div class="nav-group">
+        <div class="nav-label">Inventory &amp; Billing</div>
+        <button class="nav-item" data-sec="stock" onclick="openSection('stock')"><span>&#128230; Inventory Stock</span></button>
+        <button class="nav-item" data-sec="movements" onclick="openSection('movements')"><span>&#8644; Stock-In / Stock-Out</span></button>
+        <button class="nav-item" data-sec="purchases" onclick="openSection('purchases')"><span>&#128722; Purchase &amp; Bills</span></button>
+        <button class="nav-item" data-sec="sales" onclick="openSection('sales')"><span>&#129534; Sales &amp; Sale Bills</span></button>
+      </div>
+
+      <div class="nav-group">
+        <div class="nav-label">Masters</div>
+        <button class="nav-item" data-sec="products" onclick="openSection('products')"><span>&#127991; Products</span></button>
+        <button class="nav-item" data-sec="customers" onclick="openSection('customers')"><span>&#128101; Customers</span></button>
+        <button class="nav-item" data-sec="vendors" onclick="openSection('vendors')"><span>&#127981; Suppliers / Vendors</span></button>
+        <button class="nav-item" data-sec="employees" onclick="openSection('employees')"><span>&#128188; All Staff &amp; Employees</span></button>
+        <button class="nav-item" data-sec="categories" onclick="openSection('categories')"><span>&#128194; Categories &amp; Units</span></button>
+        <button class="nav-item" data-sec="branches" id="navBranches" onclick="openSection('branches')"><span>&#127970; Branches &amp; Admins</span></button>
+      </div>
+
+      <div class="nav-group" style="margin-top:auto; border-top:1px solid var(--border); padding-top:10px;">
+        <button class="nav-item" style="color:var(--danger); font-weight:600;" onclick="logoutErp()"><span>&#10162; Logout (<span id="navUserBadge"></span>)</span></button>
+      </div>
+    </aside>
+
+    <div class="main-wrap">
+      <header class="topbar">
+        <h1 class="page-title" id="topPageTitle">Dashboard Overview</h1>
+        <div class="topbar-right">
+          <select class="role-select hidden" id="superBranchFilter" onchange="state.branchFilter=this.value; state.expFilterEmp=''; render();"></select>
+          <span class="badge badge-primary hidden" id="branchLockedPill" style="font-size:12.5px; padding:5px 12px;"></span>
+          <button class="btn btn-sm btn-soft" onclick="showToast('Firebase 2-Way Sync complete!')">&#8635; Sync Firebase <span class="badge badge-success" style="margin-left:3px;">Synced</span></button>
+          <button class="btn btn-sm btn-primary" onclick="openMobileApp()">&#128241; Employee App</button>
+          <button class="btn btn-sm btn-outline" style="color:var(--danger);" onclick="logoutErp()">Logout</button>
+        </div>
+      </header>
+      <main class="content" id="mainContent"></main>
+    </div>
+  </div>
+
+  <!-- STANDALONE EMPLOYEE MOBILE APP -->
+  <div id="pwaShell" class="pwa-fullscreen hidden">
+    <div class="pwa-top-switch">
+      <button class="btn btn-sm btn-outline" onclick="closeMobileApp()">&larr; Back to Branch ERP</button>
+      <select id="pwaQuickEmp" style="width:auto; padding:5px 8px; font-size:12.5px;" onchange="switchPwaEmployee(this.value)"></select>
+    </div>
+    <div class="phone-app" id="phoneAppContainer"></div>
+  </div>
+
+  <!-- Modal -->
+  <div class="modal-backdrop" id="demoModal">
+    <div class="modal-box">
+      <div class="modal-header">
+        <h3 class="card-title" id="modalTitle">Preview</h3>
+        <button class="btn btn-sm btn-outline" onclick="closeDemoModal()">&times;</button>
+      </div>
+      <div class="modal-body" id="modalBody"></div>
+      <div class="modal-footer" id="modalFooter">
+        <button class="btn btn-sm btn-outline" onclick="closeDemoModal()">Close</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast"></div>
+
+<script>
+const state = {
+  loggedIn: false,
+  loginMode: "branch",
+  loggedUsername: "",
+  loggedFullName: "",
+  role: "branch_admin",
+  branchFilter: "BR01",
+  section: "dashboard",
+  expFilterEmp: "",
+  expFilterSource: "",
+  expFilterStatus: "",
+  staffTypeFilter: "",
+  liveSelectedCode: "PGS-BR01-SLS-001",
+  stockSearch: "",
+  stockLowOnly: false,
+  payMonth: "2026-12",
+
+  // Employee Mobile App state
+  pwaLoggedIn: false,
+  pwaGpsActive: false,
+  pwaGpsLat: null,
+  pwaGpsLng: null,
+  pwaGpsLabel: "",
+  pwaTab: "add",
+  pwaEmpCode: "PGS-BR01-SLS-001",
+  pwaPhotoData: "",
+  pwaLastSpotBill: null,
+
+  staffTypes: {
+    "Field Sales Executive": "SLS",
+    "Delivery / Dispatch Staff": "DLV",
+    "Godown / Warehouse Staff": "GDN",
+    "Accounts / Billing Staff": "ACC",
+    "Office / Admin Staff": "OFC",
+    "Branch Manager / Supervisor": "MGR",
+    "Driver / Loader": "DRV"
+  },
+
+  branches: [
+    { code: "BR01", name: "Branch 1 - Mumbai Head Office", city: "Mumbai", address: "Kalbadevi Puja Market", phone: "9800000001", gstin: "27AABCP9011A1Z1", admin: "branch1", adminPass: "branch123" },
+    { code: "BR02", name: "Branch 2 - Pune Hub", city: "Pune", address: "Ravivar Peth Samagri Market", phone: "9800000002", gstin: "27AABCP9011A1Z2", admin: "branch2", adminPass: "branch123" },
+    { code: "BR03", name: "Branch 3 - Nashik Hub", city: "Nashik", address: "Panchavati Temple Road", phone: "9800000003", gstin: "27AABCP9011A1Z3", admin: "branch3", adminPass: "branch123" }
+  ],
+
+  productCategories: ["Agarbatti & Dhoop", "Camphor & Diya Essentials", "Kumkum, Haldi & Tilak", "Brass & Copper Puja Ware", "Puja Samagri Kits", "Mala, Vastra & Threads"],
+  units: ["PKT", "BOX", "PCS", "KG", "LTR", "DOZ", "KIT"],
+  expenseCategories: ["Travel / Market Route", "Fuel / Petrol", "Food & Meals", "Hotel & Lodging", "Shopkeeper Samples / Promo", "Tempo / Local Delivery", "Branch Office & Utilities", "Miscellaneous"],
+
+  employees: [
+    { code: "PGS-BR01-SLS-001", name: "Rahul Sharma", staffType: "Field Sales Executive", branch: "BR01", phone: "919811000001", sim: "919800000101", designation: "Sr. Field Sales Executive", salary: 22000, incPct: 2.5, budget: 15000, pass: "emp123", lat: 19.0178, lng: 72.8478, loc: "Dadar West, Mumbai", seen: "Just now" },
+    { code: "PGS-BR01-DLV-001", name: "Neha Kulkarni", staffType: "Delivery / Dispatch Staff", branch: "BR01", phone: "919811000002", sim: "919800000102", designation: "Delivery Supervisor", salary: 16500, incPct: 0, budget: 10000, pass: "emp123", lat: null, lng: null, loc: "", seen: "" },
+    { code: "PGS-BR01-ACC-001", name: "Rohan Mehta", staffType: "Accounts / Billing Staff", branch: "BR01", phone: "919811000007", sim: "919800000103", designation: "Accounts Executive", salary: 21000, incPct: 0, budget: 5000, pass: "emp123", lat: null, lng: null, loc: "", seen: "" },
+    { code: "PGS-BR02-SLS-001", name: "Amit Verma", staffType: "Field Sales Executive", branch: "BR02", phone: "919811000003", sim: "919800000201", designation: "Field Sales Officer", salary: 20000, incPct: 2.5, budget: 15000, pass: "emp123", lat: 18.5196, lng: 73.8553, loc: "Ravivar Peth, Pune", seen: "3 mins ago" },
+    { code: "PGS-BR02-GDN-001", name: "Vikram Joshi", staffType: "Godown / Warehouse Staff", branch: "BR02", phone: "919811000004", sim: "919800000202", designation: "Godown Keeper", salary: 15500, incPct: 0, budget: 6000, pass: "emp123", lat: null, lng: null, loc: "", seen: "" },
+    { code: "PGS-BR03-SLS-001", name: "Suresh Patil", staffType: "Field Sales Executive", branch: "BR03", phone: "919811000005", sim: "919800000301", designation: "Territory Sales Executive", salary: 19000, incPct: 2.0, budget: 15000, pass: "emp123", lat: 20.0063, lng: 73.7909, loc: "Panchavati, Nashik", seen: "8 mins ago" },
+    { code: "PGS-BR03-DRV-001", name: "Mahesh Shinde", staffType: "Driver / Loader", branch: "BR03", phone: "919811000006", sim: "919800000302", designation: "Tempo Driver", salary: 15000, incPct: 0, budget: 8000, pass: "emp123", lat: null, lng: null, loc: "", seen: "" }
+  ],
+
+  locationLogs: [
+    { empCode: "PGS-BR01-SLS-001", time: "09:18:00", event: "LOGIN_GPS", lat: 19.0178, lng: 72.8478, loc: "Dadar West, Mumbai", ref: "CHECK-IN" },
+    { empCode: "PGS-BR01-SLS-001", time: "11:42:00", event: "EXPENSE_SUBMIT", lat: 19.0178, lng: 72.8478, loc: "Dadar West, Mumbai", ref: "EXP-BR01-0001" },
+    { empCode: "PGS-BR01-DLV-001", time: "09:32:00", event: "LOGIN_GPS", lat: 18.9497, lng: 72.8305, loc: "Kalbadevi Market, Mumbai", ref: "CHECK-IN" },
+    { empCode: "PGS-BR02-SLS-001", time: "09:25:00", event: "LOGIN_GPS", lat: 18.5196, lng: 73.8553, loc: "Ravivar Peth, Pune", ref: "CHECK-IN" },
+    { empCode: "PGS-BR03-SLS-001", time: "09:40:00", event: "LOGIN_GPS", lat: 20.0063, lng: 73.7909, loc: "Panchavati, Nashik", ref: "CHECK-IN" }
+  ],
+
+  products: [
+    { sku: "PGS-BT05", name: "Pure Cotton Diya Batti (Round Wicks 500 Pcs)", category: "Camphor & Diya Essentials", unit: "PKT", hsn: "5908", buy: 65, sell: 100, gst: 5, reorder: 25, stock: { BR01: 110, BR02: 52, BR03: 18 } },
+    { sku: "PGS-AG01", name: "Sandalwood Premium Agarbatti (12 Pkt Box)", category: "Agarbatti & Dhoop", unit: "BOX", hsn: "3307", buy: 240, sell: 340, gst: 5, reorder: 15, stock: { BR01: 85, BR02: 42, BR03: 12 } },
+    { sku: "PGS-DH02", name: "Loban Sambrani Dhoop Cups (24 Cups Box)", category: "Agarbatti & Dhoop", unit: "BOX", hsn: "3307", buy: 145, sell: 220, gst: 5, reorder: 20, stock: { BR01: 64, BR02: 14, BR03: 38 } },
+    { sku: "PGS-KP03", name: "Pure Bhimseni Camphor / Kapoor (500g Jar)", category: "Camphor & Diya Essentials", unit: "PCS", hsn: "2914", buy: 460, sell: 650, gst: 18, reorder: 12, stock: { BR01: 9, BR02: 28, BR03: 19 } },
+    { sku: "PGS-KK04", name: "Shuddh Haldi, Kumkum & Chandan Pack", category: "Kumkum, Haldi & Tilak", unit: "PKT", hsn: "3304", buy: 55, sell: 90, gst: 5, reorder: 30, stock: { BR01: 140, BR02: 95, BR03: 60 } },
+    { sku: "PGS-BR06", name: "Brass Designer Puja Thali Set (7-Piece)", category: "Brass & Copper Puja Ware", unit: "PCS", hsn: "8306", buy: 520, sell: 780, gst: 12, reorder: 10, stock: { BR01: 24, BR02: 16, BR03: 8 } },
+    { sku: "PGS-OL07", name: "Panchdeep Puja Til Oil (1 Ltr Bottle)", category: "Camphor & Diya Essentials", unit: "LTR", hsn: "1515", buy: 165, sell: 230, gst: 5, reorder: 20, stock: { BR01: 54, BR02: 36, BR03: 29 } },
+    { sku: "PGS-KT08", name: "Sampoorna Satyanarayan Puja Samagri Kit", category: "Puja Samagri Kits", unit: "KIT", hsn: "3307", buy: 290, sell: 450, gst: 5, reorder: 15, stock: { BR01: 32, BR02: 11, BR03: 24 } }
+  ],
+
+  customers: [
+    { id: "c1", name: "Shree Ganesh Puja Bhandar", branch: "BR01", phone: "9820112233", city: "Mumbai", address: "Dadar West, Puja Market", gstin: "27AAACG1122F1Z5" },
+    { id: "c2", name: "Mahalaxmi Temple Trust Store", branch: "BR01", phone: "9820445566", city: "Mumbai", address: "Bhulabhai Desai Road", gstin: "27AABCM3344G1Z8" },
+    { id: "c3", name: "Mangal Murti Spiritual Mart", branch: "BR02", phone: "9822334455", city: "Pune", address: "Tulshibaug Market", gstin: "27AAACM5566H1Z2" },
+    { id: "c4", name: "Om Sai Religious Emporium", branch: "BR03", phone: "9823445566", city: "Nashik", address: "Panchavati Karanja", gstin: "27AAACO7788K1Z4" }
+  ],
+
+  vendors: [
+    { id: "v1", name: "Mysore Sugandh Agarbatti Mills", branch: "BR01", phone: "9819001122", city: "Mumbai", address: "Masjid Bunder Wholesale", gstin: "27AAACM8899K1Z1" },
+    { id: "v2", name: "Kashi Brass & Puja Craft", branch: "BR02", phone: "9822003344", city: "Pune", address: "Market Yard Phase 1", gstin: "27AABCK7766M1Z3" },
+    { id: "v3", name: "Bhimseni Pure Camphor Works", branch: "BR03", phone: "9823005566", city: "Nashik", address: "Satpur Wholesale Hub", gstin: "27AAACB6655N1Z8" }
+  ],
+
+  advances: [
+    { no: "ADV-BR01-0001", date: "2026-12-10", branch: "BR01", empCode: "PGS-BR01-SLS-001", empName: "Rahul Sharma", amount: 5000, mode: "UPI", ref: "UTR880112", remarks: "Weekly tour advance from Accounts" },
+    { no: "ADV-BR01-0002", date: "2026-12-10", branch: "BR01", empCode: "PGS-BR01-DLV-001", empName: "Neha Kulkarni", amount: 3000, mode: "Cash", ref: "CASH-01", remarks: "Local delivery fuel imprest" },
+    { no: "ADV-BR02-0001", date: "2026-12-10", branch: "BR02", empCode: "PGS-BR02-SLS-001", empName: "Amit Verma", amount: 4500, mode: "UPI", ref: "UTR880215", remarks: "Pune & Alandi dealer route" },
+    { no: "ADV-BR03-0001", date: "2026-12-10", branch: "BR03", empCode: "PGS-BR03-SLS-001", empName: "Suresh Patil", amount: 5000, mode: "Bank Transfer", ref: "NEFT4410", remarks: "Nashik-Trimbak tour advance" }
+  ],
+
+  attendance: [
+    { date: "2026-12-16", branch: "BR01", empCode: "PGS-BR01-SLS-001", empName: "Rahul Sharma", checkIn: "09:18:00", lat: 19.0178, lng: 72.8478, loc: "Dadar West, Mumbai", checkOut: "", status: "Present" },
+    { date: "2026-12-16", branch: "BR01", empCode: "PGS-BR01-DLV-001", empName: "Neha Kulkarni", checkIn: "09:32:00", lat: 18.9497, lng: 72.8305, loc: "Kalbadevi, Mumbai", checkOut: "", status: "Present" },
+    { date: "2026-12-16", branch: "BR02", empCode: "PGS-BR02-SLS-001", empName: "Amit Verma", checkIn: "09:25:00", lat: 18.5196, lng: 73.8553, loc: "Ravivar Peth, Pune", checkOut: "", status: "Present" },
+    { date: "2026-12-16", branch: "BR03", empCode: "PGS-BR03-SLS-001", empName: "Suresh Patil", checkIn: "09:40:00", lat: 20.0063, lng: 73.7909, loc: "Panchavati, Nashik", checkOut: "", status: "Present" }
+  ],
+
+  payslips: {},
+
+  movements: [
+    { date: "2026-12-16", branch: "BR01", sku: "PGS-AG01", product: "Sandalwood Premium Agarbatti (12 Pkt Box)", type: "IN", qty: 50, rate: 240, source: "PURCHASE", ref: "PUR-BR01-0001", notes: "Purchase Bill PUR-BR01-0001" },
+    { date: "2026-12-16", branch: "BR01", sku: "PGS-BT05", product: "Pure Cotton Diya Batti (Round Wicks 500 Pcs)", type: "OUT", qty: 10, rate: 100, source: "FIELD_SPOT_SALE", ref: "SAL-BR01-0001", notes: "Spot Sale to Shree Ganesh Puja Bhandar" },
+    { date: "2026-12-15", branch: "BR02", sku: "PGS-BR06", product: "Brass Designer Puja Thali Set (7-Piece)", type: "IN", qty: 25, rate: 520, source: "PURCHASE", ref: "PUR-BR02-0001", notes: "Purchase Bill PUR-BR02-0001" }
+  ],
+
+  purchases: [
+    { billNo: "PUR-BR01-0001", date: "2026-12-16", branch: "BR01", vendor: "Mysore Sugandh Agarbatti Mills", subtotal: 12000, tax: 600, total: 12600, paid: 12600, status: "Paid", mode: "NEFT", items: [{ name: "Sandalwood Premium Agarbatti (12 Pkt Box)", hsn: "3307", unit: "BOX", qty: 50, rate: 240, gst: 5 }] },
+    { billNo: "PUR-BR02-0001", date: "2026-12-15", branch: "BR02", vendor: "Kashi Brass & Puja Craft", subtotal: 13000, tax: 1560, total: 14560, paid: 10000, status: "Partial", mode: "UPI", items: [{ name: "Brass Designer Puja Thali Set (7-Piece)", hsn: "8306", unit: "PCS", qty: 25, rate: 520, gst: 12 }] },
+    { billNo: "PUR-BR03-0001", date: "2026-12-14", branch: "BR03", vendor: "Bhimseni Pure Camphor Works", subtotal: 9200, tax: 1656, total: 10856, paid: 0, status: "Pending", mode: "Credit", items: [{ name: "Pure Bhimseni Camphor / Kapoor (500g Jar)", hsn: "2914", unit: "PCS", qty: 20, rate: 460, gst: 18 }] }
+  ],
+
+  sales: [
+    { billNo: "SAL-BR01-0001", date: "2026-12-16", branch: "BR01", customer: "Shree Ganesh Puja Bhandar", custPhone: "9820112233", custAddr: "Dadar West, Puja Market", empCode: "PGS-BR01-SLS-001", emp: "Rahul Sharma", subtotal: 1000, tax: 50, total: 1050, paid: 1050, status: "Paid", mode: "UPI", source: "FIELD_SPOT", waStatus: "Sent via WhatsApp", items: [{ name: "Pure Cotton Diya Batti (Round Wicks 500 Pcs)", hsn: "5908", unit: "PKT", qty: 10, rate: 100, gst: 5 }] },
+    { billNo: "SAL-BR02-0001", date: "2026-12-15", branch: "BR02", customer: "Mangal Murti Spiritual Mart", custPhone: "9822334455", custAddr: "Tulshibaug Market, Pune", empCode: "PGS-BR02-SLS-001", emp: "Amit Verma", subtotal: 11700, tax: 1404, total: 13104, paid: 8000, status: "Partial", mode: "Bank Transfer", source: "BRANCH_OFFICE", waStatus: "Sent via API", items: [{ name: "Brass Designer Puja Thali Set (7-Piece)", hsn: "8306", unit: "PCS", qty: 15, rate: 780, gst: 12 }] },
+    { billNo: "SAL-BR03-0001", date: "2026-12-15", branch: "BR03", customer: "Om Sai Religious Emporium", custPhone: "9823445566", custAddr: "Panchavati Karanja, Nashik", empCode: "PGS-BR03-SLS-001", emp: "Suresh Patil", subtotal: 8100, tax: 405, total: 8505, paid: 8505, status: "Paid", mode: "Cash", source: "FIELD_SPOT", waStatus: "Sent via WhatsApp", items: [{ name: "Sampoorna Satyanarayan Puja Samagri Kit", hsn: "3307", unit: "KIT", qty: 18, rate: 450, gst: 5 }] }
+  ],
+
+  expenses: [
+    { id: "EXP-BR01-0001", date: "2026-12-16", branch: "BR01", empCode: "PGS-BR01-SLS-001", empName: "Rahul Sharma", category: "Fuel / Petrol", amount: 520, mode: "UPI", location: "Dadar West, Mumbai", lat: 19.0178, lng: 72.8478, desc: "Bike petrol for wholesale puja bhandar visits", source: "FIELD_PWA", status: "Pending", remarks: "", photo: "" },
+    { id: "EXP-BR01-0002", date: "2026-12-15", branch: "BR01", empCode: "PGS-BR01-DLV-001", empName: "Neha Kulkarni", category: "Food & Meals", amount: 280, mode: "Cash", location: "Kalbadevi Market, Mumbai", lat: 18.9497, lng: 72.8305, desc: "Field lunch during full-day temple dealer delivery", source: "FIELD_PWA", status: "Approved", remarks: "Bill verified", photo: "" },
+    { id: "EXP-BR02-0001", date: "2026-12-16", branch: "BR02", empCode: "PGS-BR02-SLS-001", empName: "Amit Verma", category: "Travel / Market Route", amount: 950, mode: "UPI", location: "Alandi Road, Pune", lat: 18.6770, lng: 73.8980, desc: "Outstation route travel to puja samagri dealers", source: "FIELD_PWA", status: "Pending", remarks: "", photo: "" },
+    { id: "EXP-BR03-0001", date: "2026-12-16", branch: "BR03", empCode: "PGS-BR03-SLS-001", empName: "Suresh Patil", category: "Hotel & Lodging", amount: 1450, mode: "Card", location: "Trimbakeshwar Road, Nashik", lat: 19.9322, lng: 73.5307, desc: "Overnight stay for festival puja kit dealers", source: "FIELD_PWA", status: "Pending", remarks: "", photo: "" }
+  ]
+};
+
+// Helpers
+function fmt(n) { return "&#8377;" + Number(n || 0).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
+function scopeList(arr) { return state.branchFilter ? arr.filter(x => x.branch === state.branchFilter) : arr; }
+function activeBranches() { return state.branchFilter ? [state.branchFilter] : state.branches.map(b => b.code); }
+function isSuperAdmin() { return state.role === "super_admin"; }
+function todayISO() { return new Date().toISOString().slice(0, 10); }
+function nowTime() { return new Date().toTimeString().slice(0, 8); }
+function showToast(msg) {
+  const t = document.getElementById("toast");
+  t.textContent = msg;
+  t.classList.add("show");
+  setTimeout(() => t.classList.remove("show"), 2600);
+}
+function statusBadge(st) {
+  const cls = { Pending: "badge-warning", Approved: "badge-info", Paid: "badge-success", Rejected: "badge-danger", Partial: "badge-warning", Present: "badge-success", "Half Day": "badge-warning", Absent: "badge-danger", Generated: "badge-info" }[st] || "badge-muted";
+  return `<span class="badge ${cls}">${st}</span>`;
+}
+function empWallet(empCode) {
+  const rec = state.advances.filter(a => a.empCode === empCode).reduce((s, x) => s + x.amount, 0);
+  const spent = state.expenses.filter(e => e.empCode === empCode && e.status !== "Rejected").reduce((s, x) => s + x.amount, 0);
+  return { rec, spent, bal: rec - spent };
+}
+function openDemoModal(title, bodyHtml, footerHtml) {
+  document.getElementById("modalTitle").innerHTML = title;
+  document.getElementById("modalBody").innerHTML = bodyHtml;
+  document.getElementById("modalFooter").innerHTML = footerHtml || `<button class="btn btn-sm btn-outline" onclick="closeDemoModal()">Close</button>`;
+  document.getElementById("demoModal").classList.add("open");
+}
+function closeDemoModal() { document.getElementById("demoModal").classList.remove("open"); }
+document.getElementById("demoModal").addEventListener("click", (e) => { if (e.target.id === "demoModal") closeDemoModal(); });
+
+function exportCSV(filename, headers, rows) {
+  const esc = v => `"${String(v ?? "").replace(/"/g, '""')}"`;
+  const csv = [headers.map(esc).join(","), ...rows.map(r => r.map(esc).join(","))].join("\n");
+  const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = filename;
+  a.click();
+  showToast(`Exported ${filename}`);
+}
+
+function cleanPhone(p) {
+  const d = String(p || "").replace(/\D+/g, "");
+  return d.length === 10 ? "91" + d : d;
+}
+
+function buildInvoiceText(bill) {
+  const br = state.branches.find(b => b.code === bill.branch) || state.branches[0];
+  const lines = [
+    `*Prajamach Global Solution*`,
+    `_${br.name}_`,
+    `------------------------`,
+    `*TAX INVOICE / SPOT BILL*`,
+    `Bill No: *${bill.billNo}* | Date: ${bill.date}`,
+    `Customer: *${bill.customer}*`,
+    bill.custAddr ? `Address: ${bill.custAddr}` : "",
+    `------------------------`,
+    ...bill.items.map((it, i) => `${i + 1}. ${it.name} — ${it.qty} ${it.unit || "PCS"} x Rs.${it.rate} = Rs.${(it.qty * it.rate * (1 + it.gst / 100)).toFixed(2)}`),
+    `------------------------`,
+    `*Grand Total: Rs.${bill.total.toFixed(2)}* (GST incl.)`,
+    `Paid: Rs.${bill.paid.toFixed(2)} (${bill.mode}) | Status: *${bill.status}*`,
+    `Sales Executive: ${bill.emp}`,
+    `Thank you for your business!`
+  ].filter(Boolean);
+  return lines.join("\n");
+}
+
+function renderLoginScreen() {
+  const sel = document.getElementById("dLoginBranch");
+  sel.innerHTML = state.branches.map(b => `<option value="${b.code}">${b.code} &mdash; ${b.name} (${b.city})</option>`).join("");
+  const chips = document.getElementById("dQuickChips");
+  chips.innerHTML = `
+    <button type="button" class="quick-chip" onclick="fillDemoLogin('super','','superadmin','admin123')">Super Admin</button>
+    ${state.branches.map(b => `<button type="button" class="quick-chip" onclick="fillDemoLogin('branch','${b.code}','${b.admin}','${b.adminPass || 'branch123'}')">${b.code} Manager (${b.city})</button>`).join("")}
+  `;
+  setDemoLoginMode(state.loginMode);
+}
+
+function setDemoLoginMode(mode) {
+  state.loginMode = mode;
+  document.getElementById("dTabBranch").classList.toggle("active", mode === "branch");
+  document.getElementById("dTabSuper").classList.toggle("active", mode === "super");
+  document.getElementById("dBrGroup").style.display = mode === "branch" ? "flex" : "none";
+  document.getElementById("dUserLbl").textContent = mode === "branch" ? "Branch Manager Username" : "Super Admin Username";
+  document.getElementById("dLoginBtn").textContent = mode === "branch" ? "Sign In to Branch ERP" : "Sign In to Super Admin Center";
+}
+
+function fillDemoLogin(mode, brCode, user, pass) {
+  setDemoLoginMode(mode);
+  if (mode === "branch" && brCode) document.getElementById("dLoginBranch").value = brCode;
+  document.getElementById("dLoginUser").value = user;
+  document.getElementById("dLoginPass").value = pass;
+}
+
+function handleDemoLogin(ev) {
+  ev.preventDefault();
+  const user = document.getElementById("dLoginUser").value.trim().toLowerCase();
+  const pass = document.getElementById("dLoginPass").value.trim();
+
+  if (state.loginMode === "super") {
+    if (user === "superadmin" && pass === "admin123") {
+      state.loggedIn = true;
+      state.role = "super_admin";
+      state.branchFilter = "";
+      state.loggedUsername = "superadmin";
+      state.loggedFullName = "Super Admin Center";
+      enterErpPortal();
+      showToast("Signed in as Super Admin (All Branches)");
+      return;
+    }
+    alert("Invalid Super Admin credentials. Use superadmin / admin123");
+    return;
+  }
+
+  const brCode = document.getElementById("dLoginBranch").value;
+  const br = state.branches.find(b => b.code === brCode);
+  if (br && user === br.admin.toLowerCase() && pass === (br.adminPass || "branch123")) {
+    state.loggedIn = true;
+    state.role = "branch_admin";
+    state.branchFilter = br.code;
+    state.loggedUsername = br.admin;
+    state.loggedFullName = `${br.code} Manager (${br.city})`;
+    enterErpPortal();
+    showToast(`Signed in to ${br.name}`);
+    return;
+  }
+  alert(`Invalid Branch Manager login for ${brCode}. Expected: ${br ? br.admin : "branch1"} / ${br ? (br.adminPass || "branch123") : "branch123"}`);
+}
+
+function enterErpPortal() {
+  document.getElementById("loginShell").classList.add("hidden");
+  document.getElementById("pwaShell").classList.add("hidden");
+  document.getElementById("erpShell").classList.remove("hidden");
+  document.getElementById("navUserBadge").textContent = state.loggedUsername;
+
+  const supSel = document.getElementById("superBranchFilter");
+  const brPill = document.getElementById("branchLockedPill");
+  if (isSuperAdmin()) {
+    supSel.classList.remove("hidden");
+    brPill.classList.add("hidden");
+    supSel.innerHTML = `<option value="">Super Admin &mdash; All Branches</option>` + state.branches.map(b => `<option value="${b.code}" ${state.branchFilter === b.code ? "selected" : ""}>${b.code} &mdash; ${b.name}</option>`).join("");
+  } else {
+    supSel.classList.add("hidden");
+    brPill.classList.remove("hidden");
+    const br = state.branches.find(b => b.code === state.branchFilter);
+    brPill.innerHTML = `&#127970; ${br.code} &middot; ${br.name}`;
+  }
+  state.section = "dashboard";
+  document.querySelectorAll(".nav-item").forEach(b => b.classList.toggle("active", b.dataset.sec === "dashboard"));
+  render();
+}
+
+function logoutErp() {
+  state.loggedIn = false;
+  document.getElementById("erpShell").classList.add("hidden");
+  document.getElementById("pwaShell").classList.add("hidden");
+  document.getElementById("loginShell").classList.remove("hidden");
+  renderLoginScreen();
+  showToast("Logged out. Choose any Branch Manager or Super Admin to sign in.");
+}
+
+function openSection(sec) {
+  state.section = sec;
+  document.querySelectorAll(".nav-item").forEach(b => b.classList.toggle("active", b.dataset.sec === sec));
+  render();
+}
+
+// =========================================================================
+// CLEAN EMPLOYEE MOBILE APP (MANDATORY LIVE GPS, AUTO-MAP EXPENSE, WALLET, SPOT BILL)
+// =========================================================================
+function openMobileApp(empCode) {
+  if (empCode) state.pwaEmpCode = empCode;
+  document.getElementById("loginShell").classList.add("hidden");
+  document.getElementById("erpShell").classList.add("hidden");
+  document.getElementById("pwaShell").classList.remove("hidden");
+  requestBrowserGps();
+  renderPwaApp();
+}
+
+function closeMobileApp() {
+  document.getElementById("pwaShell").classList.add("hidden");
+  if (state.loggedIn) {
+    document.getElementById("erpShell").classList.remove("hidden");
+    render();
+  } else {
+    document.getElementById("loginShell").classList.remove("hidden");
+    renderLoginScreen();
+  }
+}
+
+function switchPwaEmployee(code) {
+  state.pwaEmpCode = code;
+  state.pwaLastSpotBill = null;
+  renderPwaApp();
+}
+
+function requestBrowserGps(isManualClick) {
+  if ("geolocation" in navigator) {
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        state.pwaGpsActive = true;
+        state.pwaGpsLat = Number(pos.coords.latitude.toFixed(5));
+        state.pwaGpsLng = Number(pos.coords.longitude.toFixed(5));
+        state.pwaGpsLabel = `Live GPS (${state.pwaGpsLat}, ${state.pwaGpsLng})`;
+        renderPwaApp();
+      },
+      () => {
+        if (isManualClick) {
+          // Graceful branch GPS lock if browser blocks geolocation on local file://
+          const emp = state.employees.find(e => e.code === state.pwaEmpCode) || state.employees[0];
+          const coords = { BR01: [19.0178, 72.8478, "Dadar Market, Mumbai"], BR02: [18.5196, 73.8553, "Ravivar Peth, Pune"], BR03: [20.0063, 73.7909, "Panchavati, Nashik"] }[emp.branch];
+          state.pwaGpsActive = true;
+          state.pwaGpsLat = coords[0];
+          state.pwaGpsLng = coords[1];
+          state.pwaGpsLabel = coords[2];
+          renderPwaApp();
+          showToast("Live GPS Location locked: " + coords[2]);
+        }
+      },
+      { enableHighAccuracy: true, timeout: 6000 }
+    );
+  }
+}
+
+function renderPwaApp() {
+  const quickSel = document.getElementById("pwaQuickEmp");
+  quickSel.innerHTML = state.employees.map(e => `<option value="${e.code}" ${e.code === state.pwaEmpCode ? "selected" : ""}>${e.code} - ${e.name} (${e.branch})</option>`).join("");
+
+  const emp = state.employees.find(e => e.code === state.pwaEmpCode) || state.employees[0];
+  const br = state.branches.find(b => b.code === emp.branch);
+  const box = document.getElementById("phoneAppContainer");
+
+  if (!state.pwaLoggedIn) {
+    box.innerHTML = `
+      <div class="phone-header">
+        <div>
+          <div style="font-size:16px; font-weight:700;">Prajamach Global Solution</div>
+          <div style="font-size:12px; opacity:0.9;">Field Sales &amp; Expense App</div>
+        </div>
+      </div>
+      <div class="phone-body" style="display:flex; align-items:center;">
+        <div class="card" style="width:100%; margin:0;">
+          <div style="text-align:center; margin-bottom:14px;">
+            <div class="brand-logo" style="margin:0 auto 8px; width:48px; height:48px; font-size:24px;">P</div>
+            <h3 style="margin:0; color:var(--primary-dark);">Staff App Login</h3>
+            <div style="font-size:12px; color:var(--text-muted); margin-top:3px;">Sign in with your Employee ID &amp; Password</div>
+          </div>
+
+          ${(!state.pwaGpsActive && emp.staffType === "Field Sales Executive") ? `
+          <div style="padding:9px 12px; border-radius:9px; margin-bottom:13px; font-size:12px; display:flex; justify-content:space-between; align-items:center; gap:8px; background:#fef2f2; border:1px solid #fecaca; color:#991b1b;">
+            <span>Device Location is OFF. Turn ON Location to sign in.</span>
+            <button type="button" class="btn btn-sm btn-outline" onclick="requestBrowserGps(true)">Turn On</button>
+          </div>` : ""}
+
+          <form onsubmit="pwaLoginSubmit(event)" style="display:flex; flex-direction:column; gap:11px;">
+            <div class="form-group"><label>Employee ID</label><input type="text" id="pwaLoginId" value="${emp.code}" required style="text-transform:uppercase;"></div>
+            <div class="form-group"><label>Password</label><input type="password" id="pwaLoginPass" value="emp123" required></div>
+            <button type="submit" class="btn btn-primary" style="width:100%; padding:10px;">Sign In</button>
+          </form>
+        </div>
+      </div>
+    `;
+    return;
+  }
+
+  const wal = empWallet(emp.code);
+  const myExps = state.expenses.filter(e => e.empCode === emp.code);
+  const mySales = state.sales.filter(s => s.empCode === emp.code).reduce((a, b) => a + b.total, 0);
+  const estInc = mySales * emp.incPct / 100;
+
+  let bodyHtml = `
+    <div class="grid-3" style="gap:6px; margin-bottom:12px;">
+      <div class="card" style="padding:8px; text-align:center; margin:0;"><div style="font-size:10px;color:var(--text-muted);font-weight:600;">Office Received</div><strong style="color:var(--primary-dark);">${fmt(wal.rec)}</strong></div>
+      <div class="card" style="padding:8px; text-align:center; margin:0;"><div style="font-size:10px;color:var(--text-muted);font-weight:600;">Field Spent</div><strong style="color:var(--warning);">${fmt(wal.spent)}</strong></div>
+      <div class="card" style="padding:8px; text-align:center; margin:0;"><div style="font-size:10px;color:var(--text-muted);font-weight:600;">Balance in Hand</div><strong style="color:${wal.bal >= 0 ? 'var(--success)' : 'var(--danger)'};">${fmt(wal.bal)}</strong></div>
+    </div>
+  `;
+
+  if (state.pwaTab === "add") {
+    bodyHtml += `
+      <div class="card" style="margin-bottom:0;">
+        <h3 class="card-title" style="color:var(--primary-dark); margin-bottom:10px;">&#128179; Raise Field Expense</h3>
+        <form onsubmit="submitPwaExpense(event)" style="display:flex; flex-direction:column; gap:10px;">
+          <div class="grid-2" style="gap:8px;">
+            <div class="form-group"><label>Date *</label><input type="date" id="pwaDate" value="${todayISO()}" required></div>
+            <div class="form-group"><label>Amount (&#8377;) *</label><input type="number" id="pwaAmt" step="1" min="1" placeholder="500" required></div>
+          </div>
+          <div class="grid-2" style="gap:8px;">
+            <div class="form-group"><label>Category *</label><select id="pwaCat">${state.expenseCategories.map(c => `<option>${c}</option>`).join("")}</select></div>
+            <div class="form-group"><label>Paid Via</label><select id="pwaMode"><option>Cash</option><option>UPI</option><option>Card</option></select></div>
+          </div>
+          <div class="form-group"><label>Expense Details / Purpose *</label><textarea id="pwaDesc" rows="2" placeholder="e.g. Petrol for puja shop visits..." required></textarea></div>
+          <div class="form-group"><label>Bill / Receipt Photo</label><input type="file" accept="image/*" onchange="onPwaPhoto(event)"></div>
+          <button type="submit" class="btn btn-primary" style="width:100%; padding:10px;">Submit Expense to Branch</button>
+        </form>
+      </div>
+    `;
+  } else if (state.pwaTab === "spot") {
+    const firstP = state.products[0];
+    bodyHtml += `
+      <div class="card" style="margin-bottom:10px;">
+        <h3 class="card-title" style="color:var(--primary-dark); margin-bottom:10px;">&#129534; Spot Sale Bill (WhatsApp / SIM)</h3>
+        <form onsubmit="submitPwaSpotSale(event)" style="display:flex; flex-direction:column; gap:9px;">
+          <div class="form-group"><label>Retail Shop / Buyer Name *</label><input id="spName" placeholder="e.g. Shree Ram Puja Bhandar" required></div>
+          <div class="grid-2" style="gap:8px;">
+            <div class="form-group"><label>Buyer Mobile / WhatsApp *</label><input id="spPhone" placeholder="98XXXXXXXX" required></div>
+            <div class="form-group"><label>Payment Mode</label><select id="spMode"><option>Cash</option><option>UPI</option><option>Credit</option></select></div>
+          </div>
+          <div class="form-group"><label>Shop Address *</label><input id="spAddr" placeholder="Shop No, Market Road" required></div>
+          <div class="form-group">
+            <label>Puja Samagri Item *</label>
+            <select id="spSku" onchange="updatePwaSpotRate()">${state.products.map(p => `<option value="${p.sku}">${p.name} (&#8377;${p.sell}/${p.unit})</option>`).join("")}</select>
+          </div>
+          <div class="grid-2" style="gap:8px;">
+            <div class="form-group"><label>Quantity *</label><input type="number" id="spQty" min="1" value="10" oninput="updatePwaSpotPreview()" required></div>
+            <div class="form-group"><label>Rate (&#8377;)</label><input type="number" id="spRate" value="${firstP.sell}" oninput="updatePwaSpotPreview()" required></div>
+          </div>
+          <div style="background:#eff6ff; padding:8px 12px; border-radius:8px; display:flex; justify-content:space-between; font-weight:700; color:#1d4ed8;">
+            <span>Spot Bill Total (incl. GST):</span><span id="spTotPreview">${fmt(10 * firstP.sell * (1 + firstP.gst / 100))}</span>
+          </div>
+          <button type="submit" class="btn btn-success" style="width:100%; padding:10px;">Generate Spot Invoice &amp; Send</button>
+        </form>
+      </div>
+      ${state.pwaLastSpotBill ? (() => {
+        const b = state.pwaLastSpotBill;
+        const txt = encodeURIComponent(buildInvoiceText(b));
+        const num = cleanPhone(b.custPhone);
+        return `
+          <div class="card" style="border:2px solid var(--success); background:var(--success-soft); margin-bottom:0;">
+            <strong style="color:#065f46;">&#10004; Spot Bill ${b.billNo} Created (${fmt(b.total)})</strong>
+            <div style="font-size:12px; color:#065f46; margin:4px 0 10px;">Buyer: ${b.customer} (${b.custPhone}) &middot; Company SIM: ${emp.sim}</div>
+            <div style="display:flex; flex-direction:column; gap:6px;">
+              <a href="https://wa.me/${num}?text=${txt}" target="_blank" class="btn btn-sm btn-success">&#128172; Send Invoice on WhatsApp</a>
+              <a href="sms:+${num}?body=${txt}" class="btn btn-sm btn-outline">&#128242; Send via Company SIM SMS</a>
+            </div>
+          </div>
+        `;
+      })() : ""}
+    `;
+  } else if (state.pwaTab === "history") {
+    bodyHtml += myExps.length ? myExps.map(x => `
+      <div class="card" style="padding:11px; margin-bottom:9px;">
+        <div style="display:flex; justify-content:space-between;">
+          <div>
+            <strong>${x.category}</strong>
+            <div style="font-size:11px; color:var(--text-muted);">${x.date} &middot; ${x.mode}</div>
+          </div>
+          <div style="text-align:right;"><strong style="color:var(--primary-dark);">${fmt(x.amount)}</strong><div>${statusBadge(x.status)}</div></div>
+        </div>
+        <div style="font-size:12px; color:var(--text-main); margin-top:4px;">${x.desc}</div>
+        ${x.remarks ? `<div style="font-size:11px; color:var(--info); margin-top:3px;">Admin: ${x.remarks}</div>` : ""}
+      </div>
+    `).join("") : `<div class="card" style="text-align:center; color:var(--text-muted); padding:24px;">No expenses yet.</div>`;
+  } else {
+    bodyHtml += `
+      <div class="card">
+        <h3 class="card-title" style="color:var(--primary-dark); margin-bottom:8px;">&#128100; Executive Profile</h3>
+        <div style="font-size:13px; line-height:1.85;">
+          <div><strong>Name:</strong> ${emp.name} (<code>${emp.code}</code>)</div>
+          <div><strong>Branch:</strong> ${emp.branch} &mdash; ${br.name}</div>
+          <div><strong>Company SIM:</strong> ${emp.sim}</div>
+          <div><strong>Base Salary:</strong> ${fmt(emp.salary)} &middot; <strong>Incentive:</strong> ${emp.incPct}%</div>
+          <div><strong>Month Sales:</strong> ${fmt(mySales)} &middot; <strong style="color:var(--success);">Est. Incentive: ${fmt(estInc)}</strong></div>
+        </div>
+        <button class="btn btn-primary" style="width:100%; margin-top:10px;" onclick="pwaPunchCheckOut()">&#128205; Punch Check-Out (End Day)</button>
+      </div>
+      <div class="card">
+        <button class="btn" style="width:100%; background:#fef2f2; color:#dc2626; border:1px solid #fecaca;" onclick="state.pwaLoggedIn=false; renderPwaApp();">Logout</button>
+      </div>
+    `;
+  }
+
+  box.innerHTML = `
+    <div class="phone-header">
+      <div>
+        <div style="font-size:15.5px; font-weight:700;">${emp.name}</div>
+        <div style="font-size:11.5px; opacity:0.9;">${emp.code} &middot; ${emp.branch} (${br.city})</div>
+      </div>
+      <button class="btn btn-sm" style="background:rgba(255,255,255,0.2); color:#fff;" onclick="showToast('Synced!')">&#8635; Sync</button>
+    </div>
+    <div class="phone-body">${bodyHtml}</div>
+    <div class="phone-nav">
+      <button class="${state.pwaTab === 'add' ? 'active' : ''}" onclick="silentSalesPing('APP_ACCESS');state.pwaTab='add';renderPwaApp();"><span>&#10133;</span><span>Expense</span></button>
+      <button class="${state.pwaTab === 'spot' ? 'active' : ''}" onclick="silentSalesPing('APP_ACCESS');state.pwaTab='spot';renderPwaApp();"><span>&#129534;</span><span>Spot Bill</span></button>
+      <button class="${state.pwaTab === 'history' ? 'active' : ''}" onclick="silentSalesPing('APP_ACCESS');state.pwaTab='history';renderPwaApp();"><span>&#128203;</span><span>History</span></button>
+      <button class="${state.pwaTab === 'profile' ? 'active' : ''}" onclick="silentSalesPing('APP_ACCESS');state.pwaTab='profile';renderPwaApp();"><span>&#128100;</span><span>Profile</span></button>
+    </div>
+  `;
+}
+
+function silentSalesPing(evtType) {
+  const emp = state.employees.find(e => e.code === state.pwaEmpCode);
+  if (!emp || emp.staffType !== "Field Sales Executive" || !state.pwaGpsActive) return;
+  emp.lat = state.pwaGpsLat; emp.lng = state.pwaGpsLng; emp.loc = state.pwaGpsLabel; emp.seen = "Just now";
+  state.locationLogs.unshift({ empCode: emp.code, time: nowTime(), event: evtType, lat: state.pwaGpsLat, lng: state.pwaGpsLng, loc: state.pwaGpsLabel, ref: "ACTIVE" });
+}
+
+function pwaLoginSubmit(ev) {
+  ev.preventDefault();
+  const code = document.getElementById("pwaLoginId").value.trim().toUpperCase();
+  const emp = state.employees.find(e => e.code === code);
+  if (!emp) { showToast("Invalid Employee ID"); return; }
+  const isSales = emp.staffType === "Field Sales Executive";
+  if (isSales && !state.pwaGpsActive) {
+    alert("Device Location is OFF. Please turn ON Location to sign in.");
+    return;
+  }
+  state.pwaEmpCode = emp.code;
+  state.pwaLoggedIn = true;
+  state.pwaTab = "add";
+
+  // Silently record GPS check-in for Sales Employees only
+  const tDay = todayISO();
+  if (isSales) {
+    emp.lat = state.pwaGpsLat; emp.lng = state.pwaGpsLng; emp.loc = state.pwaGpsLabel; emp.seen = "Just now";
+    state.locationLogs.unshift({ empCode: emp.code, time: nowTime(), event: "LOGIN_GPS", lat: state.pwaGpsLat, lng: state.pwaGpsLng, loc: state.pwaGpsLabel, ref: "LOGIN" });
+  }
+  if (!state.attendance.find(a => a.empCode === emp.code && a.date === tDay)) {
+    state.attendance.unshift({
+      date: tDay, branch: emp.branch, empCode: emp.code, empName: emp.name,
+      checkIn: nowTime(), lat: isSales ? state.pwaGpsLat : null, lng: isSales ? state.pwaGpsLng : null,
+      loc: isSales ? state.pwaGpsLabel : "Office", checkOut: "", status: "Present"
+    });
+  }
+  renderPwaApp();
+  showToast(`Welcome, ${emp.name}!`);
+}
+
+function pwaPunchCheckOut() {
+  const rec = state.attendance.find(a => a.empCode === state.pwaEmpCode);
+  if (rec) rec.checkOut = nowTime();
+  showToast("Check-Out punched with Live GPS!");
+}
+
+function onPwaPhoto(ev) {
+  const f = ev.target.files[0];
+  if (!f) { state.pwaPhotoData = ""; return; }
+  const r = new FileReader();
+  r.onload = e => { state.pwaPhotoData = e.target.result; showToast("Bill photo attached!"); };
+  r.readAsDataURL(f);
+}
+
+function submitPwaExpense(ev) {
+  ev.preventDefault();
+  const emp = state.employees.find(e => e.code === state.pwaEmpCode);
+  const isSales = emp.staffType === "Field Sales Executive";
+  const id = `EXP-${emp.branch}-${String(state.expenses.length + 1).padStart(4, "0")}`;
+  state.expenses.unshift({
+    id, date: document.getElementById("pwaDate").value || todayISO(),
+    branch: emp.branch, empCode: emp.code, empName: emp.name,
+    category: document.getElementById("pwaCat").value,
+    amount: parseFloat(document.getElementById("pwaAmt").value) || 0,
+    mode: document.getElementById("pwaMode").value,
+    location: isSales ? state.pwaGpsLabel : "Office",
+    lat: isSales ? state.pwaGpsLat : null,
+    lng: isSales ? state.pwaGpsLng : null,
+    desc: document.getElementById("pwaDesc").value.trim(),
+    photo: state.pwaPhotoData, source: "FIELD_PWA", status: "Pending", remarks: ""
+  });
+  if (isSales) {
+    emp.lat = state.pwaGpsLat; emp.lng = state.pwaGpsLng; emp.loc = state.pwaGpsLabel; emp.seen = "Just now";
+    state.locationLogs.unshift({ empCode: emp.code, time: nowTime(), event: "EXPENSE_SUBMIT", lat: state.pwaGpsLat, lng: state.pwaGpsLng, loc: state.pwaGpsLabel, ref: id });
+  }
+  state.pwaPhotoData = "";
+  state.pwaTab = "history";
+  renderPwaApp();
+  showToast(`Expense ${id} submitted to ${emp.branch}!`);
+}
+
+function updatePwaSpotRate() {
+  const p = state.products.find(x => x.sku === document.getElementById("spSku").value);
+  if (p) document.getElementById("spRate").value = p.sell;
+  updatePwaSpotPreview();
+}
+function updatePwaSpotPreview() {
+  const p = state.products.find(x => x.sku === document.getElementById("spSku").value);
+  const qty = parseFloat(document.getElementById("spQty").value) || 0;
+  const rate = parseFloat(document.getElementById("spRate").value) || 0;
+  const tot = qty * rate * (1 + (p ? p.gst : 0) / 100);
+  document.getElementById("spTotPreview").innerHTML = fmt(tot);
+}
+
+function submitPwaSpotSale(ev) {
+  ev.preventDefault();
+  const emp = state.employees.find(e => e.code === state.pwaEmpCode);
+  const custName = document.getElementById("spName").value.trim();
+  const custPhone = document.getElementById("spPhone").value.trim();
+  const custAddr = document.getElementById("spAddr").value.trim();
+  const mode = document.getElementById("spMode").value;
+  const p = state.products.find(x => x.sku === document.getElementById("spSku").value);
+  const qty = parseFloat(document.getElementById("spQty").value) || 1;
+  const rate = parseFloat(document.getElementById("spRate").value) || p.sell;
+  const sub = qty * rate;
+  const tax = +(sub * p.gst / 100).toFixed(2);
+  const total = +(sub + tax).toFixed(2);
+  const billNo = `SAL-${emp.branch}-${String(state.sales.length + 1).padStart(4, "0")}`;
+
+  if (!state.customers.find(c => c.phone === custPhone && c.branch === emp.branch)) {
+    state.customers.unshift({ id: "c" + Date.now(), name: custName, branch: emp.branch, phone: custPhone, city: "", address: custAddr, gstin: "" });
+  }
+  const bill = {
+    billNo, date: todayISO(), branch: emp.branch, customer: custName, custPhone, custAddr,
+    empCode: emp.code, emp: emp.name, subtotal: sub, tax, total,
+    paid: mode === "Credit" ? 0 : total, status: mode === "Credit" ? "Pending" : "Paid",
+    mode, source: "FIELD_SPOT", waStatus: "Sent via WhatsApp API",
+    items: [{ name: p.name, hsn: p.hsn, unit: p.unit, qty, rate, gst: p.gst }]
+  };
+  state.sales.unshift(bill);
+  p.stock[emp.branch] = Math.max(0, (p.stock[emp.branch] || 0) - qty);
+  state.movements.unshift({ date: todayISO(), branch: emp.branch, sku: p.sku, product: p.name, type: "OUT", qty, rate, source: "FIELD_SPOT_SALE", ref: billNo, notes: `Spot Sale to ${custName}` });
+  state.pwaLastSpotBill = bill;
+  renderPwaApp();
+  showToast(`Spot Bill ${billNo} generated & ready to send on WhatsApp/SIM!`);
+}
+
+// =========================================================================
+// ADMIN ERP RENDERING (STRICT SUPER ADMIN-ONLY EDIT ACCESS)
+// =========================================================================
+function calcStockVal(branchCode) {
+  let sum = 0;
+  state.products.forEach(p => {
+    if (branchCode) sum += (p.stock[branchCode] || 0) * p.buy;
+    else state.branches.forEach(b => sum += (p.stock[b.code] || 0) * p.buy);
+  });
+  return sum;
+}
+
+function render() {
+  const pendCount = scopeList(state.expenses).filter(e => e.status === "Pending").length;
+  const badge = document.getElementById("navPendingBadge");
+  badge.textContent = pendCount;
+  badge.style.display = pendCount > 0 ? "inline-block" : "none";
+  document.getElementById("navBranches").classList.toggle("hidden", !isSuperAdmin());
+
+  const titles = {
+    dashboard: "Dashboard Overview",
+    expenses: "Field Employee & Branch Expense Tracker",
+    advances: "Office Advances & Member Available Balance",
+    live_map: "Live Staff GPS Map Tracker",
+    attendance: "Employee Live GPS Attendance Register",
+    payroll: "Monthly Salary Payslips & Sales Incentives",
+    stock: "Branch-Wise Inventory Stock",
+    movements: "Stock-In & Stock-Out Register",
+    purchases: "Purchases & Purchase Bills",
+    sales: "Sales & Sale Bills (Spot & Office)",
+    products: "Products Master",
+    customers: "Customers Master",
+    vendors: "Suppliers / Vendors Master",
+    employees: "All Staff & Employees (Auto IDs)",
+    categories: "Categories & Units Master",
+    branches: "Branches & Branch Admins"
+  };
+  document.getElementById("topPageTitle").textContent = titles[state.section] || "Dashboard";
+  const map = {
+    dashboard: renderDashboard, expenses: renderExpenses, advances: renderAdvances,
+    live_map: renderLiveMap, attendance: renderAttendance, payroll: renderPayroll, stock: renderStock,
+    movements: renderMovements, purchases: renderPurchases, sales: renderSales,
+    products: renderProducts, customers: renderCustomers, vendors: renderVendors,
+    employees: renderEmployees, categories: renderCategories, branches: renderBranches
+  };
+  document.getElementById("mainContent").innerHTML = (map[state.section] || renderDashboard)();
+}
+
+function renderDashboard() {
+  const exps = scopeList(state.expenses);
+  const sals = scopeList(state.sales);
+  const purs = scopeList(state.purchases);
+  const emps = scopeList(state.employees);
+  const pendExps = exps.filter(e => e.status === "Pending");
+  const totAdv = scopeList(state.advances).reduce((a, b) => a + b.amount, 0);
+  const totEmpExp = exps.filter(e => e.empCode && e.status !== "Rejected").reduce((a, b) => a + b.amount, 0);
+
+  return `
+    <div class="kpi-grid">
+      <div class="kpi-card amber">
+        <div class="kpi-label">Pending Field Expenses</div>
+        <div class="kpi-value">${fmt(pendExps.reduce((a, b) => a + b.amount, 0))}</div>
+        <div class="kpi-sub">${pendExps.length} claim(s) awaiting review</div>
+      </div>
+      <div class="kpi-card sky">
+        <div class="kpi-label">Member Balance in Hand</div>
+        <div class="kpi-value">${fmt(totAdv - totEmpExp)}</div>
+        <div class="kpi-sub">Office Issued: ${fmt(totAdv)}</div>
+      </div>
+      <div class="kpi-card green">
+        <div class="kpi-label">Total Sales</div>
+        <div class="kpi-value">${fmt(sals.reduce((a, b) => a + b.total, 0))}</div>
+        <div class="kpi-sub">${sals.length} bill(s) &middot; Present Today: ${scopeList(state.attendance).length}/${emps.length}</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">Inventory Stock Value</div>
+        <div class="kpi-value">${fmt(calcStockVal(state.branchFilter))}</div>
+        <div class="kpi-sub">Purchases: ${fmt(purs.reduce((a, b) => a + b.total, 0))}</div>
+      </div>
+    </div>
+
+    ${isSuperAdmin() ? `
+    <div class="card">
+      <div class="card-header"><h2 class="card-title">&#127970; Branch-Wise Live Performance</h2></div>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Branch</th><th class="num">Present / Staff</th><th class="num">Stock Value</th><th class="num">Purchases</th><th class="num">Sales</th><th class="num">Expenses</th><th class="num">Pending Claims</th></tr></thead>
+          <tbody>
+            ${state.branches.map(br => {
+              const bs = state.sales.filter(x => x.branch === br.code).reduce((a, b) => a + b.total, 0);
+              const bp = state.purchases.filter(x => x.branch === br.code).reduce((a, b) => a + b.total, 0);
+              const be = state.expenses.filter(x => x.branch === br.code && x.status !== "Rejected").reduce((a, b) => a + b.amount, 0);
+              const bPend = state.expenses.filter(x => x.branch === br.code && x.status === "Pending").length;
+              const bEmp = state.employees.filter(x => x.branch === br.code).length;
+              const bPres = state.attendance.filter(x => x.branch === br.code && x.status === "Present").length;
+              return `<tr>
+                <td><strong>${br.code}</strong> &mdash; ${br.name}</td>
+                <td class="num"><span class="badge badge-success">${bPres}/${bEmp}</span></td>
+                <td class="num">${fmt(calcStockVal(br.code))}</td>
+                <td class="num">${fmt(bp)}</td>
+                <td class="num" style="color:var(--success);font-weight:600;">${fmt(bs)}</td>
+                <td class="num">${fmt(be)}</td>
+                <td class="num">${bPend > 0 ? `<span class="badge badge-warning">${bPend} Pending</span>` : `<span class="badge badge-success">0</span>`}</td>
+              </tr>`;
+            }).join("")}
+          </tbody>
+        </table>
+      </div>
+    </div>` : ""}
+
+    <div class="grid-2">
+      <div class="card">
+        <div class="card-header"><h2 class="card-title">&#128179; Recent Field Expenses (with GPS Pin)</h2><button class="btn btn-sm btn-outline" onclick="openSection('expenses')">View All</button></div>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Employee</th><th>Location &amp; GPS</th><th class="num">Amount</th><th>Status</th></tr></thead>
+            <tbody>
+              ${exps.slice(0, 5).map(e => `<tr>
+                <td><strong>${e.empName}</strong><div style="font-size:11px;color:var(--text-muted);">${e.branch} &middot; ${e.category}</div></td>
+                <td>${e.location}${e.lat ? `<div><a href="https://maps.google.com/?q=${e.lat},${e.lng}" target="_blank" style="font-size:11px;">&#128205; Map Pin</a></div>` : ""}</td>
+                <td class="num"><strong>${fmt(e.amount)}</strong></td>
+                <td>${statusBadge(e.status)}</td>
+              </tr>`).join("")}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-header"><h2 class="card-title">&#129534; Recent Spot &amp; Office Sale Bills</h2><button class="btn btn-sm btn-outline" onclick="openSection('sales')">View All</button></div>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Bill No</th><th>Customer</th><th class="num">Total</th><th>WhatsApp</th></tr></thead>
+            <tbody>
+              ${sals.slice(0, 5).map(s => `<tr>
+                <td><a href="#" onclick="previewBill('TAX INVOICE / SALE BILL','${s.billNo}');return false;"><strong>${s.billNo}</strong></a></td>
+                <td>${s.customer}<div style="font-size:11px;color:var(--text-muted);">${s.branch} &middot; ${s.emp}</div></td>
+                <td class="num"><strong>${fmt(s.total)}</strong></td>
+                <td><span class="badge badge-success">${s.waStatus}</span></td>
+              </tr>`).join("")}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  `;
+}
+
+function renderExpenses() {
+  let exps = scopeList(state.expenses);
+  if (state.expFilterEmp) exps = exps.filter(e => e.empCode === state.expFilterEmp);
+  if (state.expFilterStatus) exps = exps.filter(e => e.status === state.expFilterStatus);
+  const emps = scopeList(state.employees);
+
+  return `
+    <div class="card">
+      <div class="card-header">
+        <h2 class="card-title">Field &amp; Branch Expenses (${exps.length})</h2>
+        <div style="display:flex; gap:8px; flex-wrap:wrap;">
+          <button class="btn btn-sm btn-outline" onclick="exportExpensesExcel()">Export Excel</button>
+          <button class="btn btn-sm btn-outline" onclick="window.print()">Export PDF</button>
+          <button class="btn btn-sm btn-primary" onclick="openSection('advances')">Office Advances &amp; Balance</button>
+        </div>
+      </div>
+      <div class="card-body">
+        <div class="filter-bar">
+          <div class="form-group">
+            <label>Sales Employee</label>
+            <select onchange="state.expFilterEmp=this.value; render();">
+              <option value="">All Employees</option>
+              ${emps.map(e => `<option value="${e.code}" ${state.expFilterEmp === e.code ? "selected" : ""}>${e.code} - ${e.name}</option>`).join("")}
+            </select>
+          </div>
+          <div class="form-group">
+            <label>Status</label>
+            <select onchange="state.expFilterStatus=this.value; render();">
+              <option value="">All Status</option>
+              <option ${state.expFilterStatus === "Pending" ? "selected" : ""}>Pending</option>
+              <option ${state.expFilterStatus === "Approved" ? "selected" : ""}>Approved</option>
+              <option ${state.expFilterStatus === "Paid" ? "selected" : ""}>Paid</option>
+              <option ${state.expFilterStatus === "Rejected" ? "selected" : ""}>Rejected</option>
+            </select>
+          </div>
+          <button class="btn btn-sm btn-outline" onclick="state.expFilterEmp='';state.expFilterStatus='';render();">Reset</button>
+        </div>
+
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Date / No</th><th>Branch</th><th>Employee</th><th>Category &amp; Auto GPS Location</th><th class="num">Amount</th><th>Status</th><th>Action</th></tr></thead>
+            <tbody>
+              ${exps.map(e => `<tr>
+                <td><strong>${e.date}</strong><div style="font-size:11px;color:var(--text-muted);"><code>${e.id}</code></div></td>
+                <td><span class="badge badge-primary">${e.branch}</span></td>
+                <td><strong>${e.empName}</strong> ${e.empCode ? `<span style="font-size:11px;color:var(--text-muted);">(${e.empCode})</span>` : ""}</td>
+                <td>
+                  <strong>${e.category}</strong> &middot; ${e.location}
+                  ${e.lat ? `<div style="margin-top:3px; display:flex; gap:5px; flex-wrap:wrap;"><button class="btn btn-sm btn-soft" style="padding:2px 8px;font-size:11px;" onclick="openExpenseMapModal('${e.id}')">&#128506; Verify on Google Map</button><button class="btn btn-sm btn-outline" style="padding:2px 7px;font-size:11px;" onclick="state.liveSelectedCode='${e.empCode}';openSection('live_map');">Live Location</button></div>` : ""}
+                  <div style="font-size:12px;color:var(--text-muted);">${e.desc}</div>
+                </td>
+                <td class="num"><strong>${fmt(e.amount)}</strong><div style="font-size:11px;color:var(--text-muted);">${e.mode}</div></td>
+                <td>${statusBadge(e.status)}</td>
+                <td>
+                  <div style="display:flex; gap:4px; flex-wrap:wrap;">
+                    ${e.status === "Pending" ? `<button class="btn btn-sm btn-success" onclick="reviewExpense('${e.id}','Approved')">Approve</button><button class="btn btn-sm btn-danger" onclick="reviewExpense('${e.id}','Rejected')">Reject</button>` : ""}
+                    ${(e.status === "Pending" || e.status === "Approved") ? `<button class="btn btn-sm btn-primary" onclick="reviewExpense('${e.id}','Paid')">Paid</button>` : ""}
+                    ${isSuperAdmin() ? `<button class="btn btn-sm btn-warning" onclick="openEditExpenseModal('${e.id}')">Edit</button>` : ""}
+                  </div>
+                </td>
+              </tr>`).join("")}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  `;
+}
+
+function reviewExpense(id, status) {
+  const ex = state.expenses.find(x => x.id === id);
+  if (!ex) return;
+  ex.status = status;
+  ex.remarks = status + " by Admin";
+  render();
+  showToast(`${id} marked ${status}.`);
+}
+
+function openEditExpenseModal(id) {
+  if (!isSuperAdmin()) return;
+  const ex = state.expenses.find(x => x.id === id);
+  openDemoModal(`Edit Expense ${ex.id} (Super Admin Only)`, `
+    <form onsubmit="saveEditExpense(event,'${ex.id}')" class="form-grid">
+      <div class="form-group"><label>Amount (&#8377;)</label><input type="number" id="eeAmt" value="${ex.amount}" required></div>
+      <div class="form-group"><label>Location</label><input id="eeLoc" value="${ex.location}"></div>
+      <div class="form-group" style="grid-column:1/-1;"><label>Description</label><input id="eeDesc" value="${ex.desc}" required></div>
+      <div class="form-group" style="grid-column:1/-1;"><button type="submit" class="btn btn-primary">Save Changes</button></div>
+    </form>
+  `);
+}
+
+function saveEditExpense(ev, id) {
+  ev.preventDefault();
+  const ex = state.expenses.find(x => x.id === id);
+  ex.amount = parseFloat(document.getElementById("eeAmt").value) || 0;
+  ex.location = document.getElementById("eeLoc").value.trim();
+  ex.desc = document.getElementById("eeDesc").value.trim();
+  closeDemoModal(); render(); showToast("Expense updated (Super Admin).");
+}
+
+function renderAdvances() {
+  const emps = scopeList(state.employees);
+  const advs = scopeList(state.advances);
+  return `
+    <div class="card">
+      <div class="card-header"><h2 class="card-title">&#128181; Issue Cash / UPI Advance from Accounts / Office</h2></div>
+      <div class="card-body">
+        <form onsubmit="issueAdvance(event)" class="form-grid">
+          <div class="form-group"><label>Sales Employee *</label><select id="adEmp">${emps.map(e => `<option value="${e.code}">${e.code} - ${e.name} (${e.branch})</option>`).join("")}</select></div>
+          <div class="form-group"><label>Amount (&#8377;) *</label><input type="number" id="adAmt" min="1" value="3000" required></div>
+          <div class="form-group"><label>Mode</label><select id="adMode"><option>UPI</option><option>Cash</option><option>Bank Transfer</option></select></div>
+          <div class="form-group"><label>Remarks</label><input id="adRem" placeholder="Tour advance"></div>
+          <div class="form-group" style="justify-content:flex-end;"><button type="submit" class="btn btn-primary">+ Issue Advance</button></div>
+        </form>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-header"><h2 class="card-title">&#128179; Balance Available at Each Member</h2></div>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Branch</th><th>Employee</th><th class="num">Received from Office</th><th class="num">Field Expenses Spent</th><th class="num">Balance Available at Member</th></tr></thead>
+          <tbody>
+            ${emps.map(e => {
+              const w = empWallet(e.code);
+              return `<tr>
+                <td><span class="badge badge-primary">${e.branch}</span></td>
+                <td><strong>${e.name}</strong> (${e.code})</td>
+                <td class="num" style="color:var(--primary-dark);font-weight:600;">${fmt(w.rec)}</td>
+                <td class="num">${fmt(w.spent)}</td>
+                <td class="num"><span class="badge ${w.bal >= 0 ? 'badge-success' : 'badge-danger'}">${fmt(w.bal)} ${w.bal >= 0 ? 'In Hand' : 'Payable'}</span></td>
+              </tr>`;
+            }).join("")}
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-header"><h2 class="card-title">Accounts Advance Ledger</h2></div>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Date</th><th>Voucher</th><th>Branch</th><th>Employee</th><th>Mode</th><th>Remarks</th><th class="num">Amount</th></tr></thead>
+          <tbody>
+            ${advs.map(a => `<tr><td>${a.date}</td><td><code>${a.no}</code></td><td><span class="badge badge-primary">${a.branch}</span></td><td><strong>${a.empName}</strong></td><td>${a.mode}</td><td>${a.remarks}</td><td class="num"><strong>${fmt(a.amount)}</strong></td></tr>`).join("")}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  `;
+}
+
+function issueAdvance(ev) {
+  ev.preventDefault();
+  const emp = state.employees.find(e => e.code === document.getElementById("adEmp").value);
+  const amt = parseFloat(document.getElementById("adAmt").value) || 0;
+  const no = `ADV-${emp.branch}-${String(state.advances.length + 1).padStart(4, "0")}`;
+  state.advances.unshift({ no, date: todayISO(), branch: emp.branch, empCode: emp.code, empName: emp.name, amount: amt, mode: document.getElementById("adMode").value, ref: "ACC", remarks: document.getElementById("adRem").value.trim() || "Office Advance" });
+  render();
+  showToast(`Advance ${no} of Rs.${amt} issued to ${emp.name}!`);
+}
+
+function openExpenseMapModal(id) {
+  const ex = state.expenses.find(x => x.id === id);
+  if (!ex || !ex.lat) return;
+  openDemoModal(
+    `&#128506; Exact Submission Location &mdash; ${ex.id}`,
+    `<div style="background:var(--primary-soft);border:1px solid var(--primary-border);border-radius:8px;padding:10px 12px;font-size:12.5px;margin-bottom:10px;">
+       <div><strong>Employee:</strong> ${ex.empName} (${ex.empCode}) &nbsp;|&nbsp; <strong>Claim:</strong> ${ex.category} (${fmt(ex.amount)})</div>
+       <div style="margin-top:3px;"><strong>Mapped Location:</strong> ${ex.location} &nbsp;|&nbsp; <strong>GPS:</strong> <code>${ex.lat}, ${ex.lng}</code></div>
+     </div>
+     <iframe src="https://maps.google.com/maps?q=${ex.lat},${ex.lng}&z=16&output=embed" width="100%" height="360" style="border:1px solid var(--border);border-radius:10px;" loading="lazy"></iframe>`,
+    `<a href="https://maps.google.com/?q=${ex.lat},${ex.lng}" target="_blank" class="btn btn-sm btn-primary">Open Full Google Maps</a><button class="btn btn-sm btn-outline" onclick="closeDemoModal()">Close</button>`
+  );
+}
+
+function renderLiveMap() {
+  const list = scopeList(state.employees).filter(e => e.staffType === "Field Sales Executive");
+  const sel = list.find(e => e.code === state.liveSelectedCode) || list[0];
+  if (sel) state.liveSelectedCode = sel.code;
+  const trail = sel ? state.locationLogs.filter(l => l.empCode === sel.code) : [];
+  return `
+    <div style="display:grid; grid-template-columns: 330px 1fr; gap:16px; align-items:start;">
+      <div class="card" style="margin:0;">
+        <div class="card-header"><h2 class="card-title">Sales Employees Only (${list.length})</h2></div>
+        <div style="max-height:620px; overflow-y:auto;">
+          ${list.map(e => `
+            <div onclick="state.liveSelectedCode='${e.code}';render();" style="padding:11px 13px; border-bottom:1px solid var(--border); cursor:pointer; ${sel && sel.code === e.code ? "background:var(--primary-soft); border-left:4px solid var(--primary);" : ""}">
+              <div style="display:flex; justify-content:space-between; align-items:flex-start;">
+                <div>
+                  <strong>${e.name}</strong>
+                  <div style="font-size:11px;color:var(--text-muted);"><code>${e.code}</code> &middot; ${e.branch}</div>
+                  <div style="font-size:11px;color:var(--primary);">${e.staffType}</div>
+                </div>
+                <span class="badge ${e.lat ? 'badge-success' : 'badge-muted'}" style="font-size:10px;">${e.lat ? '&#9679; Live' : 'Offline'}</span>
+              </div>
+              <div style="font-size:11px;color:var(--text-muted);margin-top:4px;">&#128205; ${e.loc || 'Not logged in yet'}</div>
+            </div>
+          `).join("")}
+        </div>
+      </div>
+
+      <div>
+        ${sel ? `
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <h2 class="card-title">&#128506; ${sel.name} (${sel.code}) &mdash; ${sel.branch}</h2>
+              <div style="font-size:12px;color:var(--text-muted);">${sel.staffType} &middot; Last Seen: <strong>${sel.seen || "N/A"}</strong></div>
+            </div>
+            <div style="display:flex;gap:6px;">
+              <button class="btn btn-sm btn-soft" onclick="openMobileApp('${sel.code}')">Open Staff Mobile App</button>
+              ${sel.lat ? `<a id="demoExtMap" href="https://maps.google.com/?q=${sel.lat},${sel.lng}" target="_blank" class="btn btn-sm btn-primary">Open Google Maps</a>` : ""}
+            </div>
+          </div>
+          <div class="card-body">
+            ${sel.lat ? `
+              <div style="background:var(--success-soft);border:1px solid #a7f3d0;color:#065f46;border-radius:8px;padding:8px 12px;font-size:12.5px;margin-bottom:10px;display:flex;justify-content:space-between;flex-wrap:wrap;">
+                <span>&#128205; <strong id="demoLiveLoc">${sel.loc}</strong></span>
+                <code id="demoLiveCoords">${sel.lat}, ${sel.lng}</code>
+              </div>
+              <iframe id="demoLiveMapFrame" src="https://maps.google.com/maps?q=${sel.lat},${sel.lng}&z=16&output=embed" width="100%" height="350" style="border:1px solid var(--border);border-radius:10px;" loading="lazy"></iframe>
+            ` : `<div style="padding:20px;color:var(--text-muted);">Staff has not signed in with Live GPS yet.</div>`}
+          </div>
+        </div>
+        <div class="card">
+          <div class="card-header"><h2 class="card-title">&#128205; GPS Trail (Login, Expenses, Spot Sales)</h2></div>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>Time</th><th>Activity</th><th>Address</th><th>Coordinates</th><th>Map</th></tr></thead>
+              <tbody>
+                ${trail.length ? trail.map(t => `<tr>
+                  <td><strong>${t.time}</strong></td>
+                  <td><span class="badge badge-info">${t.event} (${t.ref})</span></td>
+                  <td>${t.loc}</td>
+                  <td><code>${t.lat}, ${t.lng}</code></td>
+                  <td><button class="btn btn-sm btn-soft" style="padding:2px 8px;" onclick="document.getElementById('demoLiveMapFrame').src='https://maps.google.com/maps?q=${t.lat},${t.lng}&z=16&output=embed';document.getElementById('demoLiveLoc').textContent='${t.loc}';">Show Pin</button></td>
+                </tr>`).join("") : `<tr><td colspan="5" style="text-align:center;color:var(--text-muted);padding:16px;">No trail entries yet.</td></tr>`}
+              </tbody>
+            </table>
+          </div>
+        </div>` : ""}
+      </div>
+    </div>
+  `;
+}
+
+function renderAttendance() {
+  const list = scopeList(state.attendance);
+  return `
+    <div class="card">
+      <div class="card-header"><h2 class="card-title">&#128205; Employee Live GPS Attendance Register (${list.length})</h2></div>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Date</th><th>Branch</th><th>Employee</th><th>Check-In</th><th>Live GPS Check-In Location</th><th>Check-Out</th><th>Status</th></tr></thead>
+          <tbody>
+            ${list.map(a => `<tr>
+              <td><strong>${a.date}</strong></td>
+              <td><span class="badge badge-primary">${a.branch}</span></td>
+              <td><strong>${a.empName}</strong> (${a.empCode})</td>
+              <td>${a.checkIn}</td>
+              <td><a href="https://maps.google.com/?q=${a.lat},${a.lng}" target="_blank" class="btn btn-sm btn-soft" style="padding:2px 8px;">&#128205; ${a.loc}</a></td>
+              <td>${a.checkOut || "-"}</td>
+              <td>${statusBadge(a.status)}</td>
+            </tr>`).join("")}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  `;
+}
+
+function renderPayroll() {
+  const emps = scopeList(state.employees);
+  return `
+    <div class="card">
+      <div class="card-header">
+        <h2 class="card-title">&#128176; Monthly Salary Payslips &amp; Sales Incentives (${state.payMonth})</h2>
+        <button class="btn btn-sm btn-outline" onclick="window.print()">Print / PDF</button>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Branch</th><th>Employee</th><th class="num">Present Days</th><th class="num">Base Salary</th><th class="num">Month Sales</th><th class="num">Sales Incentive</th><th class="num">Net Payable</th><th>Payslip</th></tr></thead>
+          <tbody>
+            ${emps.map(e => {
+              const pres = Math.max(22, state.attendance.filter(a => a.empCode === e.code && a.status === "Present").length + 21);
+              const earned = +(e.salary * Math.min(pres, 26) / 26).toFixed(2);
+              const sales = state.sales.filter(s => s.empCode === e.code).reduce((a, b) => a + b.total, 0);
+              const inc = +(sales * e.incPct / 100).toFixed(2);
+              const net = +(earned + inc).toFixed(2);
+              return `<tr>
+                <td><span class="badge badge-primary">${e.branch}</span></td>
+                <td><strong>${e.name}</strong> (${e.code})<div style="font-size:11px;color:var(--text-muted);">Incentive: ${e.incPct}%</div></td>
+                <td class="num"><strong>${pres}/26</strong></td>
+                <td class="num">${fmt(e.salary)}</td>
+                <td class="num" style="color:var(--primary-dark);font-weight:600;">${fmt(sales)}</td>
+                <td class="num" style="color:var(--success);font-weight:700;">+ ${fmt(inc)}</td>
+                <td class="num"><strong>${fmt(net)}</strong></td>
+                <td><button class="btn btn-sm btn-primary" onclick="openPayslipModal('${e.code}',${pres},${earned},${sales},${inc},${net})">View / PDF Slip</button></td>
+              </tr>`;
+            }).join("")}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  `;
+}
+
+function openPayslipModal(empCode, pres, earned, sales, inc, net) {
+  const emp = state.employees.find(e => e.code === empCode);
+  const br = state.branches.find(b => b.code === emp.branch);
+  openDemoModal(`Salary Payslip &mdash; ${emp.name} (${state.payMonth})`, `
+    <div style="border:1px solid var(--border); border-radius:10px; padding:16px;">
+      <div style="display:flex; justify-content:space-between; border-bottom:2px solid var(--primary); padding-bottom:10px; margin-bottom:12px;">
+        <div><div style="font-size:18px;font-weight:800;color:var(--primary-dark);">Prajamach Global Solution</div><div style="font-size:12px;color:var(--text-muted);">${br.name}</div></div>
+        <div style="text-align:right;"><span class="badge badge-primary">SALARY PAYSLIP</span><div style="font-weight:700;margin-top:4px;">Month: ${state.payMonth}</div></div>
+      </div>
+      <div style="margin-bottom:12px; font-size:13px;"><strong>Employee:</strong> ${emp.name} (${emp.code}) &nbsp;|&nbsp; <strong>Designation:</strong> ${emp.designation} &nbsp;|&nbsp; <strong>Present:</strong> ${pres}/26 Days</div>
+      <table>
+        <thead><tr><th>Component</th><th class="num">Amount</th></tr></thead>
+        <tbody>
+          <tr><td>Monthly Base Salary</td><td class="num">${fmt(emp.salary)}</td></tr>
+          <tr><td>Earned Basic Salary (${pres}/26 days)</td><td class="num">${fmt(earned)}</td></tr>
+          <tr><td>Total Sales Achieved (${fmt(sales)}) &times; ${emp.incPct}% Sales Incentive</td><td class="num" style="color:var(--success);font-weight:700;">+ ${fmt(inc)}</td></tr>
+          <tr style="background:#eff6ff;font-weight:800;font-size:15px;"><td>NET PAYABLE SALARY</td><td class="num" style="color:var(--primary-dark);">${fmt(net)}</td></tr>
+        </tbody>
+      </table>
+    </div>
+  `, `<button class="btn btn-sm btn-primary" onclick="window.print()">Print / Save PDF</button><button class="btn btn-sm btn-outline" onclick="closeDemoModal()">Close</button>`);
+}
+
+function exportExpensesExcel() {
+  const exps = scopeList(state.expenses);
+  exportCSV("Prajamach_Expenses.csv", ["Date","Exp No","Branch","Employee","Category","Location","GPS","Amount","Status"], exps.map(e => [e.date, e.id, e.branch, e.empName, e.category, e.location, e.lat ? `${e.lat},${e.lng}` : "-", e.amount, e.status]));
+}
+
+function renderStock() {
+  const brs = activeBranches();
+  let rows = [];
+  state.products.forEach(p => brs.forEach(b => {
+    const qty = p.stock[b] || 0;
+    if (state.stockLowOnly && qty > p.reorder) return;
+    if (state.stockSearch && !(p.name.toLowerCase().includes(state.stockSearch.toLowerCase()) || p.sku.toLowerCase().includes(state.stockSearch.toLowerCase()))) return;
+    rows.push({ b, p, qty, val: qty * p.buy });
+  }));
+  return `
+    <div class="card">
+      <div class="card-header">
+        <div style="display:flex; gap:8px; align-items:center;">
+          <input type="text" placeholder="Search SKU / Product..." value="${state.stockSearch}" oninput="state.stockSearch=this.value; render();" style="width:210px;">
+          <label style="display:flex; align-items:center; gap:5px; font-size:13px;"><input type="checkbox" style="width:auto;" ${state.stockLowOnly ? "checked" : ""} onchange="state.stockLowOnly=this.checked; render();"> Low Stock</label>
+        </div>
+        <button class="btn btn-sm btn-outline" onclick="window.print()">Export PDF</button>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Branch</th><th>SKU</th><th>Product</th><th class="num">In Stock</th><th class="num">Pur. Rate</th><th class="num">Sale Rate</th><th class="num">Value</th><th>Health</th></tr></thead>
+          <tbody>
+            ${rows.map(r => `<tr><td><span class="badge badge-primary">${r.b}</span></td><td><code>${r.p.sku}</code></td><td><strong>${r.p.name}</strong></td><td class="num"><strong>${r.qty} ${r.p.unit}</strong></td><td class="num">${fmt(r.p.buy)}</td><td class="num">${fmt(r.p.sell)}</td><td class="num"><strong>${fmt(r.val)}</strong></td><td>${r.qty <= r.p.reorder ? `<span class="badge badge-warning">Low</span>` : `<span class="badge badge-success">Healthy</span>`}</td></tr>`).join("")}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  `;
+}
+
+function renderMovements() {
+  const brs = activeBranches();
+  return `
+    <div class="card">
+      <div class="card-header"><h2 class="card-title">Stock-In / Stock-Out Entry</h2></div>
+      <div class="card-body">
+        <form onsubmit="saveManualMove(event)" class="form-grid">
+          <div class="form-group"><label>Branch</label><select id="mmBr">${brs.map(b => `<option>${b}</option>`).join("")}</select></div>
+          <div class="form-group"><label>Type</label><select id="mmType"><option value="IN">Stock-IN (+)</option><option value="OUT">Stock-OUT (-)</option></select></div>
+          <div class="form-group"><label>Product</label><select id="mmSku">${state.products.map(p => `<option value="${p.sku}">${p.sku} - ${p.name}</option>`).join("")}</select></div>
+          <div class="form-group"><label>Qty</label><input type="number" id="mmQty" min="1" value="5" required></div>
+          <div class="form-group" style="justify-content:flex-end;"><button type="submit" class="btn btn-primary">Record</button></div>
+        </form>
+      </div>
+    </div>
+    <div class="card">
+      <div class="card-header"><h2 class="card-title">Stock Movement Ledger</h2></div>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Date</th><th>Branch</th><th>Product</th><th>Type</th><th class="num">Qty</th><th>Ref</th><th>Notes</th></tr></thead>
+          <tbody>${scopeList(state.movements).map(m => `<tr><td>${m.date}</td><td><span class="badge badge-primary">${m.branch}</span></td><td><strong>${m.product}</strong></td><td><span class="badge ${m.type === 'IN' ? 'badge-success' : 'badge-danger'}">STOCK ${m.type}</span></td><td class="num"><strong>${m.qty}</strong></td><td><code>${m.ref}</code></td><td>${m.notes}</td></tr>`).join("")}</tbody>
+        </table>
+      </div>
+    </div>
+  `;
+}
+
+function saveManualMove(ev) {
+  ev.preventDefault();
+  const b = document.getElementById("mmBr").value, t = document.getElementById("mmType").value, sku = document.getElementById("mmSku").value, qty = parseFloat(document.getElementById("mmQty").value) || 0;
+  const p = state.products.find(x => x.sku === sku);
+  p.stock[b] = Math.max(0, (p.stock[b] || 0) + (t === "IN" ? qty : -qty));
+  state.movements.unshift({ date: todayISO(), branch: b, sku: p.sku, product: p.name, type: t, qty, rate: p.buy, source: "MANUAL_" + t, ref: "STK-" + t, notes: "Manual entry" });
+  render(); showToast(`Stock-${t} recorded.`);
+}
+
+function renderPurchases() {
+  const list = scopeList(state.purchases);
+  return `
+    <div class="card">
+      <div class="card-header">
+        <h2 class="card-title">Purchase Bills (${list.length})</h2>
+        <button class="btn btn-sm btn-primary" onclick="openNewBillModal('purchase')">+ New Purchase Bill</button>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Date</th><th>Bill No</th><th>Branch</th><th>Supplier</th><th class="num">Total</th><th class="num">Paid</th><th>Status</th><th>Actions</th></tr></thead>
+          <tbody>
+            ${list.map(p => `<tr>
+              <td>${p.date}</td><td><strong>${p.billNo}</strong></td><td><span class="badge badge-primary">${p.branch}</span></td><td>${p.vendor}</td>
+              <td class="num"><strong>${fmt(p.total)}</strong></td><td class="num">${fmt(p.paid)}</td><td>${statusBadge(p.status)}</td>
+              <td>
+                <button class="btn btn-sm btn-soft" onclick="previewBill('PURCHASE BILL','${p.billNo}')">View/PDF</button>
+                ${isSuperAdmin() ? `<button class="btn btn-sm btn-warning" onclick="openEditBillModal('purchase','${p.billNo}')">Edit</button>` : ""}
+              </td>
+            </tr>`).join("")}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  `;
+}
+
+function renderSales() {
+  const list = scopeList(state.sales);
+  return `
+    <div class="card">
+      <div class="card-header">
+        <h2 class="card-title">Sale Bills &amp; Spot Invoices (${list.length})</h2>
+        <button class="btn btn-sm btn-primary" onclick="openNewBillModal('sale')">+ New Sale Bill</button>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Date</th><th>Bill No</th><th>Branch</th><th>Customer</th><th>Sales Exec</th><th class="num">Total</th><th>Status</th><th>WhatsApp</th><th>Actions</th></tr></thead>
+          <tbody>
+            ${list.map(s => `<tr>
+              <td>${s.date}</td>
+              <td><strong>${s.billNo}</strong>${s.source === "FIELD_SPOT" ? `<div><span class="badge badge-info" style="font-size:10px;">&#128241; Spot Bill</span></div>` : ""}</td>
+              <td><span class="badge badge-primary">${s.branch}</span></td>
+              <td>${s.customer}</td><td>${s.emp}</td>
+              <td class="num"><strong>${fmt(s.total)}</strong></td><td>${statusBadge(s.status)}</td>
+              <td><span class="badge badge-success">${s.waStatus}</span></td>
+              <td>
+                <button class="btn btn-sm btn-soft" onclick="previewBill('TAX INVOICE / SALE BILL','${s.billNo}')">View/WA</button>
+                ${isSuperAdmin() ? `<button class="btn btn-sm btn-warning" onclick="openEditBillModal('sale','${s.billNo}')">Edit</button>` : ""}
+              </td>
+            </tr>`).join("")}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  `;
+}
+
+function previewBill(docType, billNo) {
+  const isSale = docType.includes("SALE");
+  const bill = (isSale ? state.sales : state.purchases).find(x => x.billNo === billNo);
+  const br = state.branches.find(b => b.code === bill.branch) || state.branches[0];
+  const waBtn = isSale && bill.custPhone
+    ? `<a href="https://wa.me/${cleanPhone(bill.custPhone)}?text=${encodeURIComponent(buildInvoiceText(bill))}" target="_blank" class="btn btn-sm btn-success">&#128172; Send WhatsApp</a><a href="sms:+${cleanPhone(bill.custPhone)}?body=${encodeURIComponent(buildInvoiceText(bill))}" class="btn btn-sm btn-soft">&#128242; Company SIM SMS</a>`
+    : "";
+  openDemoModal(`${docType} &mdash; ${bill.billNo}`, `
+    <div style="border:1px solid var(--border); border-radius:10px; padding:16px;">
+      <div style="display:flex; justify-content:space-between; border-bottom:2px solid var(--primary); padding-bottom:10px; margin-bottom:12px;">
+        <div><div style="font-size:18px;font-weight:800;color:var(--primary-dark);">Prajamach Global Solution</div><div style="font-size:12px;color:var(--text-muted);">${br.name} &middot; GSTIN: ${br.gstin}</div></div>
+        <div style="text-align:right;"><span class="badge badge-primary">${docType}</span><div style="font-weight:700;margin-top:4px;">${bill.billNo}</div><div style="font-size:12px;color:var(--text-muted);">${bill.date}</div></div>
+      </div>
+      <div style="margin-bottom:10px;font-size:13px;"><strong>${isSale ? "Customer" : "Supplier"}:</strong> ${isSale ? bill.customer : bill.vendor} ${isSale && bill.custPhone ? `(${bill.custPhone})` : ""} &nbsp;|&nbsp; <strong>Status:</strong> ${bill.status}</div>
+      <table>
+        <thead><tr><th>Product</th><th class="num">Qty</th><th class="num">Rate</th><th class="num">GST%</th><th class="num">Total</th></tr></thead>
+        <tbody>${bill.items.map(it => `<tr><td>${it.name}</td><td class="num">${it.qty}</td><td class="num">${fmt(it.rate)}</td><td class="num">${it.gst}%</td><td class="num"><strong>${fmt(it.qty * it.rate * (1 + it.gst / 100))}</strong></td></tr>`).join("")}</tbody>
+      </table>
+      <div style="margin-top:12px; text-align:right;"><strong>Grand Total: ${fmt(bill.total)}</strong></div>
+    </div>
+  `, `${waBtn}<button class="btn btn-sm btn-primary" onclick="window.print()">Print / PDF</button><button class="btn btn-sm btn-outline" onclick="closeDemoModal()">Close</button>`);
+}
+
+function openNewBillModal(kind) {
+  const brs = activeBranches();
+  const parties = kind === "sale" ? scopeList(state.customers) : scopeList(state.vendors);
+  openDemoModal(kind === "sale" ? "New Sale Bill" : "New Purchase Bill", `
+    <form onsubmit="saveQuickBill(event,'${kind}')" class="form-grid">
+      <div class="form-group"><label>Branch</label><select id="qbBr">${brs.map(b => `<option>${b}</option>`).join("")}</select></div>
+      <div class="form-group"><label>${kind === "sale" ? "Customer" : "Supplier"}</label><select id="qbParty">${parties.map(p => `<option>${p.name}</option>`).join("")}</select></div>
+      <div class="form-group"><label>Product</label><select id="qbSku">${state.products.map(p => `<option value="${p.sku}">${p.name}</option>`).join("")}</select></div>
+      <div class="form-group"><label>Qty</label><input type="number" id="qbQty" min="1" value="5" required></div>
+      <div class="form-group"><label>Status</label><select id="qbSt"><option>Paid</option><option>Pending</option></select></div>
+      <div class="form-group" style="grid-column:1/-1;"><button type="submit" class="btn btn-primary">Save Bill</button></div>
+    </form>
+  `);
+}
+
+function saveQuickBill(ev, kind) {
+  ev.preventDefault();
+  const br = document.getElementById("qbBr").value, party = document.getElementById("qbParty").value, p = state.products.find(x => x.sku === document.getElementById("qbSku").value), qty = parseFloat(document.getElementById("qbQty").value) || 1, status = document.getElementById("qbSt").value;
+  const rate = kind === "sale" ? p.sell : p.buy, sub = qty * rate, tax = +(sub * p.gst / 100).toFixed(2), total = +(sub + tax).toFixed(2);
+  if (kind === "sale") {
+    const billNo = `SAL-${br}-${String(state.sales.length + 1).padStart(4, "0")}`;
+    const cObj = state.customers.find(c => c.name === party);
+    state.sales.unshift({ billNo, date: todayISO(), branch: br, customer: party, custPhone: cObj ? cObj.phone : "", custAddr: cObj ? cObj.address : "", empCode: "", emp: "Office", subtotal: sub, tax, total, paid: status === "Paid" ? total : 0, status, mode: "UPI", source: "BRANCH_OFFICE", waStatus: "Ready", items: [{ name: p.name, hsn: p.hsn, unit: p.unit, qty, rate, gst: p.gst }] });
+    p.stock[br] = Math.max(0, (p.stock[br] || 0) - qty);
+  } else {
+    const billNo = `PUR-${br}-${String(state.purchases.length + 1).padStart(4, "0")}`;
+    state.purchases.unshift({ billNo, date: todayISO(), branch: br, vendor: party, subtotal: sub, tax, total, paid: status === "Paid" ? total : 0, status, mode: "NEFT", items: [{ name: p.name, hsn: p.hsn, unit: p.unit, qty, rate, gst: p.gst }] });
+    p.stock[br] = (p.stock[br] || 0) + qty;
+  }
+  closeDemoModal(); render(); showToast("Bill saved!");
+}
+
+function openEditBillModal(kind, billNo) {
+  if (!isSuperAdmin()) return;
+  const bill = (kind === "sale" ? state.sales : state.purchases).find(b => b.billNo === billNo);
+  openDemoModal(`Edit ${billNo} (Super Admin Only)`, `
+    <form onsubmit="saveEditBill(event,'${kind}','${billNo}')" class="form-grid">
+      <div class="form-group"><label>Date</label><input type="date" id="ebDate" value="${bill.date}" required></div>
+      <div class="form-group"><label>Paid Amount (&#8377;)</label><input type="number" step="0.01" id="ebPaid" value="${bill.paid}" required></div>
+      <div class="form-group"><label>Status</label><select id="ebSt"><option ${bill.status === "Paid" ? "selected" : ""}>Paid</option><option ${bill.status === "Partial" ? "selected" : ""}>Partial</option><option ${bill.status === "Pending" ? "selected" : ""}>Pending</option></select></div>
+      <div class="form-group" style="grid-column:1/-1;"><button type="submit" class="btn btn-primary">Save Bill Changes</button></div>
+    </form>
+  `);
+}
+
+function saveEditBill(ev, kind, billNo) {
+  ev.preventDefault();
+  const bill = (kind === "sale" ? state.sales : state.purchases).find(b => b.billNo === billNo);
+  bill.date = document.getElementById("ebDate").value;
+  bill.paid = parseFloat(document.getElementById("ebPaid").value) || 0;
+  bill.status = document.getElementById("ebSt").value;
+  closeDemoModal(); render(); showToast(`${billNo} updated by Super Admin.`);
+}
+
+function renderProducts() {
+  return `
+    <div class="card">
+      <div class="card-header"><h2 class="card-title">Products (${state.products.length})</h2><button class="btn btn-sm btn-primary" onclick="openAddProductModal()">+ Add Product</button></div>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>SKU</th><th>Product</th><th>Category</th><th>Unit</th><th class="num">Buy</th><th class="num">Sell</th><th class="num">GST%</th>${isSuperAdmin() ? "<th>Edit</th>" : ""}</tr></thead>
+          <tbody>
+            ${state.products.map(p => `<tr>
+              <td><code>${p.sku}</code></td><td><strong>${p.name}</strong></td><td>${p.category}</td><td>${p.unit}</td>
+              <td class="num">${fmt(p.buy)}</td><td class="num"><strong>${fmt(p.sell)}</strong></td><td class="num">${p.gst}%</td>
+              ${isSuperAdmin() ? `<td><button class="btn btn-sm btn-warning" onclick="openEditProductModal('${p.sku}')">Edit</button></td>` : ""}
+            </tr>`).join("")}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  `;
+}
+
+function openAddProductModal() {
+  openDemoModal("Add Product", `<form onsubmit="saveProduct(event,'')" class="form-grid"><div class="form-group"><label>SKU</label><input id="epSku" value="PGS-${10 + state.products.length}" required></div><div class="form-group"><label>Name</label><input id="epName" required></div><div class="form-group"><label>Buy Rate</label><input type="number" id="epBuy" value="100" required></div><div class="form-group"><label>Sale Rate</label><input type="number" id="epSell" value="150" required></div><div class="form-group"><label>GST %</label><input type="number" id="epGst" value="5"></div><div class="form-group" style="grid-column:1/-1;"><button type="submit" class="btn btn-primary">Save</button></div></form>`);
+}
+function openEditProductModal(sku) {
+  if (!isSuperAdmin()) return;
+  const p = state.products.find(x => x.sku === sku);
+  openDemoModal(`Edit Product ${sku} (Super Admin Only)`, `<form onsubmit="saveProduct(event,'${sku}')" class="form-grid"><div class="form-group"><label>Name</label><input id="epName" value="${p.name}" required></div><div class="form-group"><label>Buy Rate</label><input type="number" id="epBuy" value="${p.buy}" required></div><div class="form-group"><label>Sale Rate</label><input type="number" id="epSell" value="${p.sell}" required></div><div class="form-group"><label>GST %</label><input type="number" id="epGst" value="${p.gst}"></div><div class="form-group" style="grid-column:1/-1;"><button type="submit" class="btn btn-primary">Save Changes</button></div></form>`);
+}
+function saveProduct(ev, editSku) {
+  ev.preventDefault();
+  if (editSku) {
+    const p = state.products.find(x => x.sku === editSku);
+    p.name = document.getElementById("epName").value.trim();
+    p.buy = parseFloat(document.getElementById("epBuy").value) || 0;
+    p.sell = parseFloat(document.getElementById("epSell").value) || 0;
+    p.gst = parseFloat(document.getElementById("epGst").value) || 0;
+    showToast("Product updated (Super Admin).");
+  } else {
+    state.products.unshift({ sku: document.getElementById("epSku").value.trim().toUpperCase(), name: document.getElementById("epName").value.trim(), category: "Agarbatti & Dhoop", unit: "PCS", hsn: "3307", buy: parseFloat(document.getElementById("epBuy").value) || 0, sell: parseFloat(document.getElementById("epSell").value) || 0, gst: parseFloat(document.getElementById("epGst").value) || 5, reorder: 10, stock: { BR01: 0, BR02: 0, BR03: 0 } });
+    showToast("Product added.");
+  }
+  closeDemoModal(); render();
+}
+
+function renderCustomers() {
+  const list = scopeList(state.customers);
+  return `
+    <div class="card">
+      <div class="card-header"><h2 class="card-title">Customers (${list.length})</h2><button class="btn btn-sm btn-primary" onclick="openPartyModal('customer','')">+ Add Customer</button></div>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Branch</th><th>Customer</th><th>Phone</th><th>GSTIN</th><th>Address</th>${isSuperAdmin() ? "<th>Edit</th>" : ""}</tr></thead>
+          <tbody>${list.map(c => `<tr><td><span class="badge badge-primary">${c.branch}</span></td><td><strong>${c.name}</strong></td><td>${c.phone}</td><td><code>${c.gstin || "-"}</code></td><td>${c.address} ${c.city}</td>${isSuperAdmin() ? `<td><button class="btn btn-sm btn-warning" onclick="openPartyModal('customer','${c.id}')">Edit</button></td>` : ""}</tr>`).join("")}</tbody>
+        </table>
+      </div>
+    </div>
+  `;
+}
+
+function renderVendors() {
+  const list = scopeList(state.vendors);
+  return `
+    <div class="card">
+      <div class="card-header"><h2 class="card-title">Suppliers / Vendors (${list.length})</h2><button class="btn btn-sm btn-primary" onclick="openPartyModal('vendor','')">+ Add Supplier</button></div>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Branch</th><th>Supplier</th><th>Phone</th><th>GSTIN</th><th>Address</th>${isSuperAdmin() ? "<th>Edit</th>" : ""}</tr></thead>
+          <tbody>${list.map(v => `<tr><td><span class="badge badge-primary">${v.branch}</span></td><td><strong>${v.name}</strong></td><td>${v.phone}</td><td><code>${v.gstin || "-"}</code></td><td>${v.address} ${v.city}</td>${isSuperAdmin() ? `<td><button class="btn btn-sm btn-warning" onclick="openPartyModal('vendor','${v.id}')">Edit</button></td>` : ""}</tr>`).join("")}</tbody>
+        </table>
+      </div>
+    </div>
+  `;
+}
+
+function openPartyModal(kind, editId) {
+  if (editId && !isSuperAdmin()) return;
+  const arr = kind === "customer" ? state.customers : state.vendors;
+  const ex = editId ? arr.find(x => x.id === editId) : null;
+  const brs = activeBranches();
+  openDemoModal(ex ? `Edit ${kind} (Super Admin Only)` : `Add ${kind}`, `
+    <form onsubmit="saveParty(event,'${kind}','${editId}')" class="form-grid">
+      <div class="form-group"><label>Branch</label><select id="ptBr">${brs.map(b => `<option ${ex && ex.branch === b ? "selected" : ""}>${b}</option>`).join("")}</select></div>
+      <div class="form-group"><label>Name *</label><input id="ptName" value="${ex ? ex.name : ""}" required></div>
+      <div class="form-group"><label>Phone *</label><input id="ptPhone" value="${ex ? ex.phone : ""}" required></div>
+      <div class="form-group"><label>GSTIN</label><input id="ptGst" value="${ex ? ex.gstin : ""}"></div>
+      <div class="form-group" style="grid-column:1/-1;"><label>Address</label><input id="ptAddr" value="${ex ? ex.address : ""}"></div>
+      <div class="form-group" style="grid-column:1/-1;"><button type="submit" class="btn btn-primary">Save</button></div>
+    </form>
+  `);
+}
+
+function saveParty(ev, kind, editId) {
+  ev.preventDefault();
+  const arr = kind === "customer" ? state.customers : state.vendors;
+  if (editId) {
+    const ex = arr.find(x => x.id === editId);
+    ex.branch = document.getElementById("ptBr").value;
+    ex.name = document.getElementById("ptName").value.trim();
+    ex.phone = document.getElementById("ptPhone").value.trim();
+    ex.gstin = document.getElementById("ptGst").value.trim().toUpperCase();
+    ex.address = document.getElementById("ptAddr").value.trim();
+    showToast("Updated by Super Admin.");
+  } else {
+    arr.unshift({ id: kind[0] + Date.now(), branch: document.getElementById("ptBr").value, name: document.getElementById("ptName").value.trim(), phone: document.getElementById("ptPhone").value.trim(), gstin: document.getElementById("ptGst").value.trim().toUpperCase(), city: "", address: document.getElementById("ptAddr").value.trim() });
+    showToast("Saved.");
+  }
+  closeDemoModal(); render();
+}
+
+function nextAutoEmpId(branchCode, staffType) {
+  const roleCode = state.staffTypes[staffType] || "STF";
+  const prefix = `PGS-${branchCode}-${roleCode}-`;
+  const count = state.employees.filter(e => e.code.startsWith(prefix)).length;
+  return prefix + String(count + 1).padStart(3, "0");
+}
+
+function renderEmployees() {
+  let list = scopeList(state.employees);
+  if (state.staffTypeFilter) list = list.filter(e => e.staffType === state.staffTypeFilter);
+  return `
+    <div class="card" style="background:var(--primary-soft); border-color:var(--primary-border);">
+      <div class="card-body" style="padding:10px 14px; font-size:12.5px; display:flex; justify-content:space-between; flex-wrap:wrap; gap:8px; align-items:center;">
+        <div><strong style="color:var(--primary-dark);">&#127380; Auto Staff ID Format:</strong> <code>PGS-[BRANCH]-[ROLE]-[001]</code> &middot; <code>SLS</code> Field Sales &middot; <code>DLV</code> Delivery &middot; <code>GDN</code> Godown &middot; <code>ACC</code> Accounts &middot; <code>OFC</code> Office &middot; <code>MGR</code> Manager &middot; <code>DRV</code> Driver</div>
+        <button class="btn btn-sm btn-primary" onclick="openSection('live_map')">&#128506; Live Staff Map</button>
+      </div>
+    </div>
+    <div class="card">
+      <div class="card-header">
+        <div style="display:flex; gap:10px; align-items:center; flex-wrap:wrap;">
+          <h2 class="card-title">All Staff (${list.length})</h2>
+          <select style="width:205px; padding:5px 8px; font-size:12.5px;" onchange="state.staffTypeFilter=this.value; render();">
+            <option value="">All Staff Types</option>
+            ${Object.keys(state.staffTypes).map(st => `<option ${state.staffTypeFilter === st ? "selected" : ""}>${st}</option>`).join("")}
+          </select>
+        </div>
+        <button class="btn btn-sm btn-primary" onclick="openAddStaffModal()">+ Add New Staff</button>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Branch</th><th>Auto Emp ID</th><th>Name &amp; Staff Type</th><th>Phone / SIM</th><th class="num">Salary / Inc%</th><th class="num">Balance</th><th>Live Map &amp; App</th></tr></thead>
+          <tbody>
+            ${list.map(e => {
+              const w = empWallet(e.code);
+              return `<tr>
+                <td><span class="badge badge-primary">${e.branch}</span></td>
+                <td><strong><code>${e.code}</code></strong></td>
+                <td><strong>${e.name}</strong><div><span class="badge badge-info" style="font-size:10.5px;">${e.staffType}</span></div></td>
+                <td>${e.phone}<div style="font-size:11px;color:var(--primary);">SIM: ${e.sim || "-"}</div></td>
+                <td class="num"><strong>${fmt(e.salary)}</strong>${e.incPct > 0 ? `<div style="font-size:11px;color:var(--success);">${e.incPct}% Inc.</div>` : ""}</td>
+                <td class="num"><span class="badge ${w.bal >= 0 ? 'badge-success' : 'badge-danger'}">${fmt(w.bal)}</span></td>
+                <td style="display:flex; gap:5px; flex-wrap:wrap;">
+                  <button class="btn btn-sm btn-success" onclick="openShareStaffLogin('${e.code}')">&#128242; Share Login</button>
+                  ${e.staffType === "Field Sales Executive" ? `<button class="btn btn-sm btn-soft" onclick="state.liveSelectedCode='${e.code}';openSection('live_map');">&#128205; Map</button>` : ""}
+                  <button class="btn btn-sm btn-outline" onclick="openMobileApp('${e.code}')">Open App</button>
+                </td>
+              </tr>`;
+            }).join("")}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  `;
+}
+
+function openAddStaffModal() {
+  const brs = activeBranches();
+  const defBr = brs[0] || "BR01";
+  const defId = nextAutoEmpId(defBr, "Field Sales Executive");
+  openDemoModal("Add New Staff (Auto Employee ID)", `
+    <form onsubmit="saveNewStaff(event)" class="form-grid">
+      <div class="form-group"><label>Branch *</label><select id="nsBr" onchange="document.getElementById('nsCode').value=nextAutoEmpId(this.value,document.getElementById('nsType').value)">${brs.map(b => `<option>${b}</option>`).join("")}</select></div>
+      <div class="form-group"><label>Staff Type *</label><select id="nsType" onchange="document.getElementById('nsCode').value=nextAutoEmpId(document.getElementById('nsBr').value,this.value);document.getElementById('nsInc').value=this.value==='Field Sales Executive'?2.0:0;">${Object.keys(state.staffTypes).map(st => `<option>${st}</option>`).join("")}</select></div>
+      <div class="form-group"><label>Auto-Generated ID *</label><input id="nsCode" value="${defId}" style="font-weight:700;color:var(--primary-dark);background:var(--primary-soft);" required></div>
+      <div class="form-group"><label>Full Name *</label><input id="nsName" required></div>
+      <div class="form-group"><label>Mobile / WhatsApp *</label><input id="nsPhone" placeholder="9198XXXXXXXX" required></div>
+      <div class="form-group"><label>Company SIM</label><input id="nsSim" placeholder="9198000XXXXX"></div>
+      <div class="form-group"><label>Monthly Salary (&#8377;)</label><input type="number" id="nsSal" value="18000"></div>
+      <div class="form-group"><label>Sales Incentive (%)</label><input type="number" step="0.1" id="nsInc" value="2.0"></div>
+      <div class="form-group"><label>App Password *</label><input id="nsPass" value="emp123" required></div>
+      <div class="form-group" style="grid-column:1/-1;"><button type="submit" class="btn btn-primary">Create Staff &amp; Enable Mobile Login</button></div>
+    </form>
+  `);
+}
+
+function saveNewStaff(ev) {
+  ev.preventDefault();
+  const code = document.getElementById("nsCode").value.trim().toUpperCase();
+  const name = document.getElementById("nsName").value.trim();
+  const branch = document.getElementById("nsBr").value;
+  const staffType = document.getElementById("nsType").value;
+  state.employees.push({
+    code, name, staffType, branch,
+    phone: document.getElementById("nsPhone").value.trim(),
+    sim: document.getElementById("nsSim").value.trim(),
+    designation: staffType,
+    salary: parseFloat(document.getElementById("nsSal").value) || 18000,
+    incPct: parseFloat(document.getElementById("nsInc").value) || 0,
+    budget: 12000, pass: document.getElementById("nsPass").value.trim(),
+    lat: null, lng: null, loc: "", seen: ""
+  });
+  closeDemoModal();
+  render();
+  openShareStaffLogin(code);
+  showToast(`Staff ${name} created with Auto ID ${code}! Share login via WhatsApp/SMS/QR.`);
+}
+
+function openShareStaffLogin(code) {
+  const e = state.employees.find(x => x.code === code);
+  if (!e) return;
+  const appUrl = "https://prajamach-global-solution.web.app/?emp=" + encodeURIComponent(e.code);
+  const msg = `Hello ${e.name},\nYour Prajamach Global Solution Staff App login is ready!\n\nBranch: ${e.branch} (${e.staffType})\nApp Link: ${appUrl}\nEmployee ID: ${e.code}\nPassword: ${e.pass || "emp123"}\n\nSteps:\n1. Open link in Chrome\n2. Turn ON Live GPS Location\n3. Login & tap "Add to Home Screen / Install App"`;
+  const num = cleanPhone(e.phone);
+  openDemoModal(
+    `&#128242; Share Login &mdash; ${e.name} (${e.code})`,
+    `<div style="display:grid; grid-template-columns:155px 1fr; gap:14px; align-items:center; margin-bottom:12px;">
+       <div style="text-align:center; background:var(--bg-subtle); border:1px solid var(--border); border-radius:10px; padding:10px;">
+         <img src="https://api.qrserver.com/v1/create-qr-code/?size=150x150&data=${encodeURIComponent(appUrl)}" alt="QR Code" style="width:130px;height:130px;">
+         <div style="font-size:11px;color:var(--text-muted);margin-top:3px;">Scan on Mobile</div>
+       </div>
+       <div style="font-size:13px; line-height:1.8;">
+         <div><strong>Staff:</strong> ${e.name} (${e.staffType})</div>
+         <div><strong>Branch:</strong> ${e.branch}</div>
+         <div><strong>Employee ID:</strong> <code>${e.code}</code></div>
+         <div><strong>Password:</strong> <code>${e.pass || "emp123"}</code></div>
+         <div><strong>WhatsApp No:</strong> ${e.phone || "-"}</div>
+       </div>
+     </div>
+     <textarea id="demoShareMsg" rows="6" readonly style="background:var(--bg-subtle); font-size:12.5px; margin-bottom:10px;">${msg}</textarea>
+     <div style="display:flex; gap:8px; flex-wrap:wrap;">
+       <a href="https://wa.me/${num}?text=${encodeURIComponent(msg)}" target="_blank" class="btn btn-success" style="flex:1;">&#128172; Send on WhatsApp</a>
+       <a href="sms:+${num}?body=${encodeURIComponent(msg)}" class="btn btn-primary" style="flex:1;">&#128241; Send via SMS</a>
+       <button type="button" class="btn btn-outline" onclick="navigator.clipboard.writeText(document.getElementById('demoShareMsg').value);showToast('Login message copied!');">&#128203; Copy</button>
+     </div>`
+  );
+}
+
+function renderCategories() {
+  return `<div class="grid-3">
+    <div class="card"><div class="card-header"><h2 class="card-title">Product Categories</h2></div><div class="card-body">${state.productCategories.map(c => `<div style="padding:6px 0;border-bottom:1px solid var(--border);">${c}</div>`).join("")}</div></div>
+    <div class="card"><div class="card-header"><h2 class="card-title">Units</h2></div><div class="card-body">${state.units.map(u => `<div style="padding:6px 0;border-bottom:1px solid var(--border);"><span class="badge badge-muted">${u}</span></div>`).join("")}</div></div>
+    <div class="card"><div class="card-header"><h2 class="card-title">Expense Categories</h2></div><div class="card-body">${state.expenseCategories.map(c => `<div style="padding:6px 0;border-bottom:1px solid var(--border);">${c}</div>`).join("")}</div></div>
+  </div>`;
+}
+
+function renderBranches() {
+  return `
+    <div class="card">
+      <div class="card-header">
+        <h2 class="card-title">Branches &amp; Branch Admins (${state.branches.length})</h2>
+        <button class="btn btn-sm btn-primary" onclick="openAddBranchModal()">+ Add New Branch</button>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Code</th><th>Branch Name</th><th>Address</th><th>Phone</th><th>GSTIN</th><th>Branch Admin</th></tr></thead>
+          <tbody>${state.branches.map(b => `<tr><td><span class="badge badge-primary">${b.code}</span></td><td><strong>${b.name}</strong></td><td>${b.address}, ${b.city}</td><td>${b.phone}</td><td><code>${b.gstin}</code></td><td><code>${b.admin}</code></td></tr>`).join("")}</tbody>
+        </table>
+      </div>
+    </div>
+  `;
+}
+
+function openAddBranchModal() {
+  const nextNum = String(state.branches.length + 1).padStart(2, "0");
+  openDemoModal("Create New Branch & Branch Admin", `
+    <form onsubmit="saveNewBranch(event)" class="form-grid">
+      <div class="form-group"><label>Branch Code *</label><input id="nbCode" value="BR${nextNum}" required></div>
+      <div class="form-group"><label>Branch Name *</label><input id="nbName" placeholder="e.g. Branch 4 - Surat Hub" required></div>
+      <div class="form-group"><label>City *</label><input id="nbCity" placeholder="Surat" required></div>
+      <div class="form-group"><label>Phone</label><input id="nbPhone" placeholder="9800000004"></div>
+      <div class="form-group"><label>GSTIN</label><input id="nbGst" placeholder="24AABCP9011A1Z4"></div>
+      <div class="form-group"><label>Branch Manager Username</label><input id="nbAdmin" value="branch${state.branches.length + 1}" required></div>
+      <div class="form-group"><label>Branch Manager Password</label><input id="nbPass" value="branch123" required></div>
+      <div class="form-group" style="grid-column:1/-1;"><label>Address</label><input id="nbAddr" placeholder="Market Road"></div>
+      <div class="form-group" style="grid-column:1/-1;"><button type="submit" class="btn btn-primary">Create Branch &amp; Manager Login</button></div>
+    </form>
+  `);
+}
+
+function saveNewBranch(ev) {
+  ev.preventDefault();
+  const code = document.getElementById("nbCode").value.trim().toUpperCase();
+  const name = document.getElementById("nbName").value.trim();
+  const city = document.getElementById("nbCity").value.trim();
+  const admin = document.getElementById("nbAdmin").value.trim().toLowerCase() || code.toLowerCase();
+  const adminPass = document.getElementById("nbPass").value.trim() || "branch123";
+  state.branches.push({ code, name, city, address: document.getElementById("nbAddr").value.trim(), phone: document.getElementById("nbPhone").value.trim(), gstin: document.getElementById("nbGst").value.trim(), admin, adminPass });
+  state.products.forEach(p => (p.stock[code] = 0));
+  const supSel = document.getElementById("superBranchFilter");
+  if (supSel) supSel.insertAdjacentHTML("beforeend", `<option value="${code}">${code} &mdash; ${name}</option>`);
+  closeDemoModal();
+  render();
+  showToast(`Branch ${code} created! Logout to login as '${admin}' / '${adminPass}'.`);
+}
+
+renderLoginScreen();
+</script>
+</body>
+</html>
