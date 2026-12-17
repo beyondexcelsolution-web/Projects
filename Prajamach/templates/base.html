@@ -134,6 +134,12 @@
           <span class="branch-pill">&#127970; {{ session.get('branch_code') }} &middot; {{ session.get('branch_name') }}</span>
           {% endif %}
 
+          {% if license_info and license_info.is_demo %}
+          <a href="{{ url_for('license_page') }}" class="badge {% if license_info.days_left <= 5 %}badge-warning{% else %}badge-info{% endif %}" style="text-decoration:none; padding:5px 10px; font-size:11.5px;" title="30-Day Demo valid until {{ license_info.expires_on }}. Click to activate Full Version.">
+            Demo: {{ license_info.days_left }}d left
+          </a>
+          {% endif %}
+
           <button type="button" class="btn btn-sm btn-soft" onclick="triggerFirebaseSync(this)" title="{{ sync_mode_msg }}">
             &#8635; Sync Firebase
             {% if sync_mode == 'unconfigured' %}

@@ -8,7 +8,7 @@
 
 ; --- Product Metadata ---
 !define APP_NAME        "Prajamach Global Solution ERP"
-!define APP_VERSION     "1.1.0"
+!define APP_VERSION     "1.1.1"
 !define APP_PUBLISHER   "Prajamach Global Solution"
 !define APP_EXE         "Prajamach_ERP.exe"
 !define UNINST_KEY      "Software\Microsoft\Windows\CurrentVersion\Uninstall\PrajamachERP"
@@ -25,7 +25,7 @@ ShowUninstDetails show
 Unicode True
 
 ; --- Version Info Properties ---
-VIProductVersion "1.1.0.0"
+VIProductVersion "1.1.1.0"
 VIAddVersionKey "ProductName"      "${APP_NAME}"
 VIAddVersionKey "CompanyName"      "${APP_PUBLISHER}"
 VIAddVersionKey "FileDescription"  "${APP_NAME} Windows Installer"

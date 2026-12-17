@@ -32,6 +32,7 @@ pyinstaller ^
   --hidden-import "tray_icon" ^
   --hidden-import "backup_service" ^
   --hidden-import "updater_service" ^
+  --hidden-import "license_service" ^
   --hidden-import "version" ^
   launcher.py
 

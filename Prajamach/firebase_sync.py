@@ -23,6 +23,7 @@ import urllib.request
 from typing import Dict, Any, Tuple
 
 from config import Config
+from license_service import get_license_status
 from database import (
     get_db,
     get_setting,
@@ -244,6 +245,8 @@ class FirebaseRelayManager:
     # LIVE RPC HANDLERS (LOGIN / REFRESH — READ FROM LOCAL SQLITE ONLY)
     # ------------------------------------------------------------------
     def _handle_rpc(self, data: Dict[str, Any]) -> Dict[str, Any]:
+        if get_license_status().get("expired"):
+            return {"ok": False, "error": "30-Day Demo period has ended. Please activate Full License in Office ERP."}
         action = str(data.get("action") or "").strip().lower()
         conn = get_db()
         try:

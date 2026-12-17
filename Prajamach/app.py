@@ -44,6 +44,7 @@ from exporters import (
 from firebase_sync import sync_manager
 from version import APP_VERSION, CURRENT_RELEASE_NOTES
 from updater_service import update_manager
+from license_service import get_license_status, activate_license_key
 from backup_service import (
     run_backup,
     list_local_backups,
@@ -63,6 +64,30 @@ app = Flask(
     static_folder=str(BUNDLE_DIR / "static"),
 )
 app.config.from_object(Config)
+
+
+@app.before_request
+def enforce_demo_license():
+    p = request.path or ""
+    if p.startswith("/static/") or p in ("/license", "/logout", "/settings/backup/download"):
+        return None
+    lic = get_license_status()
+    if lic.get("expired"):
+        if p.startswith("/api/"):
+            return jsonify({"ok": False, "error": "30-Day Demo period has ended. Please activate Full License in ERP."}), 403
+        return redirect(url_for("license_page"))
+    return None
+
+
+@app.route("/license", methods=["GET", "POST"])
+def license_page():
+    if request.method == "POST":
+        res = activate_license_key(request.form.get("license_key", ""))
+        flash(res.get("message") or res.get("error"), "success" if res.get("ok") else "danger")
+        if res.get("ok"):
+            return redirect(url_for("dashboard") if "user_id" in session else url_for("login"))
+        return redirect(url_for("license_page"))
+    return render_template("settings/license.html", lic=get_license_status())
 
 
 # ---------------------------------------------------------------------------
@@ -138,9 +163,11 @@ def inject_globals():
         conn.close()
 
     sync_mode, sync_msg = sync_manager.detect_mode()
+    lic = get_license_status()
     return {
         "app_name": Config.APP_NAME,
         "app_version": APP_VERSION,
+        "license_info": lic,
         "company_name": company_name,
         "all_branches": branches,
         "active_branch_id": scope_bid,
