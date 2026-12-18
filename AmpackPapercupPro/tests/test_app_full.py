@@ -118,6 +118,9 @@ def test_dashboard_and_updates_backup_apis():
     assert fb_json['success'] is True
     assert 'firebase_url' not in fb_json and 'sync_code' not in fb_json and 'auth_secret' not in fb_json
 
+    rt = client.get('/api/trial')
+    assert rt.status_code == 200 and rt.get_json()['status'] == 'LICENSED'
+
 
 def test_firebase_two_way_merge_mocked():
     orig_fb = firebase_sync.load_firebase_settings()

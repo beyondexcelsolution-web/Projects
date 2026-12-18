@@ -7,7 +7,6 @@ import 'screens/sync_backup_screen.dart';
 import 'services/app_updater_service.dart';
 import 'services/db_helper.dart';
 import 'services/firebase_sync_service.dart';
-import 'services/trial_service.dart';
 import 'widgets/donut_chart.dart';
 
 void main() async {
@@ -60,7 +59,6 @@ class HomeShell extends StatefulWidget {
 
 class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
   int _currentIndex = 0;
-  TrialStatus? _trial;
   bool _syncingNow = false;
   int _savedCount = 0;
   bool _hasAppUpdate = false;
@@ -104,11 +102,9 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
   }
 
   Future<void> _initStartup() async {
-    final t = await TrialService.getStatus();
     final saved = await DbHelper.instance.getSavedCostings();
     if (!mounted) return;
     setState(() {
-      _trial = t;
       _savedCount = saved.length;
     });
     // Auto-pull latest Cloud changes in background on open if configured
@@ -169,10 +165,6 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
 
   @override
   Widget build(BuildContext context) {
-    if (_trial != null && _trial!.status != 'ACTIVE') {
-      return _buildTrialExpiredScreen(_trial!);
-    }
-
     return Scaffold(
       backgroundColor: AppColors.bg,
       appBar: AppBar(
@@ -222,19 +214,18 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
                 ),
               ),
             ),
-          if (_trial != null)
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-              decoration: BoxDecoration(
-                color: const Color(0xFFFFFBEB),
-                borderRadius: BorderRadius.circular(10),
-                border: Border.all(color: const Color(0xFFFCD34D)),
-              ),
-              child: Text(
-                'Demo: ${_trial!.daysLeft}d ${_trial!.hoursLeft}h',
-                style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w800, color: Color(0xFF92400E)),
-              ),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+            decoration: BoxDecoration(
+              color: const Color(0xFFD1FAE5),
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(color: const Color(0xFF6EE7B7)),
             ),
+            child: const Text(
+              'Live Pro',
+              style: TextStyle(fontSize: 10, fontWeight: FontWeight.w800, color: Color(0xFF065F46)),
+            ),
+          ),
           IconButton(
             tooltip: 'Sync with Laptop',
             onPressed: _syncingNow ? null : _quickSync,
@@ -340,33 +331,6 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
             label: 'Sync & Upd',
           ),
         ],
-      ),
-    );
-  }
-
-  Widget _buildTrialExpiredScreen(TrialStatus t) {
-    return Scaffold(
-      backgroundColor: AppColors.bg,
-      body: Center(
-        child: Padding(
-          padding: const EdgeInsets.all(24),
-          child: sectionCard(
-            padding: const EdgeInsets.all(24),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                const CircleAvatar(radius: 34, backgroundColor: Color(0xFFFEE2E2), child: Icon(Icons.lock, color: Color(0xFFDC2626), size: 32)),
-                const SizedBox(height: 14),
-                const Text('Ampack Papercup Pro', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w900)),
-                const SizedBox(height: 4),
-                const Text('15-Day Demo Evaluation Expired', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: Color(0xFFDC2626))),
-                const SizedBox(height: 10),
-                Text('Installed: ${t.firstRunStr}\nExpired: ${t.expiryDateStr}\nAll your master & costing data is 100% preserved.',
-                    textAlign: TextAlign.center, style: const TextStyle(fontSize: 12, color: AppColors.textMuted)),
-              ],
-            ),
-          ),
-        ),
       ),
     );
   }

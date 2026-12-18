@@ -80,18 +80,18 @@ def _write_file(data):
         return False
 
 def get_trial_status():
-    """
-    Checks the 15-day trial status.
-    Returns dict:
-      {
-         'status': 'ACTIVE' | 'EXPIRED' | 'TAMPERED',
-         'days_left': int,
-         'hours_left': int,
-         'first_run_str': str,
-         'expiry_date_str': str,
-         'message': str
-      }
-    """
+    """Full licensed production edition — unlimited unrestricted usage."""
+    return {
+        'status': 'LICENSED',
+        'days_left': 99999,
+        'hours_left': 0,
+        'first_run_str': 'Production',
+        'expiry_date_str': 'Unlimited',
+        'message': 'Full Licensed Production Edition'
+    }
+
+
+def _unused_legacy_check():
     now = int(time.time())
     machine_id = _get_machine_id()
 

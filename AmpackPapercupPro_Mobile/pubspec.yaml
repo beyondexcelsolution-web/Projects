@@ -1,7 +1,7 @@
 name: ampack_papercup_pro
 description: "Ampack Papercup Pro — Exact Mobile Replica with SQLite, Firebase Sync, Excel & PDF Exports."
 publish_to: 'none'
-version: 1.1.11+11
+version: 1.2.0+12
 
 environment:
   sdk: ^3.5.4

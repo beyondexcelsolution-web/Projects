@@ -104,12 +104,12 @@
                     </div>
                 </div>
 
-                <!-- Global Right Actions (Price List Shortcut & 15-Day Demo) -->
+                <!-- Global Right Actions (Price List Shortcut & Live Production Status) -->
                 <div class="flex items-center space-x-2">
-                    <!-- 15-Day Demo Evaluation Badge -->
-                    <div id="trialBadgeContainer" class="flex items-center space-x-1.5 px-2.5 py-1 bg-amber-50 text-amber-900 border border-amber-300 rounded-lg text-xs font-bold shadow-2xs">
-                        <i class="fa-solid fa-clock-rotate-left text-amber-600 animate-pulse"></i>
-                        <span id="trialBadgeText">15-Day Demo: Loading...</span>
+                    <!-- Full Production Badge -->
+                    <div id="trialBadgeContainer" class="flex items-center space-x-1.5 px-2.5 py-1 bg-emerald-50 text-emerald-900 border border-emerald-300 rounded-lg text-xs font-bold shadow-2xs">
+                        <i class="fa-solid fa-circle-check text-emerald-600"></i>
+                        <span id="trialBadgeText">Live Production</span>
                     </div>
 
                     <!-- Quick Price List Button -->
@@ -3167,15 +3167,10 @@
                 const data = await res.json();
                 const badge = document.getElementById('trialBadgeText');
                 if (badge) {
-                    if (data.status === 'ACTIVE') {
-                        badge.innerText = `15-Day Demo: ${data.days_left}d ${data.hours_left}h left`;
-                    } else {
-                        badge.innerText = `Demo: ${data.status}`;
-                        badge.parentElement.className = "flex items-center space-x-1.5 px-3 py-1.5 bg-red-100 text-red-900 border border-red-300 rounded-xl text-xs font-bold";
-                    }
+                    badge.innerText = data.status === 'LICENSED' ? 'Live Production' : 'Full Edition';
                 }
             } catch (e) {
-                console.error("Trial check failed:", e);
+                console.error("Status check failed:", e);
             }
         }
 

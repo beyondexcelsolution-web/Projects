@@ -45,21 +45,6 @@ template_dir = os.path.join(BASE_DIR, 'templates')
 static_dir = os.path.join(BASE_DIR, 'static')
 app = Flask(__name__, template_folder=template_dir, static_folder=static_dir)
 
-@app.before_request
-def enforce_trial():
-    # Allow static assets and essential routes
-    if request.path.startswith('/static') or request.path in ['/api/trial', '/api/heartbeat']:
-        return None
-    try:
-        t_stat = trial_manager.get_trial_status()
-        if t_stat.get('status') in ['EXPIRED', 'TAMPERED']:
-            if request.path.startswith('/api/'):
-                return jsonify({'error': 'TRIAL_EXPIRED', 'message': t_stat.get('message', '15-Day Demo Evaluation Expired')}), 403
-            return render_template('trial_expired.html', trial=t_stat)
-    except Exception as e:
-        print("Trial enforcement error:", e)
-    return None
-
 @app.route('/api/trial')
 def api_get_trial():
     return jsonify(trial_manager.get_trial_status())

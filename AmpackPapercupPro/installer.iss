@@ -3,7 +3,7 @@
 
 #define MyAppName "Ampack Papercup Pro"
 #define MyAppShortName "Ampack Papercup Pro"
-#define MyAppVersion "1.1.11"
+#define MyAppVersion "1.2.0"
 #define MyAppPublisher "Ampack Papercup Pro"
 #define MyAppExeName "PaperCupPro.exe"
 
