@@ -175,7 +175,7 @@ class ExportService {
       m.gsm,
       m.perPieceWeightGm.toStringAsFixed(3),
       m.finishedCupWeightGm.toStringAsFixed(3),
-      m.bottomGrossWeightGm.toStringAsFixed(3),
+      CostingEngine.formatCleanDecimal(m.bottomGrossWeightGm),
       CostingEngine.formatIndianInt(m.productionPerDay),
       CostingEngine.formatIndianInt(m.monthlyProduction),
     ];
@@ -268,7 +268,7 @@ class ExportService {
           pw.TableHelper.fromTextArray(
             data: [
               ['Blank Weight / Pcs', '${m.perPieceWeightGm.toStringAsFixed(3)} gm', 'Cup Weight / Pcs', '${m.finishedCupWeightGm.toStringAsFixed(3)} gm'],
-              ['Bottom Gross Weight', '${m.bottomGrossWeightGm.toStringAsFixed(3)} gm', 'Monthly Output', '${CostingEngine.formatIndianInt(m.monthlyProduction)} pcs'],
+              ['Bottom Gross Weight', '${CostingEngine.formatCleanDecimal(m.bottomGrossWeightGm)} gm', 'Monthly Output', '${CostingEngine.formatIndianInt(m.monthlyProduction)} pcs'],
               ['Monthly Blank Required', '${CostingEngine.formatIndianNumber(m.blanksRequiredMonthKg)} kg', 'Monthly Blank Inv.', 'Rs ${CostingEngine.formatIndianNumber(m.monthlyBlankInvestment)}'],
               ['Blank+GST+Freight/Cup', 'Rs ${m.blankCost.toStringAsFixed(3)}', 'Conversion Cost', 'Rs ${m.conversionCost.toStringAsFixed(3)}'],
               ['BASE COST (Cost to Us)', 'Rs ${m.baseCost.toStringAsFixed(3)}', 'Selected Selling Rate', 'Rs ${m.sellingRate.toStringAsFixed(3)}'],
@@ -379,7 +379,7 @@ class ExportService {
         (r['paper_name'] ?? 'Not Linked').toString(),
         '${perPc.toStringAsFixed(3)} gm',
         '${finWt.toStringAsFixed(3)} gm',
-        '${btmWt.toStringAsFixed(3)} gm',
+        '${CostingEngine.formatCleanDecimal(btmWt)} gm',
         'Rs ${btmRt.toStringAsFixed(2)}/kg',
         'Rs ${conv.toStringAsFixed(3)}',
         '${minP}p - ${maxP}p',

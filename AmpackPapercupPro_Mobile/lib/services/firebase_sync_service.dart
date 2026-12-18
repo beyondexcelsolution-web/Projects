@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 import 'package:http/http.dart' as http;
 import 'package:intl/intl.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -54,8 +55,22 @@ class FirebaseSyncService {
   static bool _syncing = false;
   static bool _pendingRerun = false;
   static int _lastKnownRemoteRev = 0;
+  static int _clockOffsetMs = 0;
   static bool _watcherRunning = false;
   static http.Client? _sseClient;
+
+  static int serverNowMs() => DateTime.now().millisecondsSinceEpoch + _clockOffsetMs;
+
+  static void _updateClockOffset(http.Response res) {
+    try {
+      final dateHdr = res.headers['date'];
+      if (dateHdr != null && dateHdr.isNotEmpty) {
+        final srvMs = HttpDate.parse(dateHdr).millisecondsSinceEpoch;
+        final locMs = DateTime.now().millisecondsSinceEpoch;
+        _clockOffsetMs = srvMs - locMs;
+      }
+    } catch (_) {}
+  }
 
   static Future<FirebaseSyncSettings> loadSettings() async {
     final p = await SharedPreferences.getInstance();
@@ -150,6 +165,7 @@ class FirebaseSyncService {
       if (res.statusCode != 200) {
         return SyncResult(success: false, message: 'Firebase GET failed (${res.statusCode})');
       }
+      _updateClockOffset(res);
 
       final decoded = jsonDecode(res.body);
       final Map<String, dynamic> remote = decoded is Map<String, dynamic> ? decoded : {};
@@ -540,7 +556,7 @@ class FirebaseSyncService {
       }
 
       if (patchPayload.isNotEmpty) {
-        final newRevMs = DateTime.now().millisecondsSinceEpoch;
+        final newRevMs = serverNowMs();
         patchPayload['_last_sync_ms'] = newRevMs;
         final pRes = await http
             .patch(

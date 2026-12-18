@@ -1,5 +1,6 @@
 import 'dart:math';
 import 'package:flutter/material.dart';
+import '../services/costing_engine.dart';
 import '../services/db_helper.dart';
 import '../services/export_service.dart';
 import '../services/firebase_sync_service.dart';
@@ -474,7 +475,7 @@ class MastersScreenState extends State<MastersScreen> with SingleTickerProviderS
                       children: [
                         Text('Blank: ${perPc.toStringAsFixed(3)} gm', style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700)),
                         Text('Cup Wt: ${finWt.toStringAsFixed(3)} gm', style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700)),
-                        Text('Bottom: ${btmWt.toStringAsFixed(3)} gm (₹${btmRt.toStringAsFixed(2)}/kg)', style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: AppColors.indigo)),
+                        Text('Bottom: ${CostingEngine.formatCleanDecimal(btmWt)} gm (₹${btmRt.toStringAsFixed(2)}/kg)', style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: AppColors.indigo)),
                         Text('Conv: ₹${(c['conversion_cost'] as num).toDouble().toStringAsFixed(3)}', style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700)),
                         Text('Margin: ${minP}p - ${maxP}p', style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w900, color: AppColors.navy)),
                       ],
@@ -513,7 +514,7 @@ class MastersScreenState extends State<MastersScreen> with SingleTickerProviderS
     final wtCtrl = TextEditingController(text: existing != null ? (existing['sample_weight_kg'] as num).toStringAsFixed(3) : '0.088');
     final finWtCtrl = TextEditingController(text: existing != null ? (existing['finished_cup_weight_gm'] as num).toStringAsFixed(3) : '2.100');
     final convCtrl = TextEditingController(text: existing != null ? (existing['conversion_cost'] as num).toStringAsFixed(3) : '0.120');
-    final btmWtCtrl = TextEditingController(text: existing != null ? ((existing['bottom_gross_weight_gm'] as num?)?.toDouble() ?? 0.0).toStringAsFixed(3) : '0.000');
+    final btmWtCtrl = TextEditingController(text: existing != null ? CostingEngine.formatCleanDecimal((existing['bottom_gross_weight_gm'] as num?)?.toDouble() ?? 0.0) : '0');
     final btmRtCtrl = TextEditingController(text: existing != null ? ((existing['bottom_rate_kg'] as num?)?.toDouble() ?? 0.0).toStringAsFixed(2) : '0.00');
     final dailyCtrl = TextEditingController(text: (existing?['production_per_day'] ?? 90000).toString());
     final daysCtrl = TextEditingController(text: (existing?['working_days_month'] ?? 25).toString());

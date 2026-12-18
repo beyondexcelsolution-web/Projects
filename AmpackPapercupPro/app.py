@@ -303,10 +303,24 @@ def init_db():
 
 
 def _touch_sync_row(conn, table, row_id):
-    now_ms = int(time.time() * 1000)
-    row = conn.execute(f"SELECT sync_uuid FROM {table} WHERE id = ?", (row_id,)).fetchone()
+    base_ms = firebase_sync.server_now_ms()
+    row = conn.execute(f"SELECT sync_uuid, updated_at_ms FROM {table} WHERE id = ?", (row_id,)).fetchone()
     su = row["sync_uuid"] if (row and "sync_uuid" in row.keys() and row["sync_uuid"]) else str(uuid.uuid4())
+    prev_ms = int(row["updated_at_ms"] or 0) if (row and "updated_at_ms" in row.keys()) else 0
+    now_ms = max(base_ms, prev_ms + 1)
     conn.execute(f"UPDATE {table} SET sync_uuid = ?, updated_at_ms = ? WHERE id = ?", (su, now_ms, row_id))
+
+
+def format_bottom_weight(val):
+    """Format decimal without forcing trailing zeros (e.g. 0.000654 -> '0.000654', 0.42 -> '0.42', 0 -> '0')."""
+    try:
+        v = float(val or 0.0)
+    except Exception:
+        return "0"
+    if v <= 0:
+        return "0"
+    s = f"{v:.10f}".rstrip("0").rstrip(".")
+    return s if s else "0"
 
 
 
@@ -464,7 +478,7 @@ def calculate_metrics(row, custom_rate=None):
     per_piece_weight_gm = round(per_piece_weight_kg * 1000.0, 3)
 
     finished_cup_weight_gm = round(float(row['finished_cup_weight_gm'] or 1.850), 3)
-    bottom_gross_weight_gm = round(float(row['bottom_gross_weight_gm'] or 0.0), 3) if 'bottom_gross_weight_gm' in row_keys else 0.0
+    bottom_gross_weight_gm = float(row['bottom_gross_weight_gm'] or 0.0) if 'bottom_gross_weight_gm' in row_keys else 0.0
     bottom_rate_kg = round(float(row['bottom_rate_kg'] or 0.0), 2) if 'bottom_rate_kg' in row_keys else 0.0
 
     # Production Calculations
@@ -643,16 +657,15 @@ def _natural_sort_key(text):
 
 
 def _sort_papers(rows):
-    return sorted(rows, key=lambda r: (_natural_sort_key(r['name']), float(r['gsm'] or 0), r['id']))
+    return sorted(rows, key=lambda r: (float(r['gsm'] or 0), _natural_sort_key(r['name']), r['id']))
 
 
 def _sort_cups(rows):
     def _key(r):
         rk = r.keys() if hasattr(r, 'keys') else r
-        p_name = r['paper_name'] if 'paper_name' in rk and r['paper_name'] else ''
         gsm_val = float(r['gsm'] or 0) if 'gsm' in rk else 0.0
-        primary = p_name if p_name else f"{gsm_val:g} GSM"
-        return (0 if p_name else 1, _natural_sort_key(primary), gsm_val, _natural_sort_key(r['name']), r['id'])
+        p_name = r['paper_name'] if 'paper_name' in rk and r['paper_name'] else ''
+        return (gsm_val, _natural_sort_key(r['name']), _natural_sort_key(p_name), r['id'])
     return sorted(rows, key=_key)
 
 
@@ -886,6 +899,18 @@ def api_delete_size(size_id):
     conn = get_db()
     firebase_sync.record_tombstones(conn, 'cup_sizes', [size_id])
     conn.execute('DELETE FROM cup_sizes WHERE id = ?', (size_id,))
+    pb_ids = [r[0] for r in conn.execute("SELECT id FROM polybag_masters WHERE cup_id = ?", (size_id,)).fetchall()]
+    ct_ids = [r[0] for r in conn.execute("SELECT id FROM carton_masters WHERE cup_id = ?", (size_id,)).fetchall()]
+    sc_ids = [r[0] for r in conn.execute("SELECT id FROM saved_costings WHERE cup_id = ?", (size_id,)).fetchall()]
+    conn.execute("UPDATE polybag_masters SET cup_id = NULL WHERE cup_id = ?", (size_id,))
+    conn.execute("UPDATE carton_masters SET cup_id = NULL WHERE cup_id = ?", (size_id,))
+    conn.execute("UPDATE saved_costings SET cup_id = NULL WHERE cup_id = ?", (size_id,))
+    for rid in pb_ids:
+        _touch_sync_row(conn, 'polybag_masters', rid)
+    for rid in ct_ids:
+        _touch_sync_row(conn, 'carton_masters', rid)
+    for rid in sc_ids:
+        _touch_sync_row(conn, 'saved_costings', rid)
     conn.commit()
     conn.close()
     firebase_sync.trigger_async_sync(DB_PATH)
@@ -954,6 +979,10 @@ def api_delete_paper(pid):
     conn = get_db()
     firebase_sync.record_tombstones(conn, 'paper_masters', [pid])
     conn.execute('DELETE FROM paper_masters WHERE id = ?', (pid,))
+    cup_ids = [r[0] for r in conn.execute("SELECT id FROM cup_sizes WHERE paper_id = ?", (pid,)).fetchall()]
+    conn.execute("UPDATE cup_sizes SET paper_id = NULL WHERE paper_id = ?", (pid,))
+    for rid in cup_ids:
+        _touch_sync_row(conn, 'cup_sizes', rid)
     conn.commit()
     conn.close()
     firebase_sync.trigger_async_sync(DB_PATH)
@@ -1060,6 +1089,10 @@ def api_delete_polybag(pid):
     conn = get_db()
     firebase_sync.record_tombstones(conn, 'polybag_masters', [pid])
     conn.execute('DELETE FROM polybag_masters WHERE id = ?', (pid,))
+    cup_ids = [r[0] for r in conn.execute("SELECT id FROM cup_sizes WHERE polybag_id = ?", (pid,)).fetchall()]
+    conn.execute("UPDATE cup_sizes SET polybag_id = NULL WHERE polybag_id = ?", (pid,))
+    for rid in cup_ids:
+        _touch_sync_row(conn, 'cup_sizes', rid)
     conn.commit()
     conn.close()
     firebase_sync.trigger_async_sync(DB_PATH)
@@ -1182,6 +1215,10 @@ def api_delete_carton(cid):
     conn = get_db()
     firebase_sync.record_tombstones(conn, 'carton_masters', [cid])
     conn.execute('DELETE FROM carton_masters WHERE id = ?', (cid,))
+    cup_ids = [r[0] for r in conn.execute("SELECT id FROM cup_sizes WHERE carton_id = ?", (cid,)).fetchall()]
+    conn.execute("UPDATE cup_sizes SET carton_id = NULL WHERE carton_id = ?", (cid,))
+    for rid in cup_ids:
+        _touch_sync_row(conn, 'cup_sizes', rid)
     conn.commit()
     conn.close()
     firebase_sync.trigger_async_sync(DB_PATH)
@@ -1223,16 +1260,35 @@ def api_bulk_delete():
     placeholders = ','.join(['?'] * len(ids))
     cursor.execute(f"DELETE FROM {table} WHERE id IN ({placeholders})", ids)
     
-    # If cups were deleted, unlink in polybag and carton
+    # Unlink all references cleanly without blocking or looping
     if item_type == 'cup':
+        pb_ids = [r[0] for r in cursor.execute(f"SELECT id FROM polybag_masters WHERE cup_id IN ({placeholders})", ids).fetchall()]
+        ct_ids = [r[0] for r in cursor.execute(f"SELECT id FROM carton_masters WHERE cup_id IN ({placeholders})", ids).fetchall()]
+        sc_ids = [r[0] for r in cursor.execute(f"SELECT id FROM saved_costings WHERE cup_id IN ({placeholders})", ids).fetchall()]
         cursor.execute(f"UPDATE polybag_masters SET cup_id = NULL WHERE cup_id IN ({placeholders})", ids)
         cursor.execute(f"UPDATE carton_masters SET cup_id = NULL WHERE cup_id IN ({placeholders})", ids)
+        cursor.execute(f"UPDATE saved_costings SET cup_id = NULL WHERE cup_id IN ({placeholders})", ids)
+        for rid in pb_ids:
+            _touch_sync_row(conn, 'polybag_masters', rid)
+        for rid in ct_ids:
+            _touch_sync_row(conn, 'carton_masters', rid)
+        for rid in sc_ids:
+            _touch_sync_row(conn, 'saved_costings', rid)
     elif item_type == 'polybag':
+        cup_ids = [r[0] for r in cursor.execute(f"SELECT id FROM cup_sizes WHERE polybag_id IN ({placeholders})", ids).fetchall()]
         cursor.execute(f"UPDATE cup_sizes SET polybag_id = NULL WHERE polybag_id IN ({placeholders})", ids)
+        for rid in cup_ids:
+            _touch_sync_row(conn, 'cup_sizes', rid)
     elif item_type == 'carton':
+        cup_ids = [r[0] for r in cursor.execute(f"SELECT id FROM cup_sizes WHERE carton_id IN ({placeholders})", ids).fetchall()]
         cursor.execute(f"UPDATE cup_sizes SET carton_id = NULL WHERE carton_id IN ({placeholders})", ids)
+        for rid in cup_ids:
+            _touch_sync_row(conn, 'cup_sizes', rid)
     elif item_type == 'paper':
+        cup_ids = [r[0] for r in cursor.execute(f"SELECT id FROM cup_sizes WHERE paper_id IN ({placeholders})", ids).fetchall()]
         cursor.execute(f"UPDATE cup_sizes SET paper_id = NULL WHERE paper_id IN ({placeholders})", ids)
+        for rid in cup_ids:
+            _touch_sync_row(conn, 'cup_sizes', rid)
 
     conn.commit()
     conn.close()
@@ -2342,7 +2398,7 @@ def export_cups_excel():
         btm_rt = float(r['bottom_rate_kg'] or 0.0) if 'bottom_rate_kg' in rk else 0.0
         data.append([
             f"#{r['id']}", r['name'], f"{r['gsm']} GSM", r['paper_name'] or 'Not Linked',
-            f"{per_pc:.3f}", f"{r['finished_cup_weight_gm']:.3f}", f"{btm_wt:.3f}", f"Rs {btm_rt:.2f}",
+            f"{per_pc:.3f}", f"{r['finished_cup_weight_gm']:.3f}", format_bottom_weight(btm_wt), f"Rs {btm_rt:.2f}",
             f"Rs {r['conversion_cost']:.3f}", f"{min_p}p - {max_p}p", r['polybag_name'] or 'Missing', r['carton_name'] or 'Missing'
         ])
     return _make_table_excel("AMPACK PAPERCUP PRO — CUP MASTER", "Cup Master", headers, data, "Ampack_Papercup_Cup_Master.xlsx")
@@ -2373,7 +2429,7 @@ def export_cups_pdf():
         btm_rt = float(r['bottom_rate_kg'] or 0.0) if 'bottom_rate_kg' in rk else 0.0
         data.append([
             f"#{r['id']}", r['name'], f"{r['gsm']}G", r['paper_name'] or '-',
-            f"{per_pc:.3f} gm", f"{btm_wt:.3f} gm", f"Rs {btm_rt:.2f}/kg",
+            f"{per_pc:.3f} gm", f"{format_bottom_weight(btm_wt)} gm", f"Rs {btm_rt:.2f}/kg",
             f"Rs {r['conversion_cost']:.3f}", f"{min_p}p - {max_p}p", r['polybag_name'] or 'Missing', r['carton_name'] or 'Missing'
         ])
     return _make_table_pdf("AMPACK PAPERCUP PRO — CUP MASTER (ITEM MASTER)", f"Total Cup Profiles: {len(data)}", headers, data, "Ampack_Papercup_Cup_Master.pdf", is_landscape=True)

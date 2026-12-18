@@ -53,14 +53,20 @@ void main() {
     expect(m.rateTiers.length, 9);
   });
 
-  test('Natural ascending sort orders 90 < 150 < 175 < 210', () {
+  test('GSM ascending sort orders 90 < 150 < 175 < 210 regardless of name', () {
     final sorted = CostingEngine.sortPapers([
-      {'id': 1, 'name': '210 GSM', 'gsm': 210.0},
-      {'id': 2, 'name': '90 GSM', 'gsm': 90.0},
-      {'id': 3, 'name': '175 GSM', 'gsm': 175.0},
-      {'id': 4, 'name': '150 GSM', 'gsm': 150.0},
+      {'id': 1, 'name': 'Alpha 210 GSM', 'gsm': 210.0},
+      {'id': 2, 'name': 'Zebra 90 GSM', 'gsm': 90.0},
+      {'id': 3, 'name': 'Beta 175 GSM', 'gsm': 175.0},
+      {'id': 4, 'name': 'Gamma 150 GSM', 'gsm': 150.0},
     ]);
-    expect(sorted.map((e) => e['name']).toList(), ['90 GSM', '150 GSM', '175 GSM', '210 GSM']);
+    expect(sorted.map((e) => e['gsm']).toList(), [90.0, 150.0, 175.0, 210.0]);
+  });
+
+  test('Bottom gross weight arbitrary decimal formatting preserves exact digits without trailing zeros', () {
+    expect(CostingEngine.formatCleanDecimal(0.000654), '0.000654');
+    expect(CostingEngine.formatCleanDecimal(0.42), '0.42');
+    expect(CostingEngine.formatCleanDecimal(0.0), '0');
   });
 
   test('Mobile app updater semantic version comparison works accurately', () {

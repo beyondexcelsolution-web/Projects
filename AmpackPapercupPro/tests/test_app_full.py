@@ -24,6 +24,25 @@ def test_half_paisa_rounding_and_presets():
     assert rb == 0.310
     assert presets[:4] == [0.32, 0.325, 0.33, 0.335]
 
+    # Bottom gross weight arbitrary decimal formatting & GSM sorting
+    assert app.format_bottom_weight(0.000654) == '0.000654'
+    assert app.format_bottom_weight(0.42) == '0.42'
+    assert app.format_bottom_weight(0.0) == '0'
+
+    papers_unsorted = [
+        {'id': 1, 'name': 'Alpha Paper', 'gsm': 210.0},
+        {'id': 2, 'name': 'Zebra Paper', 'gsm': 90.0},
+        {'id': 3, 'name': 'Mid Paper', 'gsm': 150.0},
+    ]
+    assert [p['gsm'] for p in app._sort_papers(papers_unsorted)] == [90.0, 150.0, 210.0]
+
+    cups_unsorted = [
+        {'id': 1, 'name': 'A Cup', 'gsm': 210.0, 'paper_name': 'Alpha'},
+        {'id': 2, 'name': 'Z Cup', 'gsm': 90.0, 'paper_name': 'Zebra'},
+        {'id': 3, 'name': 'M Cup', 'gsm': 150.0, 'paper_name': 'Mid'},
+    ]
+    assert [c['gsm'] for c in app._sort_cups(cups_unsorted)] == [90.0, 150.0, 210.0]
+
 
 def test_dashboard_and_updates_backup_apis():
     app.app.testing = True
@@ -187,8 +206,66 @@ def test_firebase_two_way_merge_mocked():
         shutil.rmtree(tmp_dir, ignore_errors=True)
 
 
+def test_edit_delete_unlink_and_bottom_precision():
+    tmp_dir = tempfile.mkdtemp(prefix='ampack_crud_test_')
+    orig_db = app.DB_PATH
+    try:
+        app.DB_PATH = os.path.join(tmp_dir, 'crud_test.db')
+        app.app.testing = True
+        app.init_db()
+        client = app.app.test_client()
+
+        p_res = client.post('/api/paper', json={
+            'name': "Zebra 90 GSM", 'gsm': 90, 'paper_rate_kg': 102, 'gst_rate_kg': 10, 'freight_rate_kg': 2
+        })
+        assert p_res.status_code == 200
+        pid = p_res.get_json()['id']
+
+        c_res = client.post('/api/size', json={
+            'name': "Test Cup 'Quote\"", 'paper_id': pid, 'gsm': 90,
+            'sample_pcs': 50, 'sample_weight_kg': 0.088, 'finished_cup_weight_gm': 2.1,
+            'bottom_gross_weight_gm': 0.000654, 'bottom_rate_kg': 95.0,
+            'conversion_cost': 0.12, 'production_per_day': 90000, 'working_days_month': 25
+        })
+        assert c_res.status_code == 200
+        cup = c_res.get_json()
+        cid = cup['id']
+        assert abs(cup['bottom_gross_weight_gm'] - 0.000654) < 1e-9
+
+        pb_res = client.post('/api/polybag', json={
+            'length': 6.25, 'width': 18.0, 'line_type': 'Single Line', 'packing_qty': 50, 'packet_qty': 100, 'cup_id': cid
+        })
+        assert pb_res.status_code == 200
+        pbid = pb_res.get_json()['id']
+
+        ct_res = client.post('/api/carton', json={
+            'length': 15.25, 'breadth': 16.0, 'height': 23.0, 'polybag_sleeves': 80, 'cups_per_packet': 50, 'rate': 45.0, 'cup_id': cid
+        })
+        assert ct_res.status_code == 200
+        ctid = ct_res.get_json()['id']
+
+        # Edit cup & carton freely
+        upd_c = client.put(f'/api/size/{cid}', json={'bottom_gross_weight_gm': 0.000321})
+        assert upd_c.status_code == 200
+        assert abs(upd_c.get_json()['bottom_gross_weight_gm'] - 0.000321) < 1e-9
+
+        # Delete attached Carton & Polybag freely without any dependency block
+        assert client.delete(f'/api/carton/{ctid}').status_code == 200
+        assert client.delete(f'/api/polybag/{pbid}').status_code == 200
+        cup_after = client.get(f'/api/size/{cid}').get_json()
+        assert cup_after['has_carton'] is False and cup_after['has_polybag'] is False
+
+        # Delete attached Paper & Cup freely
+        assert client.delete(f'/api/paper/{pid}').status_code == 200
+        assert client.delete(f'/api/size/{cid}').status_code == 200
+    finally:
+        app.DB_PATH = orig_db
+        shutil.rmtree(tmp_dir, ignore_errors=True)
+
+
 if __name__ == '__main__':
     test_half_paisa_rounding_and_presets()
     test_dashboard_and_updates_backup_apis()
     test_firebase_two_way_merge_mocked()
+    test_edit_delete_unlink_and_bottom_precision()
     print("ALL FULL APP + UPDATE + BACKUP + FIREBASE SYNC TESTS PASSED!")

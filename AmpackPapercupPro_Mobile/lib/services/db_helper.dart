@@ -3,6 +3,7 @@ import 'dart:math';
 import 'package:path/path.dart' as p;
 import 'package:sqflite/sqflite.dart';
 import 'costing_engine.dart';
+import 'firebase_sync_service.dart';
 
 class DbHelper {
   DbHelper._();
@@ -260,9 +261,21 @@ class DbHelper {
     return CostingEngine.sortPapers(rows);
   }
 
+  Future<int> _nextWriteMs(Database db, [String? table, int? id]) async {
+    var ts = FirebaseSyncService.serverNowMs();
+    if (table != null && id != null) {
+      final rows = await db.query(table, columns: ['updated_at_ms'], where: 'id = ?', whereArgs: [id]);
+      if (rows.isNotEmpty) {
+        final prev = (rows.first['updated_at_ms'] as num?)?.toInt() ?? 0;
+        if (ts <= prev) ts = prev + 1;
+      }
+    }
+    return ts;
+  }
+
   Future<int> savePaper(Map<String, dynamic> data, {int? id}) async {
     final db = await database;
-    final nowMs = DateTime.now().millisecondsSinceEpoch;
+    final nowMs = await _nextWriteMs(db, 'paper_masters', id);
     final values = {
       'name': data['name'],
       'gsm': (data['gsm'] as num).toDouble(),
@@ -283,15 +296,16 @@ class DbHelper {
   Future<void> deletePapers(List<int> ids) async {
     if (ids.isEmpty) return;
     final db = await database;
-    final nowMs = DateTime.now().millisecondsSinceEpoch;
+    final nowMs = await _nextWriteMs(db);
     final placeholders = List.filled(ids.length, '?').join(',');
     final rows = await db.query('paper_masters', where: 'id IN ($placeholders)', whereArgs: ids);
     for (final r in rows) {
       if (r['sync_uuid'] != null) {
+        final prev = (r['updated_at_ms'] as num?)?.toInt() ?? 0;
         await db.insert('sync_tombstones', {
           'table_name': 'paper_masters',
           'sync_uuid': r['sync_uuid'],
-          'deleted_at_ms': nowMs,
+          'deleted_at_ms': max(nowMs, prev + 1),
         });
       }
     }
@@ -312,7 +326,7 @@ class DbHelper {
 
   Future<int> savePolybag(Map<String, dynamic> data, {int? id}) async {
     final db = await database;
-    final nowMs = DateTime.now().millisecondsSinceEpoch;
+    final nowMs = await _nextWriteMs(db, 'polybag_masters', id);
     final length = (data['length'] as num).toDouble();
     final width = (data['width'] as num).toDouble();
     final lineType = (data['line_type'] ?? 'Single Line').toString();
@@ -350,15 +364,16 @@ class DbHelper {
   Future<void> deletePolybags(List<int> ids) async {
     if (ids.isEmpty) return;
     final db = await database;
-    final nowMs = DateTime.now().millisecondsSinceEpoch;
+    final nowMs = await _nextWriteMs(db);
     final placeholders = List.filled(ids.length, '?').join(',');
     final rows = await db.query('polybag_masters', where: 'id IN ($placeholders)', whereArgs: ids);
     for (final r in rows) {
       if (r['sync_uuid'] != null) {
+        final prev = (r['updated_at_ms'] as num?)?.toInt() ?? 0;
         await db.insert('sync_tombstones', {
           'table_name': 'polybag_masters',
           'sync_uuid': r['sync_uuid'],
-          'deleted_at_ms': nowMs,
+          'deleted_at_ms': max(nowMs, prev + 1),
         });
       }
     }
@@ -379,7 +394,7 @@ class DbHelper {
 
   Future<int> saveCarton(Map<String, dynamic> data, {int? id}) async {
     final db = await database;
-    final nowMs = DateTime.now().millisecondsSinceEpoch;
+    final nowMs = await _nextWriteMs(db, 'carton_masters', id);
     final l = (data['length'] as num).toDouble();
     final b = (data['breadth'] as num).toDouble();
     final h = (data['height'] as num).toDouble();
@@ -423,15 +438,16 @@ class DbHelper {
   Future<void> deleteCartons(List<int> ids) async {
     if (ids.isEmpty) return;
     final db = await database;
-    final nowMs = DateTime.now().millisecondsSinceEpoch;
+    final nowMs = await _nextWriteMs(db);
     final placeholders = List.filled(ids.length, '?').join(',');
     final rows = await db.query('carton_masters', where: 'id IN ($placeholders)', whereArgs: ids);
     for (final r in rows) {
       if (r['sync_uuid'] != null) {
+        final prev = (r['updated_at_ms'] as num?)?.toInt() ?? 0;
         await db.insert('sync_tombstones', {
           'table_name': 'carton_masters',
           'sync_uuid': r['sync_uuid'],
-          'deleted_at_ms': nowMs,
+          'deleted_at_ms': max(nowMs, prev + 1),
         });
       }
     }
@@ -505,7 +521,7 @@ class DbHelper {
 
   Future<int> saveCup(Map<String, dynamic> data, {int? id}) async {
     final db = await database;
-    final nowMs = DateTime.now().millisecondsSinceEpoch;
+    final nowMs = await _nextWriteMs(db, 'cup_sizes', id);
 
     final int? paperId = data['paper_id'] as int?;
     final int? polybagId = data['polybag_id'] as int?;
@@ -562,28 +578,30 @@ class DbHelper {
   Future<void> updateCupPartial(int cupId, Map<String, dynamic> fields) async {
     final db = await database;
     final copy = Map<String, dynamic>.from(fields);
-    copy['updated_at_ms'] = DateTime.now().millisecondsSinceEpoch;
+    copy['updated_at_ms'] = await _nextWriteMs(db, 'cup_sizes', cupId);
     await db.update('cup_sizes', copy, where: 'id = ?', whereArgs: [cupId]);
   }
 
   Future<void> deleteCups(List<int> ids) async {
     if (ids.isEmpty) return;
     final db = await database;
-    final nowMs = DateTime.now().millisecondsSinceEpoch;
+    final nowMs = await _nextWriteMs(db);
     final placeholders = List.filled(ids.length, '?').join(',');
     final rows = await db.query('cup_sizes', where: 'id IN ($placeholders)', whereArgs: ids);
     for (final r in rows) {
       if (r['sync_uuid'] != null) {
+        final prev = (r['updated_at_ms'] as num?)?.toInt() ?? 0;
         await db.insert('sync_tombstones', {
           'table_name': 'cup_sizes',
           'sync_uuid': r['sync_uuid'],
-          'deleted_at_ms': nowMs,
+          'deleted_at_ms': max(nowMs, prev + 1),
         });
       }
     }
     await db.delete('cup_sizes', where: 'id IN ($placeholders)', whereArgs: ids);
     await db.rawUpdate('UPDATE polybag_masters SET cup_id = NULL, updated_at_ms = ? WHERE cup_id IN ($placeholders)', [nowMs, ...ids]);
     await db.rawUpdate('UPDATE carton_masters SET cup_id = NULL, updated_at_ms = ? WHERE cup_id IN ($placeholders)', [nowMs, ...ids]);
+    await db.rawUpdate('UPDATE saved_costings SET cup_id = NULL, updated_at_ms = ? WHERE cup_id IN ($placeholders)', [nowMs, ...ids]);
   }
 
   // ----------------- SAVED COSTINGS -----------------
@@ -600,7 +618,7 @@ class DbHelper {
     int? editId,
   }) async {
     final db = await database;
-    final nowMs = DateTime.now().millisecondsSinceEpoch;
+    final nowMs = await _nextWriteMs(db, 'saved_costings', editId);
     final updated = metrics.copyWithSellingRate(sellingRate);
     final values = {
       'cup_id': updated.id,
@@ -659,15 +677,16 @@ class DbHelper {
   Future<void> deleteSavedCostings(List<int> ids) async {
     if (ids.isEmpty) return;
     final db = await database;
-    final nowMs = DateTime.now().millisecondsSinceEpoch;
+    final nowMs = await _nextWriteMs(db);
     final placeholders = List.filled(ids.length, '?').join(',');
     final rows = await db.query('saved_costings', where: 'id IN ($placeholders)', whereArgs: ids);
     for (final r in rows) {
       if (r['sync_uuid'] != null) {
+        final prev = (r['updated_at_ms'] as num?)?.toInt() ?? 0;
         await db.insert('sync_tombstones', {
           'table_name': 'saved_costings',
           'sync_uuid': r['sync_uuid'],
-          'deleted_at_ms': nowMs,
+          'deleted_at_ms': max(nowMs, prev + 1),
         });
       }
     }

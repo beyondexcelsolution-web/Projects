@@ -604,7 +604,7 @@ class DashboardScreenState extends State<DashboardScreen> {
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    Text('Bottom Gross Wt: ${m.bottomGrossWeightGm.toStringAsFixed(3)} gm', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: AppColors.navy)),
+                    Text('Bottom Gross Wt: ${CostingEngine.formatCleanDecimal(m.bottomGrossWeightGm)} gm', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: AppColors.navy)),
                     Text('Rate: ₹${m.bottomRateKg.toStringAsFixed(2)}/kg', style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: AppColors.indigo)),
                   ],
                 ),

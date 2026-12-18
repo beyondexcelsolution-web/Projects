@@ -6,6 +6,7 @@ import threading
 import time
 import requests
 from datetime import datetime
+from email.utils import parsedate_to_datetime
 import backup_manager
 
 _sync_lock = threading.Lock()
@@ -15,9 +16,26 @@ _sync_status = {
     "last_result": "",
     "data_version": 0,
     "last_known_remote_ms": 0,
+    "clock_offset_ms": 0,
     "pending_rerun": False,
     "watcher_started": False,
 }
+
+
+def server_now_ms() -> int:
+    return int(time.time() * 1000) + int(_sync_status.get("clock_offset_ms") or 0)
+
+
+def _update_clock_offset(res):
+    try:
+        date_hdr = res.headers.get("Date") or res.headers.get("date")
+        if date_hdr:
+            dt = parsedate_to_datetime(date_hdr)
+            srv_ms = int(dt.timestamp() * 1000)
+            loc_ms = int(time.time() * 1000)
+            _sync_status["clock_offset_ms"] = srv_ms - loc_ms
+    except Exception:
+        pass
 
 
 def get_firebase_settings_path():
@@ -104,15 +122,17 @@ def ensure_sync_schema(conn: sqlite3.Connection):
 def record_tombstones(conn: sqlite3.Connection, table_name: str, ids: list):
     if not ids:
         return
-    now_ms = int(time.time() * 1000)
+    base_ms = server_now_ms()
     ph = ",".join(["?"] * len(ids))
-    rows = conn.execute(f"SELECT sync_uuid FROM {table_name} WHERE id IN ({ph})", ids).fetchall()
+    rows = conn.execute(f"SELECT sync_uuid, updated_at_ms FROM {table_name} WHERE id IN ({ph})", ids).fetchall()
     for r in rows:
         su = r[0] if isinstance(r, tuple) else r["sync_uuid"]
+        prev_ms = int((r[1] if isinstance(r, tuple) else r["updated_at_ms"]) or 0)
         if su:
+            del_ms = max(base_ms, prev_ms + 1)
             conn.execute(
                 "INSERT INTO sync_tombstones (table_name, sync_uuid, deleted_at_ms) VALUES (?, ?, ?)",
-                (table_name, su, now_ms)
+                (table_name, su, del_ms)
             )
 
 
@@ -176,6 +196,7 @@ def sync_now(db_path: str):
             err_msg = f"Firebase GET failed ({res.status_code}): {res.text[:150]}"
             _sync_status["last_error"] = err_msg
             return False, err_msg, {}
+        _update_clock_offset(res)
 
         remote = res.json()
         if not isinstance(remote, dict):
@@ -390,7 +411,7 @@ def sync_now(db_path: str):
         conn.close()
 
         if patch_payload:
-            new_rev_ms = int(time.time() * 1000)
+            new_rev_ms = server_now_ms()
             patch_payload["_last_sync_ms"] = new_rev_ms
             p_res = requests.patch(_rtdb_endpoint(cfg), json=patch_payload, timeout=15)
             if p_res.status_code not in (200, 204):

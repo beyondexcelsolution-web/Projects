@@ -243,6 +243,14 @@ class CostingEngine {
     return s.endsWith('0') ? s.substring(0, s.length - 1) : s;
   }
 
+  /// Format arbitrary small decimal cleanly without adding trailing zeros (e.g. 0.000654 -> '0.000654', 0.42 -> '0.42', 0 -> '0').
+  static String formatCleanDecimal(double val, {int maxDecimals = 10}) {
+    if (val.isNaN || val.isInfinite || val <= 0) return '0';
+    var s = val.toStringAsFixed(maxDecimals);
+    s = s.replaceFirst(RegExp(r'\.?0+$'), '');
+    return s.isEmpty ? '0' : s;
+  }
+
   static String formatIndianNumber(double val, {int decimals = 2}) {
     final neg = val < 0;
     final absVal = val.abs();
@@ -394,7 +402,7 @@ class CostingEngine {
     final perPieceWeightGm = roundTo(perPieceWeightKg * 1000.0, 3);
 
     final finishedCupWeightGm = roundTo(_toDouble(cup['finished_cup_weight_gm'], 1.850), 3);
-    final bottomGrossWeightGm = roundTo(_toDouble(cup['bottom_gross_weight_gm'], 0.0), 3);
+    final bottomGrossWeightGm = _toDouble(cup['bottom_gross_weight_gm'], 0.0);
     final bottomRateKg = roundTo(_toDouble(cup['bottom_rate_kg'], 0.0), 2);
 
     final productionPerDay = _toInt(cup['production_per_day'], 90000);
@@ -688,9 +696,9 @@ class CostingEngine {
   static List<Map<String, dynamic>> sortPapers(List<Map<String, dynamic>> rows) {
     final list = List<Map<String, dynamic>>.from(rows);
     list.sort((a, b) {
-      final c1 = compareNatural((a['name'] ?? '').toString(), (b['name'] ?? '').toString());
+      final c1 = _toDouble(a['gsm'], 0).compareTo(_toDouble(b['gsm'], 0));
       if (c1 != 0) return c1;
-      final c2 = _toDouble(a['gsm'], 0).compareTo(_toDouble(b['gsm'], 0));
+      final c2 = compareNatural((a['name'] ?? '').toString(), (b['name'] ?? '').toString());
       if (c2 != 0) return c2;
       return _toInt(a['id'], 0).compareTo(_toInt(b['id'], 0));
     });
@@ -700,21 +708,16 @@ class CostingEngine {
   static List<Map<String, dynamic>> sortCups(List<Map<String, dynamic>> rows) {
     final list = List<Map<String, dynamic>>.from(rows);
     list.sort((a, b) {
-      final pNameA = (a['paper_name'] ?? '').toString();
-      final pNameB = (b['paper_name'] ?? '').toString();
-      final hasA = pNameA.isNotEmpty ? 0 : 1;
-      final hasB = pNameB.isNotEmpty ? 0 : 1;
-      if (hasA != hasB) return hasA.compareTo(hasB);
       final gsmA = _toDouble(a['gsm'], 0);
       final gsmB = _toDouble(b['gsm'], 0);
-      final primA = pNameA.isNotEmpty ? pNameA : '${gsmA.toStringAsFixed(0)} GSM';
-      final primB = pNameB.isNotEmpty ? pNameB : '${gsmB.toStringAsFixed(0)} GSM';
-      final cPrim = compareNatural(primA, primB);
-      if (cPrim != 0) return cPrim;
       final cGsm = gsmA.compareTo(gsmB);
       if (cGsm != 0) return cGsm;
       final cName = compareNatural((a['name'] ?? '').toString(), (b['name'] ?? '').toString());
       if (cName != 0) return cName;
+      final pNameA = (a['paper_name'] ?? '').toString();
+      final pNameB = (b['paper_name'] ?? '').toString();
+      final cPaper = compareNatural(pNameA, pNameB);
+      if (cPaper != 0) return cPaper;
       return _toInt(a['id'], 0).compareTo(_toInt(b['id'], 0));
     });
     return list;
