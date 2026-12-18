@@ -542,12 +542,17 @@ class PcPrintBridgeService {
     required String role,
     required List<int> bytes,
     required String fallbackText,
+    Map<String, dynamic>? labelData,
   }) async {
-    final bodyBytes = utf8.encode(jsonEncode({
+    final payload = <String, dynamic>{
       'role': role,
       'data_base64': base64Encode(bytes),
       'fallback_text': fallbackText,
-    }));
+    };
+    if (labelData != null) {
+      payload['label'] = labelData;
+    }
+    final bodyBytes = utf8.encode(jsonEncode(payload));
 
     // 1. Fast direct try to saved IP
     final direct = await _sendSinglePost(ip: ip, port: port, bodyBytes: bodyBytes);
@@ -645,6 +650,14 @@ class PcPrintBridgeService {
       );
     }
 
+    final cleanBarcode = product.barcode.trim();
+    if (cleanBarcode.isEmpty) {
+      return const BtPrintResult(
+        success: false,
+        message: 'Product ka barcode khali hai. Pehle Auto Barcode ya barcode number daalein.',
+      );
+    }
+
     final mode = overrideMode ?? cfg.barcodeMode;
     final bytes = BluetoothPrinterService.buildBarcodeLabelBytes(
       product: product,
@@ -653,8 +666,11 @@ class PcPrintBridgeService {
       mode: mode,
     );
 
+    final mrpText = 'MRP:${product.sellingPrice.toStringAsFixed(0)}';
+    final sksVal = product.sksPrice > 0 ? product.sksPrice : product.sellingPrice;
+    final sksText = 'SKS:Rs.${sksVal.toStringAsFixed(2)}';
     final fallback = '${storeName.toUpperCase()}\n${product.name} (${product.unit})\n'
-        'Barcode: ${product.barcode}\nMRP: Rs.${product.sellingPrice.toStringAsFixed(2)} | SKS: Rs.${product.sksPrice.toStringAsFixed(2)}';
+        'Barcode: $cleanBarcode\nMRP: Rs.${product.sellingPrice.toStringAsFixed(2)} | SKS: Rs.${sksVal.toStringAsFixed(2)}';
 
     return await _postRawToPc(
       ip: cfg.ip,
@@ -662,6 +678,15 @@ class PcPrintBridgeService {
       role: 'barcode',
       bytes: bytes,
       fallbackText: fallback,
+      labelData: {
+        'store': storeName.isNotEmpty ? storeName.toUpperCase() : 'KIRANA STORE',
+        'name': '${product.name} (${product.unit})',
+        'barcode': cleanBarcode,
+        'mrp_text': mrpText,
+        'sks_text': sksText,
+        'copies': copies < 1 ? 1 : copies,
+        'mode': mode,
+      },
     );
   }
 

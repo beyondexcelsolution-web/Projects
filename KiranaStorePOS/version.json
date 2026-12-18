@@ -1,14 +1,14 @@
 {
-    "app_name": "Kirana Store POS",
-    "version": "1.4.7",
-    "version_code": 14,
-    "release_date": "13-Dec-2026",
-    "changes": [
-        "Replaced Lock/Unlock toggle with compact bottom 'Hold to Scan' thumb trigger button on Billing, Purchase Entry, and Add Product",
-        "Zero accidental scans: products only scan inside the center red box while you press & hold the bottom Scan button",
-        "Includes budget-phone optimization (largeHeap + text scaling) & built-in Staff App Install QR / WhatsApp Share"
-    ],
-    "download_url": "https://raw.githubusercontent.com/beyondexcelsolution-web/Projects/main/KiranaStorePOS/installer_output/KiranaStore_Demo.apk",
-    "filesize_bytes": 53839282,
-    "filesize_mb": "51.3 MB"
+  "app_name": "Kirana Store POS",
+  "version": "1.4.8",
+  "version_code": 15,
+  "release_date": "18-Dec-2026",
+  "changes": [
+    "All-Mobile Install & Startup Crash Fix: Updated AndroidX Core to 1.13.1 & disabled R8 class stripping so app opens cleanly across Android 5 to Android 15 phones without closing on startup.",
+    "Smaller Universal APK (32.48 MB): Clean 32-bit (armeabi-v7a) + 64-bit (arm64-v8a) build removes unused bloat for smoother installs on budget and low-storage phones.",
+    "Barcode Printer Bridge Fix (TSC TE244 & USB Printers): Added real Code-128 GDI barcode sticker rendering fallback, empty/long barcode TSPL safety, and direct PC / TSPL format chips on the Barcode Label screen."
+  ],
+  "download_url": "https://raw.githubusercontent.com/beyondexcelsolution-web/Projects/main/KiranaStorePOS/installer_output/KiranaStore_Demo.apk",
+  "filesize_bytes": 34056490,
+  "filesize_mb": "32.48"
 }

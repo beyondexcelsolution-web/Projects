@@ -127,11 +127,12 @@ class _BarcodeLabelScreenState extends State<BarcodeLabelScreen> {
 
     setState(() => _isLoading = true);
     try {
+      final latestPc = await PcPrintBridgeService.getSavedConfig();
       final res = await PrinterService.printProductLabel(
         product: widget.product,
         storeName: _storeName,
         labelCopies: _copies,
-        overrideMode: (_pcConfig?.isBarcodeActive ?? false) ? null : _barcodeMode,
+        overrideMode: latestPc.isBarcodeActive ? null : _barcodeMode,
       );
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
@@ -400,16 +401,46 @@ class _BarcodeLabelScreenState extends State<BarcodeLabelScreen> {
                       TextButton(
                         style: TextButton.styleFrom(visualDensity: VisualDensity.compact),
                         onPressed: () async {
-                          final changed = await showPcPrinterSetupDialog(context);
-                          if (changed && mounted) await _loadStoreName();
+                          if (_pcConfig?.isConfigured ?? false) {
+                            await PcPrintBridgeService.setBarcodePrintMode('PC');
+                            if (mounted) await _loadStoreName();
+                          } else {
+                            final changed = await showPcPrinterSetupDialog(context);
+                            if (changed && mounted) await _loadStoreName();
+                          }
                         },
-                        child: const Text('PC Setup'),
+                        child: Text((_pcConfig?.isConfigured ?? false) ? 'Use PC' : 'PC Setup'),
                       ),
                   ],
                 ),
               );
             },
           ),
+          if (_pcConfig?.isBarcodeActive ?? false) ...[
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 6,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                const Text('Sticker Format:', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: Colors.black54)),
+                for (final opt in const [
+                  ('TSPL_50X30', '50x30 TSPL'),
+                  ('TSPL_40X25', '40x25 TSPL'),
+                  ('ESCPOS_58', '58mm Bill Paper'),
+                ])
+                  ChoiceChip(
+                    label: Text(opt.$2, style: const TextStyle(fontSize: 11)),
+                    selected: _pcConfig?.barcodeMode == opt.$1,
+                    visualDensity: VisualDensity.compact,
+                    onSelected: (sel) async {
+                      if (!sel) return;
+                      await PcPrintBridgeService.saveFormatPrefs(barcodeMode: opt.$1);
+                      await _loadStoreName();
+                    },
+                  ),
+              ],
+            ),
+          ],
           const SizedBox(height: 14),
 
           // Print Button

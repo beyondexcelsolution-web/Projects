@@ -191,6 +191,199 @@ def get_all_local_ips() -> list:
     return ips or ["127.0.0.1"]
 
 
+_CODE128B_PATTERNS = [
+    "212222", "222122", "222221", "121223", "121322", "131222", "122213", "122312",
+    "132212", "221213", "221312", "231212", "112232", "122132", "122231", "113222",
+    "123122", "123221", "223211", "221132", "221231", "213212", "223112", "312131",
+    "311222", "321122", "321221", "312212", "322112", "322211", "212123", "212321",
+    "232121", "111323", "131123", "131321", "112313", "132113", "132311", "211313",
+    "231113", "231311", "112133", "112331", "132131", "113123", "113321", "133121",
+    "313121", "211331", "231131", "213113", "213311", "213131", "311123", "311321",
+    "331121", "312113", "312311", "332111", "314111", "221411", "431111", "111224",
+    "111422", "121124", "121421", "141122", "141221", "112214", "112412", "122114",
+    "122411", "142112", "142211", "241211", "221114", "413111", "241112", "134111",
+    "111242", "121142", "121241", "114212", "124112", "124211", "411212", "421112",
+    "421211", "212141", "214121", "412121", "111143", "111341", "131141", "114113",
+    "114311", "411113", "411311", "113141", "114131", "311141", "411131", "211412",
+    "211214", "211232", "2331112",
+]
+
+
+def _encode_code128b_modules(data: str) -> list[int]:
+    """Encodes printable ASCII text into Code 128B module widths (bar, space, ...)."""
+    clean = "".join(ch if 32 <= ord(ch) <= 126 else " " for ch in (data or "000000"))
+    if not clean:
+        clean = "000000"
+    codes = [104]  # Start Code B
+    checksum = 104
+    for pos, ch in enumerate(clean, start=1):
+        val = ord(ch) - 32
+        codes.append(val)
+        checksum += pos * val
+    codes.append(checksum % 103)
+    codes.append(106)  # Stop
+    modules = []
+    for c in codes:
+        for d in _CODE128B_PATTERNS[c]:
+            modules.append(int(d))
+    return modules
+
+
+def _load_gdi_font(size: int, bold: bool = False):
+    from PIL import ImageFont
+    candidates = (
+        ["arialbd.ttf", "segoeuib.ttf", "calibrib.ttf"]
+        if bold
+        else ["arial.ttf", "segoeui.ttf", "calibri.ttf"]
+    )
+    win_fonts = os.path.join(os.environ.get("WINDIR", r"C:\Windows"), "Fonts")
+    for name in candidates:
+        p = os.path.join(win_fonts, name)
+        if os.path.exists(p):
+            try:
+                return ImageFont.truetype(p, size)
+            except Exception:
+                pass
+    return ImageFont.load_default()
+
+
+def render_barcode_label_image(label_info: dict, width_px: int = 400, height_px: int = 240) -> Image.Image:
+    """Renders a crisp monochrome/RGB barcode sticker (Store + Item + Code128 + MRP/SKS)."""
+    w = max(280, int(width_px))
+    h = max(160, int(height_px))
+    img = Image.new("RGB", (w, h), "white")
+    draw = ImageDraw.Draw(img)
+
+    store = (label_info.get("store") or "KIRANA STORE").strip().upper()
+    name = (label_info.get("name") or "Product").strip()
+    barcode_val = (label_info.get("barcode") or "").strip()
+    mrp_text = (label_info.get("mrp_text") or "").strip()
+    sks_text = (label_info.get("sks_text") or "").strip()
+
+    f_store = _load_gdi_font(max(16, int(h * 0.088)), bold=True)
+    f_name = _load_gdi_font(max(15, int(h * 0.082)), bold=True)
+    f_code = _load_gdi_font(max(14, int(h * 0.075)), bold=True)
+    f_price = _load_gdi_font(max(16, int(h * 0.090)), bold=True)
+
+    pad_x = max(12, int(w * 0.04))
+    y = max(6, int(h * 0.03))
+
+    draw.text((w // 2, y), store[:30], fill="black", font=f_store, anchor="ma")
+    y += int(h * 0.115)
+    draw.text((w // 2, y), name[:30], fill="black", font=f_name, anchor="ma")
+    y += int(h * 0.115)
+
+    # Code 128 barcode bars
+    if barcode_val:
+        modules = _encode_code128b_modules(barcode_val)
+        total_modules = sum(modules)
+        avail_w = w - (pad_x * 2)
+        bar_h = max(44, int(h * 0.36))
+        quiet_w = max(8, int(avail_w * 0.04))
+        bars_max_w = max(80, avail_w - quiet_w * 2)
+        mod_w = max(1, bars_max_w // max(1, total_modules))
+        actual_bars_w = total_modules * mod_w
+        if actual_bars_w > bars_max_w:
+            mod_w = max(1, bars_max_w // total_modules)
+            actual_bars_w = total_modules * mod_w
+        x = (w - actual_bars_w) // 2
+        is_bar = True
+        for m in modules:
+            seg_w = m * mod_w
+            if is_bar and seg_w > 0:
+                draw.rectangle([x, y, x + seg_w - 1, y + bar_h], fill="black")
+            x += seg_w
+            is_bar = not is_bar
+        y += bar_h + max(3, int(h * 0.02))
+        draw.text((w // 2, y), barcode_val, fill="black", font=f_code, anchor="ma")
+
+    price_line = f"{mrp_text}   {sks_text}".strip()
+    if price_line:
+        draw.text((w // 2, h - max(6, int(h * 0.04))), price_line[:34], fill="black", font=f_price, anchor="ms")
+
+    return img
+
+
+def _parse_label_info(label_info: dict | None, fallback_text: str) -> dict | None:
+    if isinstance(label_info, dict) and (label_info.get("barcode") or label_info.get("name")):
+        return label_info
+    lines = [ln.strip() for ln in (fallback_text or "").splitlines() if ln.strip()]
+    if not lines:
+        return None
+    barcode_val = ""
+    mrp_text = ""
+    sks_text = ""
+    for ln in lines:
+        if ln.lower().startswith("barcode:"):
+            barcode_val = ln.split(":", 1)[1].strip()
+        elif "mrp:" in ln.lower() or "sks:" in ln.lower():
+            parts = [p.strip() for p in ln.split("|")]
+            for p in parts:
+                if p.lower().startswith("mrp:"):
+                    mrp_text = p
+                elif p.lower().startswith("sks:"):
+                    sks_text = p
+    if not barcode_val and len(lines) >= 3:
+        candidate = lines[2].strip()
+        if candidate and " " not in candidate:
+            barcode_val = candidate
+    if not barcode_val:
+        return None
+    return {
+        "store": lines[0] if len(lines) >= 1 else "KIRANA STORE",
+        "name": lines[1] if len(lines) >= 2 else "Product",
+        "barcode": barcode_val,
+        "mrp_text": mrp_text,
+        "sks_text": sks_text,
+        "copies": 1,
+    }
+
+
+def resolve_online_printer(printer_name: str) -> tuple[str, str]:
+    """Validates printer state and recovers if Windows renamed USB queue to '(Copy N)'."""
+    if not printer_name:
+        raise RuntimeError("Windows me koi printer select nahi hai.")
+
+    def _inspect(name: str):
+        h = win32print.OpenPrinter(name)
+        try:
+            info = win32print.GetPrinter(h, 2)
+            attrs = int(info.get("Attributes", 0))
+            status = int(info.get("Status", 0))
+            is_offline = bool(attrs & 0x00000400) or bool(status & 0x00000080)
+            is_paused = bool(status & 0x00000001)
+            is_error = bool(status & 0x00000002)
+            return is_offline, is_paused, is_error
+        finally:
+            win32print.ClosePrinter(h)
+
+    try:
+        offline, paused, err = _inspect(printer_name)
+    except Exception:
+        offline, paused, err = True, False, False
+
+    if not offline and not paused and not err:
+        return printer_name, ""
+
+    # Check if Windows created an online '(Copy N)' queue for the same physical printer
+    base = re.sub(r"\s*\(Copy\s*\d+\)\s*$", "", printer_name, flags=re.IGNORECASE).strip().lower()
+    for candidate in get_windows_printers():
+        cand_base = re.sub(r"\s*\(Copy\s*\d+\)\s*$", "", candidate, flags=re.IGNORECASE).strip().lower()
+        if cand_base == base and candidate != printer_name:
+            try:
+                c_off, c_paused, c_err = _inspect(candidate)
+                if not c_off and not c_paused and not c_err:
+                    return candidate, f"auto-switched from offline '{printer_name}' -> '{candidate}'"
+            except Exception:
+                pass
+
+    if paused:
+        raise RuntimeError(f"Printer '{printer_name}' Windows me PAUSED hai. Printer queue me jaakar Resume karein.")
+    if offline:
+        raise RuntimeError(f"Printer '{printer_name}' OFFLINE dikha raha hai. USB/Power ON karke 'Refresh Printers' dabayein.")
+    return printer_name, ""
+
+
 def print_raw_to_windows_printer(printer_name: str, raw_bytes: bytes) -> None:
     if not printer_name:
         raise RuntimeError("Windows me koi printer select nahi hai.")
@@ -205,6 +398,42 @@ def print_raw_to_windows_printer(printer_name: str, raw_bytes: bytes) -> None:
             win32print.EndDocPrinter(handle)
     finally:
         win32print.ClosePrinter(handle)
+
+
+def print_barcode_label_gdi(printer_name: str, label_info: dict) -> None:
+    """Prints crisp graphical Code 128 barcode sticker via Windows GDI (works on all drivers including TSC TE244)."""
+    from PIL import ImageWin
+    copies = max(1, min(200, int(label_info.get("copies") or 1)))
+    dc = win32ui.CreateDC()
+    dc.CreatePrinterDC(printer_name)
+    try:
+        horz_res = dc.GetDeviceCaps(win32con.HORZRES) or 400
+        vert_res = dc.GetDeviceCaps(win32con.VERTRES) or 240
+        # Limit huge A4 DC down to clean sticker proportions while preserving printer resolution on small labels
+        render_w = min(max(horz_res, 400), 800)
+        render_h = max(240, int(render_w * 0.60))
+        img = render_barcode_label_image(label_info, width_px=render_w, height_px=render_h)
+
+        # Fit within printer's printable area (for A4/inkjet use top-left label box; for label printer fill page)
+        if horz_res <= 1200 and vert_res <= 900:
+            dst_w, dst_h = horz_res, vert_res
+        else:
+            log_x = dc.GetDeviceCaps(win32con.LOGPIXELSX) or 203
+            log_y = dc.GetDeviceCaps(win32con.LOGPIXELSY) or 203
+            dst_w = min(horz_res, int(log_x * (50.0 / 25.4)))
+            dst_h = min(vert_res, int(log_y * (30.0 / 25.4)))
+
+        dib = ImageWin.Dib(img)
+        dc.StartDoc("KiranaPOS Barcode Label")
+        try:
+            for _ in range(copies):
+                dc.StartPage()
+                dib.draw(dc.GetHandleOutput(), (0, 0, dst_w, dst_h))
+                dc.EndPage()
+        finally:
+            dc.EndDoc()
+    finally:
+        dc.DeleteDC()
 
 
 def print_text_gdi_fallback(printer_name: str, text: str) -> None:
@@ -242,26 +471,39 @@ def print_text_gdi_fallback(printer_name: str, text: str) -> None:
         dc.DeleteDC()
 
 
-def dispatch_print_job(printer_name: str, raw_bytes: bytes, fallback_text: str, mode: str) -> str:
-    if not printer_name:
-        raise RuntimeError("Printer select nahi kiya gaya hai. Kirana Print Bridge window me printer select karein.")
+def dispatch_print_job(
+    printer_name: str,
+    raw_bytes: bytes,
+    fallback_text: str,
+    mode: str,
+    role: str = "bill",
+    label_info: dict | None = None,
+) -> tuple[str, str, str]:
+    resolved_printer, switch_note = resolve_online_printer(printer_name)
+    parsed_label = _parse_label_info(label_info, fallback_text) if role == "barcode" else None
+
+    def _run_gdi() -> None:
+        if role == "barcode" and parsed_label is not None:
+            print_barcode_label_gdi(resolved_printer, parsed_label)
+        else:
+            print_text_gdi_fallback(resolved_printer, fallback_text)
 
     if mode == "GDI":
-        print_text_gdi_fallback(printer_name, fallback_text)
-        return "GDI"
+        _run_gdi()
+        return ("GDI-Barcode" if (role == "barcode" and parsed_label) else "GDI"), resolved_printer, switch_note
 
     if mode == "RAW":
-        print_raw_to_windows_printer(printer_name, raw_bytes)
-        return "RAW"
+        print_raw_to_windows_printer(resolved_printer, raw_bytes)
+        return "RAW", resolved_printer, switch_note
 
-    # AUTO mode: Try RAW first (best for thermal & barcode printers), fallback to GDI if driver rejects RAW
+    # AUTO mode: Try RAW first (best for thermal & barcode printers), fallback to GDI graphic/text if driver rejects RAW
     try:
-        print_raw_to_windows_printer(printer_name, raw_bytes)
-        return "RAW"
+        print_raw_to_windows_printer(resolved_printer, raw_bytes)
+        return "RAW", resolved_printer, switch_note
     except Exception as raw_err:
-        if fallback_text.strip():
-            print_text_gdi_fallback(printer_name, fallback_text)
-            return "GDI (fallback)"
+        if (role == "barcode" and parsed_label is not None) or fallback_text.strip():
+            _run_gdi()
+            return ("GDI-Barcode (fallback)" if (role == "barcode" and parsed_label) else "GDI (fallback)"), resolved_printer, switch_note
         raise raw_err
 
 
@@ -490,6 +732,7 @@ def make_handler(state: BridgeState):
                 role = (data.get("role") or "bill").strip().lower()
                 b64 = data.get("data_base64") or ""
                 fallback_text = data.get("fallback_text") or ""
+                label_info = data.get("label") if isinstance(data.get("label"), dict) else None
                 raw_bytes = base64.b64decode(b64) if b64 else b""
 
                 with state.lock:
@@ -506,16 +749,24 @@ def make_handler(state: BridgeState):
                     if printers:
                         printer_name = printers[0]
 
-                used_mode = dispatch_print_job(printer_name, raw_bytes, fallback_text, mode)
+                used_mode, actual_printer, switch_note = dispatch_print_job(
+                    printer_name,
+                    raw_bytes,
+                    fallback_text,
+                    mode,
+                    role=role,
+                    label_info=label_info,
+                )
                 label = "Barcode" if role == "barcode" else "Bill"
-                state.log_callback(f"OK [{label}] -> {printer_name} ({used_mode}, {len(raw_bytes)} bytes)")
+                note_txt = f" [{switch_note}]" if switch_note else ""
+                state.log_callback(f"OK [{label}] -> {actual_printer} ({used_mode}, {len(raw_bytes)} bytes){note_txt}")
                 self._send_json(
                     200,
                     {
                         "ok": True,
-                        "printer": printer_name,
+                        "printer": actual_printer,
                         "mode": used_mode,
-                        "message": f"{label} printed on PC printer: {printer_name}",
+                        "message": f"{label} printed on PC printer: {actual_printer} ({used_mode})",
                     },
                 )
             except Exception as e:
@@ -625,13 +876,15 @@ class KiranaBridgeApp:
         self.bill_combo.bind("<<ComboboxSelected>>", lambda e: self._save_printer_choices())
 
         self.bill_mode_var = tk.StringVar(value=self.config.get("bill_mode", "AUTO"))
-        ttk.Combobox(
+        bill_mode_combo = ttk.Combobox(
             card1,
             textvariable=self.bill_mode_var,
             values=["AUTO", "RAW", "GDI"],
             state="readonly",
             width=8,
-        ).grid(row=1, column=1, padx=(6, 6), pady=(2, 6))
+        )
+        bill_mode_combo.grid(row=1, column=1, padx=(6, 6), pady=(2, 6))
+        bill_mode_combo.bind("<<ComboboxSelected>>", lambda e: self._save_printer_choices())
 
         tk.Button(
             card1,
@@ -651,13 +904,15 @@ class KiranaBridgeApp:
         self.bar_combo.bind("<<ComboboxSelected>>", lambda e: self._save_printer_choices())
 
         self.bar_mode_var = tk.StringVar(value=self.config.get("barcode_mode", "AUTO"))
-        ttk.Combobox(
+        bar_mode_combo = ttk.Combobox(
             card1,
             textvariable=self.bar_mode_var,
             values=["AUTO", "RAW", "GDI"],
             state="readonly",
             width=8,
-        ).grid(row=3, column=1, padx=(6, 6), pady=(2, 6))
+        )
+        bar_mode_combo.grid(row=3, column=1, padx=(6, 6), pady=(2, 6))
+        bar_mode_combo.bind("<<ComboboxSelected>>", lambda e: self._save_printer_choices())
 
         tk.Button(
             card1,
@@ -938,9 +1193,9 @@ class KiranaBridgeApp:
             "--------------------------------\n"
         )
         try:
-            used = dispatch_print_job(p, escpos, fallback, mode)
-            self._append_log(f"Test Bill printed on '{p}' ({used}).")
-            messagebox.showinfo(APP_NAME, f"Test Bill '{p}' par bhej diya gaya! ({used})")
+            used, actual_p, switch_note = dispatch_print_job(p, escpos, fallback, mode, role="bill")
+            self._append_log(f"Test Bill printed on '{actual_p}' ({used}).")
+            messagebox.showinfo(APP_NAME, f"Test Bill '{actual_p}' par bhej diya gaya! ({used})")
         except Exception as e:
             self._append_log(f"Test Bill ERROR: {e}")
             messagebox.showerror(APP_NAME, f"Print nahi hua:\n{e}")
@@ -966,11 +1221,21 @@ class KiranaBridgeApp:
             'TEXT 20,178,"2",0,1,1,"MRP:50  SKS:Rs.45.00"\r\n'
             "PRINT 1,1\r\n"
         ).encode("ascii", "replace")
-        fallback = f"KIRANA STORE\nPC Bridge Test Label\n8901234567890\nMRP: 50  SKS: Rs.45.00\n"
+        fallback = "KIRANA STORE\nPC Bridge Test Label\n8901234567890\nMRP:50  SKS:Rs.45.00\n"
+        label_info = {
+            "store": "KIRANA STORE",
+            "name": "PC Bridge Test Label",
+            "barcode": "8901234567890",
+            "mrp_text": "MRP:50",
+            "sks_text": "SKS:Rs.45.00",
+            "copies": 1,
+        }
         try:
-            used = dispatch_print_job(p, tspl, fallback, mode)
-            self._append_log(f"Test Barcode printed on '{p}' ({used}).")
-            messagebox.showinfo(APP_NAME, f"Test Barcode '{p}' par bhej diya gaya! ({used})")
+            used, actual_p, switch_note = dispatch_print_job(
+                p, tspl, fallback, mode, role="barcode", label_info=label_info
+            )
+            self._append_log(f"Test Barcode printed on '{actual_p}' ({used}).")
+            messagebox.showinfo(APP_NAME, f"Test Barcode '{actual_p}' par bhej diya gaya! ({used})")
         except Exception as e:
             self._append_log(f"Test Barcode ERROR: {e}")
             messagebox.showerror(APP_NAME, f"Barcode print nahi hua:\n{e}")

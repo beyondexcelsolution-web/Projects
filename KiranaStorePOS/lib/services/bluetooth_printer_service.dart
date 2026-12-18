@@ -581,7 +581,8 @@ class BluetoothPrinterService {
   }) {
     final safeStore = _tsplSafe(storeName.isNotEmpty ? storeName.toUpperCase() : 'KIRANA STORE');
     final safeName = _tsplSafe('${product.name} (${product.unit})');
-    final safeBarcode = _ascii(product.barcode).trim();
+    final cleanedBarcode = _tsplSafe(product.barcode);
+    final safeBarcode = cleanedBarcode.isNotEmpty ? cleanedBarcode : '000000';
     final mrpText = 'MRP:${product.sellingPrice.toStringAsFixed(0)}';
     final sksText = 'SKS:Rs.${product.sksPrice > 0 ? product.sksPrice.toStringAsFixed(2) : product.sellingPrice.toStringAsFixed(2)}';
     final safeCopies = copies < 1 ? 1 : copies;
@@ -603,7 +604,7 @@ class BluetoothPrinterService {
         // Code 128 Barcode (GS k 73)
         final barcodeBytes = latin1.encode(safeBarcode);
         final payload = <int>[0x7B, 0x42, ...barcodeBytes]; // {B subset
-        final barWidth = safeBarcode.length > 13 ? 1 : 2;
+        final barWidth = safeBarcode.length > 12 ? 1 : 2;
         cmd([0x1D, 0x68, 60]); // Height 60
         cmd([0x1D, 0x77, barWidth]); // Module width
         cmd([0x1D, 0x48, 2]); // HRI below barcode
@@ -621,8 +622,8 @@ class BluetoothPrinterService {
 
     if (mode == 'TSPL_40X25') {
       // 40mm x 25mm @ 203 dpi = 320 x 200 dots
-      final narrow = safeBarcode.length > 12 ? 1 : 2;
-      final barX = safeBarcode.length > 12 ? 20 : 18;
+      final narrow = safeBarcode.length > 10 ? 1 : 2;
+      final barX = safeBarcode.length > 10 ? 14 : 18;
       final tspl = StringBuffer()
         ..write('SIZE 40 mm,25 mm\r\n')
         ..write('GAP 2 mm,0 mm\r\n')
@@ -640,7 +641,8 @@ class BluetoothPrinterService {
     }
 
     // Default: TSPL_50X30 (50mm x 30mm @ 203 dpi = 400 x 240 dots)
-    final narrow = safeBarcode.length > 16 ? 1 : 2;
+    final narrow = safeBarcode.length > 12 ? 1 : 2;
+    final barX = safeBarcode.length > 12 ? 16 : 24;
     final tspl = StringBuffer()
       ..write('SIZE 50 mm,30 mm\r\n')
       ..write('GAP 2 mm,0 mm\r\n')
@@ -651,7 +653,7 @@ class BluetoothPrinterService {
       ..write('CLS\r\n')
       ..write('TEXT 20,12,"2",0,1,1,"${_truncate(safeStore, 28)}"\r\n')
       ..write('TEXT 20,38,"2",0,1,1,"${_truncate(safeName, 28)}"\r\n')
-      ..write('BARCODE 24,68,"128",68,1,0,$narrow,$narrow,"$safeBarcode"\r\n')
+      ..write('BARCODE $barX,68,"128",68,1,0,$narrow,$narrow,"$safeBarcode"\r\n')
       ..write('TEXT 20,178,"2",0,1,1,"$mrpText  $sksText"\r\n')
       ..write('PRINT $safeCopies,1\r\n');
     return Uint8List.fromList(latin1.encode(tspl.toString()));
