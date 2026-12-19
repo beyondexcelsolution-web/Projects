@@ -124,6 +124,8 @@
                                 {% if p.remaining_advance > 0 %}<span class="block text-indigo-600 font-bold">Adv: ₹{{ "{:,.0f}".format(p.remaining_advance) }}</span>{% endif %}
                             </td>
                             <td class="py-3 px-3 text-right whitespace-nowrap space-x-1">
+                                <button type="button" onclick="sendWhatsAppWithPdf('payment', {{ p.id }})" class="p-1.5 bg-emerald-50 text-emerald-700 rounded-lg hover:bg-emerald-100 font-bold text-[10px]" title="WhatsApp + PDF Receipt"><i class="fa-brands fa-whatsapp"></i> WA+PDF</button>
+                                <a href="{{ url_for('extra.download_payment_pdf', payment_id=p.id, download=1) }}" class="p-1.5 bg-rose-50 text-rose-700 rounded-lg hover:bg-rose-100" title="Download PDF Receipt"><i class="fa-solid fa-file-pdf"></i></a>
                                 <a href="{{ url_for('extra.print_payment_receipt', payment_id=p.id) }}" target="_blank" class="p-1.5 bg-indigo-50 text-indigo-700 rounded-lg hover:bg-indigo-100" title="Print Receipt"><i class="fa-solid fa-print"></i></a>
                                 {% if current_user.role == 'ADMIN' %}
                                 <form method="POST" action="{{ url_for('extra.reverse_payment', payment_id=p.id) }}" onsubmit="return confirm('Reverse {{ p.receipt_no }} and restore exact invoice dues?');" class="inline">

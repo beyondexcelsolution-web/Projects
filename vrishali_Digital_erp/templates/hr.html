@@ -5,10 +5,17 @@
 <div class="space-y-6">
     <div class="aesthetic-card p-5 bg-gradient-to-r from-white via-cyan-50/30 to-indigo-50/20 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-            <h1 class="text-2xl font-black text-slate-900">HR: Staff, Daily Attendance &amp; Salary Payout</h1>
-            <p class="text-xs text-slate-500 mt-0.5">Manage workshop staff, mark daily attendance (Present / Half Day / Absent / Leave), and auto-calculate monthly pro-rata salaries.</p>
+            <h1 class="text-2xl font-black text-slate-900">HR: Staff, Daily Attendance, Advances &amp; Salary Payout</h1>
+            <p class="text-xs text-slate-500 mt-0.5">Manage workshop staff, mark daily attendance (Present / Half Day / Absent / Leave), record Employee Advances, and auto-adjust them in monthly pro-rata salaries.</p>
         </div>
-        {{ export_buttons('hr') }}
+        <div class="flex flex-wrap items-center gap-2">
+            {% if total_pending_advance > 0 %}
+            <span class="px-3 py-1.5 rounded-xl bg-amber-100 border border-amber-300 text-amber-900 text-xs font-black">
+                <i class="fa-solid fa-hand-holding-dollar mr-1"></i> Pending Staff Advances: ₹{{ "{:,.2f}".format(total_pending_advance) }}
+            </span>
+            {% endif %}
+            {{ export_buttons('hr') }}
+        </div>
     </div>
     {{ bulk_bar('hr', allow_edit=True, allow_delete=True) }}
 
@@ -49,7 +56,13 @@
                         {% set cur_note = day_notes.get(emp.id, '') %}
                         <tr>
                             <td class="p-2 text-center"><input type="checkbox" class="row-select-cb w-4 h-4 rounded text-pink-600" value="{{ emp.id }}" onchange="onRowSelectChange(this)"></td>
-                            <td class="p-2.5 font-bold text-slate-900">{{ emp.name }} <span class="block text-[10px] text-slate-400 font-normal">{{ emp.role }} • ₹{{ "{:,.0f}".format(emp.monthly_salary) }}/mo</span></td>
+                            <td class="p-2.5 font-bold text-slate-900">
+                                {{ emp.name }}
+                                <span class="block text-[10px] text-slate-400 font-normal">{{ emp.role }} • ₹{{ "{:,.0f}".format(emp.monthly_salary) }}/mo</span>
+                                {% if ms.get('pending_advance', 0) > 0 %}
+                                <span class="inline-block mt-0.5 px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 text-[9px] font-black border border-amber-200">Pending Adv: ₹{{ "{:,.0f}".format(ms.get('pending_advance', 0)) }}</span>
+                                {% endif %}
+                            </td>
                             <td class="p-2.5 text-center text-[11px]">
                                 <span class="text-emerald-700 font-bold">P:{{ ms.get('present',0) }}</span> /
                                 <span class="text-amber-600 font-bold">H:{{ ms.get('half',0) }}</span> /
@@ -83,39 +96,163 @@
         </div>
     </div>
 
+    <!-- 2B. Employee Advance Payment (Uchal / Salary Advance) -->
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 text-xs" id="empAdvanceSection">
+        <div class="lg:col-span-5 aesthetic-card p-5 space-y-3 border-t-4 border-t-amber-500">
+            <div class="flex items-center justify-between border-b pb-2">
+                <h2 class="font-extrabold text-sm text-slate-900"><i class="fa-solid fa-hand-holding-dollar text-amber-600 mr-1.5"></i> Record Employee Advance Payment</h2>
+                <span id="advEmpPendingBadge" class="hidden px-2 py-0.5 rounded-full bg-amber-100 text-amber-900 font-black text-[10px]"></span>
+            </div>
+            <p class="text-[11px] text-slate-500">Note mid-month advance / uchal given to staff. It automatically tracks pending balance and adjusts in Salary Payout.</p>
+            <form method="POST" action="{{ url_for('extra.add_employee_advance') }}" class="space-y-2.5">
+                <div class="grid grid-cols-2 gap-2">
+                    <div>
+                        <label class="block text-[10px] font-bold uppercase text-slate-500 mb-0.5">Employee *</label>
+                        <select name="employee_id" id="adv_emp_id" required onchange="onAdvanceEmpSelect(this.value)" class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl font-bold outline-none">
+                            <option value="">-- Select Staff --</option>
+                            {% for emp in employees %}
+                            {% set pa = pending_advance_map.get(emp.id, 0) %}
+                            <option value="{{ emp.id }}">{{ emp.name }}{% if pa > 0 %} (Due: ₹{{ "{:,.0f}".format(pa) }}){% endif %}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block text-[10px] font-bold uppercase text-slate-500 mb-0.5">Advance Date *</label>
+                        <input type="date" name="advance_date" value="{{ today_str }}" required class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl font-bold outline-none">
+                    </div>
+                </div>
+                <div class="grid grid-cols-2 gap-2">
+                    <div>
+                        <label class="block text-[10px] font-bold uppercase text-amber-800 mb-0.5">Advance Amount (₹) *</label>
+                        <input type="number" step="0.01" min="1" name="amount" required placeholder="e.g. 2000" class="w-full px-3 py-2 bg-amber-50/70 border border-amber-300 rounded-xl font-black text-amber-900 outline-none focus:bg-white">
+                    </div>
+                    <div>
+                        <label class="block text-[10px] font-bold uppercase text-slate-500 mb-0.5">Payment Mode</label>
+                        <select name="payment_mode" class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl font-bold outline-none">
+                            <option value="Cash">Cash</option>
+                            <option value="UPI">UPI / GPay / PhonePe</option>
+                            <option value="Bank Transfer">Bank Transfer</option>
+                        </select>
+                    </div>
+                </div>
+                <div class="grid grid-cols-2 gap-2">
+                    <input type="text" name="reference_no" placeholder="Ref / UTR (Optional)" class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl outline-none">
+                    <input type="text" name="notes" placeholder="Reason / Note (e.g. Home advance)" class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl outline-none">
+                </div>
+                <button type="submit" class="w-full py-2.5 bg-gradient-to-r from-amber-500 to-orange-600 hover:from-amber-600 hover:to-orange-700 text-white font-extrabold rounded-xl shadow transition">
+                    <i class="fa-solid fa-plus-circle mr-1"></i> Save Employee Advance
+                </button>
+            </form>
+        </div>
+
+        <div class="lg:col-span-7 aesthetic-card overflow-hidden">
+            <div class="p-4 border-b border-slate-100 flex flex-wrap items-center justify-between gap-2 bg-gradient-to-r from-amber-50/40 via-white to-orange-50/30">
+                <div>
+                    <span class="font-extrabold text-sm text-slate-900 block">Employee Advance Ledger &amp; Pending Balance</span>
+                    <span class="text-[11px] text-slate-500">Total Pending Recovery: <strong class="text-amber-700">₹{{ "{:,.2f}".format(total_pending_advance) }}</strong></span>
+                </div>
+                <div class="flex gap-1 text-[11px] font-bold">
+                    <button type="button" onclick="filterAdvLog('ALL', this)" class="adv-log-btn px-2.5 py-1 rounded-xl bg-amber-600 text-white">All ({{ advances|length }})</button>
+                    <button type="button" onclick="filterAdvLog('OPEN', this)" class="adv-log-btn px-2.5 py-1 rounded-xl bg-slate-100 text-slate-700 hover:bg-amber-50">Pending Only</button>
+                </div>
+            </div>
+            <div class="overflow-x-auto max-h-72 overflow-y-auto">
+                <table class="w-full text-left border-collapse">
+                    <thead class="bg-slate-100/80 text-slate-600 uppercase text-[10px] font-bold sticky top-0">
+                        <tr>
+                            <th class="py-2.5 px-3">Date</th>
+                            <th class="py-2.5 px-3">Employee &amp; Note</th>
+                            <th class="py-2.5 px-3 text-right">Given ₹</th>
+                            <th class="py-2.5 px-3 text-right">Adjusted</th>
+                            <th class="py-2.5 px-3 text-right">Pending ₹</th>
+                            <th class="py-2.5 px-3 text-center">Status</th>
+                            <th class="py-2.5 px-3 text-right">Action</th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y divide-slate-100" id="advLogBody">
+                        {% for adv in advances %}
+                        {% set pend = [0, (adv.amount or 0) - (adv.recovered_amount or 0)]|max %}
+                        <tr class="adv-log-row hover:bg-amber-50/30" data-status="{{ adv.status }}">
+                            <td class="py-2.5 px-3 font-bold text-slate-700 whitespace-nowrap">{{ adv.advance_date.strftime('%d-%b-%Y') if adv.advance_date else '-' }}</td>
+                            <td class="py-2.5 px-3">
+                                <span class="font-bold text-slate-900 block">{{ adv.employee.name if adv.employee else '-' }}</span>
+                                <span class="text-[10px] text-slate-500">{{ adv.payment_mode }}{% if adv.notes %} • {{ adv.notes }}{% endif %}{% if adv.reference_no %} ({{ adv.reference_no }}){% endif %}</span>
+                            </td>
+                            <td class="py-2.5 px-3 text-right font-bold text-slate-800">₹{{ "{:,.2f}".format(adv.amount or 0) }}</td>
+                            <td class="py-2.5 px-3 text-right text-emerald-700 font-semibold">₹{{ "{:,.2f}".format(adv.recovered_amount or 0) }}</td>
+                            <td class="py-2.5 px-3 text-right font-black {{ 'text-amber-700' if pend > 0 else 'text-slate-400' }}">₹{{ "{:,.2f}".format(pend) }}</td>
+                            <td class="py-2.5 px-3 text-center">
+                                {% if adv.status == 'SETTLED' or pend <= 0.005 %}
+                                <span class="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 font-extrabold text-[9px]">SETTLED</span>
+                                {% elif adv.status == 'PARTIAL' %}
+                                <span class="px-2 py-0.5 rounded-full bg-blue-100 text-blue-800 font-extrabold text-[9px]">PARTIAL</span>
+                                {% else %}
+                                <span class="px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 font-extrabold text-[9px]">PENDING</span>
+                                {% endif %}
+                            </td>
+                            <td class="py-2.5 px-3 text-right">
+                                {% if (adv.recovered_amount or 0) <= 0 %}
+                                <form method="POST" action="{{ url_for('extra.delete_employee_advance', adv_id=adv.id) }}" onsubmit="return confirm('Delete this advance entry?');" class="inline">
+                                    <button type="submit" class="text-slate-400 hover:text-rose-600 px-1" title="Delete"><i class="fa-solid fa-trash-can"></i></button>
+                                </form>
+                                {% else %}
+                                <span class="text-[10px] text-slate-400">Locked</span>
+                                {% endif %}
+                            </td>
+                        </tr>
+                        {% else %}
+                        <tr><td colspan="7" class="py-8 text-center text-slate-400">No employee advances recorded yet. Use the form on the left to record staff advance payments.</td></tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
     <!-- 3. Monthly Salary Payout Generator & History -->
     <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 text-xs">
         <div class="lg:col-span-5 aesthetic-card p-5 space-y-3">
-            <h2 class="font-extrabold text-sm text-slate-900 border-b pb-2"><i class="fa-solid fa-money-bill-wave text-indigo-600 mr-1.5"></i> Generate Pro-Rata Salary Payout</h2>
-            <p class="text-[11px] text-slate-500">Formula: <code>((Present + 0.5 × Half Days) / 30 × Monthly Salary) + Bonus - Deduction</code></p>
+            <div class="flex items-center justify-between border-b pb-2">
+                <h2 class="font-extrabold text-sm text-slate-900"><i class="fa-solid fa-money-bill-wave text-indigo-600 mr-1.5"></i> Generate Pro-Rata Salary Payout</h2>
+                <span id="salPendingAdvTag" class="hidden px-2 py-0.5 rounded-full bg-amber-100 text-amber-900 font-black text-[10px]"></span>
+            </div>
+            <p class="text-[11px] text-slate-500">Formula: <code>((Present + 0.5 × Half Days) / 30 × Monthly Salary) + Bonus - Advance Adj - Other Ded</code></p>
             <form method="POST" action="{{ url_for('extra.generate_salary') }}" class="space-y-2.5">
                 <div class="grid grid-cols-2 gap-2">
-                    <select name="employee_id" required class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl font-bold">
+                    <select name="employee_id" id="sal_emp_id" required onchange="onSalaryEmployeeSelect(this.value)" class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl font-bold">
                         <option value="">-- Employee --</option>
-                        {% for emp in employees %}<option value="{{ emp.id }}">{{ emp.name }} (₹{{ "{:,.0f}".format(emp.monthly_salary) }})</option>{% endfor %}
+                        {% for emp in employees %}
+                        {% set pa = pending_advance_map.get(emp.id, 0) %}
+                        <option value="{{ emp.id }}">{{ emp.name }} (₹{{ "{:,.0f}".format(emp.monthly_salary) }}{% if pa > 0 %} • Adv ₹{{ "{:,.0f}".format(pa) }}{% endif %})</option>
+                        {% endfor %}
                     </select>
                     <input type="month" name="month_year" value="{{ month_str }}" class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl font-bold">
                 </div>
                 <div class="grid grid-cols-2 gap-2">
                     <div>
                         <label class="block text-[10px] font-bold uppercase text-slate-500 mb-0.5">Present Days</label>
-                        <input type="number" name="present_days" value="26" min="0" max="31" class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl font-bold">
+                        <input type="number" name="present_days" id="sal_present" value="26" min="0" max="31" oninput="previewNetSalary()" class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl font-bold">
                     </div>
                     <div>
                         <label class="block text-[10px] font-bold uppercase text-slate-500 mb-0.5">Half Days</label>
-                        <input type="number" name="half_days" value="0" min="0" max="31" class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl font-bold">
+                        <input type="number" name="half_days" id="sal_half" value="0" min="0" max="31" oninput="previewNetSalary()" class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl font-bold">
                     </div>
                 </div>
-                <div class="grid grid-cols-2 gap-2">
+                <div class="grid grid-cols-3 gap-2">
                     <div>
-                        <label class="block text-[10px] font-bold uppercase text-emerald-700 mb-0.5">Bonus / Overtime (₹)</label>
-                        <input type="number" step="50" name="bonus" value="0" class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl font-bold">
+                        <label class="block text-[10px] font-bold uppercase text-emerald-700 mb-0.5">Bonus / OT (₹)</label>
+                        <input type="number" step="50" name="bonus" id="sal_bonus" value="0" oninput="previewNetSalary()" class="w-full px-2.5 py-2 bg-slate-50 border border-slate-200 rounded-xl font-bold">
                     </div>
                     <div>
-                        <label class="block text-[10px] font-bold uppercase text-rose-600 mb-0.5">Deduction / Advance (₹)</label>
-                        <input type="number" step="50" name="deduction" value="0" class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl font-bold">
+                        <label class="block text-[10px] font-bold uppercase text-amber-700 mb-0.5">Adjust Advance (₹)</label>
+                        <input type="number" step="0.01" min="0" name="advance_adjusted" id="sal_adv_adj" value="0" oninput="previewNetSalary()" class="w-full px-2.5 py-2 bg-amber-50 border border-amber-300 rounded-xl font-black text-amber-900">
+                    </div>
+                    <div>
+                        <label class="block text-[10px] font-bold uppercase text-rose-600 mb-0.5">Other Ded. (₹)</label>
+                        <input type="number" step="50" min="0" name="deduction" id="sal_other_ded" value="0" oninput="previewNetSalary()" class="w-full px-2.5 py-2 bg-slate-50 border border-slate-200 rounded-xl font-bold">
                     </div>
                 </div>
+                <div id="salNetPreview" class="hidden px-3 py-2 rounded-xl bg-indigo-50 border border-indigo-200 text-[11px] font-bold text-indigo-950 flex items-center justify-between"></div>
                 <div class="grid grid-cols-2 gap-2">
                     <select name="payment_mode" class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl font-bold"><option value="Cash">Cash</option><option value="UPI">UPI</option><option value="Bank Transfer">Bank</option></select>
                     <input type="text" name="notes" placeholder="Notes" class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl">
@@ -128,7 +265,7 @@
             <div class="p-4 border-b border-slate-100 font-extrabold text-sm text-slate-900">Salary Payout History</div>
             <table class="w-full text-left border-collapse">
                 <thead class="bg-slate-100/70 text-slate-600 uppercase text-[10px] font-bold">
-                    <tr><th class="py-2.5 px-3">Month</th><th class="py-2.5 px-3">Employee</th><th class="py-2.5 px-3 text-center">P / H</th><th class="py-2.5 px-3 text-right">Net Paid</th></tr>
+                    <tr><th class="py-2.5 px-3">Month</th><th class="py-2.5 px-3">Employee</th><th class="py-2.5 px-3 text-center">P / H</th><th class="py-2.5 px-3 text-right">Adv / Ded</th><th class="py-2.5 px-3 text-right">Net Paid</th></tr>
                 </thead>
                 <tbody class="divide-y divide-slate-100">
                     {% for sp in payouts %}
@@ -136,10 +273,20 @@
                         <td class="py-2.5 px-3 font-bold text-indigo-700">{{ sp.month_year }}</td>
                         <td class="py-2.5 px-3 font-bold text-slate-900">{{ sp.employee.name }} <span class="block text-[10px] text-slate-400 font-normal">{{ sp.payment_mode }} • {{ sp.paid_date }}</span></td>
                         <td class="py-2.5 px-3 text-center">{{ sp.present_days }}P / {{ sp.half_days }}H</td>
+                        <td class="py-2.5 px-3 text-right text-[11px]">
+                            {% if (sp.advance_adjusted or 0) > 0 %}
+                            <span class="text-amber-700 font-bold block">Adv: -₹{{ "{:,.0f}".format(sp.advance_adjusted or 0) }}</span>
+                            {% endif %}
+                            {% if (sp.deduction or 0) > (sp.advance_adjusted or 0) %}
+                            <span class="text-rose-600 block">Ded: -₹{{ "{:,.0f}".format((sp.deduction or 0) - (sp.advance_adjusted or 0)) }}</span>
+                            {% elif (sp.deduction or 0) == 0 %}
+                            <span class="text-slate-400">₹0</span>
+                            {% endif %}
+                        </td>
                         <td class="py-2.5 px-3 text-right font-black text-emerald-700">₹{{ "{:,.2f}".format(sp.net_payable) }}</td>
                     </tr>
                     {% else %}
-                    <tr><td colspan="4" class="py-8 text-center text-slate-400">No salary payouts recorded yet.</td></tr>
+                    <tr><td colspan="5" class="py-8 text-center text-slate-400">No salary payouts recorded yet.</td></tr>
                     {% endfor %}
                 </tbody>
             </table>
@@ -213,6 +360,79 @@
     </div>
 </div>
 <script>
+const HR_EMP_SUMMARY = {{ month_summary | tojson | safe }};
+
+function onAdvanceEmpSelect(empId) {
+    const badge = document.getElementById('advEmpPendingBadge');
+    if (!badge) return;
+    const info = HR_EMP_SUMMARY[String(empId)];
+    if (info && (info.pending_advance || 0) > 0) {
+        badge.textContent = `Current Due: ₹${Number(info.pending_advance).toLocaleString('en-IN')}`;
+        badge.classList.remove('hidden');
+    } else {
+        badge.classList.add('hidden');
+    }
+}
+
+function onSalaryEmployeeSelect(empId) {
+    const info = HR_EMP_SUMMARY[String(empId)];
+    const tag = document.getElementById('salPendingAdvTag');
+    const pInp = document.getElementById('sal_present');
+    const hInp = document.getElementById('sal_half');
+    const advInp = document.getElementById('sal_adv_adj');
+    if (!info) {
+        if (tag) tag.classList.add('hidden');
+        if (advInp) advInp.value = '0';
+        previewNetSalary();
+        return;
+    }
+    if ((info.present || 0) > 0 || (info.half || 0) > 0) {
+        if (pInp) pInp.value = info.present || 0;
+        if (hInp) hInp.value = info.half || 0;
+    }
+    const pend = Number(info.pending_advance || 0);
+    if (advInp) advInp.value = pend > 0 ? pend.toFixed(2) : '0';
+    if (tag) {
+        if (pend > 0) {
+            tag.textContent = `Pending Adv: ₹${pend.toLocaleString('en-IN')}`;
+            tag.classList.remove('hidden');
+        } else {
+            tag.classList.add('hidden');
+        }
+    }
+    previewNetSalary();
+}
+
+function previewNetSalary() {
+    const empId = document.getElementById('sal_emp_id')?.value;
+    const box = document.getElementById('salNetPreview');
+    if (!box) return;
+    const info = HR_EMP_SUMMARY[String(empId)];
+    if (!info) { box.classList.add('hidden'); return; }
+    const base = Number(info.monthly_salary || 0);
+    const p = parseFloat(document.getElementById('sal_present')?.value || 0);
+    const h = parseFloat(document.getElementById('sal_half')?.value || 0);
+    const bonus = parseFloat(document.getElementById('sal_bonus')?.value || 0);
+    const advAdj = parseFloat(document.getElementById('sal_adv_adj')?.value || 0);
+    const othDed = parseFloat(document.getElementById('sal_other_ded')?.value || 0);
+    const earned = ((p + 0.5 * h) / 30.0) * base;
+    const net = Math.max(0, earned + bonus - advAdj - othDed);
+    box.classList.remove('hidden');
+    box.innerHTML = `<span>Earned: ₹${earned.toFixed(2)} + Bonus: ₹${bonus.toFixed(2)} - Ded/Adv: ₹${(advAdj + othDed).toFixed(2)}</span><span class="font-black text-emerald-700 text-xs">Net: ₹${net.toLocaleString('en-IN', {minimumFractionDigits: 2, maximumFractionDigits: 2})}</span>`;
+}
+
+function filterAdvLog(mode, btn) {
+    document.querySelectorAll('.adv-log-btn').forEach(b => {
+        b.className = 'adv-log-btn px-2.5 py-1 rounded-xl bg-slate-100 text-slate-700 hover:bg-amber-50';
+    });
+    if (btn) btn.className = 'adv-log-btn px-2.5 py-1 rounded-xl bg-amber-600 text-white';
+    document.querySelectorAll('#advLogBody .adv-log-row').forEach(tr => {
+        const st = tr.dataset.status || '';
+        const show = (mode === 'ALL') || (st === 'PENDING' || st === 'PARTIAL');
+        tr.classList.toggle('hidden', !show);
+    });
+}
+
 function filterAttLog(mode, btn) {
     document.querySelectorAll('.att-log-btn').forEach(b => {
         b.className = 'att-log-btn px-3 py-1.5 rounded-xl bg-slate-100 text-slate-700 hover:bg-purple-50';

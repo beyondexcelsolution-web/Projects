@@ -18,7 +18,7 @@
         </div>
         <div class="flex flex-wrap gap-2 items-center">
             {{ export_buttons('customer_ledger', "{ref_id: '" + (summary.customer.id|string) + "'}") }}
-            <a href="{{ wa_reminder_url }}" target="_blank" class="px-3.5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-xl shadow-sm"><i class="fa-brands fa-whatsapp mr-1.5"></i> WhatsApp Reminder</a>
+            <button type="button" onclick="sendWhatsAppWithPdf('ledger', {{ summary.customer.id }})" class="px-3.5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-xl shadow-sm"><i class="fa-brands fa-whatsapp mr-1.5"></i> WhatsApp + Statement PDF</button>
             <a href="{{ url_for('extra.payments_page', customer_id=summary.customer.id) }}" class="px-3.5 py-2 bg-pink-600 hover:bg-pink-700 text-white text-xs font-bold rounded-xl shadow-sm"><i class="fa-solid fa-money-bill-transfer mr-1.5"></i> Receive Payment</a>
             <a href="{{ url_for('extra.customer_ledger_print', cust_id=summary.customer.id) }}" target="_blank" class="px-3.5 py-2 bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold rounded-xl shadow-sm"><i class="fa-solid fa-print mr-1.5"></i> Print Ledger PDF</a>
         </div>

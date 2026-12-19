@@ -20,7 +20,7 @@ from models import (
     Supplier, Purchase, SupplierPayment,
     StockItem, StockTransaction, RollMediaMapping, PhysicalRoll,
     ExpenseCategory, Expense,
-    Employee, Attendance, SalaryPayout,
+    Employee, Attendance, SalaryPayout, EmployeeAdvance,
     WhatsAppTemplate, AuditLog, ImportLog, CompanyProfile, MachineCounterLog, ProductPriceItem
 )
 from calculations import D_ZERO, to_dec, round2, calc_sqft, calc_flex_item, calc_order_totals, calc_prorata_salary
@@ -498,16 +498,18 @@ def edit_order(order_id):
             offset_items = json.loads(request.form.get('offset_items_json', '[]'))
             offset_total = 0.0
             for item in offset_items:
+                r_unit = float(round2(item.get('rate_per_unit', item.get('base_amount', item.get('total_amount', 0)))))
                 des = float(round2(item.get('design_charges', 0)))
-                if 'base_amount' in item:
-                    tot = float(round2(to_dec(item.get('base_amount', 0)) + to_dec(des)))
+                if 'base_amount' in item or 'rate_per_unit' in item:
+                    base_val = item.get('base_amount', r_unit)
+                    tot = float(round2(to_dec(base_val) + to_dec(des)))
                 else:
                     tot = float(round2(item.get('total_amount', 0)))
                 oi = OffsetOrderItem(
                     order_id=order.id, item_name=item.get('item_name', 'Pamphlet'),
                     job_name=item.get('job_name', ''), paper_gsm=item.get('paper_gsm', '100 GSM'),
                     size=item.get('size', 'A4'), quantity=int(float(to_dec(item.get('quantity', 1000)))),
-                    design_charges=des, total_amount=tot
+                    rate_per_unit=r_unit, design_charges=des, total_amount=tot
                 )
                 offset_total = float(round2(to_dec(offset_total) + to_dec(tot)))
                 db.session.add(oi)
@@ -519,11 +521,28 @@ def edit_order(order_id):
                 q = int(float(to_dec(item.get('quantity', 1))))
                 r = float(round2(item.get('rate_per_unit', 0)))
                 des = float(round2(item.get('design_charges', 0)))
-                tot = float(round2(to_dec(q) * to_dec(r) + to_dec(des)))
+                disc = float(round2(item.get('discount', 0)))
+                w_val = float(to_dec(item.get('width', 0) or 0))
+                h_val = float(to_dec(item.get('height', 0) or 0))
+                u_val = (item.get('unit') or 'ft').strip()
+                spec_val = (item.get('specification') or '').strip()
+                if w_val > 0 and h_val > 0:
+                    _, sqft_dec = calc_sqft(w_val, h_val, u_val, q)
+                    sqft_val = float(round2(sqft_dec))
+                    base_dec = round2(sqft_dec * to_dec(r))
+                    if not spec_val:
+                        spec_val = f"{w_val:g} × {h_val:g} {u_val} ({sqft_val:g} sq.ft)"
+                else:
+                    sqft_val = 0.0
+                    base_dec = round2(to_dec(q) * to_dec(r))
+                tot = float(round2(max(D_ZERO, base_dec + to_dec(des) - to_dec(disc))))
                 oth = OtherOrderItem(
                     order_id=order.id, item_name=item.get('item_name', 'Custom'),
-                    job_name=item.get('job_name', ''), specification=item.get('specification', ''),
-                    quantity=q, rate_per_unit=r, design_charges=des, total_amount=tot
+                    job_name=item.get('job_name', ''), specification=spec_val,
+                    width=w_val, height=h_val,
+                    unit=u_val if w_val > 0 and h_val > 0 else (item.get('unit') or 'Nos'),
+                    total_sqft=sqft_val,
+                    quantity=q, rate_per_unit=r, design_charges=des, discount=disc, total_amount=tot
                 )
                 other_total = float(round2(to_dec(other_total) + to_dec(tot)))
                 db.session.add(oth)
@@ -611,14 +630,19 @@ def edit_order(order_id):
         "offset": [{
             "id": i.id, "item_name": i.item_name, "job_name": i.job_name,
             "paper_gsm": i.paper_gsm, "size": i.size, "quantity": i.quantity,
+            "rate_per_unit": round(i.rate_per_unit if (i.rate_per_unit or 0) > 0 else ((i.total_amount or 0) - (i.design_charges or 0)), 2),
             "design_charges": i.design_charges or 0,
             "base_amount": round((i.total_amount or 0) - (i.design_charges or 0), 2),
             "total_amount": i.total_amount
         } for i in order.offset_items],
         "other": [{
             "id": i.id, "item_name": i.item_name, "job_name": i.job_name,
-            "specification": i.specification, "quantity": i.quantity,
+            "specification": i.specification,
+            "width": i.width or "", "height": i.height or "", "unit": i.unit or "ft",
+            "total_sqft": i.total_sqft or 0,
+            "quantity": i.quantity,
             "rate_per_unit": i.rate_per_unit, "design_charges": i.design_charges or 0,
+            "discount": getattr(i, "discount", 0) or 0,
             "total_amount": i.total_amount
         } for i in order.other_items],
     }
@@ -1380,8 +1404,11 @@ def new_quotation():
             services.log_audit("CREATE_QUOTATION", "Quotation", q_no, f"Total: Rs.{qt.grand_total}")
             db.session.commit()
             flash(f"Quotation {q_no} created!", "success")
+            auto_wa = (request.form.get('send_whatsapp') == '1')
             if request.form.get('save_and_print') == '1':
-                return redirect(url_for('extra.print_quotation', quote_id=qt.id))
+                return redirect(url_for('extra.print_quotation', quote_id=qt.id, auto_wa=1 if auto_wa else None))
+            if auto_wa:
+                return redirect(url_for('extra.quotations_list', auto_wa_kind='quotation', auto_wa_id=qt.id))
             return redirect(url_for('extra.quotations_list'))
         except Exception as e:
             db.session.rollback()
@@ -2666,6 +2693,31 @@ def add_expense():
     return redirect(url_for('extra.expenses_page'))
 
 
+@extra_bp.route('/expenses/<int:exp_id>/edit', methods=['POST'])
+@admin_required
+def edit_expense(exp_id):
+    ex = Expense.query.get_or_404(exp_id)
+    try:
+        e_date_str = (request.form.get('expense_date') or '').strip()
+        if e_date_str:
+            ex.expense_date = datetime.strptime(e_date_str, '%Y-%m-%d').date()
+        amt = float(round2(request.form.get('amount', 0) or 0))
+        if amt <= 0:
+            raise ValueError("Amount must be greater than zero.")
+        ex.amount = amt
+        ex.category = (request.form.get('category') or ex.category).strip()
+        ex.description = (request.form.get('description') or '').strip()
+        ex.payment_mode = (request.form.get('payment_mode') or ex.payment_mode).strip()
+        ex.reference_no = (request.form.get('reference_no') or '').strip()
+        services.log_audit("EDIT_EXPENSE", "Expense", ex.id, f"{ex.expense_date}: Rs.{amt} ({ex.category})")
+        db.session.commit()
+        flash("Expense updated!", "success")
+    except Exception as e:
+        db.session.rollback()
+        flash(f"Error: {str(e)}", "danger")
+    return redirect(url_for('extra.expenses_page'))
+
+
 @extra_bp.route('/expenses/<int:exp_id>/delete', methods=['POST'])
 @admin_required
 def delete_expense(exp_id):
@@ -2975,8 +3027,9 @@ def hr_page():
     day_notes = {a.employee_id: (a.notes or '') for a in day_rows}
     payouts = SalaryPayout.query.order_by(SalaryPayout.id.desc()).limit(30).all()
 
-    # Compute monthly attendance & leave summary per employee
+    # Compute monthly attendance, earned salary & pending advance per employee
     month_summary = {}
+    pending_advance_map = {}
     for emp in employees:
         m_atts = Attendance.query.filter(
             Attendance.employee_id == emp.id,
@@ -2987,10 +3040,23 @@ def hr_page():
         ab_days = sum(1 for a in m_atts if a.status == 'ABSENT')
         lv_days = sum(1 for a in m_atts if a.status == 'LEAVE')
         sal_calc = calc_prorata_salary(emp.monthly_salary, p_days, h_days)
+        pend_adv = round(sum(
+            max(0.0, float(a.amount or 0) - float(a.recovered_amount or 0))
+            for a in (emp.advances or [])
+        ), 2)
+        pending_advance_map[emp.id] = pend_adv
         month_summary[emp.id] = {
             "present": p_days, "half": h_days, "absent": ab_days, "leave": lv_days,
-            "earned": sal_calc['earned_salary']
+            "earned": sal_calc['earned_salary'],
+            "pending_advance": pend_adv,
+            "monthly_salary": float(emp.monthly_salary or 0),
         }
+
+    adv_q = EmployeeAdvance.query
+    if emp_filter:
+        adv_q = adv_q.filter(EmployeeAdvance.employee_id == emp_filter)
+    advances = adv_q.order_by(EmployeeAdvance.advance_date.desc(), EmployeeAdvance.id.desc()).limit(50).all()
+    total_pending_advance = round(sum(pending_advance_map.values()), 2)
 
     # Detailed Attendance & Leave History Register for selected month (+ optional employee)
     rec_q = Attendance.query.filter(db.func.strftime('%Y-%m', Attendance.att_date) == month_str)
@@ -3006,13 +3072,17 @@ def hr_page():
         day_atts=day_atts,
         day_notes=day_notes,
         payouts=payouts,
+        advances=advances,
+        pending_advance_map=pending_advance_map,
+        total_pending_advance=total_pending_advance,
         month_summary=month_summary,
         att_records=att_records,
         leave_count=leave_count,
         absent_count=absent_count,
         emp_filter=emp_filter,
         att_date=att_date_str,
-        month_str=month_str
+        month_str=month_str,
+        today_str=date.today().strftime('%Y-%m-%d')
     )
 
 
@@ -3054,6 +3124,58 @@ def save_attendance():
     return redirect(url_for('extra.hr_page', att_date=att_date_str, month=att_date_str[:7]))
 
 
+@extra_bp.route('/hr/advance/add', methods=['POST'])
+@admin_required
+def add_employee_advance():
+    try:
+        emp_id = int(request.form.get('employee_id'))
+        emp = Employee.query.get_or_404(emp_id)
+        adv_date_str = (request.form.get('advance_date') or '').strip()
+        adv_date = datetime.strptime(adv_date_str, '%Y-%m-%d').date() if adv_date_str else date.today()
+        amount = float(round2(request.form.get('amount', 0) or 0))
+        if amount <= 0:
+            flash("Advance amount must be greater than Rs.0.", "warning")
+            return redirect(url_for('extra.hr_page'))
+        mode = (request.form.get('payment_mode') or 'Cash').strip()
+        ref_no = (request.form.get('reference_no') or '').strip()[:100]
+        notes = (request.form.get('notes') or '').strip()[:255]
+
+        adv = EmployeeAdvance(
+            employee_id=emp.id,
+            advance_date=adv_date,
+            amount=amount,
+            recovered_amount=0.0,
+            payment_mode=mode,
+            reference_no=ref_no,
+            notes=notes,
+            status='PENDING',
+        )
+        db.session.add(adv)
+        services.log_audit("EMPLOYEE_ADVANCE", "Employee", emp.name, f"Advance Rs.{amount:,.2f} on {adv_date} ({mode})")
+        db.session.commit()
+        flash(f"Advance of Rs.{amount:,.2f} recorded for {emp.name}!", "success")
+    except Exception as e:
+        db.session.rollback()
+        flash(f"Advance error: {str(e)}", "danger")
+    return redirect(url_for('extra.hr_page'))
+
+
+@extra_bp.route('/hr/advance/<int:adv_id>/delete', methods=['POST'])
+@admin_required
+def delete_employee_advance(adv_id):
+    adv = EmployeeAdvance.query.get_or_404(adv_id)
+    if float(adv.recovered_amount or 0) > 0:
+        flash("Cannot delete an advance that has already been adjusted against a Salary Payout.", "warning")
+        return redirect(url_for('extra.hr_page'))
+    emp_name = adv.employee.name if adv.employee else str(adv.employee_id)
+    amt = float(adv.amount or 0)
+    db.session.delete(adv)
+    services.log_audit("DELETE_EMPLOYEE_ADVANCE", "Employee", emp_name, f"Deleted advance Rs.{amt:,.2f}")
+    db.session.commit()
+    flash(f"Deleted advance entry of Rs.{amt:,.2f} for {emp_name}.", "info")
+    return redirect(url_for('extra.hr_page'))
+
+
 @extra_bp.route('/hr/salary/generate', methods=['POST'])
 @admin_required
 def generate_salary():
@@ -3063,23 +3185,53 @@ def generate_salary():
         present = int(request.form.get('present_days', 0) or 0)
         half = int(request.form.get('half_days', 0) or 0)
         bonus = float(round2(request.form.get('bonus', 0) or 0))
-        deduction = float(round2(request.form.get('deduction', 0) or 0))
+        other_deduction = float(round2(request.form.get('deduction', 0) or 0))
+        req_adv_adj = float(round2(request.form.get('advance_adjusted', 0) or 0))
         mode = request.form.get('payment_mode', 'Cash')
         notes = request.form.get('notes', '').strip()
 
         emp = Employee.query.get_or_404(emp_id)
-        calc = calc_prorata_salary(emp.monthly_salary, present, half, bonus, deduction)
+
+        # FIFO settle pending employee advances up to requested advance_adjusted
+        actual_adv_adj = 0.0
+        if req_adv_adj > 0:
+            rem_adj = req_adv_adj
+            pending_advs = EmployeeAdvance.query.filter(
+                EmployeeAdvance.employee_id == emp.id,
+                EmployeeAdvance.status.in_(['PENDING', 'PARTIAL'])
+            ).order_by(EmployeeAdvance.advance_date.asc(), EmployeeAdvance.id.asc()).all()
+            for adv in pending_advs:
+                if rem_adj <= 0.005:
+                    break
+                avail = round(max(0.0, float(adv.amount or 0) - float(adv.recovered_amount or 0)), 2)
+                if avail <= 0.005:
+                    adv.status = 'SETTLED'
+                    continue
+                take = round(min(rem_adj, avail), 2)
+                adv.recovered_amount = round(float(adv.recovered_amount or 0) + take, 2)
+                rem_left = round(float(adv.amount or 0) - adv.recovered_amount, 2)
+                adv.status = 'SETTLED' if rem_left <= 0.005 else 'PARTIAL'
+                actual_adv_adj = round(actual_adv_adj + take, 2)
+                rem_adj = round(rem_adj - take, 2)
+
+        total_deduction = round(other_deduction + actual_adv_adj, 2)
+        calc = calc_prorata_salary(emp.monthly_salary, present, half, bonus, total_deduction)
         payout = SalaryPayout(
             employee_id=emp.id, month_year=month_year,
             present_days=present, half_days=half, absent_days=max(0, 30 - present - half),
             base_salary=emp.monthly_salary, earned_salary=calc['earned_salary'],
-            bonus=calc['bonus'], deduction=calc['deduction'], net_payable=calc['net_payable'],
+            bonus=calc['bonus'], advance_adjusted=actual_adv_adj,
+            deduction=calc['deduction'], net_payable=calc['net_payable'],
             payment_mode=mode, paid_date=date.today(), notes=notes
         )
         db.session.add(payout)
-        services.log_audit("SALARY_PAYOUT", "Employee", emp.name, f"{month_year}: Net Rs.{calc['net_payable']}")
+        services.log_audit(
+            "SALARY_PAYOUT", "Employee", emp.name,
+            f"{month_year}: Net Rs.{calc['net_payable']} (Adv Adjusted: Rs.{actual_adv_adj})"
+        )
         db.session.commit()
-        flash(f"Salary payout generated for {emp.name}: Rs.{calc['net_payable']:,.2f}", "success")
+        adv_msg = f" (Advance adjusted: Rs.{actual_adv_adj:,.2f})" if actual_adv_adj > 0 else ""
+        flash(f"Salary payout generated for {emp.name}: Rs.{calc['net_payable']:,.2f}{adv_msg}", "success")
     except Exception as e:
         db.session.rollback()
         flash(f"Salary error: {str(e)}", "danger")
@@ -4002,6 +4154,7 @@ def reset_all_data():
         Expense.query.delete()
         MachineCounterLog.query.delete()
         Attendance.query.delete()
+        EmployeeAdvance.query.delete()
         SalaryPayout.query.delete()
         Employee.query.delete()
 
@@ -4126,7 +4279,8 @@ def download_order_pdf(order_id):
     order = Order.query.get_or_404(order_id)
     company = CompanyProfile.query.first()
     book = services.get_book_profile(order.company_id or 'CASH')
-    pdf_bytes = export_utils.build_order_invoice_pdf_bytes(order, company, book)
+    net_only = (request.args.get("net_only") == "1")
+    pdf_bytes = export_utils.build_order_invoice_pdf_bytes(order, company, book, net_only=net_only)
     filename = f"Invoice_{order.job_number}.pdf".replace("/", "-")
     disp = "attachment" if request.args.get("download") == "1" else "inline"
     return Response(
@@ -4150,6 +4304,38 @@ def download_quotation_pdf(quote_id):
     )
 
 
+@extra_bp.route('/payments/<int:payment_id>/pdf')
+def download_payment_pdf(payment_id):
+    cp = CustomerPayment.query.get_or_404(payment_id)
+    company = CompanyProfile.query.first()
+    summary = services.get_customer_ledger_summary(cp.customer_id)
+    pdf_bytes = export_utils.build_payment_receipt_pdf_bytes(cp, company=company, summary=summary)
+    filename = f"Receipt_{cp.receipt_no}.pdf".replace("/", "-")
+    disp = "attachment" if request.args.get("download") == "1" else "inline"
+    return Response(
+        pdf_bytes,
+        mimetype="application/pdf",
+        headers={"Content-Disposition": f"{disp}; filename={filename}"}
+    )
+
+
+@extra_bp.route('/customers/<int:cust_id>/ledger/pdf')
+def download_customer_ledger_pdf(cust_id):
+    summary = services.get_customer_ledger_summary(cust_id)
+    if not summary:
+        abort(404)
+    company = CompanyProfile.query.first()
+    pdf_bytes = export_utils.build_customer_ledger_pdf_bytes(summary, company=company)
+    cust_name = "".join(c if c.isalnum() or c in "_-" else "_" for c in (summary["customer"].name or "Customer"))[:30]
+    filename = f"Ledger_{cust_name}_{cust_id}.pdf"
+    disp = "attachment" if request.args.get("download") == "1" else "inline"
+    return Response(
+        pdf_bytes,
+        mimetype="application/pdf",
+        headers={"Content-Disposition": f"{disp}; filename={filename}"}
+    )
+
+
 @extra_bp.route('/api/whatsapp/prepare-pdf/<kind>/<int:obj_id>', methods=['POST'])
 def prepare_whatsapp_pdf(kind, obj_id):
     try:
@@ -4157,9 +4343,10 @@ def prepare_whatsapp_pdf(kind, obj_id):
         if kind == 'order':
             order = Order.query.get_or_404(obj_id)
             book = services.get_book_profile(order.company_id or 'CASH')
-            pdf_bytes = export_utils.build_order_invoice_pdf_bytes(order, company, book)
+            net_only = (request.args.get("net_only") == "1")
+            pdf_bytes = export_utils.build_order_invoice_pdf_bytes(order, company, book, net_only=net_only)
             filename = f"Invoice_{order.job_number}.pdf".replace("/", "-")
-            pdf_url = url_for('extra.download_order_pdf', order_id=order.id, download=1)
+            pdf_url = url_for('extra.download_order_pdf', order_id=order.id, download=1, net_only=1 if net_only else None)
             wa_url = services.render_whatsapp_url("INVOICE", order.customer.phone if order.customer else "", {
                 "company_id": order.company_id,
                 "customer": order.customer.name if order.customer else "Customer",
@@ -4183,6 +4370,36 @@ def prepare_whatsapp_pdf(kind, obj_id):
                 "amount": "0.00",
                 "due": f"{qt.grand_total:,.2f}",
                 "mode": "Estimate"
+            })
+        elif kind == 'payment':
+            cp = CustomerPayment.query.get_or_404(obj_id)
+            summary = services.get_customer_ledger_summary(cp.customer_id)
+            pdf_bytes = export_utils.build_payment_receipt_pdf_bytes(cp, company=company, summary=summary)
+            filename = f"Receipt_{cp.receipt_no}.pdf".replace("/", "-")
+            pdf_url = url_for('extra.download_payment_pdf', payment_id=cp.id, download=1)
+            tpl_key = "ADVANCE_DEPOSIT" if cp.payment_type == "DEPOSIT" else "PAYMENT_RECEIPT"
+            wa_url = services.render_whatsapp_url(tpl_key, cp.customer.phone if cp.customer else "", {
+                "company_id": cp.company_id,
+                "customer": cp.customer.name if cp.customer else "Customer",
+                "receipt_no": cp.receipt_no,
+                "date": cp.payment_date.strftime('%d-%b-%Y') if cp.payment_date else '',
+                "amount": f"{cp.amount:,.2f}",
+                "mode": cp.payment_mode,
+                "due": f"{summary.get('total_pending', 0):,.2f}"
+            })
+        elif kind == 'ledger':
+            summary = services.get_customer_ledger_summary(obj_id)
+            if not summary:
+                return jsonify({"success": False, "message": "Customer not found"}), 404
+            cust = summary["customer"]
+            pdf_bytes = export_utils.build_customer_ledger_pdf_bytes(summary, company=company)
+            cust_tag = "".join(c if c.isalnum() or c in "_-" else "_" for c in (cust.name or "Customer"))[:30]
+            filename = f"Ledger_{cust_tag}_{cust.id}.pdf"
+            pdf_url = url_for('extra.download_customer_ledger_pdf', cust_id=cust.id, download=1)
+            wa_url = services.render_whatsapp_url("PAYMENT_REMINDER", cust.phone or "", {
+                "customer": cust.name or "Customer",
+                "due": f"{summary.get('total_pending', 0):,.2f}",
+                "amount": f"{summary.get('advance_balance', 0):,.2f}",
             })
         else:
             return jsonify({"success": False, "message": "Invalid type"}), 400

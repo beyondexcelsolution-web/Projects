@@ -3,7 +3,7 @@ from werkzeug.security import generate_password_hash
 from models import (
     db, User, CustomerGroup, Customer, Designer, MediaMaster, MediaRecipeItem,
     DigitalSlabRate, OffsetBulkRate, CompanyProfile,
-    ExpenseCategory, WhatsAppTemplate, StockItem, RollMediaMapping
+    ExpenseCategory, WhatsAppTemplate, StockItem, RollMediaMapping, EmployeeAdvance
 )
 
 
@@ -75,6 +75,9 @@ def _safe_add_columns():
         ("offset_order_items", "gst_amount", "FLOAT DEFAULT 0.0"),
         ("offset_order_items", "hsn_sac", "VARCHAR(30) DEFAULT '4911'"),
         ("other_order_items", "unit", "VARCHAR(20) DEFAULT 'Nos'"),
+        ("other_order_items", "width", "FLOAT DEFAULT 0.0"),
+        ("other_order_items", "height", "FLOAT DEFAULT 0.0"),
+        ("other_order_items", "total_sqft", "FLOAT DEFAULT 0.0"),
         ("other_order_items", "design_charges", "FLOAT DEFAULT 0.0"),
         ("other_order_items", "discount", "FLOAT DEFAULT 0.0"),
         ("other_order_items", "gst_rate", "FLOAT DEFAULT 0.0"),
@@ -119,6 +122,7 @@ def _safe_add_columns():
         ("stock_transactions", "consumption_qty", "FLOAT"),
         ("stock_transactions", "consumption_unit", "VARCHAR(30) DEFAULT ''"),
         ("stock_transactions", "order_item_id", "INTEGER"),
+        ("salary_payouts", "advance_adjusted", "FLOAT DEFAULT 0.0"),
         ("roll_media_mappings", "company_id", "VARCHAR(10) DEFAULT 'CASH'"),
         ("roll_media_mappings", "consumption_basis", "VARCHAR(30) DEFAULT 'Sq.ft.'"),
         ("roll_media_mappings", "waste_percent", "FLOAT DEFAULT 0.0"),

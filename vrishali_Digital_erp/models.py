@@ -293,6 +293,9 @@ class OtherOrderItem(db.Model):
     item_name = db.Column(db.String(150), nullable=False)
     job_name = db.Column(db.String(150), default='')
     specification = db.Column(db.String(150), default='')
+    width = db.Column(db.Float, default=0.0)
+    height = db.Column(db.Float, default=0.0)
+    total_sqft = db.Column(db.Float, default=0.0)
     unit = db.Column(db.String(20), default='Nos')
 
     quantity = db.Column(db.Integer, default=1)
@@ -603,6 +606,7 @@ class Employee(db.Model):
 
     attendances = db.relationship('Attendance', backref='employee', cascade='all, delete-orphan', lazy=True)
     salaries = db.relationship('SalaryPayout', backref='employee', cascade='all, delete-orphan', lazy=True)
+    advances = db.relationship('EmployeeAdvance', backref='employee', cascade='all, delete-orphan', lazy=True)
 
 
 class Attendance(db.Model):
@@ -626,11 +630,27 @@ class SalaryPayout(db.Model):
     base_salary = db.Column(db.Float, default=0.0)
     earned_salary = db.Column(db.Float, default=0.0)
     bonus = db.Column(db.Float, default=0.0)
+    advance_adjusted = db.Column(db.Float, default=0.0)
     deduction = db.Column(db.Float, default=0.0)
     net_payable = db.Column(db.Float, default=0.0)
     payment_mode = db.Column(db.String(50), default='Cash')
     paid_date = db.Column(db.Date, default=date.today)
     notes = db.Column(db.String(255), default='')
+    created_at = db.Column(db.DateTime, default=datetime.utcnow)
+
+
+class EmployeeAdvance(db.Model):
+    """Tracks salary advances / uchal given to staff and FIFO recovery against salary payouts."""
+    __tablename__ = 'employee_advances'
+    id = db.Column(db.Integer, primary_key=True)
+    employee_id = db.Column(db.Integer, db.ForeignKey('employees.id'), nullable=False)
+    advance_date = db.Column(db.Date, default=date.today, nullable=False)
+    amount = db.Column(db.Float, nullable=False)
+    recovered_amount = db.Column(db.Float, default=0.0)
+    payment_mode = db.Column(db.String(50), default='Cash')
+    reference_no = db.Column(db.String(100), default='')
+    notes = db.Column(db.String(255), default='')
+    status = db.Column(db.String(20), default='PENDING')  # PENDING, PARTIAL, SETTLED
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
 
 

@@ -845,6 +845,7 @@ function addOffsetRow() {
         paper_gsm: "",
         size: "",
         quantity: 1000,
+        rate_per_unit: 0.0,
         base_amount: 0.0,
         design_charges: 0.0,
         total_amount: 0.0
@@ -860,6 +861,16 @@ function removeOffsetRow(id) {
     recalculateGrandTotal();
 }
 
+function _findOffsetBulkMatch(itemName, qty) {
+    const list = (typeof OFFSET_BULK_DATA !== 'undefined' && Array.isArray(OFFSET_BULK_DATA)) ? OFFSET_BULK_DATA : [];
+    const target = (itemName || '').trim().toLowerCase();
+    return list.find(o => {
+        const nm = (o.item_name || '').trim().toLowerCase();
+        const sameName = nm === target || (target === 'visiting card box' && nm === 'visiting card premium') || (target === 'visiting card premium' && nm === 'visiting card box');
+        return sameName && ((o.qty === qty) || (o.quantity === qty));
+    });
+}
+
 function updateOffsetRow(id, field, value) {
     const idx = offsetRows.findIndex(r => r.id === id);
     if (idx === -1) return;
@@ -867,15 +878,32 @@ function updateOffsetRow(id, field, value) {
     if (row.base_amount === undefined) {
         row.base_amount = Math.max(0, (parseFloat(row.total_amount) || 0) - (parseFloat(row.design_charges) || 0));
     }
+    if (row.rate_per_unit === undefined) {
+        row.rate_per_unit = row.base_amount || 0;
+    }
 
     if (field === 'quantity') {
         row.quantity = parseInt(value) || 1000;
-        const found = OFFSET_BULK_DATA.find(o => o.item_name === row.item_name && (o.qty === row.quantity || o.quantity === row.quantity));
-        row.base_amount = found ? found.price : (row.quantity / 1000) * 1100;
+        const found = _findOffsetBulkMatch(row.item_name, row.quantity);
+        if (found && (parseFloat(found.price) || 0) > 0) {
+            row.rate_per_unit = parseFloat(found.price);
+            row.base_amount = row.rate_per_unit;
+            const rateEl = document.getElementById(`offset_rate_${idx}`);
+            if (rateEl) rateEl.value = row.rate_per_unit;
+        }
     } else if (field === 'item_name') {
         row.item_name = value;
-        const found = OFFSET_BULK_DATA.find(o => o.item_name === row.item_name && (o.qty === row.quantity || o.quantity === row.quantity));
-        if (found) row.base_amount = found.price;
+        const found = _findOffsetBulkMatch(row.item_name, row.quantity);
+        if (found && (parseFloat(found.price) || 0) > 0) {
+            row.rate_per_unit = parseFloat(found.price);
+            row.base_amount = row.rate_per_unit;
+            const rateEl = document.getElementById(`offset_rate_${idx}`);
+            if (rateEl) rateEl.value = row.rate_per_unit;
+        }
+    } else if (field === 'rate_per_unit') {
+        const r = parseFloat(value) || 0;
+        row.rate_per_unit = r;
+        row.base_amount = r;
     } else if (field === 'design_charges') {
         row.design_charges = parseFloat(value) || 0;
     } else {
@@ -901,20 +929,34 @@ function renderOffsetRows() {
     }
     emptyState.classList.add('hidden');
 
+    const presetNames = ['Leaflet / Pamphlet', 'Brochure Tri-fold', 'Visiting Card Box', 'Bill Book'];
+    const dbNames = (typeof OFFSET_BULK_DATA !== 'undefined' && Array.isArray(OFFSET_BULK_DATA))
+        ? OFFSET_BULK_DATA.map(o => o.item_name).filter(Boolean)
+        : [];
+    const allItemNames = Array.from(new Set([...presetNames, ...dbNames]));
+
     let html = '';
     offsetRows.forEach((r, idx) => {
         if (r.base_amount === undefined) {
             r.base_amount = Math.max(0, (parseFloat(r.total_amount) || 0) - (parseFloat(r.design_charges) || 0));
         }
+        if (r.rate_per_unit === undefined) {
+            r.rate_per_unit = r.base_amount || 0;
+        }
+        const curName = (r.item_name === 'Visiting Card Premium') ? 'Visiting Card Box' : (r.item_name || '');
+        const itemOpts = [
+            `<option value="">-- Select Offset Item --</option>`,
+            ...allItemNames.map(nm => `<option value="${escAttr(nm)}" ${curName === nm ? 'selected' : ''}>${escAttr(nm)}</option>`)
+        ];
+        if (curName && !allItemNames.includes(curName)) {
+            itemOpts.push(`<option value="${escAttr(curName)}" selected>${escAttr(curName)}</option>`);
+        }
+
         html += `
         <tr class="hover:bg-slate-50/70 border-b border-slate-100">
             <td class="p-1.5">
                 <select onchange="updateOffsetRow(${r.id}, 'item_name', this.value)" class="w-full text-xs p-1 bg-white border border-slate-200 rounded font-medium">
-                    <option value="">-- Select Offset Item --</option>
-                    <option value="Leaflet / Pamphlet" ${r.item_name === 'Leaflet / Pamphlet' ? 'selected' : ''}>Leaflet / Pamphlet</option>
-                    <option value="Brochure Tri-fold" ${r.item_name === 'Brochure Tri-fold' ? 'selected' : ''}>Brochure Tri-fold</option>
-                    <option value="Visiting Card Premium" ${r.item_name === 'Visiting Card Premium' ? 'selected' : ''}>Visiting Card Box</option>
-                    <option value="Bill Book" ${r.item_name === 'Bill Book' ? 'selected' : ''}>Bill Book</option>
+                    ${itemOpts.join('')}
                 </select>
             </td>
             <td class="p-1.5">
@@ -933,6 +975,9 @@ function renderOffsetRows() {
                     <option value="4000" ${r.quantity === 4000 ? 'selected' : ''}>4,000 Pcs</option>
                     <option value="10000" ${r.quantity === 10000 ? 'selected' : ''}>10,000 Pcs</option>
                 </select>
+            </td>
+            <td class="p-1.5">
+                <input id="offset_rate_${idx}" type="number" step="any" placeholder="Rate ₹" value="${r.rate_per_unit || 0}" oninput="updateOffsetRow(${r.id}, 'rate_per_unit', this.value)" class="w-full text-xs p-1 bg-white border border-slate-200 rounded text-right font-bold text-indigo-700" data-field="rate">
             </td>
             <td class="p-1.5">
                 <input type="number" step="any" placeholder="Design" value="${r.design_charges || 0}" oninput="updateOffsetRow(${r.id}, 'design_charges', this.value)" class="w-full text-xs p-1 bg-white border border-slate-200 rounded text-right" data-field="design">
@@ -956,9 +1001,14 @@ function addOtherRow() {
         item_name: "",
         job_name: "",
         specification: "",
+        width: "",
+        height: "",
+        unit: "ft",
+        total_sqft: 0.0,
         quantity: 1,
         rate_per_unit: "",
         design_charges: 0.0,
+        discount: 0.0,
         total_amount: 0.0
     };
     otherRows.push(row);
@@ -980,10 +1030,12 @@ function updateOtherRow(id, field, value) {
     if (field === 'quantity') {
         row.quantity = parseInt(value) || 0;
     } else if (field === 'rate_per_unit') {
-        row.rate_per_unit = parseFloat(value) || 0;
-        row._manual_rate = true;
-    } else if (field === 'design_charges') {
-        row.design_charges = parseFloat(value) || 0;
+        row.rate_per_unit = value === "" ? "" : (parseFloat(value) || 0);
+        row._manual_rate = value !== "";
+    } else if (field === 'design_charges' || field === 'discount') {
+        row[field] = parseFloat(value) || 0;
+    } else if (field === 'width' || field === 'height') {
+        row[field] = value === "" ? "" : (parseFloat(value) || 0);
     } else if (field === 'item_name') {
         row.item_name = value;
         const matched = getCustomOrOtherRate(value);
@@ -996,7 +1048,23 @@ function updateOtherRow(id, field, value) {
         row[field] = value;
     }
 
-    row.total_amount = Math.round(((row.quantity || 0) * (row.rate_per_unit || 0) + (parseFloat(row.design_charges) || 0)) * 100) / 100;
+    const w = parseFloat(row.width) || 0;
+    const h = parseFloat(row.height) || 0;
+    const q = parseInt(row.quantity) || 0;
+    const rt = parseFloat(row.rate_per_unit) || 0;
+    const des = parseFloat(row.design_charges) || 0;
+    const disc = parseFloat(row.discount) || 0;
+    let base = 0;
+    if (w > 0 && h > 0) {
+        row.total_sqft = Math.round((w * h * q) * 100) / 100;
+        base = row.total_sqft * rt;
+    } else {
+        row.total_sqft = 0;
+        base = q * rt;
+    }
+    row.total_amount = Math.max(0, Math.round((base + des - disc) * 100) / 100);
+    const sqftHintEl = document.getElementById(`other_sqft_hint_${idx}`);
+    if (sqftHintEl) sqftHintEl.innerText = row.total_sqft > 0 ? `${row.total_sqft} sq.ft` : '';
     const totEl = document.getElementById(`other_total_${idx}`);
     if (totEl) totEl.innerText = '₹' + row.total_amount.toLocaleString('en-IN', {minimumFractionDigits: 2});
     recalculateGrandTotal();
@@ -1017,6 +1085,7 @@ function renderOtherRows() {
 
     let html = '';
     otherRows.forEach((r, idx) => {
+        const sqftTxt = (parseFloat(r.total_sqft) || 0) > 0 ? `${r.total_sqft} sq.ft` : '';
         html += `
         <tr class="hover:bg-slate-50/70 border-b border-slate-100">
             <td class="p-1.5">
@@ -1026,19 +1095,29 @@ function renderOtherRows() {
                 <input type="text" placeholder="Event / Client Ref" value="${escAttr(r.job_name || '')}" oninput="updateOtherRow(${r.id}, 'job_name', this.value)" class="w-full text-xs p-1 bg-white border border-slate-200 rounded">
             </td>
             <td class="p-1.5">
-                <input type="text" placeholder="Specification" value="${escAttr(r.specification || '')}" oninput="updateOtherRow(${r.id}, 'specification', this.value)" class="w-full text-xs p-1 bg-white border border-slate-200 rounded font-medium">
+                <input type="text" placeholder="e.g. 3 x 2 ft" value="${escAttr(r.specification || '')}" oninput="updateOtherRow(${r.id}, 'specification', this.value)" class="w-full text-xs p-1 bg-white border border-slate-200 rounded font-medium">
             </td>
             <td class="p-1.5">
+                <input type="number" step="any" placeholder="W" value="${escAttr(r.width ?? '')}" oninput="updateOtherRow(${r.id}, 'width', this.value)" class="w-full text-xs p-1 bg-white border border-slate-200 rounded text-center font-bold">
+            </td>
+            <td class="p-1.5">
+                <input type="number" step="any" placeholder="H" value="${escAttr(r.height ?? '')}" oninput="updateOtherRow(${r.id}, 'height', this.value)" class="w-full text-xs p-1 bg-white border border-slate-200 rounded text-center font-bold">
+            </td>
+            <td class="p-1.5 text-center">
                 <input type="number" min="1" value="${r.quantity}" oninput="updateOtherRow(${r.id}, 'quantity', this.value)" class="w-full text-xs p-1 bg-white border border-slate-200 rounded text-center font-bold">
+                <div id="other_sqft_hint_${idx}" class="text-[9px] text-indigo-700 font-bold leading-tight">${sqftTxt}</div>
             </td>
             <td class="p-1.5">
-                <input id="other_rate_${idx}" type="number" step="any" value="${r.rate_per_unit}" oninput="updateOtherRow(${r.id}, 'rate_per_unit', this.value)" class="w-full text-xs p-1 bg-white border border-slate-200 rounded text-right font-bold text-indigo-700">
+                <input id="other_rate_${idx}" type="number" step="any" value="${escAttr(r.rate_per_unit ?? '')}" oninput="updateOtherRow(${r.id}, 'rate_per_unit', this.value)" class="w-full text-xs p-1 bg-white border border-slate-200 rounded text-right font-bold text-indigo-700">
             </td>
             <td class="p-1.5">
                 <input type="number" step="any" placeholder="Design" value="${r.design_charges || 0}" oninput="updateOtherRow(${r.id}, 'design_charges', this.value)" class="w-full text-xs p-1 bg-white border border-slate-200 rounded text-right" data-field="design">
             </td>
+            <td class="p-1.5">
+                <input type="number" step="any" placeholder="Disc" value="${r.discount || 0}" oninput="updateOtherRow(${r.id}, 'discount', this.value)" class="w-full text-xs p-1 bg-white border border-slate-200 rounded text-right text-emerald-700">
+            </td>
             <td id="other_total_${idx}" class="p-1.5 text-right font-bold text-slate-900 text-xs whitespace-nowrap">
-                ₹${r.total_amount.toLocaleString('en-IN', {minimumFractionDigits: 2})}
+                ₹${(r.total_amount || 0).toLocaleString('en-IN', {minimumFractionDigits: 2})}
             </td>
             <td class="p-1.5 text-center">
                 <button type="button" onclick="removeOtherRow(${r.id})" class="text-slate-400 hover:text-rose-600 transition"><i class="fa-solid fa-trash-can"></i></button>

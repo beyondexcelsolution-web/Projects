@@ -77,7 +77,7 @@
             <div class="overflow-x-auto">
                 <table class="w-full text-left border-collapse">
                     <thead class="bg-slate-100/70 text-slate-600 uppercase text-[10px] font-bold">
-                        <tr><th class="py-3 px-2 w-8 text-center"><input type="checkbox" id="selectAllCb" onchange="toggleSelectAllRows(this)" class="w-4 h-4 rounded text-pink-600"></th><th class="py-3 px-4">Date</th><th class="py-3 px-4">Category</th><th class="py-3 px-4">Description</th><th class="py-3 px-4">Mode</th><th class="py-3 px-4 text-right">Amount</th><th class="py-3 px-4 text-right">Del</th></tr>
+                        <tr><th class="py-3 px-2 w-8 text-center"><input type="checkbox" id="selectAllCb" onchange="toggleSelectAllRows(this)" class="w-4 h-4 rounded text-pink-600"></th><th class="py-3 px-4">Date</th><th class="py-3 px-4">Category</th><th class="py-3 px-4">Description</th><th class="py-3 px-4">Mode</th><th class="py-3 px-4 text-right">Amount</th><th class="py-3 px-4 text-right">Action</th></tr>
                     </thead>
                     <tbody class="divide-y divide-slate-100">
                         {% for ex in expenses %}
@@ -88,9 +88,10 @@
                             <td class="py-3 px-4 font-medium text-slate-800">{{ ex.description or '-' }}</td>
                             <td class="py-3 px-4 text-slate-500">{{ ex.payment_mode }}</td>
                             <td class="py-3 px-4 text-right font-black text-rose-600">₹{{ "{:,.2f}".format(ex.amount) }}</td>
-                            <td class="py-3 px-4 text-right">
-                                <form method="POST" action="{{ url_for('extra.delete_expense', exp_id=ex.id) }}" onsubmit="return confirm('Delete expense?')">
-                                    <button class="text-slate-400 hover:text-rose-600"><i class="fa-solid fa-trash-can"></i></button>
+                            <td class="py-3 px-4 text-right whitespace-nowrap space-x-1">
+                                <button type="button" onclick="openEditExpenseModal({{ ex.id }}, '{{ ex.expense_date }}', '{{ ex.category|e }}', '{{ (ex.description or '')|e }}', '{{ (ex.payment_mode or 'Cash')|e }}', '{{ (ex.reference_no or '')|e }}', {{ ex.amount }})" class="px-2 py-1 bg-indigo-50 text-indigo-700 hover:bg-indigo-100 rounded-lg font-bold" title="Edit Date / Amount"><i class="fa-solid fa-pen"></i></button>
+                                <form method="POST" action="{{ url_for('extra.delete_expense', exp_id=ex.id) }}" onsubmit="return confirm('Delete expense?')" class="inline">
+                                    <button class="text-slate-400 hover:text-rose-600 px-1"><i class="fa-solid fa-trash-can"></i></button>
                                 </form>
                             </td>
                         </tr>
@@ -130,4 +131,55 @@
         </form>
     </div>
 </div>
+
+<!-- Edit Single Expense Modal -->
+<div id="editExpenseModal" class="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-50 flex items-center justify-center hidden">
+    <div class="bg-white rounded-3xl border border-slate-200 shadow-2xl max-w-md w-full mx-4 overflow-hidden">
+        <div class="p-4 bg-gradient-to-r from-indigo-600 to-rose-600 text-white flex justify-between items-center">
+            <h3 class="font-extrabold text-sm">Edit Expense</h3>
+            <button type="button" onclick="document.getElementById('editExpenseModal').classList.add('hidden')" class="text-white/80 hover:text-white"><i class="fa-solid fa-xmark"></i></button>
+        </div>
+        <form id="editExpenseForm" method="POST" class="p-5 space-y-3 text-xs">
+            <div class="grid grid-cols-2 gap-2">
+                <div>
+                    <label class="block font-bold text-slate-700 uppercase mb-1">Date</label>
+                    <input type="date" name="expense_date" id="ed_exp_date" required class="w-full px-3 py-2 bg-slate-50 border rounded-xl font-bold">
+                </div>
+                <div>
+                    <label class="block font-bold text-slate-700 uppercase mb-1">Amount (₹)</label>
+                    <input type="number" step="0.01" name="amount" id="ed_exp_amt" required class="w-full px-3 py-2 bg-slate-50 border rounded-xl font-black text-rose-600">
+                </div>
+            </div>
+            <div>
+                <label class="block font-bold text-slate-700 uppercase mb-1">Category</label>
+                <select name="category" id="ed_exp_cat" class="w-full px-3 py-2 bg-slate-50 border rounded-xl font-bold">
+                    {% for c in categories %}<option value="{{ c.name }}">{{ c.name }}</option>{% endfor %}
+                </select>
+            </div>
+            <div>
+                <label class="block font-bold text-slate-700 uppercase mb-1">Description</label>
+                <input type="text" name="description" id="ed_exp_desc" class="w-full px-3 py-2 bg-slate-50 border rounded-xl">
+            </div>
+            <div class="grid grid-cols-2 gap-2">
+                <select name="payment_mode" id="ed_exp_mode" class="w-full px-3 py-2 bg-slate-50 border rounded-xl font-bold">
+                    <option value="Cash">Cash</option><option value="UPI">UPI</option><option value="Bank Transfer">Bank</option>
+                </select>
+                <input type="text" name="reference_no" id="ed_exp_ref" placeholder="Ref / Bill No" class="w-full px-3 py-2 bg-slate-50 border rounded-xl">
+            </div>
+            <button type="submit" class="w-full py-2.5 bg-gradient-to-r from-indigo-600 to-rose-600 text-white font-extrabold rounded-xl shadow">Save Expense Changes</button>
+        </form>
+    </div>
+</div>
+<script>
+function openEditExpenseModal(id, dt, cat, desc, mode, ref, amt) {
+    document.getElementById('editExpenseForm').action = `/expenses/${id}/edit`;
+    document.getElementById('ed_exp_date').value = dt;
+    document.getElementById('ed_exp_cat').value = cat;
+    document.getElementById('ed_exp_desc').value = desc;
+    document.getElementById('ed_exp_mode').value = mode;
+    document.getElementById('ed_exp_ref').value = ref;
+    document.getElementById('ed_exp_amt').value = amt;
+    document.getElementById('editExpenseModal').classList.remove('hidden');
+}
+</script>
 {% endblock %}

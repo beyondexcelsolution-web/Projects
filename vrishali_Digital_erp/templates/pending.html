@@ -65,7 +65,7 @@
                         <td class="py-3 px-4 text-right space-x-1 whitespace-nowrap">
                             <a href="{{ url_for('extra.payments_page', customer_id=r.customer.id) }}" class="px-2.5 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl font-bold text-[11px]">Receive Pay</a>
                             <a href="{{ url_for('extra.customer_ledger', cust_id=r.customer.id) }}" class="px-2.5 py-1.5 bg-indigo-50 text-indigo-700 hover:bg-indigo-100 rounded-xl font-bold text-[11px]">Ledger</a>
-                            <a href="{{ r.wa_url }}" target="_blank" class="px-2.5 py-1.5 bg-green-50 text-green-700 hover:bg-green-100 border border-green-200 rounded-xl font-bold text-[11px]" title="WhatsApp Reminder"><i class="fa-brands fa-whatsapp"></i></a>
+                            <button type="button" onclick="sendWhatsAppWithPdf('ledger', {{ r.customer.id }})" class="px-2.5 py-1.5 bg-green-50 text-green-700 hover:bg-green-100 border border-green-200 rounded-xl font-bold text-[11px]" title="WhatsApp Reminder + Statement PDF"><i class="fa-brands fa-whatsapp mr-1"></i>WA+PDF</button>
                         </td>
                     </tr>
                     {% else %}

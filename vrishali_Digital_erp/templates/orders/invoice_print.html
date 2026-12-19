@@ -9,10 +9,12 @@
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <style>
         body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; }
+        .net-only-active .col-breakup { display: none !important; }
         @media print {
             * { -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
             .no-print { display: none !important; }
-            body { padding: 0; background: white; }
+            .brand-banner-print { opacity: 0.72 !important; filter: brightness(1.30) contrast(0.92) !important; }
+            body { padding: 0; background: white !important; }
             @page { margin: 10mm; }
         }
     </style>
@@ -20,12 +22,19 @@
 <body class="bg-slate-100 text-slate-900 p-4 sm:p-8">
 
     <!-- Print Action Buttons Top -->
-    <div class="max-w-4xl mx-auto mb-4 flex justify-between items-center no-print">
+    <div class="max-w-4xl mx-auto mb-4 flex flex-wrap justify-between items-center gap-2 no-print">
         <a href="{{ url_for('view_order', order_id=order.id) }}" class="px-4 py-2 bg-white border border-slate-300 rounded-lg text-xs font-semibold hover:bg-slate-50">
             <i class="fa-solid fa-arrow-left mr-1"></i> Back to Job
         </a>
-        <div class="flex items-center gap-2">
-            <a href="{{ url_for('extra.download_order_pdf', order_id=order.id, download=1) }}" class="px-4 py-2 bg-rose-600 hover:bg-rose-700 text-white rounded-lg text-xs font-bold shadow flex items-center">
+        <div class="flex flex-wrap items-center gap-2">
+            <label class="inline-flex items-center gap-1.5 px-3 py-2 bg-white border border-slate-300 rounded-lg text-xs font-bold text-slate-800 cursor-pointer hover:bg-slate-50">
+                <input type="checkbox" id="toggleNetOnly" onchange="setInvoiceNetOnlyMode(this.checked)" class="w-3.5 h-3.5 accent-indigo-600 rounded">
+                <span>Hide Rate / Design (Size + Price Only)</span>
+            </label>
+            <button type="button" onclick="sendWhatsAppWithPdf('order', {{ order.id }}, document.getElementById('toggleNetOnly')?.checked ? 'net_only=1' : '')" class="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-bold shadow flex items-center">
+                <i class="fa-brands fa-whatsapp mr-1.5"></i> WhatsApp + PDF
+            </button>
+            <a id="downloadPdfBtn" href="{{ url_for('extra.download_order_pdf', order_id=order.id, download=1) }}" data-base-href="{{ url_for('extra.download_order_pdf', order_id=order.id, download=1) }}" class="px-4 py-2 bg-rose-600 hover:bg-rose-700 text-white rounded-lg text-xs font-bold shadow flex items-center">
                 <i class="fa-solid fa-file-pdf mr-1.5"></i> Download PDF
             </a>
             <button onclick="window.print()" class="px-5 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-xs font-bold shadow flex items-center">
@@ -35,25 +44,27 @@
     </div>
 
     <!-- The A4 Invoice Card -->
-    <div class="max-w-4xl mx-auto bg-white border border-slate-200 p-8 shadow-sm rounded-lg print:border-none print:shadow-none">
+    <div id="invoiceCardRoot" class="max-w-4xl mx-auto bg-white border border-slate-200 p-8 shadow-sm rounded-lg print:border-none print:shadow-none">
         
         <!-- Header -->
         {% set show_banner = (not company) or (company.show_brand_banner is not defined) or company.show_brand_banner %}
         {% set show_gstin = book.gstin if book is defined and book else company.gstin %}
         {% if show_banner %}
-        <div class="grid grid-cols-12 gap-4 items-center border-b-2 border-rose-700 pb-4">
-            <div class="col-span-8">
-                <img src="{{ url_for('brand_asset', kind='header') }}" alt="{{ book.name if book is defined and book else company.company_name }}" class="w-full max-h-36 object-contain object-left rounded-lg">
-                {% if show_gstin %}<p class="text-xs text-slate-800 mt-1.5 font-extrabold">GSTIN: {{ show_gstin }}</p>{% endif %}
-            </div>
-            <div class="col-span-4 text-right space-y-1">
-                <span class="inline-block px-3 py-1 {{ 'bg-indigo-700' if is_gst_inv else 'bg-slate-900' }} text-white text-xs font-black uppercase tracking-wider rounded">
-                    {{ doc_heading }}
-                </span>
-                <h2 class="text-lg font-black text-slate-900 mt-1">{{ order.job_number }}</h2>
-                {% if order.job_name %}<p class="text-xs text-slate-700 font-bold">Job: {{ order.job_name }}</p>{% endif %}
-                <p class="text-xs text-slate-600">Date: <strong>{{ order.order_date.strftime('%d-%b-%Y') }}</strong></p>
-                {% if not is_gst_inv and order.due_date %}<p class="text-xs text-slate-600">Due: <strong>{{ order.due_date.strftime('%d-%b-%Y') }}</strong></p>{% endif %}
+        <div class="space-y-2.5 border-b border-slate-300 pb-4">
+            <img src="{{ url_for('brand_asset', kind='header') }}" alt="{{ book.name if book is defined and book else company.company_name }}" class="brand-banner-print w-full max-h-40 object-contain mx-auto rounded-lg border border-slate-200 brightness-110 contrast-95 opacity-90">
+            <div class="flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-lg bg-slate-50 border border-slate-200">
+                <div class="flex flex-wrap items-center gap-2">
+                    <span class="inline-block px-2.5 py-0.5 {{ 'bg-indigo-50 text-indigo-900 border border-indigo-300' if is_gst_inv else 'bg-slate-100 text-slate-900 border border-slate-300' }} text-xs font-black uppercase tracking-wider rounded">
+                        {{ doc_heading }}
+                    </span>
+                    <span class="text-lg font-black text-slate-900">{{ order.job_number }}</span>
+                    {% if show_gstin %}<span class="text-xs text-slate-700 font-bold">&bull; GSTIN: {{ show_gstin }}</span>{% endif %}
+                </div>
+                <div class="text-right text-xs text-slate-600 flex flex-wrap items-center gap-x-3">
+                    <span>Date: <strong>{{ order.order_date.strftime('%d-%b-%Y') }}</strong></span>
+                    {% if not is_gst_inv and order.due_date %}<span>Due: <strong>{{ order.due_date.strftime('%d-%b-%Y') }}</strong></span>{% endif %}
+                    {% if order.job_name %}<span class="text-slate-800 font-bold">Job: {{ order.job_name }}</span>{% endif %}
+                </div>
             </div>
         </div>
         {% else %}
@@ -66,7 +77,7 @@
                 {% if show_gstin %}<p class="text-xs text-slate-700 mt-1 font-bold">GSTIN: {{ show_gstin }}</p>{% endif %}
             </div>
             <div class="text-right">
-                <span class="inline-block px-3 py-1 {{ 'bg-indigo-700' if is_gst_inv else 'bg-slate-900' }} text-white text-xs font-black uppercase tracking-wider rounded">
+                <span class="inline-block px-3 py-1 {{ 'bg-indigo-50 text-indigo-900 border border-indigo-300' if is_gst_inv else 'bg-slate-100 text-slate-900 border border-slate-300' }} text-xs font-black uppercase tracking-wider rounded">
                     {{ doc_heading }}
                 </span>
                 <h2 class="text-lg font-bold text-slate-800 mt-2">{{ order.job_number }}</h2>
@@ -106,13 +117,13 @@
         <!-- Line Items Table -->
         <table class="w-full text-left text-xs border-collapse my-6">
             <thead>
-                <tr class="bg-slate-100 border-y border-slate-300 text-slate-700 font-bold uppercase">
+                <tr class="bg-slate-100 border-y border-slate-300 text-slate-800 font-bold uppercase">
                     <th class="py-2.5 px-3">#</th>
-                    <th class="py-2.5 px-3">Description & Specifications</th>
-                    <th class="py-2.5 px-3 text-center">Unit / Size</th>
+                    <th class="py-2.5 px-3">Description &amp; Specifications</th>
+                    <th class="py-2.5 px-3 text-center col-breakup">Unit / Size</th>
                     <th class="py-2.5 px-3 text-center">Qty</th>
-                    <th class="py-2.5 px-3 text-right">Rate</th>
-                    <th class="py-2.5 px-3 text-right">Design ₹</th>
+                    <th class="py-2.5 px-3 text-right col-breakup">Rate</th>
+                    <th class="py-2.5 px-3 text-right col-breakup">Design ₹</th>
                     <th class="py-2.5 px-3 text-right">Amount (₹)</th>
                 </tr>
             </thead>
@@ -125,13 +136,13 @@
                     <td class="py-2.5 px-3 font-semibold">{{ row_count.value }}</td>
                     <td class="py-2.5 px-3">
                         <strong class="text-slate-900">{{ f.media_name }}</strong>
-                        {% if f.job_name %}<span class="block text-slate-500 text-[11px]">{{ f.job_name }}</span>{% endif %}
-                        <span class="block text-slate-500 text-[11px]">{{ f.width }} × {{ f.height }} {{ f.unit }} ({{ f.total_sqft }} sq.ft){% if ((f.rivet_charges or 0) + (f.framing_charges or 0) + (f.other_charges or 0)) > 0 %} • Extra ₹{{ "{:,.2f}".format((f.rivet_charges or 0) + (f.framing_charges or 0) + (f.other_charges or 0)) }}{% endif %}</span>
+                        {% if f.job_name %}<span class="block text-slate-600 text-[11px]">{{ f.job_name }}</span>{% endif %}
+                        <span class="block text-slate-600 text-[11px]">Size: {{ "%g"|format(f.width) }} × {{ "%g"|format(f.height) }} {{ f.unit }} ({{ "%g"|format(f.total_sqft) }} sq.ft){% if ((f.rivet_charges or 0) + (f.framing_charges or 0) + (f.other_charges or 0)) > 0 %} • Extra ₹{{ "{:,.2f}".format((f.rivet_charges or 0) + (f.framing_charges or 0) + (f.other_charges or 0)) }}{% endif %}</span>
                     </td>
-                    <td class="py-2.5 px-3 text-center text-slate-600">{{ f.unit }}</td>
+                    <td class="py-2.5 px-3 text-center text-slate-600 col-breakup">{{ f.unit }}</td>
                     <td class="py-2.5 px-3 text-center font-bold">{{ f.quantity }}</td>
-                    <td class="py-2.5 px-3 text-right text-slate-600">₹{{ "{:,.2f}".format(f.rate_per_sqft) }}</td>
-                    <td class="py-2.5 px-3 text-right text-slate-600">₹{{ "{:,.2f}".format(f.design_charges or 0) }}</td>
+                    <td class="py-2.5 px-3 text-right text-slate-600 col-breakup">₹{{ "{:,.2f}".format(f.rate_per_sqft) }}</td>
+                    <td class="py-2.5 px-3 text-right text-slate-600 col-breakup">₹{{ "{:,.2f}".format(f.design_charges or 0) }}</td>
                     <td class="py-2.5 px-3 text-right font-bold text-slate-900">₹{{ "{:,.2f}".format(f.total_amount) }}</td>
                 </tr>
                 {% set row_count.value = row_count.value + 1 %}
@@ -143,13 +154,13 @@
                     <td class="py-2.5 px-3 font-semibold">{{ row_count.value }}</td>
                     <td class="py-2.5 px-3">
                         <strong class="text-slate-900">{{ d.media_name }}</strong>
-                        {% if d.job_name %}<span class="block text-slate-500 text-[11px]">{{ d.job_name }}</span>{% endif %}
-                        <span class="block text-slate-500 text-[11px]">{{ d.paper_size }} | {{ d.print_side | capitalize }} Side</span>
+                        {% if d.job_name %}<span class="block text-slate-600 text-[11px]">{{ d.job_name }}</span>{% endif %}
+                        <span class="block text-slate-600 text-[11px]">{{ d.paper_size }} | {{ d.print_side | capitalize }} Side</span>
                     </td>
-                    <td class="py-2.5 px-3 text-center text-slate-600">Sheet</td>
+                    <td class="py-2.5 px-3 text-center text-slate-600 col-breakup">Sheet</td>
                     <td class="py-2.5 px-3 text-center font-bold">{{ d.quantity }}</td>
-                    <td class="py-2.5 px-3 text-right text-slate-600">₹{{ "{:,.2f}".format(d.rate_per_unit) }}</td>
-                    <td class="py-2.5 px-3 text-right text-slate-600">₹{{ "{:,.2f}".format(d.design_charges or 0) }}</td>
+                    <td class="py-2.5 px-3 text-right text-slate-600 col-breakup">₹{{ "{:,.2f}".format(d.rate_per_unit) }}</td>
+                    <td class="py-2.5 px-3 text-right text-slate-600 col-breakup">₹{{ "{:,.2f}".format(d.design_charges or 0) }}</td>
                     <td class="py-2.5 px-3 text-right font-bold text-slate-900">₹{{ "{:,.2f}".format(d.total_amount) }}</td>
                 </tr>
                 {% set row_count.value = row_count.value + 1 %}
@@ -161,12 +172,14 @@
                     <td class="py-2.5 px-3 font-semibold">{{ row_count.value }}</td>
                     <td class="py-2.5 px-3">
                         <strong class="text-slate-900">{{ o.item_name }}</strong>
-                        <span class="block text-slate-500 text-[11px]">{{ o.paper_gsm }} | {{ o.size }}</span>
+                        {% if o.job_name %}<span class="block text-slate-600 text-[11px]">{{ o.job_name }}</span>{% endif %}
+                        <span class="block text-slate-600 text-[11px]">{{ o.paper_gsm }} | {{ o.size }}</span>
                     </td>
-                    <td class="py-2.5 px-3 text-center text-slate-600">Lot</td>
+                    <td class="py-2.5 px-3 text-center text-slate-600 col-breakup">Lot</td>
                     <td class="py-2.5 px-3 text-center font-bold">{{ o.quantity }} pcs</td>
-                    <td class="py-2.5 px-3 text-right text-slate-600">Bulk</td>
-                    <td class="py-2.5 px-3 text-right text-slate-600">₹{{ "{:,.2f}".format(o.design_charges or 0) }}</td>
+                    {% set off_rate = o.rate_per_unit if (o.rate_per_unit or 0) > 0 else ((o.total_amount or 0) - (o.design_charges or 0)) %}
+                    <td class="py-2.5 px-3 text-right text-slate-600 col-breakup">{{ ("₹{:,.2f}".format(off_rate)) if off_rate > 0 else 'Bulk' }}</td>
+                    <td class="py-2.5 px-3 text-right text-slate-600 col-breakup">₹{{ "{:,.2f}".format(o.design_charges or 0) }}</td>
                     <td class="py-2.5 px-3 text-right font-bold text-slate-900">₹{{ "{:,.2f}".format(o.total_amount) }}</td>
                 </tr>
                 {% set row_count.value = row_count.value + 1 %}
@@ -174,16 +187,22 @@
 
                 <!-- Other items -->
                 {% for oth in order.other_items %}
+                {% set has_dims = ((oth.width or 0) > 0 and (oth.height or 0) > 0) %}
                 <tr>
                     <td class="py-2.5 px-3 font-semibold">{{ row_count.value }}</td>
                     <td class="py-2.5 px-3">
                         <strong class="text-slate-900">{{ oth.item_name }}</strong>
-                        <span class="block text-slate-500 text-[11px]">{{ oth.specification }}</span>
+                        {% if oth.job_name %}<span class="block text-slate-600 text-[11px]">{{ oth.job_name }}</span>{% endif %}
+                        {% if has_dims %}
+                        <span class="block text-slate-600 text-[11px]">Size: {{ "%g"|format(oth.width) }} × {{ "%g"|format(oth.height) }} {{ oth.unit or 'ft' }}{% if (oth.total_sqft or 0) > 0 %} ({{ "%g"|format(oth.total_sqft) }} sq.ft){% endif %}{% if oth.specification and ('×' not in oth.specification) %} • {{ oth.specification }}{% endif %}</span>
+                        {% elif oth.specification %}
+                        <span class="block text-slate-600 text-[11px]">{{ oth.specification }}</span>
+                        {% endif %}
                     </td>
-                    <td class="py-2.5 px-3 text-center text-slate-600">Pcs</td>
+                    <td class="py-2.5 px-3 text-center text-slate-600 col-breakup">{{ ('%g × %g %s'|format(oth.width, oth.height, oth.unit or 'ft')) if has_dims else (oth.unit or 'Pcs') }}</td>
                     <td class="py-2.5 px-3 text-center font-bold">{{ oth.quantity }}</td>
-                    <td class="py-2.5 px-3 text-right text-slate-600">₹{{ "{:,.2f}".format(oth.rate_per_unit) }}</td>
-                    <td class="py-2.5 px-3 text-right text-slate-600">₹{{ "{:,.2f}".format(oth.design_charges or 0) }}</td>
+                    <td class="py-2.5 px-3 text-right text-slate-600 col-breakup">₹{{ "{:,.2f}".format(oth.rate_per_unit) }}</td>
+                    <td class="py-2.5 px-3 text-right text-slate-600 col-breakup">₹{{ "{:,.2f}".format(oth.design_charges or 0) }}</td>
                     <td class="py-2.5 px-3 text-right font-bold text-slate-900">₹{{ "{:,.2f}".format(oth.total_amount) }}</td>
                 </tr>
                 {% set row_count.value = row_count.value + 1 %}
@@ -274,11 +293,37 @@
 
         {% if show_banner %}
         <div class="mt-5 pt-3 border-t border-slate-200">
-            <img src="{{ url_for('brand_asset', kind='footer') }}" alt="Printing Services Banner" class="w-full max-h-36 object-contain rounded-lg">
+            <img src="{{ url_for('brand_asset', kind='footer') }}" alt="Printing Services Banner" class="brand-banner-print w-full max-h-36 object-contain rounded-lg border border-slate-200 brightness-110 contrast-95 opacity-90">
         </div>
         {% endif %}
 
     </div>
 
+    <script>
+        function setInvoiceNetOnlyMode(on) {
+            const root = document.getElementById('invoiceCardRoot');
+            const pdfBtn = document.getElementById('downloadPdfBtn');
+            if (root) root.classList.toggle('net-only-active', !!on);
+            if (pdfBtn) {
+                const base = pdfBtn.getAttribute('data-base-href') || pdfBtn.href;
+                pdfBtn.href = on ? (base + (base.includes('?') ? '&' : '?') + 'net_only=1') : base;
+            }
+            try { localStorage.setItem('vderp_inv_net_only', on ? '1' : '0'); } catch (e) {}
+        }
+        document.addEventListener('DOMContentLoaded', () => {
+            try {
+                if (localStorage.getItem('vderp_inv_net_only') === '1') {
+                    const cb = document.getElementById('toggleNetOnly');
+                    if (cb) { cb.checked = true; setInvoiceNetOnlyMode(true); }
+                }
+                const params = new URLSearchParams(window.location.search);
+                if (params.get('auto_wa') === '1') {
+                    const netOnly = document.getElementById('toggleNetOnly')?.checked ? 'net_only=1' : '';
+                    sendWhatsAppWithPdf('order', {{ order.id }}, netOnly);
+                }
+            } catch (e) {}
+        });
+    </script>
+    <script src="{{ url_for('static', filename='js/wa_share.js') }}?v={{ app_version }}"></script>
 </body>
 </html>

@@ -213,15 +213,20 @@ def dashboard():
     pending_custs.sort(key=lambda x: x['total_pending'], reverse=True)
     top_pending = pending_custs[:6]
 
-    # Supplier Payable & Month / Today Expenses for Active Book
+    # Supplier Payable & Month / Today Expenses for Active Book (strict date match)
     suppliers = Supplier.query.all()
     supplier_payable = sum(services.get_supplier_ledger(s.id, company_id=co)['payable_balance'] for s in suppliers)
-    month_expenses = db.session.query(db.func.sum(Expense.amount)).filter(
-        Expense.company_id == co, Expense.expense_date >= month_start
-    ).scalar() or 0.0
-    today_expense = db.session.query(db.func.sum(Expense.amount)).filter(
-        Expense.company_id == co, Expense.expense_date == today
-    ).scalar() or 0.0
+    today_iso = today.strftime('%Y-%m-%d')
+    month_start_iso = month_start.strftime('%Y-%m-%d')
+    book_expenses = Expense.query.filter(Expense.company_id == co).all()
+    today_exp_rows = [e for e in book_expenses if e.expense_date and e.expense_date.strftime('%Y-%m-%d') == today_iso]
+    month_exp_rows = [
+        e for e in book_expenses
+        if e.expense_date and month_start_iso <= e.expense_date.strftime('%Y-%m-%d') <= today_iso
+    ]
+    today_expense = round(sum(float(e.amount or 0) for e in today_exp_rows), 2)
+    today_expense_count = len(today_exp_rows)
+    month_expenses = round(sum(float(e.amount or 0) for e in month_exp_rows), 2)
 
     # Today & This Month Sq.Ft Printing
     today_sqft = db.session.query(db.func.sum(FlexOrderItem.total_sqft)).join(Order).filter(
@@ -356,6 +361,9 @@ def dashboard():
     # Unbilled Credit Work for Active Book
     unbilled_cw_amount = db.session.query(db.func.sum(CreditWorkEntry.amount)).filter_by(status='UNBILLED', company_id=co).scalar() or 0.0
     unbilled_cw_count = CreditWorkEntry.query.filter_by(status='UNBILLED', company_id=co).count()
+    pending_credit_entries = CreditWorkEntry.query.filter_by(
+        status='UNBILLED', company_id=co
+    ).order_by(CreditWorkEntry.work_date.desc(), CreditWorkEntry.id.desc()).limit(25).all()
 
     # Digital prints today
     today_digital_prints = db.session.query(db.func.sum(DigitalOrderItem.machine_impressions))\
@@ -418,6 +426,7 @@ def dashboard():
         supplier_payable=supplier_payable,
         month_expenses=month_expenses,
         today_expense=today_expense,
+        today_expense_count=today_expense_count,
         today_sqft=today_sqft,
         month_sqft=month_sqft,
         mtd_cash=round(mtd_cash, 2),
@@ -433,6 +442,7 @@ def dashboard():
         month_cost_summary=month_cost_summary,
         unbilled_cw_amount=unbilled_cw_amount,
         unbilled_cw_count=unbilled_cw_count,
+        pending_credit_entries=pending_credit_entries,
         top_pending=top_pending,
         recent_orders=recent_orders,
         today_digital_prints=today_digital_prints,
@@ -447,7 +457,7 @@ def dashboard():
 @app.route('/orders')
 def orders_list():
     status_filter = request.args.get('status', 'ALL')
-    search_query = request.args.get('q', '').strip()
+    search_query = (request.args.get('search') or request.args.get('q') or '').strip()
     date_from = request.args.get('date_from', '').strip()
     date_to = request.args.get('date_to', '').strip()
     co = services.get_active_company_id()
@@ -474,7 +484,39 @@ def orders_list():
 
     orders = query.order_by(Order.created_at.desc()).all()
     wa_links = {}
+    design_totals = {}
+    inv_summary = {
+        'count': 0,
+        'cancelled_count': 0,
+        'design_total': 0.0,
+        'taxable_total': 0.0,
+        'gst_total': 0.0,
+        'grand_total': 0.0,
+        'paid_total': 0.0,
+        'due_total': 0.0,
+    }
     for o in orders:
+        d_amt = round(
+            (o.bill_design_charges or 0.0)
+            + sum((x.design_charges or 0.0) for x in (o.flex_items or []))
+            + sum((x.design_charges or 0.0) for x in (o.digital_items or []))
+            + sum((x.design_charges or 0.0) for x in (o.offset_items or []))
+            + sum((x.design_charges or 0.0) for x in (o.other_items or [])),
+            2,
+        )
+        design_totals[o.id] = d_amt
+        if o.payment_status != 'CANCELLED':
+            tax_amt = o.taxable_amount if o.taxable_amount else ((o.subtotal or 0.0) + (o.bill_design_charges or 0.0) - (o.discount or 0.0))
+            inv_summary['count'] += 1
+            inv_summary['design_total'] += d_amt
+            inv_summary['taxable_total'] += tax_amt
+            inv_summary['gst_total'] += (o.gst_amount or 0.0)
+            inv_summary['grand_total'] += (o.grand_total or 0.0)
+            inv_summary['paid_total'] += (o.advance_paid or 0.0)
+            inv_summary['due_total'] += (o.balance_amount or 0.0)
+        else:
+            inv_summary['cancelled_count'] += 1
+
         wa_links[o.id] = services.render_whatsapp_url("INVOICE", o.customer.phone if o.customer else "", {
             "company_id": o.company_id or co,
             "customer": o.customer.name if o.customer else "Customer",
@@ -485,6 +527,8 @@ def orders_list():
             "due": f"{o.balance_amount:,.2f}",
             "mode": o.payment_mode
         })
+    for k in ('design_total', 'taxable_total', 'gst_total', 'grand_total', 'paid_total', 'due_total'):
+        inv_summary[k] = round(inv_summary[k], 2)
     company = CompanyProfile.query.first()
     designers = Designer.query.filter_by(is_active=True).all()
 
@@ -492,6 +536,8 @@ def orders_list():
         'orders/list.html',
         orders=orders,
         wa_links=wa_links,
+        design_totals=design_totals,
+        inv_summary=inv_summary,
         designers=designers,
         current_filter=status_filter,
         search_query=search_query,
@@ -553,15 +599,15 @@ def new_order():
             offset_total = to_dec(0)
             parsed_offset = []
             for item in offset_items:
-                base_tot = float(round2(item.get('base_amount', item.get('total_amount', 0))))
+                r_unit = float(round2(item.get('rate_per_unit', item.get('base_amount', item.get('total_amount', 0)))))
+                base_tot = float(round2(item.get('base_amount', r_unit)))
                 des = float(round2(item.get('design_charges', 0)))
-                # If caller already summed design_charges into total_amount, prefer base_amount + design_charges
-                if 'base_amount' in item:
-                    tot = float(round2(to_dec(item.get('base_amount', 0)) + to_dec(des)))
+                if 'base_amount' in item or 'rate_per_unit' in item:
+                    tot = float(round2(to_dec(base_tot) + to_dec(des)))
                 else:
                     tot = float(round2(to_dec(base_tot) + to_dec(des))) if float(round2(item.get('total_amount', 0))) == base_tot and des > 0 and item.get('_total_includes_design') is not True else float(round2(item.get('total_amount', 0)))
                 offset_total += to_dec(tot)
-                parsed_offset.append((item, des, tot))
+                parsed_offset.append((item, r_unit, des, tot))
 
             other_total = to_dec(0)
             parsed_other = []
@@ -569,9 +615,23 @@ def new_order():
                 q = int(float(to_dec(item.get('quantity', 1))))
                 r = float(round2(item.get('rate_per_unit', 0)))
                 des = float(round2(item.get('design_charges', 0)))
-                tot = float(round2(to_dec(q) * to_dec(r) + to_dec(des)))
+                disc = float(round2(item.get('discount', 0)))
+                w_val = float(to_dec(item.get('width', 0) or 0))
+                h_val = float(to_dec(item.get('height', 0) or 0))
+                u_val = (item.get('unit') or 'ft').strip()
+                spec_val = (item.get('specification') or '').strip()
+                if w_val > 0 and h_val > 0:
+                    _, sqft_dec = calc_sqft(w_val, h_val, u_val, q)
+                    sqft_val = float(round2(sqft_dec))
+                    base_dec = round2(sqft_dec * to_dec(r))
+                    if not spec_val:
+                        spec_val = f"{w_val:g} × {h_val:g} {u_val} ({sqft_val:g} sq.ft)"
+                else:
+                    sqft_val = 0.0
+                    base_dec = round2(to_dec(q) * to_dec(r))
+                tot = float(round2(max(to_dec(0), base_dec + to_dec(des) - to_dec(disc))))
                 other_total += to_dec(tot)
-                parsed_other.append((item, q, r, des, tot))
+                parsed_other.append((item, q, r, des, disc, w_val, h_val, u_val, sqft_val, spec_val, tot))
 
             subtotal = round2(flex_total + digital_total + offset_total + other_total)
             bill_design = float(round2(request.form.get('bill_design_charges', 0) or 0))
@@ -697,7 +757,7 @@ def new_order():
                     total_amount=tot
                 ))
 
-            for item, des, tot in parsed_offset:
+            for item, r_unit, des, tot in parsed_offset:
                 db.session.add(OffsetOrderItem(
                     order_id=order.id,
                     item_name=item.get('item_name', 'Pamphlet'),
@@ -705,19 +765,25 @@ def new_order():
                     paper_gsm=item.get('paper_gsm', '100 GSM'),
                     size=item.get('size', 'A4'),
                     quantity=int(float(to_dec(item.get('quantity', 1000)))),
+                    rate_per_unit=r_unit,
                     design_charges=des,
                     total_amount=tot
                 ))
 
-            for item, q, r, des, tot in parsed_other:
+            for item, q, r, des, disc, w_val, h_val, u_val, sqft_val, spec_val, tot in parsed_other:
                 db.session.add(OtherOrderItem(
                     order_id=order.id,
                     item_name=item.get('item_name', 'Trophy'),
                     job_name=item.get('job_name', ''),
-                    specification=item.get('specification', ''),
+                    specification=spec_val,
+                    width=w_val,
+                    height=h_val,
+                    unit=u_val if w_val > 0 and h_val > 0 else (item.get('unit') or 'Nos'),
+                    total_sqft=sqft_val,
                     quantity=q,
                     rate_per_unit=r,
                     design_charges=des,
+                    discount=disc,
                     total_amount=tot
                 ))
 
@@ -774,9 +840,10 @@ def new_order():
                         m_chk = services.get_stock_item_metrics(st_chk)
                         if m_chk.get('is_low'):
                             flash(f"Low Stock Alert: '{st_chk.name}' is down to {m_chk['balance']} {m_chk['stock_unit']} (Min: {st_chk.min_stock}) — time to reorder!", "warning")
+            auto_wa = (request.form.get('send_whatsapp') == '1')
             if request.form.get('save_and_print') == '1':
-                return redirect(url_for('print_invoice', order_id=order.id))
-            return redirect(url_for('view_order', order_id=order.id))
+                return redirect(url_for('print_invoice', order_id=order.id, auto_wa=1 if auto_wa else None))
+            return redirect(url_for('view_order', order_id=order.id, auto_wa=1 if auto_wa else None))
 
         except Exception as e:
             db.session.rollback()

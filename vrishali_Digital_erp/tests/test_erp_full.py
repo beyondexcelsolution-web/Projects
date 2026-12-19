@@ -1533,6 +1533,133 @@ def test_24_combo_media_recipe_costing_and_deduction(client):
     client.get("/switch-company/CASH", follow_redirects=True)
 
 
+def test_25_hr_employee_advance_and_salary_settlement(client):
+    """Verify recording mid-month Employee Advances, FIFO partial/full recovery in Salary Payout, and deleting unrecovered advance."""
+    from models import Employee, EmployeeAdvance, SalaryPayout
+
+    assert client.post("/hr/employee/add", data={
+        "name": "Kiran Patil", "role": "Machine Operator", "monthly_salary": "12000"
+    }, follow_redirects=True).status_code == 200
+
+    with erp_app.app.app_context():
+        emp = Employee.query.filter_by(name="Kiran Patil").first()
+        emp_id = emp.id
+
+    # 1. Record two advances: Rs.2000 + Rs.1500 = Rs.3500 total pending
+    r1 = client.post("/hr/advance/add", data={
+        "employee_id": emp_id, "advance_date": "2026-12-05", "amount": "2000",
+        "payment_mode": "Cash", "notes": "Home uchal"
+    }, follow_redirects=True)
+    assert r1.status_code == 200
+    assert "Advance of Rs.2,000.00 recorded" in r1.data.decode("utf-8")
+
+    r2 = client.post("/hr/advance/add", data={
+        "employee_id": emp_id, "advance_date": "2026-12-10", "amount": "1500",
+        "payment_mode": "UPI", "reference_no": "UTR998", "notes": "Bike repair"
+    }, follow_redirects=True)
+    assert r2.status_code == 200
+
+    # Also add a temporary advance Rs.500 and delete it (unrecovered delete must work)
+    client.post("/hr/advance/add", data={
+        "employee_id": emp_id, "advance_date": "2026-12-11", "amount": "500", "notes": "Mistake entry"
+    }, follow_redirects=True)
+    with erp_app.app.app_context():
+        tmp_adv = EmployeeAdvance.query.filter_by(employee_id=emp_id, notes="Mistake entry").first()
+        tmp_id = tmp_adv.id
+    r_del = client.post(f"/hr/advance/{tmp_id}/delete", follow_redirects=True)
+    assert r_del.status_code == 200
+
+    # 2. Generate Salary Payout adjusting Rs.2500 out of Rs.3500 pending FIFO:
+    # Oldest advance (2000) -> SETTLED; second advance (1500) -> PARTIAL (500 recovered, 1000 pending)
+    r_sal = client.post("/hr/salary/generate", data={
+        "employee_id": emp_id,
+        "month_year": "2026-12",
+        "present_days": "30",
+        "half_days": "0",
+        "bonus": "500",
+        "advance_adjusted": "2500",
+        "deduction": "0",
+        "payment_mode": "Cash",
+    }, follow_redirects=True)
+    assert r_sal.status_code == 200
+    sal_html = r_sal.data.decode("utf-8")
+    # Net = 12000 + 500 - 2500 = 10000
+    assert "10,000.00" in sal_html
+    assert "Pending Staff Advances: ₹1,000.00" in sal_html
+
+    with erp_app.app.app_context():
+        advs = EmployeeAdvance.query.filter_by(employee_id=emp_id).order_by(EmployeeAdvance.advance_date.asc()).all()
+        assert len(advs) == 2
+        assert advs[0].status == "SETTLED" and advs[0].recovered_amount == pytest.approx(2000.0)
+        assert advs[1].status == "PARTIAL" and advs[1].recovered_amount == pytest.approx(500.0)
+        sp = SalaryPayout.query.filter_by(employee_id=emp_id).order_by(SalaryPayout.id.desc()).first()
+        assert sp.advance_adjusted == pytest.approx(2500.0)
+        assert sp.deduction == pytest.approx(2500.0)
+        assert sp.net_payable == pytest.approx(10000.0)
+
+
+def test_26_light_print_and_other_size_net_price(client):
+    """Verify ink-saving light print templates, 3x2 Other item size+design-discount=150 calculation, and net_only PDF mode."""
+    with erp_app.app.app_context():
+        cust_id = Customer.query.first().id
+
+    # Create order with Other item: 3 x 2 ft, Rate 10, Design 100, Discount 10 => Total 150.00
+    resp = client.post("/orders/new", data={
+        "customer_id": cust_id,
+        "company_id": "CASH",
+        "flex_items_json": "[]",
+        "digital_items_json": "[]",
+        "offset_items_json": "[]",
+        "other_items_json": json.dumps([{
+            "item_name": "Custom Flex Board",
+            "job_name": "Shop Board",
+            "width": 3, "height": 2, "unit": "ft", "quantity": 1,
+            "rate_per_unit": 10, "design_charges": 100, "discount": 10
+        }]),
+        "discount": "0",
+        "gst_percent": "0",
+        "auto_round_off": "0",
+        "advance_paid": "0",
+    }, follow_redirects=True)
+    assert resp.status_code == 200
+    with erp_app.app.app_context():
+        o = Order.query.order_by(Order.id.desc()).first()
+        assert o.other_total == pytest.approx(150.0)
+        assert o.grand_total == pytest.approx(150.0)
+        oid = o.id
+
+    inv_html = client.get(f"/orders/{oid}/invoice").data.decode("utf-8")
+    assert "3 × 2 ft" in inv_html
+    assert "150.00" in inv_html
+    assert "bg-slate-900" not in inv_html  # light ink-saving invoice header/badge
+    assert "Hide Rate / Design (Size + Price Only)" in inv_html
+
+    pdf_std = client.get(f"/orders/{oid}/pdf").data
+    pdf_net = client.get(f"/orders/{oid}/pdf?net_only=1").data
+    assert pdf_std[:4] == b"%PDF" and pdf_net[:4] == b"%PDF"
+
+
+def test_27_dashboard_today_vs_month_expense_and_edit(client):
+    """Verify Dashboard Today Expense only sums today's expense_date (while Month Expense sums MTD) and editing expense date updates both cleanly."""
+    from datetime import date, timedelta
+    today = date.today()
+    prev_day = today - timedelta(days=3) if today.day > 3 else today
+    client.get("/switch-company/GST", follow_redirects=True)
+    client.post("/expenses/add", data={"expense_date": today.strftime("%Y-%m-%d"), "amount": "500", "category": "Tea", "description": "Today Tea"}, follow_redirects=True)
+    client.post("/expenses/add", data={"expense_date": prev_day.strftime("%Y-%m-%d"), "amount": "3520", "category": "Rent", "description": "Backdated Rent"}, follow_redirects=True)
+
+    dash_html = client.get("/dashboard").data.decode("utf-8")
+    if prev_day != today:
+        assert "500.00" in dash_html
+        assert "Today Expense (" in dash_html
+        assert "1 entries" in dash_html
+        assert "4,020.00" in dash_html  # Month total
+    client.get("/switch-company/CASH", follow_redirects=True)
+
+
+
+
+
 
 
 

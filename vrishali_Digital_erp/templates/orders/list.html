@@ -6,7 +6,7 @@
 {% block content %}
 <div class="space-y-5">
     <!-- Header -->
-    <div class="aesthetic-card p-5 bg-gradient-to-r from-white via-indigo-50/20 to-pink-50/20 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+    <div class="aesthetic-card p-5 bg-white flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
             <div class="flex items-center space-x-2 mb-1">
                 <span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold uppercase {{ 'bg-indigo-100 text-indigo-700' if active_company == 'GST' else 'bg-amber-100 text-amber-800' }}">
@@ -14,33 +14,61 @@
                 </span>
             </div>
             <h1 class="text-2xl font-black text-slate-900 tracking-tight">Invoice History</h1>
-            <p class="text-xs text-slate-500 mt-0.5">All generated invoices &amp; orders with Taxable, GST, Paid, Due, Print &amp; WhatsApp follow-up.</p>
+            <p class="text-xs text-slate-500 mt-0.5">All generated invoices &amp; orders with Design Charges, Taxable, GST, Paid (Jama), Due, Print &amp; WhatsApp follow-up.</p>
         </div>
         <div class="flex flex-wrap items-center gap-2">
             {{ export_buttons('orders') }}
-            <a href="{{ url_for('new_order') }}" class="inline-flex items-center px-4 py-2.5 bg-gradient-to-r from-pink-600 to-indigo-600 hover:from-pink-700 hover:to-indigo-700 text-white text-xs font-extrabold rounded-xl shadow-md transition">
+            <a href="{{ url_for('new_order') }}" class="inline-flex items-center px-4 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold rounded-xl shadow-sm transition">
                 <i class="fa-solid fa-plus-circle mr-1.5"></i> New Invoice
             </a>
         </div>
     </div>
 
-    <!-- Search & Status Filters -->
-    <form method="GET" class="aesthetic-card p-3.5 flex flex-wrap items-center gap-3 text-xs">
-        <div class="flex-1 min-w-[200px]">
-            <input type="text" name="search" value="{{ request.args.get('search', '') }}" placeholder="Search invoice no, customer name, phone or job name..." class="w-full px-3.5 py-2 bg-slate-50 border border-slate-200 rounded-xl font-medium outline-none focus:bg-white">
+    <!-- Search, Status Filters & Collection Summary -->
+    <div class="aesthetic-card p-3.5 space-y-3 text-xs">
+        <form method="GET" class="flex flex-wrap items-center gap-3">
+            <div class="flex-1 min-w-[200px]">
+                <input type="text" name="search" value="{{ search_query or request.args.get('search', '') }}" placeholder="Search invoice no, customer name, phone or job name..." class="w-full px-3.5 py-2 bg-slate-50 border border-slate-200 rounded-xl font-medium outline-none focus:bg-white">
+            </div>
+            <select name="status" class="px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl font-bold outline-none">
+                <option value="">All Payment Status</option>
+                <option value="PAID" {% if request.args.get('status') == 'PAID' %}selected{% endif %}>Paid</option>
+                <option value="PARTIALLY_PAID" {% if request.args.get('status') == 'PARTIALLY_PAID' %}selected{% endif %}>Partially Paid</option>
+                <option value="UNPAID" {% if request.args.get('status') == 'UNPAID' %}selected{% endif %}>Unpaid</option>
+                <option value="CANCELLED" {% if request.args.get('status') == 'CANCELLED' %}selected{% endif %}>Cancelled / Void</option>
+            </select>
+            <button type="submit" class="px-4 py-2 bg-slate-900 hover:bg-slate-800 text-white font-bold rounded-xl transition">Filter</button>
+            {% if search_query or request.args.get('search') or request.args.get('status') %}
+            <a href="{{ url_for('orders_list') }}" class="px-3 py-2 bg-slate-100 text-slate-600 font-bold rounded-xl hover:bg-slate-200">Reset</a>
+            {% endif %}
+        </form>
+
+        {% if inv_summary is defined %}
+        <div class="grid grid-cols-2 sm:grid-cols-5 gap-2.5 pt-2 border-t border-slate-100">
+            <div class="px-3 py-2 rounded-xl bg-slate-50 border border-slate-200">
+                <span class="text-[10px] font-bold uppercase text-slate-500 block">Active Bills</span>
+                <strong class="text-sm font-black text-slate-900">{{ inv_summary.count }}</strong>
+                {% if inv_summary.cancelled_count %}<span class="text-[10px] text-slate-400 ml-1">({{ inv_summary.cancelled_count }} void)</span>{% endif %}
+            </div>
+            <div class="px-3 py-2 rounded-xl bg-slate-50 border border-slate-200">
+                <span class="text-[10px] font-bold uppercase text-slate-500 block">Design Charges</span>
+                <strong class="text-sm font-black text-slate-900">₹{{ "{:,.2f}".format(inv_summary.design_total) }}</strong>
+            </div>
+            <div class="px-3 py-2 rounded-xl bg-slate-50 border border-slate-200">
+                <span class="text-[10px] font-bold uppercase text-slate-500 block">Total Billed</span>
+                <strong class="text-sm font-black text-slate-900">₹{{ "{:,.2f}".format(inv_summary.grand_total) }}</strong>
+            </div>
+            <div class="px-3 py-2 rounded-xl bg-emerald-50 border border-emerald-200">
+                <span class="text-[10px] font-bold uppercase text-emerald-700 block">Paid / Jama (From Bills)</span>
+                <strong class="text-sm font-black text-emerald-700">₹{{ "{:,.2f}".format(inv_summary.paid_total) }}</strong>
+            </div>
+            <div class="px-3 py-2 rounded-xl bg-rose-50 border border-rose-200">
+                <span class="text-[10px] font-bold uppercase text-rose-700 block">Total Pending Due</span>
+                <strong class="text-sm font-black text-rose-700">₹{{ "{:,.2f}".format(inv_summary.due_total) }}</strong>
+            </div>
         </div>
-        <select name="status" class="px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl font-bold outline-none">
-            <option value="">All Payment Status</option>
-            <option value="PAID" {% if request.args.get('status') == 'PAID' %}selected{% endif %}>Paid</option>
-            <option value="PARTIALLY_PAID" {% if request.args.get('status') == 'PARTIALLY_PAID' %}selected{% endif %}>Partially Paid</option>
-            <option value="UNPAID" {% if request.args.get('status') == 'UNPAID' %}selected{% endif %}>Unpaid</option>
-            <option value="CANCELLED" {% if request.args.get('status') == 'CANCELLED' %}selected{% endif %}>Cancelled / Void</option>
-        </select>
-        <button type="submit" class="px-4 py-2 bg-slate-900 hover:bg-slate-800 text-white font-bold rounded-xl transition">Filter</button>
-        {% if request.args.get('search') or request.args.get('status') %}
-        <a href="{{ url_for('orders_list') }}" class="px-3 py-2 bg-slate-100 text-slate-600 font-bold rounded-xl hover:bg-slate-200">Reset</a>
         {% endif %}
-    </form>
+    </div>
 
     {{ bulk_bar('orders', allow_edit=False, allow_delete=(current_user.role == 'ADMIN')) }}
 
@@ -55,10 +83,11 @@
                         <th class="py-3 px-3">Date</th>
                         <th class="py-3 px-3">Type</th>
                         <th class="py-3 px-3">Customer</th>
+                        <th class="py-3 px-3 text-right">Design ₹</th>
                         <th class="py-3 px-3 text-right">Taxable</th>
                         <th class="py-3 px-3 text-right">GST</th>
                         <th class="py-3 px-3 text-right">Grand Total</th>
-                        <th class="py-3 px-3 text-right">Paid</th>
+                        <th class="py-3 px-3 text-right">Paid (Jama)</th>
                         <th class="py-3 px-3 text-right">Due</th>
                         <th class="py-3 px-3 text-center">Status</th>
                         <th class="py-3 px-3 text-right">Actions</th>
@@ -83,10 +112,17 @@
                             <a href="{{ url_for('extra.customer_ledger', cust_id=order.customer_id) }}" class="hover:text-indigo-700">{{ order.customer.name }}</a>
                             <span class="block text-[10px] text-slate-400 font-mono">{{ order.customer.phone }}</span>
                         </td>
+                        <td class="py-3 px-3 text-right font-semibold text-slate-700">₹{{ "{:,.2f}".format(design_totals.get(order.id, 0) if design_totals is defined else (order.bill_design_charges or 0)) }}</td>
                         <td class="py-3 px-3 text-right font-semibold text-slate-700">₹{{ "{:,.2f}".format(taxable) }}</td>
                         <td class="py-3 px-3 text-right font-semibold text-indigo-600">₹{{ "{:,.2f}".format(order.gst_amount or 0) }}</td>
                         <td class="py-3 px-3 text-right font-black text-slate-900">₹{{ "{:,.2f}".format(order.grand_total or 0) }}</td>
-                        <td class="py-3 px-3 text-right font-bold text-emerald-600">₹{{ "{:,.2f}".format(order.advance_paid or 0) }}</td>
+                        <td class="py-3 px-3 text-right font-bold text-emerald-700">
+                            ₹{{ "{:,.2f}".format(order.advance_paid or 0) }}
+                            {% set later_or_adv = (order.allocated_paid or 0) + (order.deposit_adjusted or 0) %}
+                            {% if later_or_adv > 0 %}
+                            <span class="block text-[9px] font-semibold text-slate-500 whitespace-nowrap">Bill: ₹{{ "{:,.0f}".format(order.direct_paid or 0) }} + Rcpt: ₹{{ "{:,.0f}".format(later_or_adv) }}</span>
+                            {% endif %}
+                        </td>
                         <td class="py-3 px-3 text-right font-black {% if (order.balance_amount or 0) > 0 %}text-rose-600{% else %}text-slate-400{% endif %}">₹{{ "{:,.2f}".format(order.balance_amount or 0) }}</td>
                         <td class="py-3 px-3 text-center whitespace-nowrap">
                             {% if order.payment_status == 'PAID' %}
@@ -105,6 +141,9 @@
                             <button type="button" onclick="sendWhatsAppWithPdf('order', {{ order.id }})" class="p-1.5 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 rounded-lg inline-block font-bold text-[10px]" title="Send WhatsApp + PDF"><i class="fa-brands fa-whatsapp"></i> WA+PDF</button>
                             <a href="{{ url_for('view_order', order_id=order.id) }}" class="p-1.5 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 rounded-lg inline-block" title="View Details"><i class="fa-solid fa-eye"></i></a>
                             {% if order.payment_status != 'CANCELLED' %}
+                            {% if (order.balance_amount or 0) > 0 %}
+                            <a href="{{ url_for('extra.payments_page', customer_id=order.customer_id) }}" class="p-1.5 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 rounded-lg inline-block" title="Receive Payment"><i class="fa-solid fa-indian-rupee-sign"></i></a>
+                            {% endif %}
                             <a href="{{ url_for('extra.edit_order', order_id=order.id) }}" class="p-1.5 bg-amber-50 hover:bg-amber-100 text-amber-700 rounded-lg inline-block" title="Edit Invoice"><i class="fa-solid fa-pen"></i></a>
                             {% if current_user.role == 'ADMIN' %}
                             <form method="POST" action="{{ url_for('extra.cancel_order', order_id=order.id) }}" onsubmit="return confirm('Void/Cancel invoice {{ order.job_number }}?');" class="inline">
@@ -115,9 +154,23 @@
                         </td>
                     </tr>
                     {% else %}
-                    <tr><td colspan="12" class="py-10 text-center text-slate-400">No invoices found in {{ active_company }} Book.</td></tr>
+                    <tr><td colspan="13" class="py-10 text-center text-slate-400">No invoices found in {{ active_company }} Book.</td></tr>
                     {% endfor %}
                 </tbody>
+                {% if orders and inv_summary is defined %}
+                <tfoot class="bg-slate-50 border-t-2 border-slate-200 font-black text-xs text-slate-900">
+                    <tr>
+                        <td colspan="5" class="py-3 px-3 text-right uppercase text-[10px] text-slate-500">Totals ({{ inv_summary.count }} Active Bills):</td>
+                        <td class="py-3 px-3 text-right">₹{{ "{:,.2f}".format(inv_summary.design_total) }}</td>
+                        <td class="py-3 px-3 text-right">₹{{ "{:,.2f}".format(inv_summary.taxable_total) }}</td>
+                        <td class="py-3 px-3 text-right text-indigo-700">₹{{ "{:,.2f}".format(inv_summary.gst_total) }}</td>
+                        <td class="py-3 px-3 text-right">₹{{ "{:,.2f}".format(inv_summary.grand_total) }}</td>
+                        <td class="py-3 px-3 text-right text-emerald-700">₹{{ "{:,.2f}".format(inv_summary.paid_total) }}</td>
+                        <td class="py-3 px-3 text-right text-rose-700">₹{{ "{:,.2f}".format(inv_summary.due_total) }}</td>
+                        <td colspan="2"></td>
+                    </tr>
+                </tfoot>
+                {% endif %}
             </table>
         </div>
     </div>

@@ -12,13 +12,28 @@ from reportlab.lib.utils import ImageReader
 from reportlab.platypus import SimpleDocTemplate, Table, TableStyle, Paragraph, Spacer, Image
 
 
-def _make_pdf_banner(kind: str, max_w_mm: float, max_h_mm: float):
-    """Returns a proportional ReportLab Image for brand header/footer banners if available."""
+def _make_pdf_banner(kind: str, max_w_mm: float, max_h_mm: float, light_wash: float = 0.32):
+    """Returns a proportional, ink-saving light ReportLab Image for brand header/footer banners."""
     try:
         path = services.get_brand_banner_path(kind)
         if not path:
             return None
-        ir = ImageReader(path)
+        source = path
+        if light_wash and light_wash > 0:
+            try:
+                from PIL import Image as PILImage
+                with PILImage.open(path) as im:
+                    rgb = im.convert("RGB")
+                    white_bg = PILImage.new("RGB", rgb.size, (255, 255, 255))
+                    blended = PILImage.blend(rgb, white_bg, min(0.75, max(0.0, float(light_wash))))
+                    img_buf = io.BytesIO()
+                    blended.save(img_buf, format="JPEG", quality=85, optimize=True)
+                    img_buf.seek(0)
+                    source = img_buf
+            except Exception:
+                source = path
+
+        ir = ImageReader(source)
         iw, ih = ir.getSize()
         if iw <= 0 or ih <= 0:
             return None
@@ -29,7 +44,9 @@ def _make_pdf_banner(kind: str, max_w_mm: float, max_h_mm: float):
             scale = max_h_pt / h_pt
             h_pt = max_h_pt
             w_pt = w_pt * scale
-        img = Image(path, width=w_pt, height=h_pt)
+        if hasattr(source, "seek"):
+            source.seek(0)
+        img = Image(source, width=w_pt, height=h_pt)
         img.hAlign = "LEFT" if kind == "header" else "CENTER"
         return img
     except Exception:
@@ -170,15 +187,54 @@ def get_entity_export_dataset(entity: str, args: dict = None) -> tuple[str, list
         if id_set:
             q = q.filter(CreditWorkEntry.id.in_(id_set))
         entries = q.order_by(CreditWorkEntry.work_date.desc(), CreditWorkEntry.id.desc()).all()
-        headers = ["Date", "Customer", "Category", "Media / Item", "Description", "Size / Qty", "Rate", "Amount", "Status"]
-        rows = [[
-            e.work_date.strftime("%d-%b-%Y") if e.work_date else "",
-            e.customer.name if e.customer else "", e.category.upper(),
-            e.media_name, e.description or "-",
-            f"{e.width}x{e.height} {e.unit} ({e.total_sqft} sqft) x{e.quantity}" if e.total_sqft > 0 else f"Qty {e.quantity}",
-            f"{e.rate:,.2f}", f"{e.amount:,.2f}", e.status
-        ] for e in entries]
-        return "Credit Work Register", headers, rows, f"Total Entries: {len(rows)}"
+        headers = ["Date", "Customer", "Category", "Media / Item", "Description", "Size / Qty", "Rate", "Design", "Amount", "Paid (Bill)", "Status"]
+        rows = []
+        tot_design = 0.0
+        tot_amount = 0.0
+        tot_paid = 0.0
+        unbilled_tot = 0.0
+        cust_ids_seen = set()
+        for e in entries:
+            if e.customer_id:
+                cust_ids_seen.add(e.customer_id)
+            des_v = float(e.design_charge or 0.0)
+            amt_v = float(e.amount or 0.0)
+            paid_v = float(e.billed_order.advance_paid or 0.0) if (e.status == "BILLED" and e.billed_order) else 0.0
+            tot_design += des_v
+            tot_amount += amt_v
+            tot_paid += paid_v
+            if e.status != "BILLED":
+                unbilled_tot += amt_v
+            status_lbl = f"BILLED ({e.billed_order.job_number})" if (e.status == "BILLED" and e.billed_order) else (e.status or "UNBILLED")
+            rows.append([
+                e.work_date.strftime("%d-%b-%Y") if e.work_date else "",
+                e.customer.name if e.customer else "", e.category.upper(),
+                e.media_name, e.description or "-",
+                f"{e.width}x{e.height} {e.unit} ({e.total_sqft} sqft) x{e.quantity}" if e.total_sqft > 0 else f"Qty {e.quantity}",
+                f"{e.rate:,.2f}", f"{des_v:,.2f}", f"{amt_v:,.2f}",
+                f"{paid_v:,.2f}", status_lbl
+            ])
+        if entries:
+            rows.append([
+                "TOTAL", f"{len(entries)} Entries", "", "", "", "", "",
+                f"{tot_design:,.2f}", f"{tot_amount:,.2f}", f"{tot_paid:,.2f}",
+                f"Pending: {unbilled_tot:,.2f}"
+            ])
+        sub_parts = [
+            f"Total Entries: {len(entries)}",
+            f"Total Amount: Rs. {tot_amount:,.2f}",
+            f"Design: Rs. {tot_design:,.2f}",
+            f"Unbilled Pending: Rs. {unbilled_tot:,.2f}",
+            f"Paid (Billed): Rs. {tot_paid:,.2f}",
+        ]
+        if len(cust_ids_seen) == 1:
+            only_cid = next(iter(cust_ids_seen))
+            csum = services.get_customer_ledger_summary(only_cid)
+            if csum:
+                sub_parts.append(f"Account Pending Due: Rs. {csum.get('total_pending', 0):,.2f}")
+                if csum.get('advance_balance', 0) > 0:
+                    sub_parts.append(f"Advance Credit: Rs. {csum.get('advance_balance', 0):,.2f}")
+        return "Credit Work Register", headers, rows, " | ".join(sub_parts)
 
     if entity == "quotations":
         q = Quotation.query
@@ -407,7 +463,7 @@ def build_pdf_bytes(title: str, headers: list[str], rows: list[list], subtitle: 
     title_style = ParagraphStyle("ERPTitle", parent=styles["Heading1"], fontSize=14, textColor=colors.HexColor("#1E1B4B"), spaceAfter=2)
     sub_style = ParagraphStyle("ERPSub", parent=styles["Normal"], fontSize=8.5, textColor=colors.HexColor("#475569"), spaceAfter=10)
     cell_style = ParagraphStyle("ERPCell", parent=styles["Normal"], fontSize=7.8, leading=10, textColor=colors.HexColor("#0F172A"))
-    hdr_style = ParagraphStyle("ERPHdr", parent=styles["Normal"], fontSize=8, leading=10, textColor=colors.white, fontName="Helvetica-Bold")
+    hdr_style = ParagraphStyle("ERPHdr", parent=styles["Normal"], fontSize=8, leading=10, textColor=colors.HexColor("#0F172A"), fontName="Helvetica-Bold")
 
     elements = [
         Paragraph(f"<b>{company_name}</b> — {title}", title_style),
@@ -415,19 +471,24 @@ def build_pdf_bytes(title: str, headers: list[str], rows: list[list], subtitle: 
     ]
 
     table_data = [[Paragraph(str(h), hdr_style) for h in headers]]
+    total_row_idx = None
     if rows:
-        for r in rows:
-            table_data.append([Paragraph(str(v).replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;"), cell_style) for v in r])
+        for r_idx, r in enumerate(rows, start=1):
+            is_tot = len(r) > 0 and str(r[0]).strip().upper() == "TOTAL"
+            if is_tot:
+                total_row_idx = r_idx
+            st = hdr_style if is_tot else cell_style
+            table_data.append([Paragraph(str(v).replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;"), st) for v in r])
     else:
         table_data.append([Paragraph("No records found.", cell_style)] + [""] * (len(headers) - 1))
 
     avail_width = page_size[0] - (24 * mm)
     col_w = avail_width / max(1, len(headers))
 
-    tbl = Table(table_data, colWidths=[col_w] * len(headers), repeatRows=1)
-    tbl.setStyle(TableStyle([
-        ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#4F46E5")),
-        ("TEXTCOLOR", (0, 0), (-1, 0), colors.white),
+    tbl_styles = [
+        ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#F1F5F9")),
+        ("TEXTCOLOR", (0, 0), (-1, 0), colors.HexColor("#0F172A")),
+        ("LINEBELOW", (0, 0), (-1, 0), 0.8, colors.HexColor("#94A3B8")),
         ("ROWBACKGROUNDS", (0, 1), (-1, -1), [colors.white, colors.HexColor("#F8FAFC")]),
         ("GRID", (0, 0), (-1, -1), 0.4, colors.HexColor("#CBD5E1")),
         ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
@@ -435,7 +496,13 @@ def build_pdf_bytes(title: str, headers: list[str], rows: list[list], subtitle: 
         ("BOTTOMPADDING", (0, 0), (-1, -1), 5),
         ("LEFTPADDING", (0, 0), (-1, -1), 4),
         ("RIGHTPADDING", (0, 0), (-1, -1), 4),
-    ]))
+    ]
+    if total_row_idx is not None:
+        tbl_styles.append(("BACKGROUND", (0, total_row_idx), (-1, total_row_idx), colors.HexColor("#EEF2FF")))
+        tbl_styles.append(("LINEABOVE", (0, total_row_idx), (-1, total_row_idx), 1.0, colors.HexColor("#6366F1")))
+
+    tbl = Table(table_data, colWidths=[col_w] * len(headers), repeatRows=1)
+    tbl.setStyle(TableStyle(tbl_styles))
     elements.append(tbl)
     elements.append(Spacer(1, 6 * mm))
     elements.append(Paragraph(f"Generated by {APP_DISPLAY_NAME} — Offline Desktop Printing ERP", sub_style))
@@ -448,8 +515,8 @@ def _esc_pdf(val) -> str:
     return str(val if val is not None else "").replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
 
 
-def build_order_invoice_pdf_bytes(order, company=None, book=None) -> bytes:
-    """Builds a clean A4 Invoice PDF with itemized breakdown, per-item Design Charges & GST summary."""
+def build_order_invoice_pdf_bytes(order, company=None, book=None, net_only: bool = False) -> bytes:
+    """Builds a clean, ink-saving light A4 Invoice PDF with optional Net Price Only mode."""
     buf = io.BytesIO()
     doc = SimpleDocTemplate(
         buf, pagesize=A4,
@@ -460,7 +527,7 @@ def build_order_invoice_pdf_bytes(order, company=None, book=None) -> bytes:
     title_s = ParagraphStyle("InvTitle", parent=styles["Heading1"], fontSize=15, textColor=colors.HexColor("#0F172A"), spaceAfter=2)
     meta_s = ParagraphStyle("InvMeta", parent=styles["Normal"], fontSize=8.5, leading=11.5, textColor=colors.HexColor("#334155"))
     cell_s = ParagraphStyle("InvCell", parent=styles["Normal"], fontSize=8, leading=10.5, textColor=colors.HexColor("#0F172A"))
-    hdr_s = ParagraphStyle("InvHdr", parent=styles["Normal"], fontSize=8, leading=10, textColor=colors.white, fontName="Helvetica-Bold")
+    hdr_s = ParagraphStyle("InvHdr", parent=styles["Normal"], fontSize=8, leading=10, textColor=colors.HexColor("#0F172A"), fontName="Helvetica-Bold")
     right_s = ParagraphStyle("InvRight", parent=styles["Normal"], fontSize=8, leading=10.5, alignment=2, textColor=colors.HexColor("#0F172A"))
 
     comp_name = (book or {}).get("name") or (company.company_name if company else APP_DISPLAY_NAME)
@@ -477,38 +544,56 @@ def build_order_invoice_pdf_bytes(order, company=None, book=None) -> bytes:
     cust_gst = order.customer.gstin if order.customer and order.customer.gstin else ""
 
     show_banner = (company is None) or getattr(company, "show_brand_banner", True)
-    hdr_img = _make_pdf_banner("header", 112, 42) if show_banner else None
-    left_cell = (
-        [hdr_img, Paragraph(f"<font size=8 color='#0F172A'><b>GSTIN: {_esc_pdf(comp_gstin)}</b></font>", meta_s)]
-        if (hdr_img and comp_gstin)
-        else (hdr_img if hdr_img else Paragraph(
-            f"<b>{_esc_pdf(comp_name)}</b><br/>"
-            f"<font size=8 color='#475569'>{_esc_pdf(comp_addr)}<br/>"
-            f"Phone: {_esc_pdf(comp_phone)}"
-            + (f" | GSTIN: {_esc_pdf(comp_gstin)}" if comp_gstin else "")
-            + "</font>",
-            title_s
-        ))
+    hdr_img = _make_pdf_banner("header", 186, 44) if show_banner else None
+    meta_right_txt = (
+        f"<font size=8.5 color='#334155'>Date: <b>{order.order_date.strftime('%d-%b-%Y') if order.order_date else ''}</b>"
+        + (f" &nbsp;|&nbsp; Due: <b>{order.due_date.strftime('%d-%b-%Y')}</b>" if (not is_gst_inv and order.due_date) else "")
+        + (f"<br/>Job: <b>{_esc_pdf(order.job_name)}</b>" if order.job_name else "")
+        + f" &nbsp;|&nbsp; Status: <b>{_esc_pdf(order.payment_status)}</b></font>"
     )
-
-    header_tbl = Table([
-        [
-            left_cell,
+    if hdr_img:
+        inv_meta_strip = Table([[
+            Paragraph(
+                f"<font size=9.5 color='#0F172A'><b>{_esc_pdf(doc_label)}</b></font> &nbsp; "
+                f"<font size=10.5 color='#3730A3'><b>{_esc_pdf(order.job_number)}</b></font>"
+                + (f"<br/><font size=8 color='#475569'>GSTIN: <b>{_esc_pdf(comp_gstin)}</b></font>" if comp_gstin else ""),
+                meta_s
+            ),
+            Paragraph(meta_right_txt, ParagraphStyle("HdrRight", parent=meta_s, alignment=2))
+        ]], colWidths=[100 * mm, 86 * mm])
+        inv_meta_strip.setStyle(TableStyle([
+            ("BACKGROUND", (0, 0), (-1, -1), colors.HexColor("#F8FAFC")),
+            ("BOX", (0, 0), (-1, -1), 0.5, colors.HexColor("#CBD5E1")),
+            ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+            ("TOPPADDING", (0, 0), (-1, -1), 5),
+            ("BOTTOMPADDING", (0, 0), (-1, -1), 5),
+            ("LEFTPADDING", (0, 0), (-1, -1), 8),
+            ("RIGHTPADDING", (0, 0), (-1, -1), 8),
+        ]))
+        header_tbl = [hdr_img, Spacer(1, 2.5 * mm), inv_meta_strip]
+    else:
+        ht = Table([[
+            Paragraph(
+                f"<b>{_esc_pdf(comp_name)}</b><br/>"
+                f"<font size=8 color='#475569'>{_esc_pdf(comp_addr)}<br/>"
+                f"Phone: {_esc_pdf(comp_phone)}"
+                + (f" | GSTIN: {_esc_pdf(comp_gstin)}" if comp_gstin else "")
+                + "</font>",
+                title_s
+            ),
             Paragraph(
                 f"<b>{_esc_pdf(doc_label)}</b><br/>"
                 f"<font size=10 color='#4338CA'><b>{_esc_pdf(order.job_number)}</b></font><br/>"
-                f"<font size=8 color='#475569'>Date: {order.order_date.strftime('%d-%b-%Y') if order.order_date else ''}<br/>"
-                + (f"Job: {_esc_pdf(order.job_name)}<br/>" if order.job_name else "")
-                + f"Status: {_esc_pdf(order.payment_status)}</font>",
+                + meta_right_txt,
                 ParagraphStyle("HdrRight", parent=meta_s, alignment=2)
             )
-        ]
-    ], colWidths=[116 * mm, 70 * mm])
-    header_tbl.setStyle(TableStyle([
-        ("VALIGN", (0, 0), (-1, -1), "TOP"),
-        ("LINEBELOW", (0, 0), (-1, 0), 1.2, colors.HexColor("#1E1B4B")),
-        ("BOTTOMPADDING", (0, 0), (-1, 0), 6),
-    ]))
+        ]], colWidths=[116 * mm, 70 * mm])
+        ht.setStyle(TableStyle([
+            ("VALIGN", (0, 0), (-1, -1), "TOP"),
+            ("LINEBELOW", (0, 0), (-1, 0), 0.8, colors.HexColor("#CBD5E1")),
+            ("BOTTOMPADDING", (0, 0), (-1, 0), 6),
+        ]))
+        header_tbl = [ht]
 
     bill_to = Table([[
         Paragraph(
@@ -536,84 +621,154 @@ def build_order_invoice_pdf_bytes(order, company=None, book=None) -> bytes:
         ("RIGHTPADDING", (0, 0), (-1, -1), 8),
     ]))
 
-    rows = [[
-        Paragraph("#", hdr_s),
-        Paragraph("Description & Size", hdr_s),
-        Paragraph("Qty", hdr_s),
-        Paragraph("Rate", hdr_s),
-        Paragraph("Design", hdr_s),
-        Paragraph("Extra", hdr_s),
-        Paragraph("Amount (Rs.)", hdr_s),
-    ]]
-    idx = 1
-    for f in order.flex_items:
-        extras = (f.rivet_charges or 0) + (f.framing_charges or 0) + (f.other_charges or 0)
-        desc = f"<b>{_esc_pdf(f.media_name)}</b>"
-        if f.job_name:
-            desc += f"<br/><font size=7 color='#475569'>{_esc_pdf(f.job_name)}</font>"
-        desc += f"<br/><font size=7 color='#4338CA'>{f.width} x {f.height} {f.unit} ({f.total_sqft} sqft)</font>"
-        rows.append([
-            Paragraph(str(idx), cell_s),
-            Paragraph(desc, cell_s),
-            Paragraph(str(f.quantity), cell_s),
-            Paragraph(f"{f.rate_per_sqft:,.2f}", right_s),
-            Paragraph(f"{(f.design_charges or 0):,.2f}", right_s),
-            Paragraph(f"{extras:,.2f}", right_s),
-            Paragraph(f"<b>{f.total_amount:,.2f}</b>", right_s),
-        ])
-        idx += 1
+    if net_only:
+        rows = [[
+            Paragraph("#", hdr_s),
+            Paragraph("Description &amp; Size", hdr_s),
+            Paragraph("Qty", hdr_s),
+            Paragraph("Amount (Rs.)", hdr_s),
+        ]]
+        idx = 1
+        for f in order.flex_items:
+            desc = f"<b>{_esc_pdf(f.media_name)}</b>"
+            if f.job_name:
+                desc += f"<br/><font size=7 color='#475569'>{_esc_pdf(f.job_name)}</font>"
+            desc += f"<br/><font size=7.5 color='#334155'>Size: {f.width:g} x {f.height:g} {_esc_pdf(f.unit)} ({f.total_sqft:g} sqft)</font>"
+            rows.append([
+                Paragraph(str(idx), cell_s),
+                Paragraph(desc, cell_s),
+                Paragraph(str(f.quantity), cell_s),
+                Paragraph(f"<b>{f.total_amount:,.2f}</b>", right_s),
+            ])
+            idx += 1
+        for d in order.digital_items:
+            desc = f"<b>{_esc_pdf(d.media_name)}</b>"
+            if d.job_name:
+                desc += f"<br/><font size=7 color='#475569'>{_esc_pdf(d.job_name)}</font>"
+            desc += f"<br/><font size=7 color='#334155'>{_esc_pdf(d.paper_size)} | {_esc_pdf(d.print_side).title()} Side</font>"
+            rows.append([
+                Paragraph(str(idx), cell_s),
+                Paragraph(desc, cell_s),
+                Paragraph(str(d.quantity), cell_s),
+                Paragraph(f"<b>{d.total_amount:,.2f}</b>", right_s),
+            ])
+            idx += 1
+        for o in order.offset_items:
+            desc = f"<b>{_esc_pdf(o.item_name)}</b>"
+            if o.job_name:
+                desc += f"<br/><font size=7 color='#475569'>{_esc_pdf(o.job_name)}</font>"
+            desc += f"<br/><font size=7 color='#334155'>{_esc_pdf(o.paper_gsm)} | {_esc_pdf(o.size)}</font>"
+            rows.append([
+                Paragraph(str(idx), cell_s),
+                Paragraph(desc, cell_s),
+                Paragraph(f"{o.quantity} pcs", cell_s),
+                Paragraph(f"<b>{o.total_amount:,.2f}</b>", right_s),
+            ])
+            idx += 1
+        for oth in order.other_items:
+            has_dims = ((getattr(oth, "width", 0) or 0) > 0 and (getattr(oth, "height", 0) or 0) > 0)
+            desc = f"<b>{_esc_pdf(oth.item_name)}</b>"
+            if oth.job_name:
+                desc += f"<br/><font size=7 color='#475569'>{_esc_pdf(oth.job_name)}</font>"
+            if has_dims:
+                desc += f"<br/><font size=7.5 color='#334155'>Size: {oth.width:g} x {oth.height:g} {_esc_pdf(oth.unit or 'ft')} ({(oth.total_sqft or 0):g} sqft)</font>"
+            elif oth.specification:
+                desc += f"<br/><font size=7.5 color='#334155'>{_esc_pdf(oth.specification)}</font>"
+            rows.append([
+                Paragraph(str(idx), cell_s),
+                Paragraph(desc, cell_s),
+                Paragraph(str(oth.quantity), cell_s),
+                Paragraph(f"<b>{oth.total_amount:,.2f}</b>", right_s),
+            ])
+            idx += 1
+        col_widths = [10 * mm, 126 * mm, 20 * mm, 30 * mm]
+    else:
+        rows = [[
+            Paragraph("#", hdr_s),
+            Paragraph("Description &amp; Size", hdr_s),
+            Paragraph("Qty", hdr_s),
+            Paragraph("Rate", hdr_s),
+            Paragraph("Design", hdr_s),
+            Paragraph("Extra", hdr_s),
+            Paragraph("Amount (Rs.)", hdr_s),
+        ]]
+        idx = 1
+        for f in order.flex_items:
+            extras = (f.rivet_charges or 0) + (f.framing_charges or 0) + (f.other_charges or 0)
+            desc = f"<b>{_esc_pdf(f.media_name)}</b>"
+            if f.job_name:
+                desc += f"<br/><font size=7 color='#475569'>{_esc_pdf(f.job_name)}</font>"
+            desc += f"<br/><font size=7 color='#334155'>{f.width:g} x {f.height:g} {_esc_pdf(f.unit)} ({f.total_sqft:g} sqft)</font>"
+            rows.append([
+                Paragraph(str(idx), cell_s),
+                Paragraph(desc, cell_s),
+                Paragraph(str(f.quantity), cell_s),
+                Paragraph(f"{f.rate_per_sqft:,.2f}", right_s),
+                Paragraph(f"{(f.design_charges or 0):,.2f}", right_s),
+                Paragraph(f"{extras:,.2f}", right_s),
+                Paragraph(f"<b>{f.total_amount:,.2f}</b>", right_s),
+            ])
+            idx += 1
 
-    for d in order.digital_items:
-        desc = f"<b>{_esc_pdf(d.media_name)}</b>"
-        if d.job_name:
-            desc += f"<br/><font size=7 color='#475569'>{_esc_pdf(d.job_name)}</font>"
-        desc += f"<br/><font size=7 color='#4338CA'>{_esc_pdf(d.paper_size)} | {_esc_pdf(d.print_side).title()} Side</font>"
-        rows.append([
-            Paragraph(str(idx), cell_s),
-            Paragraph(desc, cell_s),
-            Paragraph(str(d.quantity), cell_s),
-            Paragraph(f"{d.rate_per_unit:,.2f}", right_s),
-            Paragraph(f"{(d.design_charges or 0):,.2f}", right_s),
-            Paragraph("-", right_s),
-            Paragraph(f"<b>{d.total_amount:,.2f}</b>", right_s),
-        ])
-        idx += 1
+        for d in order.digital_items:
+            desc = f"<b>{_esc_pdf(d.media_name)}</b>"
+            if d.job_name:
+                desc += f"<br/><font size=7 color='#475569'>{_esc_pdf(d.job_name)}</font>"
+            desc += f"<br/><font size=7 color='#334155'>{_esc_pdf(d.paper_size)} | {_esc_pdf(d.print_side).title()} Side</font>"
+            rows.append([
+                Paragraph(str(idx), cell_s),
+                Paragraph(desc, cell_s),
+                Paragraph(str(d.quantity), cell_s),
+                Paragraph(f"{d.rate_per_unit:,.2f}", right_s),
+                Paragraph(f"{(d.design_charges or 0):,.2f}", right_s),
+                Paragraph("-", right_s),
+                Paragraph(f"<b>{d.total_amount:,.2f}</b>", right_s),
+            ])
+            idx += 1
 
-    for o in order.offset_items:
-        desc = f"<b>{_esc_pdf(o.item_name)}</b>"
-        if o.job_name:
-            desc += f"<br/><font size=7 color='#475569'>{_esc_pdf(o.job_name)}</font>"
-        desc += f"<br/><font size=7 color='#4338CA'>{_esc_pdf(o.paper_gsm)} | {_esc_pdf(o.size)}</font>"
-        rows.append([
-            Paragraph(str(idx), cell_s),
-            Paragraph(desc, cell_s),
-            Paragraph(f"{o.quantity} pcs", cell_s),
-            Paragraph("Bulk", right_s),
-            Paragraph(f"{(o.design_charges or 0):,.2f}", right_s),
-            Paragraph("-", right_s),
-            Paragraph(f"<b>{o.total_amount:,.2f}</b>", right_s),
-        ])
-        idx += 1
+        for o in order.offset_items:
+            desc = f"<b>{_esc_pdf(o.item_name)}</b>"
+            if o.job_name:
+                desc += f"<br/><font size=7 color='#475569'>{_esc_pdf(o.job_name)}</font>"
+            desc += f"<br/><font size=7 color='#334155'>{_esc_pdf(o.paper_gsm)} | {_esc_pdf(o.size)}</font>"
+            off_rate = (o.rate_per_unit or 0) if (getattr(o, "rate_per_unit", 0) or 0) > 0 else max(0.0, (o.total_amount or 0) - (o.design_charges or 0))
+            rows.append([
+                Paragraph(str(idx), cell_s),
+                Paragraph(desc, cell_s),
+                Paragraph(f"{o.quantity} pcs", cell_s),
+                Paragraph(f"{off_rate:,.2f}" if off_rate > 0 else "Bulk", right_s),
+                Paragraph(f"{(o.design_charges or 0):,.2f}", right_s),
+                Paragraph("-", right_s),
+                Paragraph(f"<b>{o.total_amount:,.2f}</b>", right_s),
+            ])
+            idx += 1
 
-    for oth in order.other_items:
-        desc = f"<b>{_esc_pdf(oth.item_name)}</b>"
-        if oth.job_name or oth.specification:
-            desc += f"<br/><font size=7 color='#475569'>{_esc_pdf(oth.job_name)} {_esc_pdf(oth.specification)}</font>"
-        rows.append([
-            Paragraph(str(idx), cell_s),
-            Paragraph(desc, cell_s),
-            Paragraph(str(oth.quantity), cell_s),
-            Paragraph(f"{oth.rate_per_unit:,.2f}", right_s),
-            Paragraph(f"{(oth.design_charges or 0):,.2f}", right_s),
-            Paragraph("-", right_s),
-            Paragraph(f"<b>{oth.total_amount:,.2f}</b>", right_s),
-        ])
-        idx += 1
+        for oth in order.other_items:
+            has_dims = ((getattr(oth, "width", 0) or 0) > 0 and (getattr(oth, "height", 0) or 0) > 0)
+            desc = f"<b>{_esc_pdf(oth.item_name)}</b>"
+            if oth.job_name:
+                desc += f"<br/><font size=7 color='#475569'>{_esc_pdf(oth.job_name)}</font>"
+            if has_dims:
+                desc += f"<br/><font size=7 color='#334155'>Size: {oth.width:g} x {oth.height:g} {_esc_pdf(oth.unit or 'ft')} ({(oth.total_sqft or 0):g} sqft)</font>"
+            elif oth.specification:
+                desc += f"<br/><font size=7 color='#475569'>{_esc_pdf(oth.specification)}</font>"
+            rows.append([
+                Paragraph(str(idx), cell_s),
+                Paragraph(desc, cell_s),
+                Paragraph(str(oth.quantity), cell_s),
+                Paragraph(f"{oth.rate_per_unit:,.2f}", right_s),
+                Paragraph(f"{(oth.design_charges or 0):,.2f}", right_s),
+                Paragraph(f"-{oth.discount:,.2f}" if (getattr(oth, "discount", 0) or 0) > 0 else "-", right_s),
+                Paragraph(f"<b>{oth.total_amount:,.2f}</b>", right_s),
+            ])
+            idx += 1
+        col_widths = [9 * mm, 76 * mm, 16 * mm, 21 * mm, 21 * mm, 18 * mm, 25 * mm]
 
-    items_tbl = Table(rows, colWidths=[9 * mm, 76 * mm, 16 * mm, 21 * mm, 21 * mm, 18 * mm, 25 * mm], repeatRows=1)
+    items_tbl = Table(rows, colWidths=col_widths, repeatRows=1)
     items_tbl.setStyle(TableStyle([
-        ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#1E1B4B")),
-        ("ROWBACKGROUNDS", (0, 1), (-1, -1), [colors.white, colors.HexColor("#F8FAFC")]),
+        ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#F1F5F9")),
+        ("LINEBELOW", (0, 0), (-1, 0), 0.8, colors.HexColor("#94A3B8")),
+        ("ROWBACKGROUNDS", (0, 1), (-1, -1), [colors.white, colors.HexColor("#FAFAFA")]),
         ("GRID", (0, 0), (-1, -1), 0.4, colors.HexColor("#CBD5E1")),
         ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
         ("TOPPADDING", (0, 0), (-1, -1), 4),
@@ -650,8 +805,8 @@ def build_order_invoice_pdf_bytes(order, company=None, book=None) -> bytes:
     terms_html = _esc_pdf((company.terms or "") if company else "").replace("\n", "<br/>")
     ftr_img = _make_pdf_banner("footer", 186, 42) if show_banner else None
     elements = [
-        header_tbl,
-        Spacer(1, 4 * mm),
+        *header_tbl,
+        Spacer(1, 3.5 * mm),
         bill_to,
         Spacer(1, 5 * mm),
         items_tbl,
@@ -678,7 +833,7 @@ def build_quotation_pdf_bytes(qt, company=None) -> bytes:
     title_s = ParagraphStyle("QtTitle", parent=styles["Heading1"], fontSize=15, textColor=colors.HexColor("#0F172A"), spaceAfter=2)
     meta_s = ParagraphStyle("QtMeta", parent=styles["Normal"], fontSize=8.5, leading=11.5, textColor=colors.HexColor("#334155"))
     cell_s = ParagraphStyle("QtCell", parent=styles["Normal"], fontSize=8, leading=10.5, textColor=colors.HexColor("#0F172A"))
-    hdr_s = ParagraphStyle("QtHdr", parent=styles["Normal"], fontSize=8, leading=10, textColor=colors.white, fontName="Helvetica-Bold")
+    hdr_s = ParagraphStyle("QtHdr", parent=styles["Normal"], fontSize=8, leading=10, textColor=colors.HexColor("#0F172A"), fontName="Helvetica-Bold")
     right_s = ParagraphStyle("QtRight", parent=styles["Normal"], fontSize=8, leading=10.5, alignment=2, textColor=colors.HexColor("#0F172A"))
 
     comp_name = company.company_name if company else APP_DISPLAY_NAME
@@ -690,29 +845,55 @@ def build_quotation_pdf_bytes(qt, company=None) -> bytes:
     cust_gst = qt.customer.gstin if qt.customer and qt.customer.gstin else ""
 
     show_banner = (company is None) or getattr(company, "show_brand_banner", True)
-    q_hdr_img = _make_pdf_banner("header", 112, 42) if show_banner else None
-    q_left = q_hdr_img if q_hdr_img else Paragraph(
-        f"<b>{_esc_pdf(comp_name)}</b><br/>"
-        f"<font size=8 color='#475569'>{_esc_pdf(company.address if company else '')}<br/>"
-        f"Phone: {_esc_pdf(company.phone if company else '')}</font>",
-        title_s
+    q_hdr_img = _make_pdf_banner("header", 186, 44) if show_banner else None
+    comp_gst = (company.gstin if company and company.gstin else "")
+    q_meta_right = (
+        f"<font size=8.5 color='#334155'>Date: <b>{qt.quote_date.strftime('%d-%b-%Y') if qt.quote_date else ''}</b>"
+        + f" &nbsp;|&nbsp; Valid Until: <b>{qt.valid_until.strftime('%d-%b-%Y') if qt.valid_until else '-'}</b>"
+        + (f"<br/>Job: <b>{_esc_pdf(qt.job_name)}</b>" if qt.job_name else "")
+        + "</font>"
     )
-
-    header_tbl = Table([[
-        q_left,
-        Paragraph(
-            f"<b>{_esc_pdf(heading)}</b><br/>"
-            f"<font size=10 color='#6D28D9'><b>{_esc_pdf(qt.quote_number)}</b></font><br/>"
-            f"<font size=8 color='#475569'>Date: {qt.quote_date.strftime('%d-%b-%Y') if qt.quote_date else ''}<br/>"
-            f"Valid Until: {qt.valid_until.strftime('%d-%b-%Y') if qt.valid_until else '-'}</font>",
-            ParagraphStyle("QtHdrRight", parent=meta_s, alignment=2)
-        )
-    ]], colWidths=[116 * mm, 70 * mm])
-    header_tbl.setStyle(TableStyle([
-        ("VALIGN", (0, 0), (-1, -1), "TOP"),
-        ("LINEBELOW", (0, 0), (-1, 0), 1.2, colors.HexColor("#6D28D9")),
-        ("BOTTOMPADDING", (0, 0), (-1, 0), 6),
-    ]))
+    if q_hdr_img:
+        qt_meta_strip = Table([[
+            Paragraph(
+                f"<font size=9.5 color='#0F172A'><b>{_esc_pdf(heading)}</b></font> &nbsp; "
+                f"<font size=10.5 color='#3730A3'><b>{_esc_pdf(qt.quote_number)}</b></font>"
+                + (f"<br/><font size=8 color='#475569'>GSTIN: <b>{_esc_pdf(comp_gst)}</b></font>" if comp_gst else ""),
+                meta_s
+            ),
+            Paragraph(q_meta_right, ParagraphStyle("QtHdrRight", parent=meta_s, alignment=2))
+        ]], colWidths=[96 * mm, 90 * mm])
+        qt_meta_strip.setStyle(TableStyle([
+            ("BACKGROUND", (0, 0), (-1, -1), colors.HexColor("#F8FAFC")),
+            ("BOX", (0, 0), (-1, -1), 0.5, colors.HexColor("#CBD5E1")),
+            ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+            ("TOPPADDING", (0, 0), (-1, -1), 5),
+            ("BOTTOMPADDING", (0, 0), (-1, -1), 5),
+            ("LEFTPADDING", (0, 0), (-1, -1), 8),
+            ("RIGHTPADDING", (0, 0), (-1, -1), 8),
+        ]))
+        q_header_blocks = [q_hdr_img, Spacer(1, 2.5 * mm), qt_meta_strip]
+    else:
+        ht_q = Table([[
+            Paragraph(
+                f"<b>{_esc_pdf(comp_name)}</b><br/>"
+                f"<font size=8 color='#475569'>{_esc_pdf(company.address if company else '')}<br/>"
+                f"Phone: {_esc_pdf(company.phone if company else '')}</font>",
+                title_s
+            ),
+            Paragraph(
+                f"<b>{_esc_pdf(heading)}</b><br/>"
+                f"<font size=10 color='#3730A3'><b>{_esc_pdf(qt.quote_number)}</b></font><br/>"
+                + q_meta_right,
+                ParagraphStyle("QtHdrRight", parent=meta_s, alignment=2)
+            )
+        ]], colWidths=[116 * mm, 70 * mm])
+        ht_q.setStyle(TableStyle([
+            ("VALIGN", (0, 0), (-1, -1), "TOP"),
+            ("LINEBELOW", (0, 0), (-1, 0), 0.8, colors.HexColor("#CBD5E1")),
+            ("BOTTOMPADDING", (0, 0), (-1, 0), 6),
+        ]))
+        q_header_blocks = [ht_q]
 
     cust_box = Table([[
         Paragraph(
@@ -723,18 +904,11 @@ def build_quotation_pdf_bytes(qt, company=None) -> bytes:
             + f"<br/>Phone: {_esc_pdf(cust_phone)}"
             + (f" &nbsp;|&nbsp; GSTIN: <b>{_esc_pdf(cust_gst)}</b>" if cust_gst else ""),
             meta_s
-        ),
-        Paragraph(
-            f"<font size=7.5 color='#64748B'><b>QUOTATION SUMMARY:</b></font><br/>"
-            + (f"Job: <b>{_esc_pdf(qt.job_name)}</b><br/>" if qt.job_name else "")
-            + f"Items: <b>{len(qt.items)}</b><br/>"
-            + f"Estimated Total: <font color='#6D28D9'><b>Rs. {qt.grand_total:,.2f}</b></font>",
-            ParagraphStyle("QtSumRight", parent=meta_s, alignment=2)
         )
-    ]], colWidths=[116 * mm, 70 * mm])
+    ]], colWidths=[186 * mm])
     cust_box.setStyle(TableStyle([
-        ("BACKGROUND", (0, 0), (-1, -1), colors.HexColor("#FAF5FF")),
-        ("BOX", (0, 0), (-1, -1), 0.5, colors.HexColor("#DDD6FE")),
+        ("BACKGROUND", (0, 0), (-1, -1), colors.HexColor("#F8FAFC")),
+        ("BOX", (0, 0), (-1, -1), 0.5, colors.HexColor("#CBD5E1")),
         ("TOPPADDING", (0, 0), (-1, -1), 6),
         ("BOTTOMPADDING", (0, 0), (-1, -1), 6),
         ("LEFTPADDING", (0, 0), (-1, -1), 8),
@@ -773,8 +947,9 @@ def build_quotation_pdf_bytes(qt, company=None) -> bytes:
 
     items_tbl = Table(rows, colWidths=[9 * mm, 69 * mm, 32 * mm, 14 * mm, 19 * mm, 19 * mm, 24 * mm], repeatRows=1)
     items_tbl.setStyle(TableStyle([
-        ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#6D28D9")),
-        ("ROWBACKGROUNDS", (0, 1), (-1, -1), [colors.white, colors.HexColor("#FAF5FF")]),
+        ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#F1F5F9")),
+        ("LINEBELOW", (0, 0), (-1, 0), 0.8, colors.HexColor("#94A3B8")),
+        ("ROWBACKGROUNDS", (0, 1), (-1, -1), [colors.white, colors.HexColor("#FAFAFA")]),
         ("GRID", (0, 0), (-1, -1), 0.4, colors.HexColor("#CBD5E1")),
         ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
         ("TOPPADDING", (0, 0), (-1, -1), 4),
@@ -796,7 +971,7 @@ def build_quotation_pdf_bytes(qt, company=None) -> bytes:
         ("ALIGN", (1, 0), (1, -1), "RIGHT"),
         ("FONTSIZE", (0, 0), (-1, -1), 8.5),
         ("FONTNAME", (0, -1), (-1, -1), "Helvetica-Bold"),
-        ("LINEABOVE", (0, -1), (-1, -1), 1.0, colors.HexColor("#6D28D9")),
+        ("LINEABOVE", (0, -1), (-1, -1), 0.8, colors.HexColor("#94A3B8")),
         ("GRID", (0, 0), (-1, -1), 0.3, colors.HexColor("#E2E8F0")),
     ]))
 
@@ -815,8 +990,8 @@ def build_quotation_pdf_bytes(qt, company=None) -> bytes:
 
     q_ftr_img = _make_pdf_banner("footer", 186, 42) if show_banner else None
     elements = [
-        header_tbl,
-        Spacer(1, 4 * mm),
+        *q_header_blocks,
+        Spacer(1, 3.5 * mm),
         cust_box,
         Spacer(1, 4 * mm),
         items_tbl,
@@ -827,5 +1002,192 @@ def build_quotation_pdf_bytes(qt, company=None) -> bytes:
     ]
     if q_ftr_img:
         elements.extend([Spacer(1, 4 * mm), q_ftr_img])
+    doc.build(elements)
+    return buf.getvalue()
+
+
+def build_payment_receipt_pdf_bytes(cp, company=None, summary=None) -> bytes:
+    """Builds a clean ink-saving A4 Payment / Advance Deposit Receipt PDF."""
+    buf = io.BytesIO()
+    doc = SimpleDocTemplate(
+        buf, pagesize=A4,
+        leftMargin=14 * mm, rightMargin=14 * mm,
+        topMargin=12 * mm, bottomMargin=12 * mm
+    )
+    styles = getSampleStyleSheet()
+    title_s = ParagraphStyle("RcTitle", parent=styles["Heading1"], fontSize=15, textColor=colors.HexColor("#0F172A"), spaceAfter=2)
+    meta_s = ParagraphStyle("RcMeta", parent=styles["Normal"], fontSize=8.5, leading=12, textColor=colors.HexColor("#334155"))
+    cell_s = ParagraphStyle("RcCell", parent=styles["Normal"], fontSize=8.5, leading=11, textColor=colors.HexColor("#0F172A"))
+    hdr_s = ParagraphStyle("RcHdr", parent=styles["Normal"], fontSize=8.5, leading=11, textColor=colors.HexColor("#0F172A"), fontName="Helvetica-Bold")
+    right_s = ParagraphStyle("RcRight", parent=styles["Normal"], fontSize=8.5, leading=11, alignment=2, textColor=colors.HexColor("#0F172A"))
+
+    comp_name = company.company_name if company else APP_DISPLAY_NAME
+    comp_addr = company.address if company else ""
+    comp_phone = company.phone if company else ""
+    badge = "ADVANCE DEPOSIT RECEIPT" if getattr(cp, "payment_type", "") == "DEPOSIT" else "PAYMENT RECEIPT"
+    p_date_str = cp.payment_date.strftime("%d-%b-%Y") if cp.payment_date else date.today().strftime("%d-%b-%Y")
+
+    show_banner = (company is None) or getattr(company, "show_brand_banner", True)
+    hdr_img = _make_pdf_banner("header", 182, 42) if show_banner else None
+    if hdr_img:
+        meta_strip = Table([[
+            Paragraph(f"<font size=9.5 color='#0F172A'><b>{_esc_pdf(badge)}</b></font> &nbsp; <font size=10.5 color='#3730A3'><b>{_esc_pdf(cp.receipt_no)}</b></font>", meta_s),
+            Paragraph(f"<font size=8.5 color='#334155'>Date: <b>{p_date_str}</b></font>", ParagraphStyle("RcHdrR", parent=meta_s, alignment=2))
+        ]], colWidths=[96 * mm, 86 * mm])
+        meta_strip.setStyle(TableStyle([
+            ("BACKGROUND", (0, 0), (-1, -1), colors.HexColor("#F8FAFC")),
+            ("BOX", (0, 0), (-1, -1), 0.5, colors.HexColor("#CBD5E1")),
+            ("TOPPADDING", (0, 0), (-1, -1), 5),
+            ("BOTTOMPADDING", (0, 0), (-1, -1), 5),
+            ("LEFTPADDING", (0, 0), (-1, -1), 8),
+            ("RIGHTPADDING", (0, 0), (-1, -1), 8),
+        ]))
+        header_blocks = [hdr_img, Spacer(1, 2.5 * mm), meta_strip]
+    else:
+        ht = Table([[
+            Paragraph(f"<b>{_esc_pdf(comp_name)}</b><br/><font size=8 color='#475569'>{_esc_pdf(comp_addr)}<br/>Phone: {_esc_pdf(comp_phone)}</font>", title_s),
+            Paragraph(f"<b>{_esc_pdf(badge)}</b><br/><font size=11 color='#3730A3'><b>{_esc_pdf(cp.receipt_no)}</b></font><br/><font size=8 color='#475569'>Date: {p_date_str}</font>", ParagraphStyle("RcRightTop", parent=meta_s, alignment=2))
+        ]], colWidths=[106 * mm, 76 * mm])
+        ht.setStyle(TableStyle([("VALIGN", (0, 0), (-1, -1), "TOP"), ("LINEBELOW", (0, 0), (-1, -1), 0.8, colors.HexColor("#CBD5E1"))]))
+        header_blocks = [ht]
+
+    cust_name = cp.customer.name if cp.customer else "Customer"
+    cust_phone = cp.customer.phone if cp.customer else ""
+    details_tbl = Table([
+        [Paragraph("<b>Received From:</b>", hdr_s), Paragraph(f"<b>{_esc_pdf(cust_name)}</b>" + (f" ({_esc_pdf(cust_phone)})" if cust_phone else ""), cell_s)],
+        [Paragraph("<b>Amount Received:</b>", hdr_s), Paragraph(f"<font size=12 color='#047857'><b>Rs. {float(cp.amount or 0):,.2f}</b></font>", cell_s)],
+        [Paragraph("<b>Payment Mode:</b>", hdr_s), Paragraph(_esc_pdf(cp.payment_mode or "Cash"), cell_s)],
+        [Paragraph("<b>Reference / UTR:</b>", hdr_s), Paragraph(_esc_pdf(cp.reference_no or "-"), cell_s)],
+    ], colWidths=[52 * mm, 130 * mm])
+    details_tbl.setStyle(TableStyle([
+        ("BACKGROUND", (0, 1), (-1, 1), colors.HexColor("#ECFDF5")),
+        ("GRID", (0, 0), (-1, -1), 0.4, colors.HexColor("#CBD5E1")),
+        ("TOPPADDING", (0, 0), (-1, -1), 6),
+        ("BOTTOMPADDING", (0, 0), (-1, -1), 6),
+        ("LEFTPADDING", (0, 0), (-1, -1), 8),
+        ("RIGHTPADDING", (0, 0), (-1, -1), 8),
+    ]))
+
+    elements = [*header_blocks, Spacer(1, 5 * mm), details_tbl]
+
+    allocs = list(getattr(cp, "allocations", None) or [])
+    if allocs:
+        alloc_rows = [[Paragraph("Adjusted Against Bill / Account", hdr_s), Paragraph("Amount Adjusted", ParagraphStyle("RcAR", parent=hdr_s, alignment=2))]]
+        for a in allocs:
+            lbl = a.order.job_number if a.order else "Opening Balance"
+            alloc_rows.append([Paragraph(_esc_pdf(lbl), cell_s), Paragraph(f"Rs. {float(a.amount or 0):,.2f}", right_s)])
+        alloc_tbl = Table(alloc_rows, colWidths=[122 * mm, 60 * mm])
+        alloc_tbl.setStyle(TableStyle([
+            ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#F1F5F9")),
+            ("GRID", (0, 0), (-1, -1), 0.4, colors.HexColor("#CBD5E1")),
+            ("TOPPADDING", (0, 0), (-1, -1), 4),
+            ("BOTTOMPADDING", (0, 0), (-1, -1), 4),
+            ("LEFTPADDING", (0, 0), (-1, -1), 8),
+            ("RIGHTPADDING", (0, 0), (-1, -1), 8),
+        ]))
+        elements.extend([Spacer(1, 4 * mm), Paragraph("<b>Allocation Breakdown:</b>", meta_s), Spacer(1, 1.5 * mm), alloc_tbl])
+
+    rem_due = float((summary or {}).get("total_pending", 0) or 0)
+    adv_held = float((summary or {}).get("advance_balance", 0) or 0)
+    bal_tbl = Table([[
+        Paragraph(f"Remaining Pending Due: <font color='#B91C1C'><b>Rs. {rem_due:,.2f}</b></font><br/>Advance Credit Held: <font color='#047857'><b>Rs. {adv_held:,.2f}</b></font>", meta_s),
+        Paragraph("Authorized Signatory", ParagraphStyle("RcSig", parent=meta_s, alignment=2))
+    ]], colWidths=[112 * mm, 70 * mm])
+    bal_tbl.setStyle(TableStyle([("VALIGN", (0, 0), (-1, -1), "BOTTOM"), ("TOPPADDING", (0, 0), (-1, -1), 10)]))
+    elements.extend([Spacer(1, 5 * mm), bal_tbl])
+
+    ftr_img = _make_pdf_banner("footer", 182, 36) if show_banner else None
+    if ftr_img:
+        elements.extend([Spacer(1, 4 * mm), ftr_img])
+    doc.build(elements)
+    return buf.getvalue()
+
+
+def build_customer_ledger_pdf_bytes(summary: dict, company=None) -> bytes:
+    """Builds a clean A4 Customer Account Statement & Pending Due Reminder PDF."""
+    buf = io.BytesIO()
+    doc = SimpleDocTemplate(
+        buf, pagesize=A4,
+        leftMargin=12 * mm, rightMargin=12 * mm,
+        topMargin=12 * mm, bottomMargin=12 * mm
+    )
+    styles = getSampleStyleSheet()
+    title_s = ParagraphStyle("LdTitle", parent=styles["Heading1"], fontSize=14, textColor=colors.HexColor("#0F172A"), spaceAfter=2)
+    meta_s = ParagraphStyle("LdMeta", parent=styles["Normal"], fontSize=8.5, leading=11.5, textColor=colors.HexColor("#334155"))
+    cell_s = ParagraphStyle("LdCell", parent=styles["Normal"], fontSize=7.5, leading=10, textColor=colors.HexColor("#0F172A"))
+    hdr_s = ParagraphStyle("LdHdr", parent=styles["Normal"], fontSize=7.5, leading=10, textColor=colors.HexColor("#0F172A"), fontName="Helvetica-Bold")
+    right_s = ParagraphStyle("LdRight", parent=styles["Normal"], fontSize=7.5, leading=10, alignment=2, textColor=colors.HexColor("#0F172A"))
+
+    cust = summary["customer"]
+    comp_name = company.company_name if company else APP_DISPLAY_NAME
+    show_banner = (company is None) or getattr(company, "show_brand_banner", True)
+    hdr_img = _make_pdf_banner("header", 186, 40) if show_banner else None
+    elements = []
+    if hdr_img:
+        elements.extend([hdr_img, Spacer(1, 2.5 * mm)])
+    else:
+        elements.append(Paragraph(f"<b>{_esc_pdf(comp_name)}</b>", title_s))
+
+    hdr_box = Table([[
+        Paragraph(f"<b>CUSTOMER ACCOUNT STATEMENT</b><br/>Customer: <b>{_esc_pdf(cust.name)}</b>" + (f" ({_esc_pdf(cust.phone)})" if cust.phone else ""), meta_s),
+        Paragraph(f"As on: <b>{date.today().strftime('%d-%b-%Y')}</b><br/>Total Pending Due: <font color='#B91C1C'><b>Rs. {summary.get('total_pending', 0):,.2f}</b></font>", ParagraphStyle("LdRTop", parent=meta_s, alignment=2))
+    ]], colWidths=[106 * mm, 80 * mm])
+    hdr_box.setStyle(TableStyle([
+        ("BACKGROUND", (0, 0), (-1, -1), colors.HexColor("#F8FAFC")),
+        ("BOX", (0, 0), (-1, -1), 0.5, colors.HexColor("#CBD5E1")),
+        ("TOPPADDING", (0, 0), (-1, -1), 5),
+        ("BOTTOMPADDING", (0, 0), (-1, -1), 5),
+        ("LEFTPADDING", (0, 0), (-1, -1), 8),
+        ("RIGHTPADDING", (0, 0), (-1, -1), 8),
+    ]))
+    elements.extend([hdr_box, Spacer(1, 3.5 * mm)])
+
+    sum_cards = Table([[
+        Paragraph(f"Opening Due<br/><b>Rs. {summary.get('opening_remaining', 0):,.2f}</b>", cell_s),
+        Paragraph(f"Orders Due<br/><b>Rs. {summary.get('order_due', 0):,.2f}</b>", cell_s),
+        Paragraph(f"Advance Held<br/><b>Rs. {summary.get('advance_balance', 0):,.2f}</b>", cell_s),
+        Paragraph(f"Net Balance<br/><b>Rs. {summary.get('net_balance', 0):,.2f}</b>", cell_s),
+    ]], colWidths=[46.5 * mm] * 4)
+    sum_cards.setStyle(TableStyle([
+        ("GRID", (0, 0), (-1, -1), 0.4, colors.HexColor("#CBD5E1")),
+        ("TOPPADDING", (0, 0), (-1, -1), 5),
+        ("BOTTOMPADDING", (0, 0), (-1, -1), 5),
+        ("LEFTPADDING", (0, 0), (-1, -1), 6),
+    ]))
+    elements.extend([sum_cards, Spacer(1, 4 * mm)])
+
+    rows_data = [[
+        Paragraph("Date", hdr_s),
+        Paragraph("Ref / Doc", hdr_s),
+        Paragraph("Particulars", hdr_s),
+        Paragraph("Debit", ParagraphStyle("LdDH", parent=hdr_s, alignment=2)),
+        Paragraph("Credit", ParagraphStyle("LdCH", parent=hdr_s, alignment=2)),
+        Paragraph("Balance", ParagraphStyle("LdBH", parent=hdr_s, alignment=2)),
+    ]]
+    for r in (summary.get("ledger_rows") or [])[-80:]:
+        dt = r["date"].strftime("%d-%b-%Y") if hasattr(r.get("date"), "strftime") else str(r.get("date", ""))
+        rows_data.append([
+            Paragraph(_esc_pdf(dt), cell_s),
+            Paragraph(_esc_pdf(r.get("ref", "")), cell_s),
+            Paragraph(_esc_pdf(r.get("particulars", "")), cell_s),
+            Paragraph(f"{r.get('debit', 0):,.2f}" if r.get("debit") else "-", right_s),
+            Paragraph(f"{r.get('credit', 0):,.2f}" if r.get("credit") else "-", right_s),
+            Paragraph(f"{r.get('running_balance', 0):,.2f}", right_s),
+        ])
+    if len(rows_data) == 1:
+        rows_data.append([Paragraph("-", cell_s), Paragraph("-", cell_s), Paragraph("No transactions recorded.", cell_s), Paragraph("-", right_s), Paragraph("-", right_s), Paragraph("0.00", right_s)])
+
+    tbl = Table(rows_data, colWidths=[22 * mm, 28 * mm, 64 * mm, 24 * mm, 24 * mm, 24 * mm], repeatRows=1)
+    tbl.setStyle(TableStyle([
+        ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#F1F5F9")),
+        ("LINEBELOW", (0, 0), (-1, 0), 0.8, colors.HexColor("#94A3B8")),
+        ("GRID", (0, 0), (-1, -1), 0.35, colors.HexColor("#CBD5E1")),
+        ("TOPPADDING", (0, 0), (-1, -1), 3.5),
+        ("BOTTOMPADDING", (0, 0), (-1, -1), 3.5),
+    ]))
+    elements.append(tbl)
+    ftr_img = _make_pdf_banner("footer", 186, 36) if show_banner else None
+    if ftr_img:
+        elements.extend([Spacer(1, 4 * mm), ftr_img])
     doc.build(elements)
     return buf.getvalue()

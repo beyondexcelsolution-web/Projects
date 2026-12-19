@@ -229,6 +229,7 @@
                         <th class="py-2.5 px-3">Paper</th>
                         <th class="py-2.5 px-3">Size</th>
                         <th class="py-2.5 px-3 text-center">Bulk Qty</th>
+                        <th class="py-2.5 px-3 text-right">Rate ₹</th>
                         <th class="py-2.5 px-3 text-right">Design ₹</th>
                         <th class="py-2.5 px-3 text-right">Total Price</th>
                     </tr>
@@ -241,6 +242,7 @@
                         <td class="py-2.5 px-3">{{ item.paper_gsm }}</td>
                         <td class="py-2.5 px-3 font-medium">{{ item.size }}</td>
                         <td class="py-2.5 px-3 text-center font-black">{{ item.quantity }} pcs</td>
+                        <td class="py-2.5 px-3 text-right font-semibold text-slate-700">₹{{ "{:,.2f}".format(item.rate_per_unit if (item.rate_per_unit or 0) > 0 else ((item.total_amount or 0) - (item.design_charges or 0))) }}</td>
                         <td class="py-2.5 px-3 text-right text-slate-600">₹{{ "{:,.2f}".format(item.design_charges or 0) }}</td>
                         <td class="py-2.5 px-3 text-right font-black text-slate-900">₹{{ "{:,.2f}".format(item.total_amount) }}</td>
                     </tr>
@@ -273,10 +275,18 @@
                     <tr>
                         <td class="py-2.5 px-3 font-bold text-slate-900">{{ item.item_name }}</td>
                         <td class="py-2.5 px-3 text-slate-600">{{ item.job_name or '-' }}</td>
-                        <td class="py-2.5 px-3 font-medium">{{ item.specification }}</td>
+                        <td class="py-2.5 px-3 font-medium">
+                            {% if (item.width or 0) > 0 and (item.height or 0) > 0 %}
+                            <span class="font-bold text-indigo-700 block">{{ '%g'|format(item.width) }} × {{ '%g'|format(item.height) }} {{ item.unit or 'ft' }} ({{ '%g'|format(item.total_sqft or 0) }} sqft)</span>
+                            {% endif %}
+                            {% if item.specification %}<span class="text-slate-600">{{ item.specification }}</span>{% endif %}
+                        </td>
                         <td class="py-2.5 px-3 text-center font-black">{{ item.quantity }}</td>
                         <td class="py-2.5 px-3 text-right text-slate-600">₹{{ "{:,.2f}".format(item.rate_per_unit) }}</td>
-                        <td class="py-2.5 px-3 text-right text-slate-600">₹{{ "{:,.2f}".format(item.design_charges or 0) }}</td>
+                        <td class="py-2.5 px-3 text-right text-slate-600">
+                            ₹{{ "{:,.2f}".format(item.design_charges or 0) }}
+                            {% if (item.discount or 0) > 0 %}<span class="block text-[10px] text-emerald-700">-₹{{ "{:,.2f}".format(item.discount) }} disc</span>{% endif %}
+                        </td>
                         <td class="py-2.5 px-3 text-right font-black text-slate-900">₹{{ "{:,.2f}".format(item.total_amount) }}</td>
                     </tr>
                     {% endfor %}
@@ -463,5 +473,10 @@
 <script>
     function openPaymentModal() { document.getElementById('paymentModal').classList.remove('hidden'); }
     function closePaymentModal() { document.getElementById('paymentModal').classList.add('hidden'); }
+    document.addEventListener('DOMContentLoaded', () => {
+        if (new URLSearchParams(window.location.search).get('auto_wa') === '1') {
+            sendWhatsAppWithPdf('order', {{ order.id }});
+        }
+    });
 </script>
 {% endblock %}
