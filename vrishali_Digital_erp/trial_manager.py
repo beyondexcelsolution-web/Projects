@@ -5,7 +5,7 @@ import shutil
 from datetime import datetime
 from version import APP_NAME
 
-TRIAL_DAYS = 15
+TRIAL_DAYS = 30
 DEMO_MODE = True
 
 
@@ -60,7 +60,7 @@ def get_trial_status():
             "is_activated": False,
             "days_remaining": TRIAL_DAYS,
             "expiry_date_str": expiry_str,
-            "status_text": f"15-Day Demo: {TRIAL_DAYS} Days Left",
+            "status_text": f"{TRIAL_DAYS}-Day Demo: {TRIAL_DAYS} Days Left",
             "badge_text": f"DEMO • {TRIAL_DAYS} DAYS LEFT",
             "trial_days": TRIAL_DAYS
         }
@@ -86,7 +86,15 @@ def get_trial_status():
         }
 
     install_time = data.get("install_time", now)
-    trial_days = data.get("trial_days", TRIAL_DAYS)
+    stored_days = int(data.get("trial_days", TRIAL_DAYS) or TRIAL_DAYS)
+    trial_days = max(stored_days, TRIAL_DAYS)
+    if stored_days < TRIAL_DAYS:
+        data["trial_days"] = trial_days
+        try:
+            with open(path, "w", encoding="utf-8") as f:
+                json.dump(data, f, indent=2)
+        except Exception:
+            pass
     expiry_time = install_time + (trial_days * 86400)
     remaining_seconds = expiry_time - now
     expiry_str = datetime.fromtimestamp(expiry_time).strftime("%d %b %Y")

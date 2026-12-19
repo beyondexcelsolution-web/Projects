@@ -1,11 +1,12 @@
 APP_NAME = "vrishali_Digital_erp"
 APP_DISPLAY_NAME = "vrishali_Digital_erp"
-APP_VERSION = "2.8.0"
+APP_VERSION = "2.8.1"
 DEFAULT_GITHUB_REPO = "beyondexcelsolution-web/Projects"
 RELEASE_TAG_PREFIX = "vderp-v"
 INSTALLER_ASSET_KEYWORD = "vrishali_Digital_erp"
 
 CURRENT_VERSION_CHANGES = [
+    "Demo Trial Extended (+15 Days): Demo trial duration increased from 15 days to 30 days automatically for both new and existing installations.",
     "Clean Pure-White SaaS UI Overhaul: crisp white background with light structured cards across Dashboard, Billing, Quotations, Credit Work & Invoice History, plus Dashboard Credit Work shortcut, Pending Total & Unbilled list, and bottom Costing strip.",
     "Offset Rate (Rs.) Column & Invoice History Design/Jama Summary: editable Rate column beside Design Charges in Offset tab, Design Rs. column in Invoice History, Paid/Jama summary totals, and Credit Work PDF/Excel Totals row.",
     "Universal WhatsApp + PDF Sharing Everywhere: Payment Receipt PDF, Customer Ledger Statement PDF & WA+PDF buttons on Receipts, Payments, Deposits, Ledger, Pending & Print screens with Clipboard Ctrl+V support.",

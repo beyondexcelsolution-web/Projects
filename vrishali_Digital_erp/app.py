@@ -12,7 +12,7 @@ from models import (
     StockItem, StockTransaction, RollMediaMapping, Supplier, Expense, MachineCounterLog, CompanyProfile, Quotation, ProductPriceItem
 )
 from database import init_db
-from calculations import to_dec, round2, calc_flex_item, calc_order_totals, calc_roll_consumption_breakdown
+from calculations import to_dec, round2, calc_sqft, calc_flex_item, calc_order_totals, calc_roll_consumption_breakdown
 import services
 import trial_manager
 from version import APP_NAME, APP_DISPLAY_NAME, APP_VERSION, DEFAULT_GITHUB_REPO

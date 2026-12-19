@@ -241,9 +241,9 @@ def test_05_suppliers_expenses_hr_pnl_rbac_and_backup(client):
     r_op = client.get("/expenses", follow_redirects=False)
     assert r_op.status_code == 302  # redirected away from admin page
 
-    # 15-day demo trial check
+    # Demo trial check (extended to 30 days)
     st = trial_manager.get_trial_status()
-    assert st["trial_days"] == 15
+    assert st["trial_days"] == trial_manager.TRIAL_DAYS
     assert st["is_valid"] is True
 
 
