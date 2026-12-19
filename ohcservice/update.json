@@ -1,0 +1,13 @@
+{
+  "versionCode": 9,
+  "versionName": "2.2.0",
+  "releaseDate": "2026-12-19",
+  "apkUrl": "https://raw.githubusercontent.com/beyondexcelsolution-web/Projects/main/ohcservice/releases/OHC-Services-latest.apk",
+  "changes": [
+    "Clean Admin-only production setup (all dummy data removed)",
+    "Added App Updates page with automatic database backup before updating",
+    "Instant Employee login via Employee ID, Email, or Phone",
+    "1-tap WhatsApp sharing for new employee credentials",
+    "Fixed deleted employee & attendance sync across all devices"
+  ]
+}
