@@ -5,6 +5,7 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
+import android.util.Base64
 import androidx.core.content.FileProvider
 import com.pramod.attendpro.BuildConfig
 import com.pramod.attendpro.data.db.AttendanceDbHelper
@@ -31,55 +32,95 @@ data class AppUpdateInfo(
 }
 
 /**
- * Lightweight In-App OTA Updater connected directly to the GitHub Projects repo (`ohcservice/update.json`).
- * Always backs up local SQLite database safely BEFORE downloading and launching in-place APK overwrite,
- * so the client's existing database, users, and attendance records stay 100% intact.
+ * Resilient In-App OTA Updater connected to `beyondexcelsolution-web/Projects` (`ohcservice/update.json`).
+ * Uses GitHub API (zero cache delay) + jsDelivr CDN (fast & unblocked on Indian mobile networks).
+ * Always backs up local SQLite database safely BEFORE downloading and launching in-place APK overwrite.
  */
 class AppUpdater(private val context: Context) {
 
     companion object {
-        const val UPDATE_MANIFEST_URL =
+        private const val GITHUB_API_MANIFEST =
+            "https://api.github.com/repos/beyondexcelsolution-web/Projects/contents/ohcservice/update.json"
+        private const val JSDELIVR_MANIFEST =
+            "https://cdn.jsdelivr.net/gh/beyondexcelsolution-web/Projects@main/ohcservice/update.json"
+        private const val RAW_GITHUB_MANIFEST =
             "https://raw.githubusercontent.com/beyondexcelsolution-web/Projects/main/ohcservice/update.json"
+        private const val DEFAULT_CDN_APK_URL =
+            "https://cdn.jsdelivr.net/gh/beyondexcelsolution-web/Projects@main/ohcservice/releases/OHC-Services-latest.apk"
     }
 
     suspend fun checkForUpdate(): Result<AppUpdateInfo> = withContext(Dispatchers.IO) {
+        val ts = System.currentTimeMillis()
+        var lastError: Exception? = null
+
+        // 1. Primary: GitHub Contents API (zero cache delay + works reliably on Indian ISPs)
         try {
-            val urlWithBust = "$UPDATE_MANIFEST_URL?t=${System.currentTimeMillis()}"
-            val conn = (URL(urlWithBust).openConnection() as HttpURLConnection).apply {
-                requestMethod = "GET"
-                connectTimeout = 12_000
-                readTimeout = 12_000
-                setRequestProperty("Cache-Control", "no-cache")
+            val apiText = httpGetText("$GITHUB_API_MANIFEST?t=$ts")
+            val wrapper = JSONObject(apiText)
+            val b64 = wrapper.optString("content", "").replace("\n", "").replace("\r", "")
+            if (b64.isNotBlank()) {
+                val decoded = String(Base64.decode(b64, Base64.DEFAULT), Charsets.UTF_8)
+                return@withContext Result.success(parseManifest(decoded))
             }
-            val code = conn.responseCode
-            if (code != HttpURLConnection.HTTP_OK) {
-                return@withContext Result.failure(IllegalStateException("Update server returned HTTP $code"))
-            }
-            val body = conn.inputStream.bufferedReader().use { it.readText() }
-            conn.disconnect()
-
-            val json = JSONObject(body)
-            val changesJson = json.optJSONArray("changes")
-            val changes = mutableListOf<String>()
-            if (changesJson != null) {
-                for (i in 0 until changesJson.length()) {
-                    val item = changesJson.optString(i).trim()
-                    if (item.isNotEmpty()) changes.add(item)
-                }
-            }
-
-            Result.success(
-                AppUpdateInfo(
-                    versionCode = json.optInt("versionCode", BuildConfig.VERSION_CODE),
-                    versionName = json.optString("versionName", BuildConfig.VERSION_NAME),
-                    releaseDate = json.optString("releaseDate", ""),
-                    apkUrl = json.optString("apkUrl", ""),
-                    changes = changes
-                )
-            )
         } catch (e: Exception) {
-            Result.failure(Exception("Could not check updates: ${e.localizedMessage ?: "Check internet"}"))
+            lastError = e
         }
+
+        // 2. Fallback: jsDelivr CDN (fast global & India edge servers)
+        try {
+            val text = httpGetText("$JSDELIVR_MANIFEST?t=$ts")
+            return@withContext Result.success(parseManifest(text))
+        } catch (e: Exception) {
+            lastError = e
+        }
+
+        // 3. Fallback: Raw GitHub
+        try {
+            val text = httpGetText("$RAW_GITHUB_MANIFEST?t=$ts")
+            return@withContext Result.success(parseManifest(text))
+        } catch (e: Exception) {
+            lastError = e
+        }
+
+        Result.failure(Exception("Could not check updates: ${lastError?.localizedMessage ?: "Check internet"}"))
+    }
+
+    private fun httpGetText(urlStr: String): String {
+        val conn = (URL(urlStr).openConnection() as HttpURLConnection).apply {
+            requestMethod = "GET"
+            connectTimeout = 10_000
+            readTimeout = 10_000
+            setRequestProperty("User-Agent", "OHC-Services-Android/${BuildConfig.VERSION_NAME}")
+            setRequestProperty("Accept", "application/json")
+            setRequestProperty("Cache-Control", "no-cache")
+        }
+        val code = conn.responseCode
+        if (code != HttpURLConnection.HTTP_OK) {
+            conn.disconnect()
+            throw IllegalStateException("HTTP $code")
+        }
+        val body = conn.inputStream.bufferedReader().use { it.readText() }
+        conn.disconnect()
+        return body
+    }
+
+    private fun parseManifest(rawJson: String): AppUpdateInfo {
+        val json = JSONObject(rawJson)
+        val changesJson = json.optJSONArray("changes")
+        val changes = mutableListOf<String>()
+        if (changesJson != null) {
+            for (i in 0 until changesJson.length()) {
+                val item = changesJson.optString(i).trim()
+                if (item.isNotEmpty()) changes.add(item)
+            }
+        }
+        return AppUpdateInfo(
+            versionCode = json.optInt("versionCode", BuildConfig.VERSION_CODE),
+            versionName = json.optString("versionName", BuildConfig.VERSION_NAME),
+            releaseDate = json.optString("releaseDate", ""),
+            apkUrl = json.optString("apkUrl", DEFAULT_CDN_APK_URL).ifBlank { DEFAULT_CDN_APK_URL },
+            changes = changes
+        )
     }
 
     /**
@@ -97,7 +138,6 @@ class AppUpdater(private val context: Context) {
             val backupFile = File(backupDir, "ohc_db_backup_v${BuildConfig.VERSION_NAME}_$stamp.db")
             dbFile.copyTo(backupFile, overwrite = true)
 
-            // Keep only latest 5 backups to keep storage clean
             backupDir.listFiles()
                 ?.sortedByDescending { it.lastModified() }
                 ?.drop(5)
@@ -111,62 +151,67 @@ class AppUpdater(private val context: Context) {
 
     /**
      * Step 2: Downloads the signed APK cleanly into `cacheDir/updates/` with live percentage progress.
+     * Automatically falls back to jsDelivr CDN if primary URL times out.
      */
     suspend fun downloadApk(
         apkUrl: String,
         onProgress: (percent: Int) -> Unit
     ): Result<File> = withContext(Dispatchers.IO) {
-        if (apkUrl.isBlank()) {
-            return@withContext Result.failure(IllegalArgumentException("Update download URL is missing."))
-        }
-        try {
-            val updateDir = File(context.cacheDir, "updates").apply { mkdirs() }
-            val outFile = File(updateDir, "OHC-Services-update.apk")
-            if (outFile.exists()) outFile.delete()
+        val urlsToTry = listOf(apkUrl, DEFAULT_CDN_APK_URL).distinct().filter { it.isNotBlank() }
+        var lastErr: Exception? = null
 
-            val conn = (URL(apkUrl).openConnection() as HttpURLConnection).apply {
-                instanceFollowRedirects = true
-                connectTimeout = 20_000
-                readTimeout = 60_000
-            }
-            val code = conn.responseCode
-            if (code != HttpURLConnection.HTTP_OK) {
-                return@withContext Result.failure(IllegalStateException("Download failed (HTTP $code)"))
-            }
+        for (targetUrl in urlsToTry) {
+            try {
+                val updateDir = File(context.cacheDir, "updates").apply { mkdirs() }
+                val outFile = File(updateDir, "OHC-Services-update.apk")
+                if (outFile.exists()) outFile.delete()
 
-            val totalBytes = conn.contentLengthLong
-            var downloaded = 0L
-            var lastPct = -1
+                val conn = (URL(targetUrl).openConnection() as HttpURLConnection).apply {
+                    instanceFollowRedirects = true
+                    connectTimeout = 15_000
+                    readTimeout = 60_000
+                    setRequestProperty("User-Agent", "OHC-Services-Android/${BuildConfig.VERSION_NAME}")
+                }
+                val code = conn.responseCode
+                if (code != HttpURLConnection.HTTP_OK) {
+                    conn.disconnect()
+                    throw IllegalStateException("HTTP $code")
+                }
 
-            conn.inputStream.use { input ->
-                FileOutputStream(outFile).use { output ->
-                    val buf = ByteArray(16 * 1024)
-                    while (true) {
-                        val read = input.read(buf)
-                        if (read <= 0) break
-                        output.write(buf, 0, read)
-                        downloaded += read
-                        if (totalBytes > 0) {
-                            val pct = ((downloaded * 100L) / totalBytes).toInt().coerceIn(0, 100)
-                            if (pct != lastPct) {
-                                lastPct = pct
-                                onProgress(pct)
+                val totalBytes = conn.contentLengthLong
+                var downloaded = 0L
+                var lastPct = -1
+
+                conn.inputStream.use { input ->
+                    FileOutputStream(outFile).use { output ->
+                        val buf = ByteArray(16 * 1024)
+                        while (true) {
+                            val read = input.read(buf)
+                            if (read <= 0) break
+                            output.write(buf, 0, read)
+                            downloaded += read
+                            if (totalBytes > 0) {
+                                val pct = ((downloaded * 100L) / totalBytes).toInt().coerceIn(0, 100)
+                                if (pct != lastPct) {
+                                    lastPct = pct
+                                    onProgress(pct)
+                                }
                             }
                         }
+                        output.flush()
                     }
-                    output.flush()
                 }
-            }
-            conn.disconnect()
+                conn.disconnect()
 
-            if (outFile.length() < 100_000L) {
-                return@withContext Result.failure(IllegalStateException("Downloaded file is incomplete."))
+                if (outFile.length() >= 100_000L) {
+                    onProgress(100)
+                    return@withContext Result.success(outFile)
+                }
+            } catch (e: Exception) {
+                lastErr = e
             }
-            onProgress(100)
-            Result.success(outFile)
-        } catch (e: Exception) {
-            Result.failure(Exception("Download failed: ${e.localizedMessage ?: "Check internet"}"))
         }
+        Result.failure(Exception("Download failed: ${lastErr?.localizedMessage ?: "Check internet"}"))
     }
 
     /**

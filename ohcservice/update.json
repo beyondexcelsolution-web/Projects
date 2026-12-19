@@ -1,13 +1,13 @@
 {
-  "versionCode": 9,
-  "versionName": "2.2.0",
+  "versionCode": 10,
+  "versionName": "2.2.1",
   "releaseDate": "2026-12-19",
-  "apkUrl": "https://raw.githubusercontent.com/beyondexcelsolution-web/Projects/main/ohcservice/releases/OHC-Services-latest.apk",
+  "apkUrl": "https://cdn.jsdelivr.net/gh/beyondexcelsolution-web/Projects@main/ohcservice/releases/OHC-Services-latest.apk",
   "changes": [
     "Clean Admin-only production setup (all dummy data removed)",
     "Added App Updates page with automatic database backup before updating",
+    "Fast India CDN update delivery (works smoothly on Jio/Airtel/Wi-Fi)",
     "Instant Employee login via Employee ID, Email, or Phone",
-    "1-tap WhatsApp sharing for new employee credentials",
-    "Fixed deleted employee & attendance sync across all devices"
+    "1-tap WhatsApp sharing for new employee credentials"
   ]
 }
