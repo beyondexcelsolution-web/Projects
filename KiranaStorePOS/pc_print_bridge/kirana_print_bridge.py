@@ -356,10 +356,12 @@ def _fmt_mm(v: float) -> str:
 
 
 def build_tspl_for_label(label_info: dict) -> bytes:
-    """Builds exact 203-DPI responsive TSPL commands for any sticker width_mm x height_mm."""
+    """Builds exact 203-DPI responsive TSPL commands with balanced margins and medium centered barcode."""
     w_mm = _safe_float(label_info.get("width_mm"), 50.0, 20.0, 120.0)
     h_mm = _safe_float(label_info.get("height_mm"), 25.0, 12.0, 120.0)
     g_mm = _safe_float(label_info.get("gap_mm"), 2.0, 0.0, 10.0)
+    ox_mm = _safe_float(label_info.get("offset_x_mm"), 0.0, -8.0, 8.0)
+    oy_mm = _safe_float(label_info.get("offset_y_mm"), 0.0, -8.0, 8.0)
     copies = max(1, min(200, int(label_info.get("copies") or 1)))
 
     store = (label_info.get("store") or "KIRANA STORE").strip().upper().replace('"', "'")
@@ -371,10 +373,18 @@ def build_tspl_for_label(label_info: dict) -> bytes:
 
     dots_w = int(round(w_mm * 8.0))
     dots_h = int(round(h_mm * 8.0))
-    pad_x = max(10, min(24, int(round(dots_w * 0.035))))
+    shift_x = max(-64, min(64, int(round(ox_mm * 8.0))))
+    shift_y = max(-64, min(64, int(round(oy_mm * 8.0))))
+    pad_x = max(12, min(26, int(round(dots_w * 0.04))))
     avail_w = max(80, dots_w - pad_x * 2)
-    pad_top = max(4, min(14, int(round(dots_h * 0.03))))
-    pad_bot = max(6, min(16, int(round(dots_h * 0.04))))
+    pad_top = max(10, min(24, int(round(dots_h * 0.075))))
+    pad_bot = max(12, min(26, int(round(dots_h * 0.08))))
+
+    def clamp_x(v: int) -> int:
+        return max(2, min(dots_w - 12, v + shift_x))
+
+    def clamp_y(v: int) -> int:
+        return max(2, min(dots_h - 12, v + shift_y))
 
     def fit_line(txt: str, prefer_large: bool):
         font, cw, ch = "1", 8, 12
@@ -383,43 +393,45 @@ def build_tspl_for_label(label_info: dict) -> bytes:
                 font, cw, ch = "3", 16, 24
             elif len(txt) * 12 <= avail_w:
                 font, cw, ch = "2", 12, 20
-        elif prefer_large and dots_h >= 175:
+        elif prefer_large and dots_h >= 180:
             if len(txt) * 12 <= avail_w:
                 font, cw, ch = "2", 12, 20
         max_c = max(8, min(64, avail_w // cw))
         if len(txt) > max_c:
             txt = txt[: max_c - 2] + ".."
-        x = max(pad_x, min(dots_w - pad_x, (dots_w - len(txt) * cw) // 2))
+        x = clamp_x(max(pad_x, min(dots_w - pad_x, (dots_w - len(txt) * cw) // 2)))
         return font, cw, ch, txt, x
 
-    s_font, _, s_ch, s_txt, s_x = fit_line(store, dots_h >= 225)
-    store_y = pad_top
+    s_font, _, s_ch, s_txt, s_x = fit_line(store, dots_h >= 235)
+    store_y = clamp_y(pad_top)
 
-    n_font, _, n_ch, n_txt, n_x = fit_line(name, dots_h >= 175)
-    name_y = store_y + s_ch + (5 if dots_h >= 220 else 4)
-    top_end = name_y + n_ch
+    n_font, _, n_ch, n_txt, n_x = fit_line(name, dots_h >= 180)
+    raw_name_y = pad_top + s_ch + (5 if dots_h >= 220 else 4)
+    name_y = clamp_y(raw_name_y)
+    top_end = raw_name_y + n_ch
 
-    p_font, _, p_ch, p_txt, p_x = fit_line(full_price, dots_h >= 175)
-    price_y = max(top_end + 40, dots_h - pad_bot - p_ch)
+    p_font, _, p_ch, p_txt, p_x = fit_line(full_price, dots_h >= 180)
+    raw_price_y = max(top_end + 46, dots_h - pad_bot - p_ch)
+    price_y = clamp_y(raw_price_y)
 
     zone_top = top_end + 4
-    zone_bot = price_y - 4
+    zone_bot = raw_price_y - 4
     zone_h = max(32, zone_bot - zone_top)
-    hri_h = 24 if dots_h >= 170 else 16
-    max_bar_h = max(28, min(150, int(round(dots_h * 0.44))))
+    hri_h = 22 if dots_h >= 170 else 16
+    max_bar_h = max(34, min(96, int(round(dots_h * 0.27))))
     bar_h = max(24, min(max_bar_h, zone_h - hri_h - 6))
-    bar_y = zone_top + max(0, min(24, (zone_h - (bar_h + hri_h)) // 2))
+    bar_y = clamp_y(zone_top + max(0, min(32, (zone_h - (bar_h + hri_h)) // 2)))
 
     if barcode_val.isdigit():
         est_mods = 11 * ((len(barcode_val) + 1) // 2) + 46
     else:
         est_mods = 11 * len(barcode_val) + 35
     narrow = 1
-    if est_mods * 3 <= avail_w * 0.85 and dots_w >= 560:
+    if est_mods * 3 <= avail_w * 0.80 and dots_w >= 580:
         narrow = 3
-    elif est_mods * 2 <= avail_w * 0.90:
+    elif est_mods * 2 <= avail_w * 0.86:
         narrow = 2
-    bar_x = max(pad_x, min(max(pad_x, dots_w - pad_x - 40), (dots_w - est_mods * narrow) // 2))
+    bar_x = clamp_x(max(pad_x, min(max(pad_x, dots_w - pad_x - 40), (dots_w - est_mods * narrow) // 2)))
 
     tspl = (
         f"SIZE {_fmt_mm(w_mm)} mm,{_fmt_mm(h_mm)} mm\r\n"
@@ -439,13 +451,20 @@ def build_tspl_for_label(label_info: dict) -> bytes:
 
 
 def render_barcode_label_image(label_info: dict, width_px: int = 400, height_px: int = 200) -> Image.Image:
-    """Renders a jet-black monochrome barcode sticker (Store + Item + Code128 + MRP/SKS) scaled to exact WxH."""
+    """Renders a jet-black monochrome barcode sticker with balanced top/bottom spacing and medium centered barcode."""
     w = max(160, int(width_px))
     h = max(96, int(height_px))
+    w_mm = _safe_float(label_info.get("width_mm"), 50.0, 20.0, 120.0)
+    h_mm = _safe_float(label_info.get("height_mm"), 25.0, 12.0, 120.0)
+    ox_mm = _safe_float(label_info.get("offset_x_mm"), 0.0, -8.0, 8.0)
+    oy_mm = _safe_float(label_info.get("offset_y_mm"), 0.0, -8.0, 8.0)
+    shift_x = int(round((ox_mm / w_mm) * w))
+    shift_y = int(round((oy_mm / h_mm) * h))
+
     img = Image.new("RGB", (w, h), "white")
     draw = ImageDraw.Draw(img)
     try:
-        draw.fontmode = "1"  # Crisp pure black text without gray anti-aliasing on 203-DPI thermal printers
+        draw.fontmode = "1"
     except Exception:
         pass
 
@@ -455,46 +474,51 @@ def render_barcode_label_image(label_info: dict, width_px: int = 400, height_px:
     mrp_text = (label_info.get("mrp_text") or "").strip()
     sks_text = (label_info.get("sks_text") or "").strip()
 
-    f_store = _load_gdi_font(max(13, int(h * 0.088)), bold=True)
-    f_name = _load_gdi_font(max(14, int(h * 0.095)), bold=True)
-    f_code = _load_gdi_font(max(13, int(h * 0.088)), bold=True)
-    f_price = _load_gdi_font(max(14, int(h * 0.098)), bold=True)
+    f_store = _load_gdi_font(max(12, int(h * 0.082)), bold=True)
+    f_name = _load_gdi_font(max(13, int(h * 0.090)), bold=True)
+    f_code = _load_gdi_font(max(12, int(h * 0.082)), bold=True)
+    f_price = _load_gdi_font(max(13, int(h * 0.092)), bold=True)
 
-    pad_x = max(10, int(w * 0.035))
-    y = max(4, int(h * 0.03))
+    pad_x = max(12, int(w * 0.045))
+    pad_top = max(8, int(h * 0.07))
+    pad_bot = max(10, int(h * 0.08))
+    cx = (w // 2) + shift_x
+    y = pad_top + shift_y
 
-    draw.text((w // 2, y), store[:36], fill="black", font=f_store, anchor="ma")
-    y += max(14, int(h * 0.115))
-    draw.text((w // 2, y), name[:34], fill="black", font=f_name, anchor="ma")
-    y += max(16, int(h * 0.130))
+    draw.text((cx, y), store[:36], fill="black", font=f_store, anchor="ma")
+    y += max(13, int(h * 0.105))
+    draw.text((cx, y), name[:34], fill="black", font=f_name, anchor="ma")
+    y += max(15, int(h * 0.120))
 
     price_line = f"{mrp_text}   {sks_text}".strip()
-    price_reserve = max(22, int(h * 0.15)) if price_line else 6
+    price_y = h - pad_bot + shift_y
+    price_reserve = (max(18, int(h * 0.12)) + pad_bot) if price_line else pad_bot
 
-    # Code 128 barcode bars fitted strictly above bottom price zone
+    # Medium centered Code 128 barcode bars (easy phone & gun scan, safe gap from top/bottom)
     if barcode_val:
         modules = _encode_code128b_modules(barcode_val)
         total_modules = sum(modules)
         avail_w = w - (pad_x * 2)
-        hri_space = max(18, int(h * 0.12))
-        bar_h = max(32, min(int(h * 0.44), h - y - price_reserve - hri_space))
-        quiet_w = max(8, int(avail_w * 0.04))
-        bars_max_w = max(80, avail_w - quiet_w * 2)
+        hri_space = max(16, int(h * 0.115))
+        zone_h = max(32, (h - price_reserve - shift_y) - y)
+        bar_h = max(24, min(int(h * 0.27), zone_h - hri_space - 6))
+        quiet_w = max(10, int(avail_w * 0.07))
+        bars_max_w = max(72, avail_w - quiet_w * 2)
         mod_w = max(1, bars_max_w // max(1, total_modules))
         actual_bars_w = total_modules * mod_w
-        x = (w - actual_bars_w) // 2
+        bar_y = y + max(2, (zone_h - (bar_h + hri_space)) // 2)
+        x = ((w - actual_bars_w) // 2) + shift_x
         is_bar = True
         for m in modules:
             seg_w = m * mod_w
             if is_bar and seg_w > 0:
-                draw.rectangle([x, y, x + seg_w - 1, y + bar_h], fill="black")
+                draw.rectangle([x, bar_y, x + seg_w - 1, bar_y + bar_h], fill="black")
             x += seg_w
             is_bar = not is_bar
-        y += bar_h + max(2, int(h * 0.018))
-        draw.text((w // 2, y), barcode_val, fill="black", font=f_code, anchor="ma")
+        draw.text((cx, bar_y + bar_h + max(2, int(h * 0.015))), barcode_val, fill="black", font=f_code, anchor="ma")
 
     if price_line:
-        draw.text((w // 2, h - max(6, int(h * 0.045))), price_line[:38], fill="black", font=f_price, anchor="ms")
+        draw.text((cx, price_y), price_line[:38], fill="black", font=f_price, anchor="ms")
 
     return img
 

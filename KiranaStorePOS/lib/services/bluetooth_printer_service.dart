@@ -52,6 +52,8 @@ class BluetoothPrinterService {
   static const String keyBarcodeWidthMm = 'barcode_label_width_mm';
   static const String keyBarcodeHeightMm = 'barcode_label_height_mm';
   static const String keyBarcodeGapMm = 'barcode_label_gap_mm';
+  static const String keyBarcodeOffsetXMm = 'barcode_label_offset_x_mm';
+  static const String keyBarcodeOffsetYMm = 'barcode_label_offset_y_mm';
 
   static const String keyAutoPrintBill = 'bt_auto_print_bill'; // 'true' or 'false'
 
@@ -258,15 +260,19 @@ class BluetoothPrinterService {
     return 'TSPL_50X25';
   }
 
-  static Future<({double widthMm, double heightMm, double gapMm})> getBarcodeDimensions() async {
+  static Future<({double widthMm, double heightMm, double gapMm, double offsetXMm, double offsetYMm})> getBarcodeDimensions() async {
     final db = DatabaseHelper.instance;
     final w = double.tryParse((await db.getSetting(keyBarcodeWidthMm, defaultValue: '50')).trim()) ?? 50.0;
     final h = double.tryParse((await db.getSetting(keyBarcodeHeightMm, defaultValue: '25')).trim()) ?? 25.0;
     final g = double.tryParse((await db.getSetting(keyBarcodeGapMm, defaultValue: '2')).trim()) ?? 2.0;
+    final ox = double.tryParse((await db.getSetting(keyBarcodeOffsetXMm, defaultValue: '0')).trim()) ?? 0.0;
+    final oy = double.tryParse((await db.getSetting(keyBarcodeOffsetYMm, defaultValue: '0')).trim()) ?? 0.0;
     return (
       widthMm: w.clamp(20.0, 120.0).toDouble(),
       heightMm: h.clamp(12.0, 120.0).toDouble(),
       gapMm: g.clamp(0.0, 10.0).toDouble(),
+      offsetXMm: ox.clamp(-8.0, 8.0).toDouble(),
+      offsetYMm: oy.clamp(-8.0, 8.0).toDouble(),
     );
   }
 
@@ -275,6 +281,8 @@ class BluetoothPrinterService {
     double? widthMm,
     double? heightMm,
     double? gapMm,
+    double? offsetXMm,
+    double? offsetYMm,
   }) async {
     final db = DatabaseHelper.instance;
     final spec = parseLabelDimensions(
@@ -288,6 +296,12 @@ class BluetoothPrinterService {
       await db.setSetting(keyBarcodeWidthMm, _fmtMm(spec.widthMm));
       await db.setSetting(keyBarcodeHeightMm, _fmtMm(spec.heightMm));
       await db.setSetting(keyBarcodeGapMm, _fmtMm(spec.gapMm));
+    }
+    if (offsetXMm != null) {
+      await db.setSetting(keyBarcodeOffsetXMm, _fmtMm(offsetXMm.clamp(-8.0, 8.0).toDouble()));
+    }
+    if (offsetYMm != null) {
+      await db.setSetting(keyBarcodeOffsetYMm, _fmtMm(offsetYMm.clamp(-8.0, 8.0).toDouble()));
     }
   }
 
@@ -411,6 +425,8 @@ class BluetoothPrinterService {
         widthMm: dims.widthMm,
         heightMm: dims.heightMm,
         gapMm: dims.gapMm,
+        offsetXMm: dims.offsetXMm,
+        offsetYMm: dims.offsetYMm,
       );
       await printRawBytes(printer.address, bytes);
       return BtPrintResult(
@@ -510,6 +526,8 @@ class BluetoothPrinterService {
         widthMm: dims.widthMm,
         heightMm: dims.heightMm,
         gapMm: dims.gapMm,
+        offsetXMm: dims.offsetXMm,
+        offsetYMm: dims.offsetYMm,
       );
       await printRawBytes(printer.address, bytes);
       return BtPrintResult(
@@ -669,6 +687,8 @@ class BluetoothPrinterService {
     double? widthMm,
     double? heightMm,
     double? gapMm,
+    double offsetXMm = 0.0,
+    double offsetYMm = 0.0,
   }) {
     final safeStore = _tsplSafe(storeName.isNotEmpty ? storeName.toUpperCase() : 'KIRANA STORE');
     final safeName = _tsplSafe('${product.name} (${product.unit})');
@@ -704,7 +724,7 @@ class BluetoothPrinterService {
         final barcodeBytes = latin1.encode(safeBarcode);
         final payload = <int>[0x7B, 0x42, ...barcodeBytes]; // {B subset
         final barWidth = safeBarcode.length > 12 ? 1 : 2;
-        cmd([0x1D, 0x68, 60]); // Height 60
+        cmd([0x1D, 0x68, 48]); // Medium scan-friendly height
         cmd([0x1D, 0x77, barWidth]); // Module width
         cmd([0x1D, 0x48, 2]); // HRI below barcode
         cmd([0x1D, 0x6B, 73, payload.length, ...payload]);
@@ -719,16 +739,21 @@ class BluetoothPrinterService {
       return Uint8List.fromList(out);
     }
 
-    // Dynamic TSPL layout @ 203 DPI (8 dots/mm) that fits ANY sticker width & height without clipping into GAP!
+    // Dynamic TSPL layout @ 203 DPI (8 dots/mm) with balanced top/bottom safe padding + medium centered barcode
     final wMm = spec.widthMm;
     final hMm = spec.heightMm;
     final gMm = spec.gapMm;
     final dotsW = (wMm * 8.0).round();
     final dotsH = (hMm * 8.0).round();
-    final padX = (dotsW * 0.035).round().clamp(10, 24);
+    final shiftX = (offsetXMm * 8.0).round().clamp(-64, 64);
+    final shiftY = (offsetYMm * 8.0).round().clamp(-64, 64);
+    final padX = (dotsW * 0.04).round().clamp(12, 26);
     final availW = (dotsW - (padX * 2)).clamp(80, dotsW);
-    final padTop = (dotsH * 0.03).round().clamp(4, 14);
-    final padBot = (dotsH * 0.04).round().clamp(6, 16);
+    final padTop = (dotsH * 0.075).round().clamp(10, 24);
+    final padBot = (dotsH * 0.08).round().clamp(12, 26);
+
+    int clampX(int x) => (x + shiftX).clamp(2, dotsW - 12);
+    int clampY(int y) => (y + shiftY).clamp(2, dotsH - 12);
 
     ({String font, int charW, int charH, String text, int x}) fitCenteredLine(
       String raw, {
@@ -757,46 +782,48 @@ class BluetoothPrinterService {
       final maxChars = (availW ~/ charW).clamp(8, 64);
       final txt = _truncate(raw, maxChars);
       final textW = txt.length * charW;
-      final x = ((dotsW - textW) ~/ 2).clamp(padX, dotsW - padX);
+      final x = clampX(((dotsW - textW) ~/ 2).clamp(padX, dotsW - padX));
       return (font: font, charW: charW, charH: charH, text: txt, x: x);
     }
 
-    // 1) Top Row: Store Name (compact Font 1 on <=27mm tall labels so barcode + MRP fit inside cleanly)
-    final storeLine = fitCenteredLine(safeStore, preferLarge: dotsH >= 225);
-    final storeY = padTop;
+    // 1) Top Row: Store Name safely buffered inside top edge
+    final storeLine = fitCenteredLine(safeStore, preferLarge: dotsH >= 235);
+    final storeY = clampY(padTop);
 
-    // 2) Second Row: Product Name (uses Font 2 when it fits width, falls back to Font 1 for long names)
-    final nameLine = fitCenteredLine(safeName, preferLarge: dotsH >= 175);
-    final nameY = storeY + storeLine.charH + (dotsH >= 220 ? 5 : 4);
-    final topContentEnd = nameY + nameLine.charH;
+    // 2) Second Row: Product Name balanced below Store Name
+    final nameLine = fitCenteredLine(safeName, preferLarge: dotsH >= 180);
+    final nameY = clampY(padTop + storeLine.charH + (dotsH >= 220 ? 5 : 4));
+    final topContentEnd = padTop + storeLine.charH + (dotsH >= 220 ? 5 : 4) + nameLine.charH;
 
-    // 3) Bottom Row: MRP & SKS anchored inside sticker bottom margin
+    // 3) Bottom Row: MRP & SKS safely buffered inside bottom edge
     final fullPrice = '$mrpText  $sksText';
-    final priceLine = fitCenteredLine(fullPrice, preferLarge: dotsH >= 175);
-    final priceY = (dotsH - padBot - priceLine.charH).clamp(topContentEnd + 40, dotsH - padBot - priceLine.charH);
+    final priceLine = fitCenteredLine(fullPrice, preferLarge: dotsH >= 180);
+    final rawPriceY = (dotsH - padBot - priceLine.charH).clamp(topContentEnd + 46, dotsH - padBot - priceLine.charH);
+    final priceY = clampY(rawPriceY);
 
-    // 4) Code 128 Barcode + HRI digits centered in the remaining space
+    // 4) Medium-size Code 128 Barcode + HRI centered symmetrically between Name and Price
     final zoneTop = topContentEnd + 4;
-    final zoneBot = priceY - 4;
+    final zoneBot = rawPriceY - 4;
     final zoneH = (zoneBot - zoneTop).clamp(32, dotsH);
-    final hriH = dotsH >= 170 ? 24 : 16;
-    final maxBarH = (dotsH * 0.44).round().clamp(28, 150);
-    final barH = (zoneH - hriH - 6).clamp(24, maxBarH);
+    final hriH = dotsH >= 170 ? 22 : 16;
+    final maxMediumBarH = (dotsH * 0.27).round().clamp(34, 96);
+    final barH = (zoneH - hriH - 6).clamp(24, maxMediumBarH);
     final totalBarBlockH = barH + hriH;
-    final barY = zoneTop + (((zoneH - totalBarBlockH) ~/ 2).clamp(0, 24));
+    final rawBarY = zoneTop + (((zoneH - totalBarBlockH) ~/ 2).clamp(0, 32));
+    final barY = clampY(rawBarY);
 
     final allDigits = RegExp(r'^\d+$').hasMatch(safeBarcode);
     final estModules = allDigits
         ? (11 * ((safeBarcode.length + 1) ~/ 2) + 46)
         : (11 * safeBarcode.length + 35);
     int narrow = 1;
-    if (estModules * 3 <= availW * 0.85 && dotsW >= 560) {
+    if (estModules * 3 <= availW * 0.80 && dotsW >= 580) {
       narrow = 3;
-    } else if (estModules * 2 <= availW * 0.90) {
+    } else if (estModules * 2 <= availW * 0.86) {
       narrow = 2;
     }
     final estBarW = estModules * narrow;
-    final barX = ((dotsW - estBarW) ~/ 2).clamp(padX, (dotsW - padX - 40).clamp(padX, dotsW));
+    final barX = clampX(((dotsW - estBarW) ~/ 2).clamp(padX, (dotsW - padX - 40).clamp(padX, dotsW)));
 
     final tspl = StringBuffer()
       ..write('SIZE ${_fmtMm(wMm)} mm,${_fmtMm(hMm)} mm\r\n')

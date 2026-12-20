@@ -1,14 +1,15 @@
 import 'package:flutter/material.dart';
-import '../services/bluetooth_printer_service.dart';
 import '../services/pc_print_bridge_service.dart';
 
-/// Shared sticker-size selector supporting standard presets (50x25, 50x30, 40x25, 38x25, 58mm roll)
-/// as well as arbitrary Custom Width x Height x Gap (in mm) persisted for PC, Bluetooth, and PDF prints.
+/// Shared sticker-size & alignment selector supporting standard presets (50x25, 50x30, 40x25, 38x25, 58mm roll)
+/// as well as arbitrary Custom Width x Height x Gap and X/Y Center Shift (in mm).
 class BarcodeSizeSelector extends StatefulWidget {
   final String selectedMode;
   final double widthMm;
   final double heightMm;
   final double gapMm;
+  final double offsetXMm;
+  final double offsetYMm;
   final Future<void> Function(String mode, double widthMm, double heightMm, double gapMm) onChanged;
   final bool compact;
 
@@ -18,6 +19,8 @@ class BarcodeSizeSelector extends StatefulWidget {
     required this.widthMm,
     required this.heightMm,
     required this.gapMm,
+    this.offsetXMm = 0.0,
+    this.offsetYMm = 0.0,
     required this.onChanged,
     this.compact = false,
   });
@@ -31,6 +34,8 @@ class _BarcodeSizeSelectorState extends State<BarcodeSizeSelector> {
   late TextEditingController _hCtrl;
   late TextEditingController _gCtrl;
   bool _showCustom = false;
+  late double _ox;
+  late double _oy;
 
   static const List<({String mode, String label, double w, double h})> _presets = [
     (mode: 'TSPL_50X25', label: '50×25 mm (2"×1")', w: 50, h: 25),
@@ -46,6 +51,8 @@ class _BarcodeSizeSelectorState extends State<BarcodeSizeSelector> {
   void initState() {
     super.initState();
     _showCustom = widget.selectedMode == 'TSPL_CUSTOM';
+    _ox = widget.offsetXMm;
+    _oy = widget.offsetYMm;
     _wCtrl = TextEditingController(text: _fmt(widget.widthMm));
     _hCtrl = TextEditingController(text: _fmt(widget.heightMm));
     _gCtrl = TextEditingController(text: _fmt(widget.gapMm));
@@ -60,6 +67,8 @@ class _BarcodeSizeSelectorState extends State<BarcodeSizeSelector> {
     if (oldWidget.widthMm != widget.widthMm) _wCtrl.text = _fmt(widget.widthMm);
     if (oldWidget.heightMm != widget.heightMm) _hCtrl.text = _fmt(widget.heightMm);
     if (oldWidget.gapMm != widget.gapMm) _gCtrl.text = _fmt(widget.gapMm);
+    _ox = widget.offsetXMm;
+    _oy = widget.offsetYMm;
   }
 
   @override
@@ -82,37 +91,30 @@ class _BarcodeSizeSelectorState extends State<BarcodeSizeSelector> {
       widthMm: w,
       heightMm: h,
       gapMm: gap,
-    );
-    await BluetoothPrinterService.saveBarcodeLabelSize(
-      mode: mode,
-      widthMm: w,
-      heightMm: h,
-      gapMm: gap,
+      offsetXMm: _ox,
+      offsetYMm: _oy,
     );
     await widget.onChanged(mode, w, h, gap);
   }
 
-  Future<void> _applyCustom() async {
+  Future<void> _applyCustom({bool saveAsCustomMode = true}) async {
     final w = (double.tryParse(_wCtrl.text.trim()) ?? widget.widthMm).clamp(20.0, 120.0).toDouble();
     final h = (double.tryParse(_hCtrl.text.trim()) ?? widget.heightMm).clamp(12.0, 120.0).toDouble();
     final g = (double.tryParse(_gCtrl.text.trim()) ?? 2.0).clamp(0.0, 10.0).toDouble();
+    final targetMode = saveAsCustomMode ? 'TSPL_CUSTOM' : widget.selectedMode;
     _wCtrl.text = _fmt(w);
     _hCtrl.text = _fmt(h);
     _gCtrl.text = _fmt(g);
     await PcPrintBridgeService.saveFormatPrefs(
-      barcodeMode: 'TSPL_CUSTOM',
+      barcodeMode: targetMode,
       widthMm: w,
       heightMm: h,
       gapMm: g,
+      offsetXMm: _ox,
+      offsetYMm: _oy,
     );
-    await BluetoothPrinterService.saveBarcodeLabelSize(
-      mode: 'TSPL_CUSTOM',
-      widthMm: w,
-      heightMm: h,
-      gapMm: g,
-    );
-    await widget.onChanged('TSPL_CUSTOM', w, h, g);
-    if (mounted) {
+    await widget.onChanged(targetMode, w, h, g);
+    if (mounted && saveAsCustomMode) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text('Sticker Size saved: ${_fmt(w)} × ${_fmt(h)} mm (Gap ${_fmt(g)} mm)'),
@@ -121,6 +123,14 @@ class _BarcodeSizeSelectorState extends State<BarcodeSizeSelector> {
         ),
       );
     }
+  }
+
+  Future<void> _nudgeOffset(double dx, double dy) async {
+    setState(() {
+      _ox = (_ox + dx).clamp(-8.0, 8.0);
+      _oy = (_oy + dy).clamp(-8.0, 8.0);
+    });
+    await _applyCustom(saveAsCustomMode: false);
   }
 
   @override
@@ -152,13 +162,13 @@ class _BarcodeSizeSelectorState extends State<BarcodeSizeSelector> {
               label: Text(
                 widget.selectedMode == 'TSPL_CUSTOM'
                     ? 'Custom (${_fmt(widget.widthMm)}×${_fmt(widget.heightMm)}mm)'
-                    : 'Custom W×H',
+                    : 'Custom / Shift',
                 style: TextStyle(fontSize: fontSize),
               ),
               selected: _showCustom || widget.selectedMode == 'TSPL_CUSTOM',
               visualDensity: VisualDensity.compact,
               onSelected: (sel) {
-                setState(() => _showCustom = true);
+                setState(() => _showCustom = !_showCustom);
               },
             ),
           ],
@@ -172,64 +182,107 @@ class _BarcodeSizeSelectorState extends State<BarcodeSizeSelector> {
               borderRadius: BorderRadius.circular(8),
               border: Border.all(color: Colors.indigo.shade200),
             ),
-            child: Row(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Expanded(
-                  child: TextField(
-                    controller: _wCtrl,
-                    keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                    decoration: const InputDecoration(
-                      labelText: 'Width mm',
-                      hintText: '50',
-                      isDense: true,
-                      border: OutlineInputBorder(),
-                      contentPadding: EdgeInsets.symmetric(horizontal: 8, vertical: 8),
+                Row(
+                  children: [
+                    Expanded(
+                      child: TextField(
+                        controller: _wCtrl,
+                        keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                        decoration: const InputDecoration(
+                          labelText: 'Width mm',
+                          hintText: '50',
+                          isDense: true,
+                          border: OutlineInputBorder(),
+                          contentPadding: EdgeInsets.symmetric(horizontal: 8, vertical: 8),
+                        ),
+                        style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600),
+                      ),
                     ),
-                    style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600),
-                  ),
-                ),
-                const Padding(
-                  padding: EdgeInsets.symmetric(horizontal: 4),
-                  child: Text('×', style: TextStyle(fontWeight: FontWeight.bold)),
-                ),
-                Expanded(
-                  child: TextField(
-                    controller: _hCtrl,
-                    keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                    decoration: const InputDecoration(
-                      labelText: 'Height mm',
-                      hintText: '25',
-                      isDense: true,
-                      border: OutlineInputBorder(),
-                      contentPadding: EdgeInsets.symmetric(horizontal: 8, vertical: 8),
+                    const Padding(
+                      padding: EdgeInsets.symmetric(horizontal: 4),
+                      child: Text('×', style: TextStyle(fontWeight: FontWeight.bold)),
                     ),
-                    style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600),
-                  ),
-                ),
-                const SizedBox(width: 6),
-                SizedBox(
-                  width: 64,
-                  child: TextField(
-                    controller: _gCtrl,
-                    keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                    decoration: const InputDecoration(
-                      labelText: 'Gap mm',
-                      hintText: '2',
-                      isDense: true,
-                      border: OutlineInputBorder(),
-                      contentPadding: EdgeInsets.symmetric(horizontal: 8, vertical: 8),
+                    Expanded(
+                      child: TextField(
+                        controller: _hCtrl,
+                        keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                        decoration: const InputDecoration(
+                          labelText: 'Height mm',
+                          hintText: '25',
+                          isDense: true,
+                          border: OutlineInputBorder(),
+                          contentPadding: EdgeInsets.symmetric(horizontal: 8, vertical: 8),
+                        ),
+                        style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600),
+                      ),
                     ),
-                    style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600),
-                  ),
+                    const SizedBox(width: 6),
+                    SizedBox(
+                      width: 62,
+                      child: TextField(
+                        controller: _gCtrl,
+                        keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                        decoration: const InputDecoration(
+                          labelText: 'Gap',
+                          hintText: '2',
+                          isDense: true,
+                          border: OutlineInputBorder(),
+                          contentPadding: EdgeInsets.symmetric(horizontal: 8, vertical: 8),
+                        ),
+                        style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600),
+                      ),
+                    ),
+                    const SizedBox(width: 6),
+                    FilledButton(
+                      style: FilledButton.styleFrom(
+                        backgroundColor: Colors.indigo.shade700,
+                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+                      ),
+                      onPressed: () => _applyCustom(saveAsCustomMode: true),
+                      child: const Text('Apply', style: TextStyle(fontSize: 12)),
+                    ),
+                  ],
                 ),
-                const SizedBox(width: 6),
-                FilledButton(
-                  style: FilledButton.styleFrom(
-                    backgroundColor: Colors.indigo.shade700,
-                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
-                  ),
-                  onPressed: _applyCustom,
-                  child: const Text('Apply', style: TextStyle(fontSize: 12)),
+                const SizedBox(height: 6),
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 4,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    Text(
+                      'Center Shift (X: ${_fmt(_ox)}mm, Y: ${_fmt(_oy)}mm):',
+                      style: const TextStyle(fontSize: 10.5, fontWeight: FontWeight.w600, color: Colors.black87),
+                    ),
+                    ActionChip(
+                      label: const Text('◀ Left', style: TextStyle(fontSize: 10.5)),
+                      visualDensity: VisualDensity.compact,
+                      onPressed: () => _nudgeOffset(-1, 0),
+                    ),
+                    ActionChip(
+                      label: const Text('Right ▶', style: TextStyle(fontSize: 10.5)),
+                      visualDensity: VisualDensity.compact,
+                      onPressed: () => _nudgeOffset(1, 0),
+                    ),
+                    ActionChip(
+                      label: const Text('▲ Up', style: TextStyle(fontSize: 10.5)),
+                      visualDensity: VisualDensity.compact,
+                      onPressed: () => _nudgeOffset(0, -1),
+                    ),
+                    ActionChip(
+                      label: const Text('Down ▼', style: TextStyle(fontSize: 10.5)),
+                      visualDensity: VisualDensity.compact,
+                      onPressed: () => _nudgeOffset(0, 1),
+                    ),
+                    if (_ox != 0 || _oy != 0)
+                      TextButton(
+                        style: TextButton.styleFrom(visualDensity: VisualDensity.compact, padding: EdgeInsets.zero),
+                        onPressed: () => _nudgeOffset(-_ox, -_oy),
+                        child: const Text('Reset 0', style: TextStyle(fontSize: 10.5)),
+                      ),
+                  ],
                 ),
               ],
             ),

@@ -90,9 +90,11 @@ class PrinterService {
                     style: pw.TextStyle(fontSize: compact ? 7 : 8, fontWeight: pw.FontWeight.bold),
                     maxLines: 1,
                   ),
-                  pw.Expanded(
-                    child: pw.Padding(
-                      padding: const pw.EdgeInsets.symmetric(vertical: 1),
+                  pw.SizedBox(height: 1),
+                  pw.Center(
+                    child: pw.SizedBox(
+                      width: (wMm * 0.68) * PdfPageFormat.mm,
+                      height: (hMm * 0.34).clamp(6.0, 18.0) * PdfPageFormat.mm,
                       child: pw.BarcodeWidget(
                         barcode: pw.Barcode.code128(),
                         data: product.barcode,
@@ -101,6 +103,7 @@ class PrinterService {
                       ),
                     ),
                   ),
+                  pw.SizedBox(height: 1),
                   pw.Row(
                     mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
                     crossAxisAlignment: pw.CrossAxisAlignment.center,

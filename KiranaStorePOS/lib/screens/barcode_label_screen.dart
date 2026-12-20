@@ -27,6 +27,8 @@ class _BarcodeLabelScreenState extends State<BarcodeLabelScreen> {
   double _labelWidthMm = 50.0;
   double _labelHeightMm = 25.0;
   double _labelGapMm = 2.0;
+  double _labelOffsetXMm = 0.0;
+  double _labelOffsetYMm = 0.0;
   PcBridgeConfig? _pcConfig;
 
   @override
@@ -56,6 +58,8 @@ class _BarcodeLabelScreenState extends State<BarcodeLabelScreen> {
         _labelWidthMm = spec.widthMm;
         _labelHeightMm = spec.heightMm;
         _labelGapMm = spec.gapMm;
+        _labelOffsetXMm = dims.offsetXMm;
+        _labelOffsetYMm = dims.offsetYMm;
         _pcConfig = pcConfig;
       });
     }
@@ -243,8 +247,8 @@ class _BarcodeLabelScreenState extends State<BarcodeLabelScreen> {
                   BarcodeWidget(
                     barcode: Barcode.code128(),
                     data: p.barcode,
-                    width: 220,
-                    height: 60,
+                    width: 190,
+                    height: 46,
                     drawText: true,
                     style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold),
                   ),
@@ -454,6 +458,8 @@ class _BarcodeLabelScreenState extends State<BarcodeLabelScreen> {
               widthMm: _labelWidthMm,
               heightMm: _labelHeightMm,
               gapMm: _labelGapMm,
+              offsetXMm: _labelOffsetXMm,
+              offsetYMm: _labelOffsetYMm,
               onChanged: (mode, w, h, g) async {
                 await _loadStoreName(syncLive: false);
               },

@@ -18,6 +18,8 @@ class PcBridgeConfig {
   final double barcodeWidthMm;
   final double barcodeHeightMm;
   final double barcodeGapMm;
+  final double barcodeOffsetXMm;
+  final double barcodeOffsetYMm;
   final bool isBillActive;
   final bool isBarcodeActive;
 
@@ -32,6 +34,8 @@ class PcBridgeConfig {
     this.barcodeWidthMm = 50.0,
     this.barcodeHeightMm = 25.0,
     this.barcodeGapMm = 2.0,
+    this.barcodeOffsetXMm = 0.0,
+    this.barcodeOffsetYMm = 0.0,
     required this.isBillActive,
     required this.isBarcodeActive,
   });
@@ -138,6 +142,8 @@ class PcPrintBridgeService {
       barcodeWidthMm: spec.widthMm,
       barcodeHeightMm: spec.heightMm,
       barcodeGapMm: spec.gapMm,
+      barcodeOffsetXMm: dims.offsetXMm,
+      barcodeOffsetYMm: dims.offsetYMm,
       isBillActive: billMode == 'PC' && ip.isNotEmpty,
       isBarcodeActive: barMode == 'PC' && ip.isNotEmpty,
     );
@@ -149,6 +155,8 @@ class PcPrintBridgeService {
     double? widthMm,
     double? heightMm,
     double? gapMm,
+    double? offsetXMm,
+    double? offsetYMm,
   }) async {
     final db = DatabaseHelper.instance;
     if (paperMm != null) {
@@ -161,14 +169,18 @@ class PcPrintBridgeService {
         widthMm: widthMm,
         heightMm: heightMm,
         gapMm: gapMm,
+        offsetXMm: offsetXMm,
+        offsetYMm: offsetYMm,
       );
-    } else if (widthMm != null || heightMm != null || gapMm != null) {
+    } else if (widthMm != null || heightMm != null || gapMm != null || offsetXMm != null || offsetYMm != null) {
       final cur = await getSavedConfig();
       await BluetoothPrinterService.saveBarcodeLabelSize(
         mode: cur.barcodeMode,
         widthMm: widthMm ?? cur.barcodeWidthMm,
         heightMm: heightMm ?? cur.barcodeHeightMm,
         gapMm: gapMm ?? cur.barcodeGapMm,
+        offsetXMm: offsetXMm ?? cur.barcodeOffsetXMm,
+        offsetYMm: offsetYMm ?? cur.barcodeOffsetYMm,
       );
     }
   }
@@ -870,6 +882,8 @@ class PcPrintBridgeService {
       widthMm: spec.widthMm,
       heightMm: spec.heightMm,
       gapMm: spec.gapMm,
+      offsetXMm: cfg.barcodeOffsetXMm,
+      offsetYMm: cfg.barcodeOffsetYMm,
     );
 
     final mrpText = 'MRP:${product.sellingPrice.toStringAsFixed(0)}';
@@ -895,6 +909,8 @@ class PcPrintBridgeService {
         'width_mm': spec.widthMm,
         'height_mm': spec.heightMm,
         'gap_mm': spec.gapMm,
+        'offset_x_mm': cfg.barcodeOffsetXMm,
+        'offset_y_mm': cfg.barcodeOffsetYMm,
       },
     );
   }

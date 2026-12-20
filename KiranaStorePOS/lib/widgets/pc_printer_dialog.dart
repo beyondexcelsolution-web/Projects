@@ -576,6 +576,8 @@ class _PcPrinterSetupSheetState extends State<_PcPrinterSetupSheet> {
                         widthMm: cfg.barcodeWidthMm,
                         heightMm: cfg.barcodeHeightMm,
                         gapMm: cfg.barcodeGapMm,
+                        offsetXMm: cfg.barcodeOffsetXMm,
+                        offsetYMm: cfg.barcodeOffsetYMm,
                         onChanged: (mode, w, h, g) async {
                           await _loadCurrent(syncLive: false);
                         },
