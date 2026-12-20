@@ -32,7 +32,7 @@ class _BarcodeLabelScreenState extends State<BarcodeLabelScreen> {
     _copies = widget.product.stockQuantity > 0 ? widget.product.stockQuantity.toInt() : 1;
   }
 
-  Future<void> _loadStoreName() async {
+  Future<void> _loadStoreName({bool syncLive = true}) async {
     final name = await DatabaseHelper.instance.getSetting('store_name', defaultValue: 'Shri Kirana Store');
     final printer = await BluetoothPrinterService.getSavedBarcodePrinter();
     final mode = await BluetoothPrinterService.getBarcodeMode();
@@ -44,6 +44,15 @@ class _BarcodeLabelScreenState extends State<BarcodeLabelScreen> {
         _barcodeMode = mode;
         _pcConfig = pcConfig;
       });
+    }
+    if (syncLive && pcConfig.isConfigured) {
+      final synced = await PcPrintBridgeService.syncFromSavedIp(timeout: const Duration(milliseconds: 1500));
+      if (synced != null && synced.success && mounted) {
+        final refreshed = await PcPrintBridgeService.getSavedConfig();
+        if (mounted) {
+          setState(() => _pcConfig = refreshed);
+        }
+      }
     }
   }
 

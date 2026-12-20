@@ -70,13 +70,74 @@ class _PcPrinterSetupSheetState extends State<_PcPrinterSetupSheet> {
     }
   }
 
-  Future<void> _loadCurrent() async {
+  Future<void> _loadCurrent({bool syncLive = true}) async {
     final cfg = await PcPrintBridgeService.getSavedConfig();
     if (!mounted) return;
     setState(() {
       _config = cfg;
       if (cfg.ip.isNotEmpty) _ipCtrl.text = cfg.ip;
       _portCtrl.text = '${cfg.port}';
+    });
+    if (syncLive && cfg.isConfigured) {
+      final synced = await PcPrintBridgeService.syncFromSavedIp();
+      if (synced != null && synced.success && mounted) {
+        final refreshed = await PcPrintBridgeService.getSavedConfig();
+        if (!mounted) return;
+        setState(() {
+          _config = refreshed;
+        });
+      }
+    }
+  }
+
+  Future<void> _syncOrRefreshRemote({bool refreshWindowsPrinters = false}) async {
+    if (_isConnecting || _isDiscovering || _isTesting) return;
+    setState(() {
+      _isTesting = true;
+      _statusMsg = refreshWindowsPrinters ? 'PC ke printers refresh ho rahe hain...' : 'PC Bridge se sync ho raha hai...';
+      _statusIsError = false;
+    });
+    final res = refreshWindowsPrinters
+        ? await PcPrintBridgeService.setRemotePrinters(refreshWindowsPrinters: true)
+        : (await PcPrintBridgeService.syncFromSavedIp(timeout: const Duration(seconds: 3))) ??
+            const PcPingResult(
+              success: false,
+              ip: '',
+              port: PcPrintBridgeService.defaultPort,
+              billPrinter: '',
+              barcodePrinter: '',
+              printers: [],
+              message: 'PC Bridge respond nahi kar raha. Check karein ki PC aur Bridge ON hain.',
+            );
+    if (!mounted) return;
+    await _loadCurrent(syncLive: false);
+    if (!mounted) return;
+    setState(() {
+      _isTesting = false;
+      _statusMsg = res.success
+          ? 'Synced -> Bill: ${res.billPrinter} | Barcode: ${res.barcodePrinter}'
+          : res.message;
+      _statusIsError = !res.success;
+    });
+  }
+
+  Future<void> _updateRemotePrinter({String? billPrinter, String? barcodePrinter}) async {
+    setState(() {
+      _isTesting = true;
+      _statusMsg = 'PC Bridge par printer save ho raha hai...';
+      _statusIsError = false;
+    });
+    final res = await PcPrintBridgeService.setRemotePrinters(
+      billPrinter: billPrinter,
+      barcodePrinter: barcodePrinter,
+    );
+    if (!mounted) return;
+    await _loadCurrent(syncLive: false);
+    if (!mounted) return;
+    setState(() {
+      _isTesting = false;
+      _statusMsg = res.message;
+      _statusIsError = !res.success;
     });
   }
 
@@ -102,7 +163,7 @@ class _PcPrinterSetupSheetState extends State<_PcPrinterSetupSheet> {
       overridePort: overridePort,
     );
     if (!mounted) return;
-    await _loadCurrent();
+    await _loadCurrent(syncLive: false);
     if (!mounted) return;
 
     setState(() {
@@ -125,7 +186,7 @@ class _PcPrinterSetupSheetState extends State<_PcPrinterSetupSheet> {
 
     final res = await PcPrintBridgeService.discoverBridgeOnLan(port: port);
     if (!mounted) return;
-    await _loadCurrent();
+    await _loadCurrent(syncLive: false);
     if (!mounted) return;
 
     setState(() {
@@ -141,9 +202,12 @@ class _PcPrinterSetupSheetState extends State<_PcPrinterSetupSheet> {
       _isTesting = true;
       _statusMsg = null;
     });
+    await PcPrintBridgeService.syncFromSavedIp(timeout: const Duration(milliseconds: 1200));
     final res = isBarcode
         ? await PcPrintBridgeService.testPrintBarcodeOnPc()
         : await PcPrintBridgeService.testPrintBillOnPc();
+    if (!mounted) return;
+    await _loadCurrent(syncLive: false);
     if (!mounted) return;
     setState(() {
       _isTesting = false;
@@ -381,19 +445,103 @@ class _PcPrinterSetupSheetState extends State<_PcPrinterSetupSheet> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(
-                        'Connected PC: ${cfg.ip}:${cfg.port}',
-                        style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12.5, color: Colors.teal.shade900),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              'Connected PC: ${cfg.ip}:${cfg.port}',
+                              style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12.5, color: Colors.teal.shade900),
+                            ),
+                          ),
+                          InkWell(
+                            onTap: _isTesting ? null : () => _syncOrRefreshRemote(refreshWindowsPrinters: true),
+                            borderRadius: BorderRadius.circular(8),
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Icon(Icons.sync, size: 14, color: Colors.teal.shade800),
+                                  const SizedBox(width: 3),
+                                  Text(
+                                    'Sync PC',
+                                    style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: Colors.teal.shade800),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ],
                       ),
-                      const SizedBox(height: 4),
-                      Text(
-                        'Bill Printer: ${cfg.billPrinter.isNotEmpty ? cfg.billPrinter : "PC Default"}',
-                        style: const TextStyle(fontSize: 11.5),
-                      ),
-                      Text(
-                        'Barcode Printer: ${cfg.barcodePrinter.isNotEmpty ? cfg.barcodePrinter : "PC Default"}',
-                        style: const TextStyle(fontSize: 11.5),
-                      ),
+                      const SizedBox(height: 6),
+                      if (cfg.printers.isNotEmpty) ...[
+                        DropdownButtonFormField<String>(
+                          value: cfg.billPrinter.isNotEmpty
+                              ? cfg.billPrinter
+                              : cfg.printers.first,
+                          isExpanded: true,
+                          decoration: const InputDecoration(
+                            labelText: 'Bill Printer (Thermal)',
+                            isDense: true,
+                            contentPadding: EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                            border: OutlineInputBorder(),
+                          ),
+                          items: {
+                            if (cfg.billPrinter.isNotEmpty) cfg.billPrinter,
+                            ...cfg.printers,
+                          }
+                              .map((p) => DropdownMenuItem<String>(
+                                    value: p,
+                                    child: Text(p, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12)),
+                                  ))
+                              .toList(),
+                          onChanged: _isTesting
+                              ? null
+                              : (val) {
+                                  if (val != null && val.isNotEmpty) {
+                                    _updateRemotePrinter(billPrinter: val);
+                                  }
+                                },
+                        ),
+                        const SizedBox(height: 8),
+                        DropdownButtonFormField<String>(
+                          value: cfg.barcodePrinter.isNotEmpty
+                              ? cfg.barcodePrinter
+                              : cfg.printers.first,
+                          isExpanded: true,
+                          decoration: const InputDecoration(
+                            labelText: 'Barcode Sticker Printer',
+                            isDense: true,
+                            contentPadding: EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                            border: OutlineInputBorder(),
+                          ),
+                          items: {
+                            if (cfg.barcodePrinter.isNotEmpty) cfg.barcodePrinter,
+                            ...cfg.printers,
+                          }
+                              .map((p) => DropdownMenuItem<String>(
+                                    value: p,
+                                    child: Text(p, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12)),
+                                  ))
+                              .toList(),
+                          onChanged: _isTesting
+                              ? null
+                              : (val) {
+                                  if (val != null && val.isNotEmpty) {
+                                    _updateRemotePrinter(barcodePrinter: val);
+                                  }
+                                },
+                        ),
+                      ] else ...[
+                        Text(
+                          'Bill Printer: ${cfg.billPrinter.isNotEmpty ? cfg.billPrinter : "PC Default"}',
+                          style: const TextStyle(fontSize: 11.5),
+                        ),
+                        Text(
+                          'Barcode Printer: ${cfg.barcodePrinter.isNotEmpty ? cfg.barcodePrinter : "PC Default"}',
+                          style: const TextStyle(fontSize: 11.5),
+                        ),
+                      ],
                       const SizedBox(height: 8),
                       Row(
                         children: [
@@ -405,7 +553,7 @@ class _PcPrinterSetupSheetState extends State<_PcPrinterSetupSheet> {
                             onSelected: (s) async {
                               if (!s) return;
                               await PcPrintBridgeService.saveFormatPrefs(paperMm: '58');
-                              await _loadCurrent();
+                              await _loadCurrent(syncLive: false);
                             },
                           ),
                           const SizedBox(width: 6),
@@ -415,7 +563,7 @@ class _PcPrinterSetupSheetState extends State<_PcPrinterSetupSheet> {
                             onSelected: (s) async {
                               if (!s) return;
                               await PcPrintBridgeService.saveFormatPrefs(paperMm: '80');
-                              await _loadCurrent();
+                              await _loadCurrent(syncLive: false);
                             },
                           ),
                         ],
@@ -432,7 +580,7 @@ class _PcPrinterSetupSheetState extends State<_PcPrinterSetupSheet> {
                             onSelected: (s) async {
                               if (!s) return;
                               await PcPrintBridgeService.saveFormatPrefs(barcodeMode: 'TSPL_50X30');
-                              await _loadCurrent();
+                              await _loadCurrent(syncLive: false);
                             },
                           ),
                           ChoiceChip(
@@ -441,7 +589,7 @@ class _PcPrinterSetupSheetState extends State<_PcPrinterSetupSheet> {
                             onSelected: (s) async {
                               if (!s) return;
                               await PcPrintBridgeService.saveFormatPrefs(barcodeMode: 'TSPL_40X25');
-                              await _loadCurrent();
+                              await _loadCurrent(syncLive: false);
                             },
                           ),
                           ChoiceChip(
@@ -450,7 +598,7 @@ class _PcPrinterSetupSheetState extends State<_PcPrinterSetupSheet> {
                             onSelected: (s) async {
                               if (!s) return;
                               await PcPrintBridgeService.saveFormatPrefs(barcodeMode: 'ESCPOS_58');
-                              await _loadCurrent();
+                              await _loadCurrent(syncLive: false);
                             },
                           ),
                         ],

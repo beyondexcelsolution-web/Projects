@@ -12,6 +12,7 @@ class PcBridgeConfig {
   final int port;
   final String billPrinter;
   final String barcodePrinter;
+  final List<String> printers;
   final String paperMm;
   final String barcodeMode;
   final bool isBillActive;
@@ -22,6 +23,7 @@ class PcBridgeConfig {
     required this.port,
     required this.billPrinter,
     required this.barcodePrinter,
+    this.printers = const <String>[],
     required this.paperMm,
     required this.barcodeMode,
     required this.isBillActive,
@@ -62,6 +64,7 @@ class PcPrintBridgeService {
   static const String keyPcPort = 'pc_bridge_port';
   static const String keyPcBillPrinter = 'pc_bridge_bill_printer';
   static const String keyPcBarcodePrinter = 'pc_bridge_barcode_printer';
+  static const String keyPcPrinters = 'pc_bridge_printers';
   static const String keyPcBillPaperMm = 'pc_bridge_bill_paper_mm';
   static const String keyPcBarcodeMode = 'pc_bridge_barcode_mode';
 
@@ -87,16 +90,28 @@ class PcPrintBridgeService {
     final portStr = (await db.getSetting(keyPcPort, defaultValue: '$defaultPort')).trim();
     final billPrinter = (await db.getSetting(keyPcBillPrinter)).trim();
     final barcodePrinter = (await db.getSetting(keyPcBarcodePrinter)).trim();
+    final printersRaw = (await db.getSetting(keyPcPrinters)).trim();
     final paperMm = (await db.getSetting(keyPcBillPaperMm, defaultValue: '58')).trim();
     final barcodeMode = (await db.getSetting(keyPcBarcodeMode, defaultValue: 'TSPL_50X30')).trim();
     final billMode = await getBillPrintMode();
     final barMode = await getBarcodePrintMode();
+
+    List<String> printers = const <String>[];
+    if (printersRaw.isNotEmpty) {
+      try {
+        final decoded = jsonDecode(printersRaw);
+        if (decoded is List) {
+          printers = decoded.map((e) => e.toString().trim()).where((e) => e.isNotEmpty).toList();
+        }
+      } catch (_) {}
+    }
 
     return PcBridgeConfig(
       ip: ip,
       port: int.tryParse(portStr) ?? defaultPort,
       billPrinter: billPrinter,
       barcodePrinter: barcodePrinter,
+      printers: printers,
       paperMm: paperMm == '80' ? '80' : '58',
       barcodeMode: (barcodeMode == 'TSPL_40X25' || barcodeMode == 'ESCPOS_58') ? barcodeMode : 'TSPL_50X30',
       isBillActive: billMode == 'PC' && ip.isNotEmpty,
@@ -119,6 +134,7 @@ class PcPrintBridgeService {
     await db.setSetting(keyPcIp, '');
     await db.setSetting(keyPcBillPrinter, '');
     await db.setSetting(keyPcBarcodePrinter, '');
+    await db.setSetting(keyPcPrinters, '');
     await db.setSetting(keyBillPrintMode, 'BLUETOOTH');
     await db.setSetting(keyBarcodePrintMode, 'BLUETOOTH');
   }
@@ -268,6 +284,7 @@ class PcPrintBridgeService {
     await db.setSetting(keyPcPort, '${hit.port}');
     await db.setSetting(keyPcBillPrinter, hit.billPrinter);
     await db.setSetting(keyPcBarcodePrinter, hit.barcodePrinter);
+    await db.setSetting(keyPcPrinters, jsonEncode(hit.printers));
     if (!preserveModes) {
       if (activateBill) {
         await db.setSetting(keyBillPrintMode, 'PC');
@@ -285,6 +302,117 @@ class PcPrintBridgeService {
       printers: hit.printers,
       message: 'Computer (${hit.ip}:${hit.port}) successfully connected!',
     );
+  }
+
+  /// Silently syncs live Bill/Barcode printer choices & list from already connected PC Bridge.
+  static Future<PcPingResult?> syncFromSavedIp({Duration timeout = const Duration(seconds: 2)}) async {
+    final cfg = await getSavedConfig();
+    if (!cfg.isConfigured) return null;
+
+    final savedAll = (await DatabaseHelper.instance.getSetting(keyPcAllIps))
+        .split(',')
+        .map((e) => e.trim())
+        .where((e) => e.isNotEmpty)
+        .toList();
+    final candidates = <String>{cfg.ip, ...savedAll}.toList();
+
+    for (final ip in candidates) {
+      final hit = await _probeSingleHost(ip, cfg.port, timeout: timeout);
+      if (hit.ok) {
+        return await _saveProbeSuccess(
+          hit,
+          activateBill: false,
+          activateBarcode: false,
+          preserveModes: true,
+        );
+      }
+    }
+    return null;
+  }
+
+  /// Updates Bill / Barcode printer selection on PC Bridge directly from mobile and syncs local config.
+  static Future<PcPingResult> setRemotePrinters({
+    String? billPrinter,
+    String? barcodePrinter,
+    bool refreshWindowsPrinters = false,
+  }) async {
+    final cfg = await getSavedConfig();
+    if (!cfg.isConfigured) {
+      return const PcPingResult(
+        success: false,
+        ip: '',
+        port: defaultPort,
+        billPrinter: '',
+        barcodePrinter: '',
+        printers: [],
+        message: 'Pehle PC connect karein.',
+      );
+    }
+
+    HttpClient? client;
+    try {
+      client = HttpClient()..connectionTimeout = const Duration(seconds: 3);
+      final path = refreshWindowsPrinters ? '/refresh-printers' : '/set-printers';
+      final uri = Uri.parse('http://${cfg.ip}:${cfg.port}$path');
+      final req = await client.postUrl(uri).timeout(const Duration(seconds: 3));
+      req.headers.contentType = ContentType.json;
+      final payload = <String, dynamic>{};
+      if (billPrinter != null) payload['billPrinter'] = billPrinter;
+      if (barcodePrinter != null) payload['barcodePrinter'] = barcodePrinter;
+      final bodyBytes = utf8.encode(jsonEncode(payload));
+      req.contentLength = bodyBytes.length;
+      req.add(bodyBytes);
+
+      final resp = await req.close().timeout(const Duration(seconds: 4));
+      final body = await resp.transform(utf8.decoder).join();
+      final decoded = jsonDecode(body);
+      if (resp.statusCode == HttpStatus.ok && decoded is Map<String, dynamic> && decoded['ok'] == true) {
+        final printers = (decoded['printers'] is List)
+            ? (decoded['printers'] as List).map((e) => e.toString()).toList()
+            : cfg.printers;
+        final billP = (decoded['billPrinter']?.toString() ?? cfg.billPrinter).trim();
+        final barP = (decoded['barcodePrinter']?.toString() ?? cfg.barcodePrinter).trim();
+        final db = DatabaseHelper.instance;
+        await db.setSetting(keyPcBillPrinter, billP);
+        await db.setSetting(keyPcBarcodePrinter, barP);
+        await db.setSetting(keyPcPrinters, jsonEncode(printers));
+        if (billPrinter != null) await setBillPrintMode('PC');
+        if (barcodePrinter != null) await setBarcodePrintMode('PC');
+        return PcPingResult(
+          success: true,
+          ip: cfg.ip,
+          port: cfg.port,
+          billPrinter: billP,
+          barcodePrinter: barP,
+          printers: printers,
+          message: refreshWindowsPrinters
+              ? 'PC ke printers refresh ho gaye!'
+              : 'Printer selection PC Bridge par save ho gaya!',
+        );
+      }
+      return PcPingResult(
+        success: false,
+        ip: cfg.ip,
+        port: cfg.port,
+        billPrinter: cfg.billPrinter,
+        barcodePrinter: cfg.barcodePrinter,
+        printers: cfg.printers,
+        message: (decoded is Map<String, dynamic> ? decoded['error']?.toString() : null) ??
+            'PC printer update failed (HTTP ${resp.statusCode}).',
+      );
+    } catch (_) {
+      return PcPingResult(
+        success: false,
+        ip: cfg.ip,
+        port: cfg.port,
+        billPrinter: cfg.billPrinter,
+        barcodePrinter: cfg.barcodePrinter,
+        printers: cfg.printers,
+        message: 'PC (${cfg.ip}:${cfg.port}) se connect nahi ho paya. Naya KiranaPrintBridge.exe chalu karein.',
+      );
+    } finally {
+      client?.close(force: true);
+    }
   }
 
   /// Connects to KiranaPrintBridge running on Shop Computer (tries multiple IPs if QR contains multiple).
@@ -514,6 +642,17 @@ class PcPrintBridgeService {
       final resp = await req.close().timeout(const Duration(seconds: 12));
       final body = await resp.transform(utf8.decoder).join();
       final decoded = jsonDecode(body);
+
+      if (decoded is Map<String, dynamic>) {
+        final remoteBill = (decoded['billPrinter']?.toString() ?? '').trim();
+        final remoteBar = (decoded['barcodePrinter']?.toString() ?? '').trim();
+        if (remoteBill.isNotEmpty) {
+          await DatabaseHelper.instance.setSetting(keyPcBillPrinter, remoteBill);
+        }
+        if (remoteBar.isNotEmpty) {
+          await DatabaseHelper.instance.setSetting(keyPcBarcodePrinter, remoteBar);
+        }
+      }
 
       if (resp.statusCode == HttpStatus.ok && decoded is Map<String, dynamic> && decoded['ok'] == true) {
         final msg = decoded['message']?.toString() ?? 'Printed on Computer Printer!';

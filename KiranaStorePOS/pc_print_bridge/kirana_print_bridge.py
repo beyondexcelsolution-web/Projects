@@ -8,6 +8,7 @@ import socket
 import subprocess
 import sys
 import threading
+import time
 import tkinter as tk
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from tkinter import messagebox, ttk
@@ -68,6 +69,98 @@ def save_config(cfg: dict) -> None:
             json.dump(cfg, f, indent=2)
     except Exception:
         pass
+
+
+def stop_previous_bridge_instances() -> int:
+    """Terminates older tray/autostart KiranaPrintBridge instances so only one owns ports 9191/9192."""
+    killed = 0
+    if getattr(sys, "frozen", False):
+        try:
+            res = subprocess.run(
+                [
+                    "taskkill",
+                    "/F",
+                    "/FI",
+                    f"PID ne {os.getpid()}",
+                    "/IM",
+                    "KiranaPrintBridge.exe",
+                ],
+                capture_output=True,
+                text=True,
+                creationflags=0x08000000,
+                timeout=4,
+            )
+            out = (res.stdout or "") + (res.stderr or "")
+            if "SUCCESS" in out.upper():
+                killed = 1
+                time.sleep(0.4)
+        except Exception:
+            pass
+    return killed
+
+
+class ExclusiveThreadingHTTPServer(ThreadingHTTPServer):
+    """Prevents two bridge processes from silently double-binding port 9191 on Windows."""
+
+    allow_reuse_address = False
+    daemon_threads = True
+
+    def server_bind(self):
+        exclusive_opt = getattr(socket, "SO_EXCLUSIVEADDRUSE", -5)
+        try:
+            self.socket.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 0)
+        except Exception:
+            pass
+        try:
+            self.socket.setsockopt(socket.SOL_SOCKET, exclusive_opt, 1)
+        except Exception:
+            pass
+        super().server_bind()
+
+
+_VIRTUAL_PRINTER_KW = (
+    "microsoft print to pdf",
+    "microsoft xps",
+    "onenote",
+    "fax",
+    "anydesk",
+    "adobe pdf",
+    "foxit",
+    "nitro",
+    "cute",
+)
+_BARCODE_PRINTER_KW = (
+    "tsc",
+    "te244",
+    "te210",
+    "ttp-",
+    "barcode",
+    "label",
+    "sticker",
+    "zebra",
+    "godex",
+    "sato",
+    "tvs lp",
+    "xprinter",
+    "sn-bc",
+    "snbc",
+    "rongta rp",
+    "bp-",
+)
+
+
+def smart_pick_barcode_printer(printers: list[str], bill_printer: str = "") -> str:
+    if not printers:
+        return ""
+    for p in printers:
+        pl = p.lower()
+        if any(k in pl for k in _BARCODE_PRINTER_KW):
+            return p
+    non_virtual = [p for p in printers if not any(v in p.lower() for v in _VIRTUAL_PRINTER_KW)]
+    for p in non_virtual:
+        if p != bill_printer:
+            return p
+    return non_virtual[0] if non_virtual else printers[0]
 
 
 def get_windows_printers() -> list:
@@ -640,9 +733,10 @@ def add_firewall_rule(port: int) -> tuple[bool, str]:
 
 
 class BridgeState:
-    def __init__(self, config: dict, log_callback):
+    def __init__(self, config: dict, log_callback, sync_ui_callback=None):
         self.config = config
         self.log_callback = log_callback
+        self.sync_ui_callback = sync_ui_callback
         self.lock = threading.Lock()
 
 
@@ -650,6 +744,30 @@ def make_handler(state: BridgeState):
     class PrintBridgeHandler(BaseHTTPRequestHandler):
         def log_message(self, format, *args):
             return  # Suppress stdout HTTP spam in noconsole mode
+
+        def _status_payload(self, refresh_printers: bool = False) -> dict:
+            with state.lock:
+                bill_p = state.config.get("bill_printer", "")
+                bar_p = state.config.get("barcode_printer", "")
+                bill_mode = state.config.get("bill_mode", "AUTO")
+                bar_mode = state.config.get("barcode_mode", "AUTO")
+                port = int(state.config.get("port", DEFAULT_PORT))
+            printers = get_windows_printers()
+            if refresh_printers and state.sync_ui_callback:
+                state.sync_ui_callback(printers=printers)
+            return {
+                "ok": True,
+                "app": APP_NAME,
+                "ip": get_local_ip(),
+                "ips": get_all_local_ips(),
+                "hostname": socket.gethostname(),
+                "port": port,
+                "billPrinter": bill_p,
+                "barcodePrinter": bar_p,
+                "billMode": bill_mode,
+                "barcodeMode": bar_mode,
+                "printers": printers,
+            }
 
         def _send_json(self, code: int, payload: dict):
             body = json.dumps(payload).encode("utf-8")
@@ -669,24 +787,9 @@ def make_handler(state: BridgeState):
 
         def do_GET(self):
             if self.path == "/ping" or self.path == "/":
-                with state.lock:
-                    bill_p = state.config.get("bill_printer", "")
-                    bar_p = state.config.get("barcode_printer", "")
-                    port = int(state.config.get("port", DEFAULT_PORT))
-                self._send_json(
-                    200,
-                    {
-                        "ok": True,
-                        "app": APP_NAME,
-                        "ip": get_local_ip(),
-                        "ips": get_all_local_ips(),
-                        "hostname": socket.gethostname(),
-                        "port": port,
-                        "billPrinter": bill_p,
-                        "barcodePrinter": bar_p,
-                        "printers": get_windows_printers(),
-                    },
-                )
+                self._send_json(200, self._status_payload())
+            elif self.path == "/refresh-printers":
+                self._send_json(200, self._status_payload(refresh_printers=True))
             else:
                 self._send_json(404, {"ok": False, "error": "Not found"})
 
@@ -719,6 +822,34 @@ def make_handler(state: BridgeState):
             return b""
 
         def do_POST(self):
+            if self.path == "/refresh-printers":
+                self._send_json(200, self._status_payload(refresh_printers=True))
+                return
+
+            if self.path == "/set-printers":
+                try:
+                    raw_body = self._read_body_bytes()
+                    data = json.loads(raw_body.decode("utf-8")) if raw_body else {}
+                    with state.lock:
+                        if isinstance(data.get("billPrinter"), str) and data["billPrinter"].strip():
+                            state.config["bill_printer"] = data["billPrinter"].strip()
+                        if isinstance(data.get("barcodePrinter"), str) and data["barcodePrinter"].strip():
+                            state.config["barcode_printer"] = data["barcodePrinter"].strip()
+                        if data.get("billMode") in ("AUTO", "RAW", "GDI"):
+                            state.config["bill_mode"] = data["billMode"]
+                        if data.get("barcodeMode") in ("AUTO", "RAW", "GDI"):
+                            state.config["barcode_mode"] = data["barcodeMode"]
+                        save_config(state.config)
+                        bill_p = state.config.get("bill_printer", "")
+                        bar_p = state.config.get("barcode_printer", "")
+                    if state.sync_ui_callback:
+                        state.sync_ui_callback()
+                    state.log_callback(f"Mobile synced Printers -> Bill: '{bill_p}' | Barcode: '{bar_p}'")
+                    self._send_json(200, self._status_payload())
+                except Exception as e:
+                    self._send_json(400, {"ok": False, "error": str(e)})
+                return
+
             if self.path != "/print-raw":
                 self._send_json(404, {"ok": False, "error": "Unknown endpoint"})
                 return
@@ -747,7 +878,7 @@ def make_handler(state: BridgeState):
                     # Fallback to Windows default printer if none explicitly picked
                     printers = get_windows_printers()
                     if printers:
-                        printer_name = printers[0]
+                        printer_name = smart_pick_barcode_printer(printers) if role == "barcode" else printers[0]
 
                 used_mode, actual_printer, switch_note = dispatch_print_job(
                     printer_name,
@@ -757,6 +888,9 @@ def make_handler(state: BridgeState):
                     role=role,
                     label_info=label_info,
                 )
+                with state.lock:
+                    bill_p = state.config.get("bill_printer", "")
+                    bar_p = state.config.get("barcode_printer", "")
                 label = "Barcode" if role == "barcode" else "Bill"
                 note_txt = f" [{switch_note}]" if switch_note else ""
                 state.log_callback(f"OK [{label}] -> {actual_printer} ({used_mode}, {len(raw_bytes)} bytes){note_txt}")
@@ -765,6 +899,8 @@ def make_handler(state: BridgeState):
                     {
                         "ok": True,
                         "printer": actual_printer,
+                        "billPrinter": bill_p,
+                        "barcodePrinter": bar_p,
                         "mode": used_mode,
                         "message": f"{label} printed on PC printer: {actual_printer} ({used_mode})",
                     },
@@ -772,7 +908,18 @@ def make_handler(state: BridgeState):
             except Exception as e:
                 err_msg = str(e)
                 state.log_callback(f"ERROR: {err_msg}")
-                self._send_json(500, {"ok": False, "error": err_msg})
+                with state.lock:
+                    bill_p = state.config.get("bill_printer", "")
+                    bar_p = state.config.get("barcode_printer", "")
+                self._send_json(
+                    500,
+                    {
+                        "ok": False,
+                        "error": err_msg,
+                        "billPrinter": bill_p,
+                        "barcodePrinter": bar_p,
+                    },
+                )
 
     return PrintBridgeHandler
 
@@ -797,17 +944,18 @@ class KiranaBridgeApp:
             pass
 
         self.config = load_config()
-        self.state = BridgeState(self.config, self.append_log_threadsafe)
+        self.state = BridgeState(self.config, self.append_log_threadsafe, self.sync_ui_threadsafe)
         self.server: ThreadingHTTPServer | None = None
         self.tray_icon = None
         self.qr_photo = None
         self._last_ip_sig = ""
 
         self.printers = get_windows_printers()
-        if not self.config.get("bill_printer") and self.printers:
-            self.config["bill_printer"] = self.printers[0]
-        if not self.config.get("barcode_printer") and self.printers:
-            self.config["barcode_printer"] = self.printers[0]
+        if (not self.config.get("bill_printer") or self.config.get("bill_printer") not in self.printers) and self.printers:
+            non_virt = [p for p in self.printers if not any(v in p.lower() for v in _VIRTUAL_PRINTER_KW)]
+            self.config["bill_printer"] = non_virt[0] if non_virt else self.printers[0]
+        if (not self.config.get("barcode_printer") or self.config.get("barcode_printer") not in self.printers) and self.printers:
+            self.config["barcode_printer"] = smart_pick_barcode_printer(self.printers, self.config.get("bill_printer", ""))
         save_config(self.config)
 
         self._build_ui()
@@ -1079,6 +1227,20 @@ class KiranaBridgeApp:
             f"Saved Printers -> Bill: '{self.config['bill_printer']}' | Barcode: '{self.config['barcode_printer']}'"
         )
 
+    def sync_ui_threadsafe(self, printers=None):
+        self.root.after(0, lambda: self._apply_synced_state(printers))
+
+    def _apply_synced_state(self, printers=None):
+        if printers is not None:
+            self.printers = printers
+            self.bill_combo["values"] = self.printers
+            self.bar_combo["values"] = self.printers
+        with self.state.lock:
+            self.bill_var.set(self.config.get("bill_printer", ""))
+            self.bar_var.set(self.config.get("barcode_printer", ""))
+            self.bill_mode_var.set(self.config.get("bill_mode", "AUTO"))
+            self.bar_mode_var.set(self.config.get("barcode_mode", "AUTO"))
+
     def _refresh_printers(self):
         self.printers = get_windows_printers()
         self.bill_combo["values"] = self.printers
@@ -1125,19 +1287,27 @@ class KiranaBridgeApp:
         def _worker():
             try:
                 sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-                sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+                try:
+                    sock.setsockopt(socket.SOL_SOCKET, getattr(socket, "SO_EXCLUSIVEADDRUSE", -5), 1)
+                except Exception:
+                    pass
                 sock.setsockopt(socket.SOL_SOCKET, socket.SO_BROADCAST, 1)
                 sock.bind(("0.0.0.0", DISCOVERY_PORT))
                 while True:
                     try:
                         data, addr = sock.recvfrom(1024)
                         if b"KIRANA_DISCOVER" in (data or b""):
+                            with self.state.lock:
+                                bill_p = self.config.get("bill_printer", "")
+                                bar_p = self.config.get("barcode_printer", "")
                             reply = json.dumps({
                                 "ok": True,
                                 "app": APP_NAME,
                                 "ip": get_local_ip(),
                                 "ips": get_all_local_ips(),
                                 "port": http_port,
+                                "billPrinter": bill_p,
+                                "barcodePrinter": bar_p,
                             }).encode("utf-8")
                             sock.sendto(reply, addr)
                     except Exception:
@@ -1152,7 +1322,7 @@ class KiranaBridgeApp:
         self._start_udp_discovery_responder(port)
         try:
             handler_cls = make_handler(self.state)
-            self.server = ThreadingHTTPServer(("0.0.0.0", port), handler_cls)
+            self.server = ExclusiveThreadingHTTPServer(("0.0.0.0", port), handler_cls)
             threading.Thread(target=self.server.serve_forever, daemon=True).start()
             self.status_badge.configure(text=f"ONLINE • PORT {port}", bg="#C8E6C9", fg="#1B5E20")
             self._append_log(f"Print Bridge started on port {port} (Auto-Discovery UDP {DISCOVERY_PORT}). Ready for Mobile POS!")
@@ -1347,6 +1517,7 @@ class KiranaBridgeApp:
 
 
 if __name__ == "__main__":
+    stop_previous_bridge_instances()
     root = tk.Tk()
     app = KiranaBridgeApp(root)
     root.mainloop()

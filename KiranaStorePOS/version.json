@@ -1,14 +1,14 @@
 {
   "app_name": "Kirana Store POS",
-  "version": "1.4.8",
-  "version_code": 15,
-  "release_date": "18-Dec-2026",
+  "version": "1.4.9",
+  "version_code": 16,
+  "release_date": "20-Dec-2026",
   "changes": [
-    "All-Mobile Install & Startup Crash Fix: Updated AndroidX Core to 1.13.1 & disabled R8 class stripping so app opens cleanly across Android 5 to Android 15 phones without closing on startup.",
-    "Smaller Universal APK (32.48 MB): Clean 32-bit (armeabi-v7a) + 64-bit (arm64-v8a) build removes unused bloat for smoother installs on budget and low-storage phones.",
-    "Barcode Printer Bridge Fix (TSC TE244 & USB Printers): Added real Code-128 GDI barcode sticker rendering fallback, empty/long barcode TSPL safety, and direct PC / TSPL format chips on the Barcode Label screen."
+    "PC Bridge Dual-Instance Fix: Prevents hidden/autostart background Bridge instances from holding port 9191/9192 and replaces older instances cleanly on startup.",
+    "Two-Way Live Printer Sync & Mobile Dropdowns: Connected PC card now auto-syncs live Bill & Barcode printers from PC Bridge and lets you pick TSC TE244 / thermal printers directly from mobile.",
+    "Smart Barcode Printer Auto-Detection: Automatically detects barcode label printers (TSC TE244, Zebra, Godex, etc.) instead of defaulting both roles to the receipt printer."
   ],
   "download_url": "https://raw.githubusercontent.com/beyondexcelsolution-web/Projects/main/KiranaStorePOS/installer_output/KiranaStore_Demo.apk",
-  "filesize_bytes": 34056490,
-  "filesize_mb": "32.48"
+  "filesize_bytes": 34071940,
+  "filesize_mb": "32.49"
 }
