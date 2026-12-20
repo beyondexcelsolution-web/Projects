@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../services/bluetooth_printer_service.dart';
 import '../services/pc_print_bridge_service.dart';
+import 'barcode_size_selector.dart';
 
 enum PrinterTargetRole { bill, barcode }
 
@@ -39,7 +40,10 @@ class _BluetoothPrinterPickerSheetState extends State<_BluetoothPrinterPickerShe
 
   // Format preferences
   String _billPaperMm = '58';
-  String _barcodeMode = 'TSPL_50X30';
+  String _barcodeMode = 'TSPL_50X25';
+  double _labelWidthMm = 50.0;
+  double _labelHeightMm = 25.0;
+  double _labelGapMm = 2.0;
 
   @override
   void initState() {
@@ -62,6 +66,16 @@ class _BluetoothPrinterPickerSheetState extends State<_BluetoothPrinterPickerShe
         final saved = await BluetoothPrinterService.getSavedBarcodePrinter();
         _savedAddress = saved?.address;
         _barcodeMode = await BluetoothPrinterService.getBarcodeMode();
+        final dims = await BluetoothPrinterService.getBarcodeDimensions();
+        final spec = BluetoothPrinterService.parseLabelDimensions(
+          mode: _barcodeMode,
+          widthMm: dims.widthMm,
+          heightMm: dims.heightMm,
+          gapMm: dims.gapMm,
+        );
+        _labelWidthMm = spec.widthMm;
+        _labelHeightMm = spec.heightMm;
+        _labelGapMm = spec.gapMm;
       }
 
       final devices = await BluetoothPrinterService.getPairedDevices();
@@ -217,40 +231,21 @@ class _BluetoothPrinterPickerSheetState extends State<_BluetoothPrinterPickerShe
                   ],
                 )
               else
-                Wrap(
-                  spacing: 6,
-                  runSpacing: 4,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  children: [
-                    const Text('Sticker Type:', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
-                    ChoiceChip(
-                      label: const Text('50x30mm TSPL', style: TextStyle(fontSize: 11)),
-                      selected: _barcodeMode == 'TSPL_50X30',
-                      onSelected: (sel) async {
-                        if (!sel) return;
-                        setState(() => _barcodeMode = 'TSPL_50X30');
-                        await _saveFormatOnly();
-                      },
-                    ),
-                    ChoiceChip(
-                      label: const Text('40x25mm TSPL', style: TextStyle(fontSize: 11)),
-                      selected: _barcodeMode == 'TSPL_40X25',
-                      onSelected: (sel) async {
-                        if (!sel) return;
-                        setState(() => _barcodeMode = 'TSPL_40X25');
-                        await _saveFormatOnly();
-                      },
-                    ),
-                    ChoiceChip(
-                      label: const Text('58mm Thermal', style: TextStyle(fontSize: 11)),
-                      selected: _barcodeMode == 'ESCPOS_58',
-                      onSelected: (sel) async {
-                        if (!sel) return;
-                        setState(() => _barcodeMode = 'ESCPOS_58');
-                        await _saveFormatOnly();
-                      },
-                    ),
-                  ],
+                BarcodeSizeSelector(
+                  compact: true,
+                  selectedMode: _barcodeMode,
+                  widthMm: _labelWidthMm,
+                  heightMm: _labelHeightMm,
+                  gapMm: _labelGapMm,
+                  onChanged: (mode, w, h, g) async {
+                    setState(() {
+                      _barcodeMode = mode;
+                      _labelWidthMm = w;
+                      _labelHeightMm = h;
+                      _labelGapMm = g;
+                    });
+                    await _saveFormatOnly();
+                  },
                 ),
 
               const SizedBox(height: 10),

@@ -50,6 +50,9 @@ def load_config() -> dict:
         "barcode_printer": "",
         "bill_mode": "AUTO",      # AUTO (RAW then GDI) | RAW | GDI
         "barcode_mode": "AUTO",   # AUTO (RAW then GDI) | RAW | GDI
+        "label_width_mm": 50.0,
+        "label_height_mm": 25.0,
+        "label_gap_mm": 2.0,
     }
     if os.path.exists(path):
         try:
@@ -340,12 +343,111 @@ def _load_gdi_font(size: int, bold: bool = False):
     return ImageFont.load_default()
 
 
-def render_barcode_label_image(label_info: dict, width_px: int = 400, height_px: int = 240) -> Image.Image:
-    """Renders a crisp monochrome/RGB barcode sticker (Store + Item + Code128 + MRP/SKS)."""
-    w = max(280, int(width_px))
-    h = max(160, int(height_px))
+def _safe_float(val, default: float, lo: float, hi: float) -> float:
+    try:
+        v = float(val)
+        return max(lo, min(hi, v))
+    except Exception:
+        return default
+
+
+def _fmt_mm(v: float) -> str:
+    return str(int(round(v))) if abs(v - round(v)) < 0.05 else f"{v:.1f}"
+
+
+def build_tspl_for_label(label_info: dict) -> bytes:
+    """Builds exact 203-DPI responsive TSPL commands for any sticker width_mm x height_mm."""
+    w_mm = _safe_float(label_info.get("width_mm"), 50.0, 20.0, 120.0)
+    h_mm = _safe_float(label_info.get("height_mm"), 25.0, 12.0, 120.0)
+    g_mm = _safe_float(label_info.get("gap_mm"), 2.0, 0.0, 10.0)
+    copies = max(1, min(200, int(label_info.get("copies") or 1)))
+
+    store = (label_info.get("store") or "KIRANA STORE").strip().upper().replace('"', "'")
+    name = (label_info.get("name") or "Product").strip().replace('"', "'")
+    barcode_val = (label_info.get("barcode") or "000000").strip().replace('"', "'") or "000000"
+    mrp_text = (label_info.get("mrp_text") or "").strip().replace('"', "'")
+    sks_text = (label_info.get("sks_text") or "").strip().replace('"', "'")
+    full_price = f"{mrp_text}  {sks_text}".strip()
+
+    dots_w = int(round(w_mm * 8.0))
+    dots_h = int(round(h_mm * 8.0))
+    pad_x = max(10, min(24, int(round(dots_w * 0.035))))
+    avail_w = max(80, dots_w - pad_x * 2)
+    pad_top = max(4, min(14, int(round(dots_h * 0.03))))
+    pad_bot = max(6, min(16, int(round(dots_h * 0.04))))
+
+    def fit_line(txt: str, prefer_large: bool):
+        font, cw, ch = "1", 8, 12
+        if dots_h >= 320 and dots_w >= 520 and prefer_large:
+            if len(txt) * 16 <= avail_w:
+                font, cw, ch = "3", 16, 24
+            elif len(txt) * 12 <= avail_w:
+                font, cw, ch = "2", 12, 20
+        elif prefer_large and dots_h >= 175:
+            if len(txt) * 12 <= avail_w:
+                font, cw, ch = "2", 12, 20
+        max_c = max(8, min(64, avail_w // cw))
+        if len(txt) > max_c:
+            txt = txt[: max_c - 2] + ".."
+        x = max(pad_x, min(dots_w - pad_x, (dots_w - len(txt) * cw) // 2))
+        return font, cw, ch, txt, x
+
+    s_font, _, s_ch, s_txt, s_x = fit_line(store, dots_h >= 225)
+    store_y = pad_top
+
+    n_font, _, n_ch, n_txt, n_x = fit_line(name, dots_h >= 175)
+    name_y = store_y + s_ch + (5 if dots_h >= 220 else 4)
+    top_end = name_y + n_ch
+
+    p_font, _, p_ch, p_txt, p_x = fit_line(full_price, dots_h >= 175)
+    price_y = max(top_end + 40, dots_h - pad_bot - p_ch)
+
+    zone_top = top_end + 4
+    zone_bot = price_y - 4
+    zone_h = max(32, zone_bot - zone_top)
+    hri_h = 24 if dots_h >= 170 else 16
+    max_bar_h = max(28, min(150, int(round(dots_h * 0.44))))
+    bar_h = max(24, min(max_bar_h, zone_h - hri_h - 6))
+    bar_y = zone_top + max(0, min(24, (zone_h - (bar_h + hri_h)) // 2))
+
+    if barcode_val.isdigit():
+        est_mods = 11 * ((len(barcode_val) + 1) // 2) + 46
+    else:
+        est_mods = 11 * len(barcode_val) + 35
+    narrow = 1
+    if est_mods * 3 <= avail_w * 0.85 and dots_w >= 560:
+        narrow = 3
+    elif est_mods * 2 <= avail_w * 0.90:
+        narrow = 2
+    bar_x = max(pad_x, min(max(pad_x, dots_w - pad_x - 40), (dots_w - est_mods * narrow) // 2))
+
+    tspl = (
+        f"SIZE {_fmt_mm(w_mm)} mm,{_fmt_mm(h_mm)} mm\r\n"
+        f"GAP {_fmt_mm(g_mm)} mm,0 mm\r\n"
+        "SPEED 4\r\n"
+        "DENSITY 10\r\n"
+        "DIRECTION 1\r\n"
+        "REFERENCE 0,0\r\n"
+        "CLS\r\n"
+        f'TEXT {s_x},{store_y},"{s_font}",0,1,1,"{s_txt}"\r\n'
+        f'TEXT {n_x},{name_y},"{n_font}",0,1,1,"{n_txt}"\r\n'
+        f'BARCODE {bar_x},{bar_y},"128",{bar_h},1,0,{narrow},{narrow},"{barcode_val}"\r\n'
+        f'TEXT {p_x},{price_y},"{p_font}",0,1,1,"{p_txt}"\r\n'
+        f"PRINT {copies},1\r\n"
+    )
+    return tspl.encode("ascii", "replace")
+
+
+def render_barcode_label_image(label_info: dict, width_px: int = 400, height_px: int = 200) -> Image.Image:
+    """Renders a jet-black monochrome barcode sticker (Store + Item + Code128 + MRP/SKS) scaled to exact WxH."""
+    w = max(160, int(width_px))
+    h = max(96, int(height_px))
     img = Image.new("RGB", (w, h), "white")
     draw = ImageDraw.Draw(img)
+    try:
+        draw.fontmode = "1"  # Crisp pure black text without gray anti-aliasing on 203-DPI thermal printers
+    except Exception:
+        pass
 
     store = (label_info.get("store") or "KIRANA STORE").strip().upper()
     name = (label_info.get("name") or "Product").strip()
@@ -353,32 +455,33 @@ def render_barcode_label_image(label_info: dict, width_px: int = 400, height_px:
     mrp_text = (label_info.get("mrp_text") or "").strip()
     sks_text = (label_info.get("sks_text") or "").strip()
 
-    f_store = _load_gdi_font(max(16, int(h * 0.088)), bold=True)
-    f_name = _load_gdi_font(max(15, int(h * 0.082)), bold=True)
-    f_code = _load_gdi_font(max(14, int(h * 0.075)), bold=True)
-    f_price = _load_gdi_font(max(16, int(h * 0.090)), bold=True)
+    f_store = _load_gdi_font(max(13, int(h * 0.088)), bold=True)
+    f_name = _load_gdi_font(max(14, int(h * 0.095)), bold=True)
+    f_code = _load_gdi_font(max(13, int(h * 0.088)), bold=True)
+    f_price = _load_gdi_font(max(14, int(h * 0.098)), bold=True)
 
-    pad_x = max(12, int(w * 0.04))
-    y = max(6, int(h * 0.03))
+    pad_x = max(10, int(w * 0.035))
+    y = max(4, int(h * 0.03))
 
-    draw.text((w // 2, y), store[:30], fill="black", font=f_store, anchor="ma")
-    y += int(h * 0.115)
-    draw.text((w // 2, y), name[:30], fill="black", font=f_name, anchor="ma")
-    y += int(h * 0.115)
+    draw.text((w // 2, y), store[:36], fill="black", font=f_store, anchor="ma")
+    y += max(14, int(h * 0.115))
+    draw.text((w // 2, y), name[:34], fill="black", font=f_name, anchor="ma")
+    y += max(16, int(h * 0.130))
 
-    # Code 128 barcode bars
+    price_line = f"{mrp_text}   {sks_text}".strip()
+    price_reserve = max(22, int(h * 0.15)) if price_line else 6
+
+    # Code 128 barcode bars fitted strictly above bottom price zone
     if barcode_val:
         modules = _encode_code128b_modules(barcode_val)
         total_modules = sum(modules)
         avail_w = w - (pad_x * 2)
-        bar_h = max(44, int(h * 0.36))
+        hri_space = max(18, int(h * 0.12))
+        bar_h = max(32, min(int(h * 0.44), h - y - price_reserve - hri_space))
         quiet_w = max(8, int(avail_w * 0.04))
         bars_max_w = max(80, avail_w - quiet_w * 2)
         mod_w = max(1, bars_max_w // max(1, total_modules))
         actual_bars_w = total_modules * mod_w
-        if actual_bars_w > bars_max_w:
-            mod_w = max(1, bars_max_w // total_modules)
-            actual_bars_w = total_modules * mod_w
         x = (w - actual_bars_w) // 2
         is_bar = True
         for m in modules:
@@ -387,12 +490,11 @@ def render_barcode_label_image(label_info: dict, width_px: int = 400, height_px:
                 draw.rectangle([x, y, x + seg_w - 1, y + bar_h], fill="black")
             x += seg_w
             is_bar = not is_bar
-        y += bar_h + max(3, int(h * 0.02))
+        y += bar_h + max(2, int(h * 0.018))
         draw.text((w // 2, y), barcode_val, fill="black", font=f_code, anchor="ma")
 
-    price_line = f"{mrp_text}   {sks_text}".strip()
     if price_line:
-        draw.text((w // 2, h - max(6, int(h * 0.04))), price_line[:34], fill="black", font=f_price, anchor="ms")
+        draw.text((w // 2, h - max(6, int(h * 0.045))), price_line[:38], fill="black", font=f_price, anchor="ms")
 
     return img
 
@@ -494,27 +596,29 @@ def print_raw_to_windows_printer(printer_name: str, raw_bytes: bytes) -> None:
 
 
 def print_barcode_label_gdi(printer_name: str, label_info: dict) -> None:
-    """Prints crisp graphical Code 128 barcode sticker via Windows GDI (works on all drivers including TSC TE244)."""
+    """Prints crisp graphical Code 128 barcode sticker via Windows GDI sized accurately to width_mm x height_mm."""
     from PIL import ImageWin
     copies = max(1, min(200, int(label_info.get("copies") or 1)))
+    w_mm = _safe_float(label_info.get("width_mm"), 50.0, 20.0, 120.0)
+    h_mm = _safe_float(label_info.get("height_mm"), 25.0, 12.0, 120.0)
+
     dc = win32ui.CreateDC()
     dc.CreatePrinterDC(printer_name)
     try:
-        horz_res = dc.GetDeviceCaps(win32con.HORZRES) or 400
-        vert_res = dc.GetDeviceCaps(win32con.VERTRES) or 240
-        # Limit huge A4 DC down to clean sticker proportions while preserving printer resolution on small labels
-        render_w = min(max(horz_res, 400), 800)
-        render_h = max(240, int(render_w * 0.60))
-        img = render_barcode_label_image(label_info, width_px=render_w, height_px=render_h)
+        horz_res = dc.GetDeviceCaps(win32con.HORZRES) or int(round(w_mm * 8))
+        vert_res = dc.GetDeviceCaps(win32con.VERTRES) or int(round(h_mm * 8))
+        log_x = dc.GetDeviceCaps(win32con.LOGPIXELSX) or 203
+        log_y = dc.GetDeviceCaps(win32con.LOGPIXELSY) or 203
 
-        # Fit within printer's printable area (for A4/inkjet use top-left label box; for label printer fill page)
-        if horz_res <= 1200 and vert_res <= 900:
-            dst_w, dst_h = horz_res, vert_res
-        else:
-            log_x = dc.GetDeviceCaps(win32con.LOGPIXELSX) or 203
-            log_y = dc.GetDeviceCaps(win32con.LOGPIXELSY) or 203
-            dst_w = min(horz_res, int(log_x * (50.0 / 25.4)))
-            dst_h = min(vert_res, int(log_y * (30.0 / 25.4)))
+        phys_w = int(round(log_x * (w_mm / 25.4)))
+        phys_h = int(round(log_y * (h_mm / 25.4)))
+        dst_w = min(horz_res, phys_w)
+        dst_h = min(vert_res, phys_h)
+
+        # Render at 203-DPI or native printer box resolution matching exact W:H aspect ratio
+        render_w = max(320, min(1000, dst_w))
+        render_h = max(160, int(round(render_w * (h_mm / w_mm))))
+        img = render_barcode_label_image(label_info, width_px=render_w, height_px=render_h)
 
         dib = ImageWin.Dib(img)
         dc.StartDoc("KiranaPOS Barcode Label")
@@ -870,6 +974,11 @@ def make_handler(state: BridgeState):
                     if role == "barcode":
                         printer_name = state.config.get("barcode_printer", "")
                         mode = state.config.get("barcode_mode", "AUTO")
+                        if label_info and label_info.get("width_mm") and label_info.get("height_mm"):
+                            state.config["label_width_mm"] = _safe_float(label_info.get("width_mm"), 50.0, 20.0, 120.0)
+                            state.config["label_height_mm"] = _safe_float(label_info.get("height_mm"), 25.0, 12.0, 120.0)
+                            state.config["label_gap_mm"] = _safe_float(label_info.get("gap_mm"), 2.0, 0.0, 10.0)
+                            save_config(state.config)
                     else:
                         printer_name = state.config.get("bill_printer", "")
                         mode = state.config.get("bill_mode", "AUTO")
@@ -1377,35 +1486,28 @@ class KiranaBridgeApp:
         if not p:
             messagebox.showwarning(APP_NAME, "Pehle Barcode Printer select karein.")
             return
-        tspl = (
-            "SIZE 50 mm,30 mm\r\n"
-            "GAP 2 mm,0 mm\r\n"
-            "SPEED 4\r\n"
-            "DENSITY 8\r\n"
-            "DIRECTION 1\r\n"
-            "REFERENCE 0,0\r\n"
-            "CLS\r\n"
-            'TEXT 20,12,"2",0,1,1,"KIRANA STORE"\r\n'
-            'TEXT 20,38,"2",0,1,1,"PC Bridge Test Label"\r\n'
-            'BARCODE 24,68,"128",68,1,0,2,2,"8901234567890"\r\n'
-            'TEXT 20,178,"2",0,1,1,"MRP:50  SKS:Rs.45.00"\r\n'
-            "PRINT 1,1\r\n"
-        ).encode("ascii", "replace")
-        fallback = "KIRANA STORE\nPC Bridge Test Label\n8901234567890\nMRP:50  SKS:Rs.45.00\n"
+        w_mm = _safe_float(self.config.get("label_width_mm"), 50.0, 20.0, 120.0)
+        h_mm = _safe_float(self.config.get("label_height_mm"), 25.0, 12.0, 120.0)
+        g_mm = _safe_float(self.config.get("label_gap_mm"), 2.0, 0.0, 10.0)
         label_info = {
             "store": "KIRANA STORE",
-            "name": "PC Bridge Test Label",
+            "name": "Test Item 1kg",
             "barcode": "8901234567890",
             "mrp_text": "MRP:50",
             "sks_text": "SKS:Rs.45.00",
             "copies": 1,
+            "width_mm": w_mm,
+            "height_mm": h_mm,
+            "gap_mm": g_mm,
         }
+        tspl = build_tspl_for_label(label_info)
+        fallback = "KIRANA STORE\nTest Item 1kg\n8901234567890\nMRP:50  SKS:Rs.45.00\n"
         try:
             used, actual_p, switch_note = dispatch_print_job(
                 p, tspl, fallback, mode, role="barcode", label_info=label_info
             )
-            self._append_log(f"Test Barcode printed on '{actual_p}' ({used}).")
-            messagebox.showinfo(APP_NAME, f"Test Barcode '{actual_p}' par bhej diya gaya! ({used})")
+            self._append_log(f"Test Barcode ({_fmt_mm(w_mm)}x{_fmt_mm(h_mm)}mm) printed on '{actual_p}' ({used}).")
+            messagebox.showinfo(APP_NAME, f"Test Barcode ({_fmt_mm(w_mm)}x{_fmt_mm(h_mm)}mm) '{actual_p}' par bhej diya gaya! ({used})")
         except Exception as e:
             self._append_log(f"Test Barcode ERROR: {e}")
             messagebox.showerror(APP_NAME, f"Barcode print nahi hua:\n{e}")

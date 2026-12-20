@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 import '../services/pc_print_bridge_service.dart';
+import 'barcode_size_selector.dart';
 
 /// Opens the Computer Print Bridge setup dialog/sheet (QR scan or IP entry + Test Print).
 /// Returns `true` if PC printer config was updated/connected.
@@ -568,40 +569,16 @@ class _PcPrinterSetupSheetState extends State<_PcPrinterSetupSheet> {
                           ),
                         ],
                       ),
-                      const SizedBox(height: 4),
-                      Wrap(
-                        spacing: 6,
-                        crossAxisAlignment: WrapCrossAlignment.center,
-                        children: [
-                          const Text('Barcode:', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.bold)),
-                          ChoiceChip(
-                            label: const Text('50x30 TSPL', style: TextStyle(fontSize: 10.5)),
-                            selected: cfg.barcodeMode == 'TSPL_50X30',
-                            onSelected: (s) async {
-                              if (!s) return;
-                              await PcPrintBridgeService.saveFormatPrefs(barcodeMode: 'TSPL_50X30');
-                              await _loadCurrent(syncLive: false);
-                            },
-                          ),
-                          ChoiceChip(
-                            label: const Text('40x25 TSPL', style: TextStyle(fontSize: 10.5)),
-                            selected: cfg.barcodeMode == 'TSPL_40X25',
-                            onSelected: (s) async {
-                              if (!s) return;
-                              await PcPrintBridgeService.saveFormatPrefs(barcodeMode: 'TSPL_40X25');
-                              await _loadCurrent(syncLive: false);
-                            },
-                          ),
-                          ChoiceChip(
-                            label: const Text('58mm Thermal', style: TextStyle(fontSize: 10.5)),
-                            selected: cfg.barcodeMode == 'ESCPOS_58',
-                            onSelected: (s) async {
-                              if (!s) return;
-                              await PcPrintBridgeService.saveFormatPrefs(barcodeMode: 'ESCPOS_58');
-                              await _loadCurrent(syncLive: false);
-                            },
-                          ),
-                        ],
+                      const SizedBox(height: 6),
+                      BarcodeSizeSelector(
+                        compact: true,
+                        selectedMode: cfg.barcodeMode,
+                        widthMm: cfg.barcodeWidthMm,
+                        heightMm: cfg.barcodeHeightMm,
+                        gapMm: cfg.barcodeGapMm,
+                        onChanged: (mode, w, h, g) async {
+                          await _loadCurrent(syncLive: false);
+                        },
                       ),
                       const SizedBox(height: 10),
                       Row(

@@ -5,6 +5,7 @@ import '../database/db_helper.dart';
 import '../services/printer_service.dart';
 import '../services/bluetooth_printer_service.dart';
 import '../services/pc_print_bridge_service.dart';
+import '../widgets/barcode_size_selector.dart';
 import '../widgets/bluetooth_printer_picker.dart';
 import '../widgets/pc_printer_dialog.dart';
 
@@ -22,7 +23,10 @@ class _BarcodeLabelScreenState extends State<BarcodeLabelScreen> {
   String _storeName = 'Shri Kirana Store';
   bool _isLoading = false;
   BtPrinterDevice? _barcodePrinter;
-  String _barcodeMode = 'TSPL_50X30';
+  String _barcodeMode = 'TSPL_50X25';
+  double _labelWidthMm = 50.0;
+  double _labelHeightMm = 25.0;
+  double _labelGapMm = 2.0;
   PcBridgeConfig? _pcConfig;
 
   @override
@@ -35,13 +39,23 @@ class _BarcodeLabelScreenState extends State<BarcodeLabelScreen> {
   Future<void> _loadStoreName({bool syncLive = true}) async {
     final name = await DatabaseHelper.instance.getSetting('store_name', defaultValue: 'Shri Kirana Store');
     final printer = await BluetoothPrinterService.getSavedBarcodePrinter();
-    final mode = await BluetoothPrinterService.getBarcodeMode();
     final pcConfig = await PcPrintBridgeService.getSavedConfig();
+    final activeMode = pcConfig.isBarcodeActive ? pcConfig.barcodeMode : await BluetoothPrinterService.getBarcodeMode();
+    final dims = await BluetoothPrinterService.getBarcodeDimensions();
+    final spec = BluetoothPrinterService.parseLabelDimensions(
+      mode: activeMode,
+      widthMm: dims.widthMm,
+      heightMm: dims.heightMm,
+      gapMm: dims.gapMm,
+    );
     if (mounted) {
       setState(() {
         _storeName = name;
         _barcodePrinter = printer;
-        _barcodeMode = mode;
+        _barcodeMode = activeMode;
+        _labelWidthMm = spec.widthMm;
+        _labelHeightMm = spec.heightMm;
+        _labelGapMm = spec.gapMm;
         _pcConfig = pcConfig;
       });
     }
@@ -64,6 +78,8 @@ class _BarcodeLabelScreenState extends State<BarcodeLabelScreen> {
           product: widget.product,
           storeName: _storeName,
           labelCopies: _copies,
+          widthMm: _labelWidthMm,
+          heightMm: _labelHeightMm,
         );
       } catch (e) {
         if (mounted) {
@@ -370,7 +386,7 @@ class _BarcodeLabelScreenState extends State<BarcodeLabelScreen> {
                         children: [
                           Text(
                             pcBarcode
-                                ? 'PC Barcode: ${_pcConfig!.barcodePrinter} (${_pcConfig!.barcodeMode})'
+                                ? 'PC Barcode: ${_pcConfig!.barcodePrinter} (${_pcConfig!.barcodeSizeSummary})'
                                 : (_barcodePrinter != null
                                     ? '${_barcodePrinter!.name} ($_barcodeMode)'
                                     : 'PC / Bluetooth Barcode Printer not connected'),
@@ -425,31 +441,24 @@ class _BarcodeLabelScreenState extends State<BarcodeLabelScreen> {
               );
             },
           ),
-          if (_pcConfig?.isBarcodeActive ?? false) ...[
-            const SizedBox(height: 8),
-            Wrap(
-              spacing: 6,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              children: [
-                const Text('Sticker Format:', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: Colors.black54)),
-                for (final opt in const [
-                  ('TSPL_50X30', '50x30 TSPL'),
-                  ('TSPL_40X25', '40x25 TSPL'),
-                  ('ESCPOS_58', '58mm Bill Paper'),
-                ])
-                  ChoiceChip(
-                    label: Text(opt.$2, style: const TextStyle(fontSize: 11)),
-                    selected: _pcConfig?.barcodeMode == opt.$1,
-                    visualDensity: VisualDensity.compact,
-                    onSelected: (sel) async {
-                      if (!sel) return;
-                      await PcPrintBridgeService.saveFormatPrefs(barcodeMode: opt.$1);
-                      await _loadStoreName();
-                    },
-                  ),
-              ],
+          const SizedBox(height: 10),
+          Container(
+            padding: const EdgeInsets.all(10),
+            decoration: BoxDecoration(
+              color: Colors.grey.shade50,
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(color: Colors.grey.shade300),
             ),
-          ],
+            child: BarcodeSizeSelector(
+              selectedMode: (_pcConfig?.isBarcodeActive ?? false) ? (_pcConfig?.barcodeMode ?? _barcodeMode) : _barcodeMode,
+              widthMm: _labelWidthMm,
+              heightMm: _labelHeightMm,
+              gapMm: _labelGapMm,
+              onChanged: (mode, w, h, g) async {
+                await _loadStoreName(syncLive: false);
+              },
+            ),
+          ),
           const SizedBox(height: 14),
 
           // Print Button

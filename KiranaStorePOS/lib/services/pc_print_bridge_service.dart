@@ -15,6 +15,9 @@ class PcBridgeConfig {
   final List<String> printers;
   final String paperMm;
   final String barcodeMode;
+  final double barcodeWidthMm;
+  final double barcodeHeightMm;
+  final double barcodeGapMm;
   final bool isBillActive;
   final bool isBarcodeActive;
 
@@ -26,11 +29,20 @@ class PcBridgeConfig {
     this.printers = const <String>[],
     required this.paperMm,
     required this.barcodeMode,
+    this.barcodeWidthMm = 50.0,
+    this.barcodeHeightMm = 25.0,
+    this.barcodeGapMm = 2.0,
     required this.isBillActive,
     required this.isBarcodeActive,
   });
 
   bool get isConfigured => ip.isNotEmpty;
+
+  String get barcodeSizeSummary {
+    if (barcodeMode == 'ESCPOS_58') return '58mm Bill Paper';
+    String fmt(double v) => (v - v.roundToDouble()).abs() < 0.05 ? '${v.round()}' : v.toStringAsFixed(1);
+    return '${fmt(barcodeWidthMm)}×${fmt(barcodeHeightMm)} mm';
+  }
 }
 
 class PcPingResult {
@@ -92,7 +104,16 @@ class PcPrintBridgeService {
     final barcodePrinter = (await db.getSetting(keyPcBarcodePrinter)).trim();
     final printersRaw = (await db.getSetting(keyPcPrinters)).trim();
     final paperMm = (await db.getSetting(keyPcBillPaperMm, defaultValue: '58')).trim();
-    final barcodeMode = (await db.getSetting(keyPcBarcodeMode, defaultValue: 'TSPL_50X30')).trim();
+    final rawBarcodeMode = (await db.getSetting(keyPcBarcodeMode, defaultValue: 'TSPL_50X25')).trim();
+    final validModes = {'TSPL_50X25', 'TSPL_50X30', 'TSPL_40X25', 'TSPL_38X25', 'TSPL_CUSTOM', 'ESCPOS_58'};
+    final barcodeMode = validModes.contains(rawBarcodeMode) ? rawBarcodeMode : 'TSPL_50X25';
+    final dims = await BluetoothPrinterService.getBarcodeDimensions();
+    final spec = BluetoothPrinterService.parseLabelDimensions(
+      mode: barcodeMode,
+      widthMm: dims.widthMm,
+      heightMm: dims.heightMm,
+      gapMm: dims.gapMm,
+    );
     final billMode = await getBillPrintMode();
     final barMode = await getBarcodePrintMode();
 
@@ -113,19 +134,42 @@ class PcPrintBridgeService {
       barcodePrinter: barcodePrinter,
       printers: printers,
       paperMm: paperMm == '80' ? '80' : '58',
-      barcodeMode: (barcodeMode == 'TSPL_40X25' || barcodeMode == 'ESCPOS_58') ? barcodeMode : 'TSPL_50X30',
+      barcodeMode: barcodeMode,
+      barcodeWidthMm: spec.widthMm,
+      barcodeHeightMm: spec.heightMm,
+      barcodeGapMm: spec.gapMm,
       isBillActive: billMode == 'PC' && ip.isNotEmpty,
       isBarcodeActive: barMode == 'PC' && ip.isNotEmpty,
     );
   }
 
-  static Future<void> saveFormatPrefs({String? paperMm, String? barcodeMode}) async {
+  static Future<void> saveFormatPrefs({
+    String? paperMm,
+    String? barcodeMode,
+    double? widthMm,
+    double? heightMm,
+    double? gapMm,
+  }) async {
     final db = DatabaseHelper.instance;
     if (paperMm != null) {
       await db.setSetting(keyPcBillPaperMm, paperMm == '80' ? '80' : '58');
     }
     if (barcodeMode != null) {
       await db.setSetting(keyPcBarcodeMode, barcodeMode);
+      await BluetoothPrinterService.saveBarcodeLabelSize(
+        mode: barcodeMode,
+        widthMm: widthMm,
+        heightMm: heightMm,
+        gapMm: gapMm,
+      );
+    } else if (widthMm != null || heightMm != null || gapMm != null) {
+      final cur = await getSavedConfig();
+      await BluetoothPrinterService.saveBarcodeLabelSize(
+        mode: cur.barcodeMode,
+        widthMm: widthMm ?? cur.barcodeWidthMm,
+        heightMm: heightMm ?? cur.barcodeHeightMm,
+        gapMm: gapMm ?? cur.barcodeGapMm,
+      );
     }
   }
 
@@ -349,70 +393,84 @@ class PcPrintBridgeService {
       );
     }
 
-    HttpClient? client;
-    try {
-      client = HttpClient()..connectionTimeout = const Duration(seconds: 3);
-      final path = refreshWindowsPrinters ? '/refresh-printers' : '/set-printers';
-      final uri = Uri.parse('http://${cfg.ip}:${cfg.port}$path');
-      final req = await client.postUrl(uri).timeout(const Duration(seconds: 3));
-      req.headers.contentType = ContentType.json;
-      final payload = <String, dynamic>{};
-      if (billPrinter != null) payload['billPrinter'] = billPrinter;
-      if (barcodePrinter != null) payload['barcodePrinter'] = barcodePrinter;
-      final bodyBytes = utf8.encode(jsonEncode(payload));
-      req.contentLength = bodyBytes.length;
-      req.add(bodyBytes);
+    Future<PcPingResult?> tryPost(String host, int port) async {
+      HttpClient? client;
+      try {
+        client = HttpClient()..connectionTimeout = const Duration(seconds: 3);
+        final path = refreshWindowsPrinters ? '/refresh-printers' : '/set-printers';
+        final uri = Uri.parse('http://$host:$port$path');
+        final req = await client.postUrl(uri).timeout(const Duration(seconds: 3));
+        req.headers.contentType = ContentType.json;
+        final payload = <String, dynamic>{};
+        if (billPrinter != null) payload['billPrinter'] = billPrinter;
+        if (barcodePrinter != null) payload['barcodePrinter'] = barcodePrinter;
+        final bodyBytes = utf8.encode(jsonEncode(payload));
+        req.contentLength = bodyBytes.length;
+        req.add(bodyBytes);
 
-      final resp = await req.close().timeout(const Duration(seconds: 4));
-      final body = await resp.transform(utf8.decoder).join();
-      final decoded = jsonDecode(body);
-      if (resp.statusCode == HttpStatus.ok && decoded is Map<String, dynamic> && decoded['ok'] == true) {
-        final printers = (decoded['printers'] is List)
-            ? (decoded['printers'] as List).map((e) => e.toString()).toList()
-            : cfg.printers;
-        final billP = (decoded['billPrinter']?.toString() ?? cfg.billPrinter).trim();
-        final barP = (decoded['barcodePrinter']?.toString() ?? cfg.barcodePrinter).trim();
-        final db = DatabaseHelper.instance;
-        await db.setSetting(keyPcBillPrinter, billP);
-        await db.setSetting(keyPcBarcodePrinter, barP);
-        await db.setSetting(keyPcPrinters, jsonEncode(printers));
-        if (billPrinter != null) await setBillPrintMode('PC');
-        if (barcodePrinter != null) await setBarcodePrintMode('PC');
+        final resp = await req.close().timeout(const Duration(seconds: 4));
+        final body = await resp.transform(utf8.decoder).join();
+        final decoded = jsonDecode(body);
+        if (resp.statusCode == HttpStatus.ok && decoded is Map<String, dynamic> && decoded['ok'] == true) {
+          final printers = (decoded['printers'] is List)
+              ? (decoded['printers'] as List).map((e) => e.toString()).toList()
+              : cfg.printers;
+          final billP = (decoded['billPrinter']?.toString() ?? cfg.billPrinter).trim();
+          final barP = (decoded['barcodePrinter']?.toString() ?? cfg.barcodePrinter).trim();
+          final db = DatabaseHelper.instance;
+          await db.setSetting(keyPcBillPrinter, billP);
+          await db.setSetting(keyPcBarcodePrinter, barP);
+          await db.setSetting(keyPcPrinters, jsonEncode(printers));
+          if (billPrinter != null) await setBillPrintMode('PC');
+          if (barcodePrinter != null) await setBarcodePrintMode('PC');
+          return PcPingResult(
+            success: true,
+            ip: host,
+            port: port,
+            billPrinter: billP,
+            barcodePrinter: barP,
+            printers: printers,
+            message: refreshWindowsPrinters
+                ? 'PC ke printers refresh ho gaye!'
+                : 'Printer selection PC Bridge par save ho gaya!',
+          );
+        }
         return PcPingResult(
-          success: true,
-          ip: cfg.ip,
-          port: cfg.port,
-          billPrinter: billP,
-          barcodePrinter: barP,
-          printers: printers,
-          message: refreshWindowsPrinters
-              ? 'PC ke printers refresh ho gaye!'
-              : 'Printer selection PC Bridge par save ho gaya!',
+          success: false,
+          ip: host,
+          port: port,
+          billPrinter: cfg.billPrinter,
+          barcodePrinter: cfg.barcodePrinter,
+          printers: cfg.printers,
+          message: (decoded is Map<String, dynamic> ? decoded['error']?.toString() : null) ??
+              'PC printer update failed (HTTP ${resp.statusCode}).',
         );
+      } catch (_) {
+        return null;
+      } finally {
+        client?.close(force: true);
       }
-      return PcPingResult(
-        success: false,
-        ip: cfg.ip,
-        port: cfg.port,
-        billPrinter: cfg.billPrinter,
-        barcodePrinter: cfg.barcodePrinter,
-        printers: cfg.printers,
-        message: (decoded is Map<String, dynamic> ? decoded['error']?.toString() : null) ??
-            'PC printer update failed (HTTP ${resp.statusCode}).',
-      );
-    } catch (_) {
-      return PcPingResult(
-        success: false,
-        ip: cfg.ip,
-        port: cfg.port,
-        billPrinter: cfg.billPrinter,
-        barcodePrinter: cfg.barcodePrinter,
-        printers: cfg.printers,
-        message: 'PC (${cfg.ip}:${cfg.port}) se connect nahi ho paya. Naya KiranaPrintBridge.exe chalu karein.',
-      );
-    } finally {
-      client?.close(force: true);
     }
+
+    final direct = await tryPost(cfg.ip, cfg.port);
+    if (direct != null) return direct;
+
+    // Auto-discover if PC IP changed on Wi-Fi / Hotspot
+    final found = await discoverBridgeOnLan(port: cfg.port, preserveModes: true);
+    if (found.success && found.ip.isNotEmpty) {
+      final retry = await tryPost(found.ip, found.port);
+      if (retry != null) return retry;
+    }
+
+    return PcPingResult(
+      success: false,
+      ip: cfg.ip,
+      port: cfg.port,
+      billPrinter: cfg.billPrinter,
+      barcodePrinter: cfg.barcodePrinter,
+      printers: cfg.printers,
+      message: 'PC (${cfg.ip}:${cfg.port}) se connect nahi ho paya. Naya KiranaPrintBridge.exe chalu karein.',
+    );
   }
 
   /// Connects to KiranaPrintBridge running on Shop Computer (tries multiple IPs if QR contains multiple).
@@ -798,11 +856,20 @@ class PcPrintBridgeService {
     }
 
     final mode = overrideMode ?? cfg.barcodeMode;
+    final spec = BluetoothPrinterService.parseLabelDimensions(
+      mode: mode,
+      widthMm: cfg.barcodeWidthMm,
+      heightMm: cfg.barcodeHeightMm,
+      gapMm: cfg.barcodeGapMm,
+    );
     final bytes = BluetoothPrinterService.buildBarcodeLabelBytes(
       product: product,
       storeName: storeName,
       copies: copies,
       mode: mode,
+      widthMm: spec.widthMm,
+      heightMm: spec.heightMm,
+      gapMm: spec.gapMm,
     );
 
     final mrpText = 'MRP:${product.sellingPrice.toStringAsFixed(0)}';
@@ -825,6 +892,9 @@ class PcPrintBridgeService {
         'sks_text': sksText,
         'copies': copies < 1 ? 1 : copies,
         'mode': mode,
+        'width_mm': spec.widthMm,
+        'height_mm': spec.heightMm,
+        'gap_mm': spec.gapMm,
       },
     );
   }

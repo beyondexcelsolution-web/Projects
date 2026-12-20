@@ -50,18 +50,25 @@ class PrinterService {
     );
   }
 
-  /// Explicit PDF / Wi-Fi printing for 50mm x 30mm thermal retail packet sticker
+  /// Explicit PDF / Wi-Fi printing for thermal retail packet sticker (any W x H mm)
   static Future<void> printProductLabelPdf({
     required Product product,
     required String storeName,
     int labelCopies = 1,
+    double? widthMm,
+    double? heightMm,
   }) async {
+    final pcCfg = await PcPrintBridgeService.getSavedConfig();
+    final wMm = (widthMm ?? pcCfg.barcodeWidthMm).clamp(20.0, 120.0);
+    final hMm = (heightMm ?? pcCfg.barcodeHeightMm).clamp(12.0, 120.0);
+    final margin = hMm <= 26 ? 1.5 * PdfPageFormat.mm : 2.0 * PdfPageFormat.mm;
+    final compact = hMm <= 26;
     final pdf = pw.Document();
 
     for (int i = 0; i < labelCopies; i++) {
       pdf.addPage(
         pw.Page(
-          pageFormat: const PdfPageFormat(50 * PdfPageFormat.mm, 30 * PdfPageFormat.mm, marginAll: 2 * PdfPageFormat.mm),
+          pageFormat: PdfPageFormat(wMm * PdfPageFormat.mm, hMm * PdfPageFormat.mm, marginAll: margin),
           build: (pw.Context context) {
             return pw.Container(
               decoration: pw.BoxDecoration(
@@ -75,12 +82,12 @@ class PrinterService {
                 children: [
                   pw.Text(
                     storeName.toUpperCase(),
-                    style: pw.TextStyle(fontSize: 7, fontWeight: pw.FontWeight.bold),
+                    style: pw.TextStyle(fontSize: compact ? 6.2 : 7, fontWeight: pw.FontWeight.bold),
                     maxLines: 1,
                   ),
                   pw.Text(
                     '${product.name} (${product.unit})',
-                    style: pw.TextStyle(fontSize: 8, fontWeight: pw.FontWeight.bold),
+                    style: pw.TextStyle(fontSize: compact ? 7 : 8, fontWeight: pw.FontWeight.bold),
                     maxLines: 1,
                   ),
                   pw.Expanded(
@@ -90,7 +97,7 @@ class PrinterService {
                         barcode: pw.Barcode.code128(),
                         data: product.barcode,
                         drawText: true,
-                        textStyle: const pw.TextStyle(fontSize: 6),
+                        textStyle: pw.TextStyle(fontSize: compact ? 5.5 : 6),
                       ),
                     ),
                   ),
@@ -99,22 +106,22 @@ class PrinterService {
                     crossAxisAlignment: pw.CrossAxisAlignment.center,
                     children: [
                       pw.Text(
-                        'MRP: Rs. ${product.sellingPrice.toStringAsFixed(2)}',
+                        'MRP: Rs. ${product.sellingPrice.toStringAsFixed(0)}',
                         style: pw.TextStyle(
-                          fontSize: 7.5,
+                          fontSize: compact ? 6.8 : 7.5,
                           color: PdfColors.grey800,
                           decoration: pw.TextDecoration.lineThrough,
                         ),
                       ),
                       pw.Container(
-                        padding: const pw.EdgeInsets.symmetric(horizontal: 4, vertical: 1),
+                        padding: const pw.EdgeInsets.symmetric(horizontal: 3, vertical: 1),
                         decoration: pw.BoxDecoration(
                           border: pw.Border.all(color: PdfColors.black, width: 0.8),
                           borderRadius: const pw.BorderRadius.all(pw.Radius.circular(2)),
                         ),
                         child: pw.Text(
                           'SKS: Rs. ${product.sksPrice.toStringAsFixed(2)}',
-                          style: pw.TextStyle(fontSize: 8.5, fontWeight: pw.FontWeight.bold),
+                          style: pw.TextStyle(fontSize: compact ? 7.5 : 8.5, fontWeight: pw.FontWeight.bold),
                         ),
                       ),
                     ],
