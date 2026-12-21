@@ -1,0 +1,39 @@
+====================================================================
+  P&L MANAGER v2.0 — DSA FINANCE SUITE (CLIENT DEMO VERSION)
+====================================================================
+
+HOW TO RUN (Next -> Next -> Install):
+1. Double-click PnL_Manager_Setup_v2.0.exe -> Next -> Install -> Finish.
+2. App launches automatically on http://localhost:5055.
+3. Desktop Shortcut ("P&L Manager") & Start Menu entry are created.
+
+--------------------------------------------------------------------
+DEMO LOGIN ACCOUNTS (Password for all: 123456)
+--------------------------------------------------------------------
+1. Super Admin         -> superadmin  (Approves Profiles & Salary Justification, Reports)
+2. Admin               -> admin       (Allots Monthly Expenses, Salary & Justif, UTR Payments,
+                                       Old Adjustments, 5-Col Recoveries, Bankers Master)
+3. Senior Vertical Hd  -> yogesh      (Full Vertical Rollup)
+4. Vertical Head       -> prashant    (Vertical Rollup)
+5. South Vertical Head -> subbu       (South Vertical Rollup)
+6. Head P&L Manager    -> sridhar     (Head P&L Rollup)
+7. P&L / Branch Mgr    -> harish      (Branch P&L + Downline)
+8. Employee            -> triveni     (Own Loan Cases + Loan Amount Edit)
+
+--------------------------------------------------------------------
+ALL 15 UPDATED FEATURES INCLUDED IN v2.0:
+--------------------------------------------------------------------
+- 90% Manager/DSA Payout Pool & Mandatory 10% Company Profit Model
+- Separate Employee Salary & Salary Justification columns
+- Mandatory Super Admin approval whenever Admin enters Salary Justification
+- Salary Justification restricted strictly to Admin & Super Admin
+- Monthly Branch Expenses (Rental, Office, Travel, Other) allotted per Manager
+- Old Adjustments (Carry Forward) column — Admin only
+- 5 Separate Adjustment Columns: Adjustments (Missed), SDSR, PBS, NF, Clash Cases
+  (Admin only entry; Managers & Employees can view)
+- DSA Payment Details: Paid Status, UTR Number, Payment Date, Paid Amount
+- Manager-wise & Month-wise Reports on Super Admin Dashboard
+- Loan Case Month selection while creating a new loan case
+- Employee edit access includes Loan Amount (+ Billing %, DSA Name/Code/Payout %)
+- Complete Who/When Entry & Update Tracking + Audit Log on every table
+====================================================================

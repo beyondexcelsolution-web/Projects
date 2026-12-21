@@ -1,0 +1,25 @@
+{
+  "name": "P&L Manager — DSA Finance Suite",
+  "short_name": "P&L Manager",
+  "description": "DSA Loan Disbursal, Unified P&L Calculation, Recoveries (SDSR/PBS/NF/Clash) & Salary Justification Dashboard",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#F4F7FB",
+  "theme_color": "#1D4ED8",
+  "icons": [
+    {
+      "src": "/static/icons/icon-192.svg",
+      "sizes": "192x192",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/static/icons/icon-512.svg",
+      "sizes": "512x512",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

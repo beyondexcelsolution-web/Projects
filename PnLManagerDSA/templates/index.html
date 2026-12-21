@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#1D4ED8" />
+  <title>P&L Manager — DSA Finance Suite</title>
+  <link rel="manifest" href="/manifest.json" />
+  <link rel="icon" type="image/svg+xml" href="/static/icons/icon-192.svg" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/static/css/app.css" />
+</head>
+<body>
+  <div id="toastStack" class="toast-stack"></div>
+
+  <!-- ==================== LOGIN SCREEN ==================== -->
+  <div id="loginScreen" class="login-screen">
+    <div class="login-card" style="max-width:500px;">
+      <div class="brand-mark">
+        <div class="brand-icon">P&amp;L</div>
+        <div>
+          <h1 class="brand-title">P&amp;L Manager</h1>
+          <p class="brand-sub">Andromeda DSA • 90/10 P&amp;L Model &amp; Hierarchy Suite</p>
+        </div>
+      </div>
+
+      <form id="loginForm">
+        <div class="form-group">
+          <label class="form-label" for="loginUsername">Username</label>
+          <input id="loginUsername" class="input" type="text" placeholder="Enter username" required autocomplete="username" />
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="loginPassword">Password</label>
+          <input id="loginPassword" class="input" type="password" placeholder="Enter password" required autocomplete="current-password" />
+        </div>
+        <div id="loginError" class="warn-banner hidden" style="background:#FEF2F2;border-color:#FECACA;color:#991B1B;margin-bottom:12px;"></div>
+        <button type="submit" class="btn btn-primary btn-block" style="padding:11px;">Sign In to Dashboard</button>
+      </form>
+
+      <div class="demo-box">
+        <div class="demo-title">Quick Role Login (Demo Password: 123456)</div>
+        <div id="demoGrid" class="demo-grid"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== MAIN APP SHELL ==================== -->
+  <div id="appShell" class="app-shell hidden">
+    <aside class="sidebar">
+      <div class="sidebar-header">
+        <div class="brand-icon" style="width:36px;height:36px;font-size:14px;">P&amp;L</div>
+        <div>
+          <div style="font-weight:800;font-size:15px;color:#0F172A;">P&amp;L Manager</div>
+          <div style="font-size:11px;color:#64748B;">90% Pool • 10% Profit</div>
+        </div>
+      </div>
+
+      <nav class="sidebar-nav" id="sidebarNav">
+        <div class="nav-section-label">P&amp;L &amp; Reports</div>
+        <button class="nav-item active" data-view="dashboard">📊 P&amp;L Dashboard</button>
+        <button class="nav-item" id="navReports" data-view="reports">📈 Manager &amp; Month Reports</button>
+        <button class="nav-item" data-view="cases">📋 P&amp;L Loan Cases</button>
+        <button class="nav-item" data-view="recoveries">🔄 Adj / SDSR / PBS / NF / Clash</button>
+
+        <div class="nav-section-label">Costs &amp; Payroll</div>
+        <button class="nav-item" data-view="salaries">
+          💰 Salary &amp; Justification
+          <span id="justPendingBadge" class="nav-badge hidden">0</span>
+        </button>
+        <button class="nav-item" data-view="expenses">🧾 Expenses &amp; Old Adj.</button>
+
+        <div class="nav-section-label">Masters &amp; Governance</div>
+        <button class="nav-item" data-view="masters">🏦 DSAs &amp; Bankers</button>
+        <button class="nav-item hidden" id="navProfiles" data-view="profiles">
+          👥 Profiles &amp; Approvals
+          <span id="profPendingBadge" class="nav-badge hidden">0</span>
+        </button>
+        <button class="nav-item hidden" id="navAudit" data-view="audit">🛡️ Audit Log &amp; Rules</button>
+        <button class="nav-item" id="navUpdates" data-view="updates">
+          🔄 Updates
+          <span id="updateAvailBadge" class="nav-badge hidden" style="background:var(--emerald);">New</span>
+        </button>
+      </nav>
+
+      <div class="sidebar-footer">
+        <div class="user-chip">
+          <div class="user-avatar" id="sideAvatar">U</div>
+          <div class="user-meta">
+            <div class="u-name" id="sideUserName">User</div>
+            <div class="u-role" id="sideUserRole">Role</div>
+          </div>
+        </div>
+        <div style="display:flex;gap:6px;">
+          <button id="logoutBtn" class="btn btn-outline btn-sm" style="flex:1;">Sign Out</button>
+        </div>
+      </div>
+    </aside>
+
+    <div class="main-col">
+      <header class="topbar">
+        <div class="topbar-left">
+          <h2 id="pageTitle" class="page-title">P&amp;L Dashboard</h2>
+          <span id="scopePill" class="badge badge-blue desktop-only hidden"></span>
+        </div>
+        <div class="topbar-controls">
+          <input id="monthPicker" type="month" class="input input-compact" title="Select Report Month" style="width:142px;" />
+          <select id="scopeSelect" class="select input-compact desktop-only" title="Filter Hierarchy Scope" style="max-width:215px;"></select>
+          <button id="exportExcelBtn" class="btn btn-outline btn-sm desktop-only" title="Download Excel">⬇ Excel</button>
+          <button id="newCaseTopBtn" class="btn btn-primary btn-sm">+ New Loan Case</button>
+          <button id="mobileMenuBtn" class="btn btn-outline btn-sm mobile-only">☰</button>
+        </div>
+      </header>
+
+      <main id="mainContent" class="content-area"></main>
+    </div>
+
+    <!-- Mobile Bottom Navigation -->
+    <nav class="mobile-bottom-nav" id="mobileBottomNav">
+      <button class="m-nav-btn active" data-view="dashboard"><span class="m-nav-icon">📊</span>P&amp;L</button>
+      <button class="m-nav-btn" data-view="cases"><span class="m-nav-icon">📋</span>Cases</button>
+      <button class="m-nav-btn" data-view="recoveries"><span class="m-nav-icon">🔄</span>Adj/Rec</button>
+      <button class="m-nav-btn" data-view="reports"><span class="m-nav-icon">📈</span>Reports</button>
+      <button class="m-nav-btn" data-view="more"><span class="m-nav-icon">⚙️</span>More</button>
+    </nav>
+  </div>
+
+  <!-- Modal -->
+  <div id="modalBackdrop" class="modal-backdrop hidden">
+    <div class="modal-box" id="modalBox">
+      <div class="modal-header">
+        <h3 id="modalTitle">Modal</h3>
+        <button id="modalCloseBtn" class="btn btn-outline btn-sm">✕</button>
+      </div>
+      <div id="modalBody" class="modal-body"></div>
+      <div id="modalFooter" class="modal-footer"></div>
+    </div>
+  </div>
+
+  <script src="/static/js/app.js"></script>
+</body>
+</html>
