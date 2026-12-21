@@ -5,10 +5,24 @@
     <title>Receipt {{ payment.receipt_no }}</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
-    <style>@media print { .no-print { display: none !important; } body { padding: 0; } }</style>
+    <style>
+        @media print {
+            .no-print { display: none !important; }
+            html, body { padding: 0 !important; margin: 0 !important; background: #ffffff !important; color: #000000 !important; }
+            #receiptCardRoot { background: #ffffff !important; border: none !important; box-shadow: none !important; padding: 0 !important; }
+            #receiptCardRoot * {
+                color: #000000 !important;
+                background: transparent !important;
+                background-color: transparent !important;
+                box-shadow: none !important;
+                border-color: #64748b !important;
+            }
+            @page { margin: 10mm; }
+        }
+    </style>
 </head>
 <body class="bg-slate-100 p-6 font-sans text-slate-900">
-    <div class="max-w-xl mx-auto bg-white p-8 rounded-2xl shadow-lg border border-slate-200">
+    <div id="receiptCardRoot" class="max-w-xl mx-auto bg-white p-8 rounded-2xl shadow-lg border border-slate-200">
         <div class="no-print flex flex-wrap justify-end gap-2 mb-4">
             <button type="button" onclick="sendWhatsAppWithPdf('payment', {{ payment.id }})" class="px-3.5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-lg flex items-center"><i class="fa-brands fa-whatsapp mr-1.5"></i> WhatsApp + PDF</button>
             <a href="{{ url_for('extra.download_payment_pdf', payment_id=payment.id, download=1) }}" class="px-3.5 py-2 bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold rounded-lg flex items-center"><i class="fa-solid fa-file-pdf mr-1.5"></i> Download PDF</a>

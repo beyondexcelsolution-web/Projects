@@ -1598,6 +1598,9 @@ def add_supplier():
     except Exception as e:
         db.session.rollback()
         flash(f"Error adding supplier: {str(e)}", "danger")
+    next_url = request.form.get('next_url', '').strip()
+    if next_url.startswith('/'):
+        return redirect(next_url)
     return redirect(url_for('extra.suppliers_list'))
 
 
@@ -1678,6 +1681,360 @@ def add_purchase():
         db.session.rollback()
         flash(f"Error saving purchase: {str(e)}", "danger")
     return redirect(url_for('extra.suppliers_list'))
+
+
+def _serialize_stock_meta(items):
+    out = []
+    for it in items:
+        m = services.get_stock_item_metrics(it)
+        out.append({
+            "id": it.id,
+            "name": it.name,
+            "stock_type": m["stock_type"],
+            "category": it.category or "",
+            "specification": getattr(it, "specification", "") or "",
+            "unit": m["stock_unit"],
+            "thickness_mm": float(it.thickness_mm or 0),
+            "sheet_width_ft": float(it.sheet_width_ft or 0),
+            "sheet_length_ft": float(it.sheet_length_ft or 0),
+            "roll_width_m": float(it.roll_width_m or 0),
+            "roll_length_m": float(it.roll_length_m or 0),
+            "pack_size_ltr": float(getattr(it, "pack_size_ltr", 1) or 1),
+            "unit_price": float(getattr(it, "unit_price", 0) or 0),
+            "purchase_rate": float(it.purchase_rate or 0),
+            "min_stock": float(it.min_stock or 0),
+            "roll_gap_inches": float(it.roll_gap_inches or 0),
+            "hsn_sac": it.hsn_sac or "",
+            "gst_rate": float(it.gst_rate if it.gst_rate is not None else 18),
+            "balance": m["balance"],
+        })
+    return out
+
+
+def _upsert_stock_from_purchase_line(co, row, gst_enabled=True):
+    """Creates/updates StockItem from a Purchase Stock-Entry row and returns (StockItem, calc_dict)."""
+    stype = (row.get('stock_type') or 'Roll').strip().title()
+    if stype not in ('Roll', 'Sheet', 'Piece', 'Liquid'):
+        stype = 'Roll'
+    default_unit = 'Sheet' if stype == 'Sheet' else ('Piece' if stype == 'Piece' else ('Litre' if stype == 'Liquid' else 'Sq.ft.'))
+    unit = (row.get('unit') or default_unit).strip() or default_unit
+    name = (row.get('name') or '').strip()
+    it_id = int(row.get('stock_item_id') or 0)
+
+    it = StockItem.query.get(it_id) if it_id > 0 else None
+    if not it and name:
+        it = StockItem.query.filter(
+            db.func.lower(StockItem.name) == name.lower(),
+            StockItem.is_active == True
+        ).first()
+    if not it and not name:
+        raise ValueError("Please select an existing item or enter a new Item Name.")
+    if not name and it:
+        name = it.name
+
+    rw_unit = (row.get('roll_width_unit') or 'ft').strip().lower()
+    rw_raw = float(round2(row.get('roll_width_ft', 0) or row.get('roll_width', 0) or 0))
+    rw_m_val = float(round2(row.get('roll_width_m', 0) or 0))
+    if rw_unit == 'm':
+        if rw_m_val <= 0 and rw_raw > 0:
+            rw_m_val = rw_raw
+        rw_ft_val = round(rw_m_val * 3.28084, 2) if rw_m_val > 0 else 0.0
+    else:
+        rw_ft_val = rw_raw
+        if rw_m_val <= 0 and rw_ft_val > 0:
+            rw_m_val = round(rw_ft_val / 3.28084, 4)
+        elif rw_ft_val <= 0 and rw_m_val > 0:
+            rw_ft_val = round(rw_m_val * 3.28084, 2)
+
+    rl_m_val = float(round2(row.get('roll_length_m', 0) or 0))
+    sw_ft = float(round2(row.get('sheet_width_ft', 0) or 0))
+    sl_ft = float(round2(row.get('sheet_length_ft', 0) or 0))
+    th_mm = float(round2(row.get('thickness_mm', 0) or 0))
+    pack_ltr = max(0.01, float(round2(row.get('pack_size_ltr', 1) or 1)))
+    pack_qty = float(round2(row.get('qty', 0) or row.get('opening_pack_qty', 0) or 0))
+    if pack_qty <= 0:
+        raise ValueError(f"Quantity for '{name}' must be greater than zero.")
+
+    unit_price_in = float(round2(row.get('unit_price', 0) or 0))
+    price_per = (row.get('price_per') or 'roll').strip().lower()
+    gst_pct = float(round2(row.get('gst_rate', 18) or 0)) if gst_enabled else 0.0
+    hsn_val = (row.get('hsn_sac') or '').strip()
+    gap_in = float(round2(row.get('roll_gap_inches', 2) or 0))
+    min_stock = float(round2(row.get('min_stock', 200 if stype == 'Roll' else 10) or 0))
+    spec_in = (row.get('specification') or '').strip()
+    cat_default = {'Roll': 'Flex Roll', 'Sheet': 'Sheet Stock', 'Piece': 'Piece', 'Liquid': 'Ink Stock'}.get(stype, 'Flex Roll')
+    cat_val = (row.get('category') or '').strip() or cat_default
+
+    area_one = 0.0
+    if stype == 'Roll':
+        if rw_m_val <= 0 or rl_m_val <= 0:
+            raise ValueError(f"Enter valid Roll Width & Length (Mtr) for '{name}'.")
+        if rw_unit == 'm':
+            area_one = float(round(float(to_dec(rw_m_val) * to_dec(rl_m_val) * to_dec('10.76391'))))
+        else:
+            area_one = float(round2(to_dec(rw_ft_val) * to_dec(rl_m_val) * to_dec('3.28084')))
+        native_qty = float(round2(to_dec(area_one) * to_dec(pack_qty)))
+        if price_per == 'sqf':
+            unit_cost = unit_price_in
+            roll_price = float(round2(to_dec(unit_cost) * to_dec(area_one)))
+        else:
+            roll_price = unit_price_in
+            unit_cost = float(round2(to_dec(roll_price) / to_dec(area_one))) if area_one > 0 else 0.0
+        line_sub = float(round2(to_dec(native_qty) * to_dec(unit_cost))) if price_per == 'sqf' else float(round2(to_dec(roll_price) * to_dec(pack_qty)))
+        if not spec_in:
+            spec_in = f"{rw_m_val:g} M x {rl_m_val:g} M" if rw_unit == 'm' else f"{rw_ft_val:g} ft x {rl_m_val:g} Mtr"
+        stored_unit_price = roll_price
+    elif stype == 'Sheet':
+        native_qty = pack_qty
+        unit_cost = unit_price_in
+        line_sub = float(round2(to_dec(pack_qty) * to_dec(unit_price_in)))
+        if not spec_in and th_mm > 0:
+            spec_in = f"{th_mm:g} MM"
+        stored_unit_price = unit_price_in
+    elif stype == 'Liquid':
+        native_qty = float(round2(to_dec(pack_qty) * to_dec(pack_ltr)))
+        unit_cost = float(round2(to_dec(unit_price_in) / to_dec(pack_ltr))) if pack_ltr > 0 else 0.0
+        line_sub = float(round2(to_dec(pack_qty) * to_dec(unit_price_in)))
+        stored_unit_price = unit_price_in
+    else:
+        native_qty = pack_qty
+        unit_cost = unit_price_in
+        line_sub = float(round2(to_dec(pack_qty) * to_dec(unit_price_in)))
+        stored_unit_price = unit_price_in
+
+    line_gst = float(round2(to_dec(line_sub) * to_dec(gst_pct) / to_dec(100))) if gst_pct > 0 else 0.0
+
+    if not it:
+        it = StockItem(
+            company_id=co,
+            name=name,
+            stock_type=stype,
+            category=cat_val,
+            specification=spec_in,
+            unit=unit,
+            thickness_mm=th_mm,
+            sheet_width_ft=sw_ft,
+            sheet_length_ft=sl_ft,
+            roll_width_m=rw_m_val,
+            roll_length_m=rl_m_val,
+            pack_size_ltr=pack_ltr,
+            opening_pack_qty=0.0,
+            unit_price=stored_unit_price,
+            opening_qty=0.0,
+            purchase_rate=unit_cost,
+            min_stock=min_stock,
+            roll_gap_inches=gap_in,
+            hsn_sac=hsn_val,
+            gst_rate=gst_pct,
+        )
+        db.session.add(it)
+        db.session.flush()
+    else:
+        if stored_unit_price > 0:
+            it.unit_price = stored_unit_price
+        if unit_cost > 0:
+            it.purchase_rate = unit_cost
+        if hsn_val:
+            it.hsn_sac = hsn_val
+        if gst_pct >= 0:
+            it.gst_rate = gst_pct
+        if spec_in and not it.specification:
+            it.specification = spec_in
+        if stype == 'Roll' and rw_m_val > 0 and rl_m_val > 0:
+            it.roll_width_m = rw_m_val
+            it.roll_length_m = rl_m_val
+
+    return it, {
+        "stype": stype,
+        "pack_qty": pack_qty,
+        "native_qty": native_qty,
+        "area_one": area_one,
+        "w_ft": rw_ft_val,
+        "w_m": rw_m_val,
+        "l_m": rl_m_val,
+        "unit_cost": unit_cost,
+        "line_sub": line_sub,
+        "line_gst": line_gst,
+        "gst_pct": gst_pct,
+        "hsn": hsn_val or (it.hsn_sac or ''),
+        "spec": spec_in,
+    }
+
+
+@extra_bp.route('/purchases')
+def purchases_page():
+    co = services.get_active_company_id()
+    suppliers = Supplier.query.order_by(Supplier.name.asc()).all()
+    purchases = Purchase.query.filter_by(company_id=co).order_by(Purchase.id.desc()).limit(50).all()
+    stock_items = StockItem.query.filter_by(is_active=True).order_by(StockItem.name.asc()).all()
+    stock_meta_json = json.dumps(_serialize_stock_meta(stock_items))
+    return render_template(
+        'purchases/list.html',
+        suppliers=suppliers,
+        purchases=purchases,
+        stock_items=stock_items,
+        stock_meta_json=stock_meta_json,
+        today=date.today().strftime('%Y-%m-%d'),
+    )
+
+
+@extra_bp.route('/purchases/save-with-stock', methods=['POST'])
+def save_purchase_with_stock():
+    try:
+        co = (request.form.get('book_id') or services.get_active_company_id() or 'CASH').strip().upper()
+        if co not in ('CASH', 'GST'):
+            co = services.get_active_company_id()
+        sup_id = int(request.form.get('supplier_id'))
+        sup_obj = Supplier.query.get_or_404(sup_id)
+        p_date_str = request.form.get('purchase_date', '').strip()
+        p_date = datetime.strptime(p_date_str, '%Y-%m-%d').date() if p_date_str else date.today()
+        bill_ref = request.form.get('bill_ref', '').strip()
+        gst_kind = (request.form.get('gst_kind') or 'CGST-SGST').strip().upper()
+        default_state = (services.get_book_profile(co) or {}).get('state') or 'Maharashtra'
+        state_sup = request.form.get('state_of_supply', '').strip() or (sup_obj.state or default_state)
+        other_c = float(round2(request.form.get('other_charges', 0) or 0))
+        round_off_in = float(round2(request.form.get('round_off', 0) or 0))
+        paid_now = float(round2(request.form.get('paid_amount', 0) or 0))
+        notes = request.form.get('notes', '').strip()
+
+        raw_rows = json.loads(request.form.get('purchase_items_json', '[]') or '[]')
+        if not raw_rows:
+            raw_rows = [{
+                "stock_item_id": request.form.get('stock_item_id') or 0,
+                "name": request.form.get('name', '').strip(),
+                "stock_type": request.form.get('stock_type', 'Roll'),
+                "category": request.form.get('category', ''),
+                "specification": request.form.get('specification', ''),
+                "unit": request.form.get('unit', ''),
+                "roll_width_ft": request.form.get('roll_width_ft', 0),
+                "roll_width_unit": request.form.get('roll_width_unit', 'ft'),
+                "roll_length_m": request.form.get('roll_length_m', 0),
+                "roll_gap_inches": request.form.get('roll_gap_inches', 2),
+                "sheet_width_ft": request.form.get('sheet_width_ft', 0),
+                "sheet_length_ft": request.form.get('sheet_length_ft', 0),
+                "thickness_mm": request.form.get('thickness_mm', 0),
+                "pack_size_ltr": request.form.get('pack_size_ltr', 1),
+                "qty": request.form.get('opening_pack_qty', 0) or request.form.get('qty', 0),
+                "unit_price": request.form.get('unit_price', 0),
+                "price_per": request.form.get('price_per', 'roll'),
+                "gst_rate": request.form.get('gst_rate', 18),
+                "hsn_sac": request.form.get('hsn_sac', ''),
+                "min_stock": request.form.get('min_stock', 200),
+            }]
+
+        gst_enabled = (co == 'GST')
+        resolved_lines = []
+        sub_tot = to_dec(0)
+        gst_tot = to_dec(0)
+        total_native_qty = to_dec(0)
+        hsn_set = set()
+        desc_parts = []
+        gst_rates_seen = []
+
+        for r in raw_rows:
+            it, calc = _upsert_stock_from_purchase_line(co, r, gst_enabled=gst_enabled)
+            resolved_lines.append((it, calc))
+            sub_tot += to_dec(calc["line_sub"])
+            gst_tot += to_dec(calc["line_gst"])
+            total_native_qty += to_dec(calc["native_qty"])
+            if calc["hsn"]:
+                hsn_set.add(calc["hsn"])
+            gst_rates_seen.append(calc["gst_pct"])
+            desc_parts.append(f"{it.name} ({calc['pack_qty']:g} {calc['stype']})")
+
+        sub_val = float(round2(sub_tot))
+        gst_val = float(round2(gst_tot)) if gst_enabled else 0.0
+        if gst_val > 0 and gst_kind == 'IGST':
+            cgst_v = sgst_v = 0.0
+            igst_v = gst_val
+        else:
+            cgst_v = float(round2(to_dec(gst_val) / to_dec(2)))
+            sgst_v = float(round2(to_dec(gst_val) - to_dec(cgst_v)))
+            igst_v = 0.0
+        eff_gst_pct = round(sum(gst_rates_seen) / len(gst_rates_seen), 2) if (gst_enabled and gst_rates_seen) else 0.0
+        grand_tot = float(round2(to_dec(sub_val) + to_dec(gst_val) + to_dec(other_c) + to_dec(round_off_in)))
+        due_val = float(round2(max(to_dec(0), to_dec(grand_tot) - to_dec(paid_now))))
+
+        p_no = services.get_next_sequence(f"PUR-{co[0]}", Purchase, Purchase.purchase_no)
+        first_it, _ = resolved_lines[0]
+        pur = Purchase(
+            purchase_no=p_no,
+            company_id=co,
+            supplier_id=sup_id,
+            purchase_date=p_date,
+            bill_ref=bill_ref or p_no,
+            description=", ".join(desc_parts)[:250],
+            subtotal=sub_val,
+            gst_rate=eff_gst_pct,
+            cgst=cgst_v,
+            sgst=sgst_v,
+            igst=igst_v,
+            gst_amount=gst_val,
+            cess=0.0,
+            hsn_sac=", ".join(sorted(hsn_set))[:30],
+            quantity=float(round2(total_native_qty)),
+            rate=float(round2(sub_tot / total_native_qty)) if total_native_qty > 0 else 0.0,
+            state_of_supply=state_sup,
+            other_charges=other_c,
+            grand_total=grand_tot,
+            paid_amount=paid_now,
+            due_amount=due_val,
+            stock_item_id=first_it.id,
+            stock_qty=float(round2(total_native_qty)),
+            notes=notes or f"{len(resolved_lines)} item(s) auto-stocked",
+        )
+        db.session.add(pur)
+        db.session.flush()
+
+        ts_suffix = datetime.now().strftime("%y%m%d%H%M")
+        affected_ids = set()
+        for idx, (it, calc) in enumerate(resolved_lines, start=1):
+            db.session.add(StockTransaction(
+                company_id=it.company_id or co,
+                stock_item_id=it.id,
+                txn_type='IN',
+                quantity=calc["native_qty"],
+                unit_cost=calc["unit_cost"],
+                cost_amount=calc["line_sub"],
+                source='PURCHASE',
+                ref_id=pur.id,
+                ref_no=bill_ref or p_no,
+                notes=f"{sup_obj.name} | {calc['pack_qty']:g} × {calc['spec'] or it.name}",
+                txn_date=p_date,
+            ))
+            if calc["stype"] == 'Roll' and calc["area_one"] > 0 and int(calc["pack_qty"]) >= 1:
+                n_rolls = max(1, int(round(calc["pack_qty"])))
+                per_roll_amt = float(round2(to_dec(calc["line_sub"]) / to_dec(n_rolls)))
+                for r_i in range(1, n_rolls + 1):
+                    db.session.add(PhysicalRoll(
+                        company_id=it.company_id or co,
+                        roll_no=f"{(bill_ref or p_no)}-{ts_suffix[-4:]}-{idx}-{r_i}",
+                        received_date=p_date,
+                        supplier_name=sup_obj.name,
+                        dc_bill_no=bill_ref or p_no,
+                        stock_item_id=it.id,
+                        width_ft=calc["w_ft"],
+                        original_length_m=calc["l_m"],
+                        remaining_length_m=calc["l_m"],
+                        qty_rolls=1,
+                        area_sqft=calc["area_one"],
+                        rate_per_sqft=calc["unit_cost"],
+                        amount=per_roll_amt,
+                        notes=calc["spec"] or it.name,
+                    ))
+            affected_ids.add(it.id)
+
+        db.session.flush()
+        for sid in affected_ids:
+            services.sync_physical_rolls_remaining(sid)
+
+        services.log_audit("PURCHASE_WITH_STOCK", "Purchase", p_no, f"Supplier:{sup_obj.name}, {len(resolved_lines)} item(s), Grand Rs.{grand_tot:,.2f}")
+        db.session.commit()
+        flash(f"Purchase {p_no} saved & {len(resolved_lines)} stock item(s) automatically updated in Stock!", "success")
+    except Exception as e:
+        db.session.rollback()
+        flash(f"Error saving purchase: {str(e)}", "danger")
+    return redirect(url_for('extra.purchases_page'))
 
 
 @extra_bp.route('/supplier-payments/add', methods=['POST'])
@@ -2775,6 +3132,14 @@ def reports_page():
         'grand_total': float(round2(sum((to_dec(o.grand_total or 0) for o in sales_orders), D_ZERO))),
         'paid': float(round2(sum((to_dec(o.advance_paid or 0) for o in sales_orders), D_ZERO))),
         'balance': float(round2(sum((to_dec(o.balance_amount or 0) for o in sales_orders), D_ZERO))),
+        'design_income': float(round2(sum((
+            to_dec(o.bill_design_charges or 0)
+            + sum((to_dec(fi.design_charges or 0) for fi in (o.flex_items or [])), D_ZERO)
+            + sum((to_dec(di.design_charges or 0) for di in (o.digital_items or [])), D_ZERO)
+            + sum((to_dec(oi.design_charges or 0) for oi in (o.offset_items or [])), D_ZERO)
+            + sum((to_dec(ot.design_charges or 0) for ot in (o.other_items or [])), D_ZERO)
+            for o in sales_orders
+        ), D_ZERO))),
     }
 
     # 2. Purchase Report
@@ -3366,17 +3731,29 @@ def media_master_page():
     for st in stock_items:
         sm = services.get_stock_item_metrics(st)
         sqft_base, sqft_landed = services.get_stock_item_cost_per_sqft(st, sm)
-        stock_meta_map[st.id] = {
+    material_stock_items = []
+    ink_stock_items = []
+    for st in stock_items:
+        sm = services.get_stock_item_metrics(st)
+        sqft_base, sqft_landed = services.get_stock_item_cost_per_sqft(st, sm)
+        u_cost = round(float(sm["weighted_avg_cost"] or 0), 4)
+        meta_obj = {
             "id": st.id,
             "name": st.name,
             "stock_type": sm["stock_type"],
             "unit": sm["stock_unit"],
-            "unit_cost": round(float(sm["weighted_avg_cost"] or 0), 4),
+            "unit_cost": u_cost,
             "unit_landed": round(float(sm["landed_cost_incl_gst"] or 0), 4),
+            "ml_cost": round(u_cost / 1000.0, 4) if sm["stock_type"] == "Liquid" else 0.0,
             "sqft_cost": round(float(sqft_base), 4),
             "sqft_landed": round(float(sqft_landed), 4),
             "area_per_sheet": float(sm.get("area_per_sheet") or 0),
         }
+        stock_meta_map[st.id] = meta_obj
+        if sm["stock_type"] == "Liquid":
+            ink_stock_items.append(st)
+        else:
+            material_stock_items.append(st)
 
     mappings = {m.media_name.lower(): m for m in RollMediaMapping.query.all()}
     media_roll_map = {}
@@ -3384,40 +3761,63 @@ def media_master_page():
         active_recipe = [r for r in (med.recipe_items or []) if r.stock_item and r.stock_item.is_active]
         if active_recipe:
             recipe_rows = []
-            tot_base = 0.0
+            mat_rows = []
+            ink_rows = []
+            tot_mat_base = 0.0
+            tot_ink_base = 0.0
             tot_landed = 0.0
             for r in active_recipe:
                 smeta = stock_meta_map.get(r.stock_item_id) or {}
                 b_type = r.basis or "per_sqft"
-                q_u = float(r.qty_per_unit or 1.0)
+                q_u = float(r.qty_per_unit or 0)
                 w_p = float(r.waste_percent or 0.0)
                 mult = q_u * (1.0 + w_p / 100.0)
-                base_u = smeta.get("unit_cost", 0.0) if b_type == "per_qty" else smeta.get("sqft_cost", 0.0)
-                land_u = smeta.get("unit_landed", 0.0) if b_type == "per_qty" else smeta.get("sqft_landed", 0.0)
+                is_ink = services._is_ink_recipe_item(r.stock_item, r.role_label)
+                if is_ink:
+                    base_u = smeta.get("unit_cost", 0.0)
+                    land_u = smeta.get("unit_landed", 0.0)
+                else:
+                    base_u = smeta.get("unit_cost", 0.0) if b_type == "per_qty" else smeta.get("sqft_cost", 0.0)
+                    land_u = smeta.get("unit_landed", 0.0) if b_type == "per_qty" else smeta.get("sqft_landed", 0.0)
                 c_b = round(base_u * mult, 2)
                 c_l = round(land_u * mult, 2)
-                tot_base += c_b
+                if is_ink:
+                    tot_ink_base += c_b
+                else:
+                    tot_mat_base += c_b
                 tot_landed += c_l
-                recipe_rows.append({
+                row_d = {
                     "stock_id": r.stock_item_id,
                     "stock_name": r.stock_item.name,
                     "stock_type": smeta.get("stock_type", "Roll"),
                     "unit": smeta.get("unit", "sqft"),
-                    "role_label": r.role_label or "",
+                    "role_label": r.role_label or ("Ink" if is_ink else ""),
+                    "is_ink": is_ink,
                     "basis": b_type,
                     "qty_per_unit": q_u,
+                    "ml_per_unit": round(q_u * 1000.0, 2) if is_ink else 0.0,
                     "waste_percent": w_p,
                     "cost": c_b,
                     "landed_cost": c_l,
-                })
+                }
+                recipe_rows.append(row_d)
+                if is_ink:
+                    ink_rows.append(row_d)
+                else:
+                    mat_rows.append(row_d)
+            tot_base = round(tot_mat_base + tot_ink_base, 2)
             media_roll_map[med.id] = {
-                "stock_id": recipe_rows[0]["stock_id"],
-                "stock_name": recipe_rows[0]["stock_name"],
-                "cost": round(tot_base, 2),
+                "stock_id": mat_rows[0]["stock_id"] if mat_rows else recipe_rows[0]["stock_id"],
+                "stock_name": mat_rows[0]["stock_name"] if mat_rows else recipe_rows[0]["stock_name"],
+                "material_cost": round(tot_mat_base, 2),
+                "ink_cost": round(tot_ink_base, 2),
+                "cost": tot_base,
                 "landed_cost": round(tot_landed, 2),
                 "margin": round(float(med.default_rate or 0) - tot_base, 2),
                 "recipe": recipe_rows,
-                "is_combo": len(recipe_rows) > 1,
+                "materials": mat_rows,
+                "inks": ink_rows,
+                "is_combo": len(mat_rows) > 1 or len(recipe_rows) > 1,
             }
         else:
             mp = mappings.get((med.name or '').lower())
@@ -3425,24 +3825,31 @@ def media_master_page():
                 smeta = stock_meta_map.get(mp.stock_item_id) or {}
                 c = round(float(smeta.get("sqft_cost", 0.0)), 2)
                 c_l = round(float(smeta.get("sqft_landed", 0.0)), 2)
+                rec_one = {
+                    "stock_id": mp.stock_item_id,
+                    "stock_name": mp.stock_item.name,
+                    "stock_type": smeta.get("stock_type", "Roll"),
+                    "unit": smeta.get("unit", "sqft"),
+                    "role_label": "Primary",
+                    "is_ink": False,
+                    "basis": "per_sqft",
+                    "qty_per_unit": 1.0,
+                    "ml_per_unit": 0.0,
+                    "waste_percent": 0.0,
+                    "cost": c,
+                    "landed_cost": c_l,
+                }
                 media_roll_map[med.id] = {
                     "stock_id": mp.stock_item_id,
                     "stock_name": mp.stock_item.name,
+                    "material_cost": c,
+                    "ink_cost": 0.0,
                     "cost": c,
                     "landed_cost": c_l,
                     "margin": round(float(med.default_rate or 0) - c, 2),
-                    "recipe": [{
-                        "stock_id": mp.stock_item_id,
-                        "stock_name": mp.stock_item.name,
-                        "stock_type": smeta.get("stock_type", "Roll"),
-                        "unit": smeta.get("unit", "sqft"),
-                        "role_label": "Primary",
-                        "basis": "per_sqft",
-                        "qty_per_unit": 1.0,
-                        "waste_percent": 0.0,
-                        "cost": c,
-                        "landed_cost": c_l,
-                    }],
+                    "recipe": [rec_one],
+                    "materials": [rec_one],
+                    "inks": [],
                     "is_combo": False,
                 }
     book_prof = services.get_book_profile()
@@ -3457,6 +3864,8 @@ def media_master_page():
         digital_slabs=digital_slabs,
         offset_bulk=offset_bulk,
         stock_items=stock_items,
+        material_stock_items=material_stock_items,
+        ink_stock_items=ink_stock_items,
         stock_meta_map=stock_meta_map,
         media_roll_map=media_roll_map,
         shop_overhead_per_sqft=shop_overhead_per_sqft,
@@ -3533,6 +3942,43 @@ def media_add_item():
                 "basis": r_basis,
                 "qty_per_unit": r_qty,
                 "waste_percent": r_waste,
+            })
+
+        # Parse dedicated Ink items (ml or Ltr per Sq.Ft / per Qty)
+        ink_sids = request.form.getlist('ink_stock_id[]')
+        ink_bases = request.form.getlist('ink_basis[]')
+        ink_qtys = request.form.getlist('ink_qty[]')
+        ink_units = request.form.getlist('ink_unit[]')
+        ink_wastes = request.form.getlist('ink_waste[]')
+        for idx, sid_raw in enumerate(ink_sids):
+            sid_s = (sid_raw or '').strip()
+            if not sid_s.isdigit():
+                continue
+            sid_int = int(sid_s)
+            if sid_int in seen_sids:
+                continue
+            seen_sids.add(sid_int)
+            i_basis = (ink_bases[idx] if idx < len(ink_bases) else 'per_sqft').strip()
+            if i_basis not in ('per_sqft', 'per_qty'):
+                i_basis = 'per_sqft'
+            i_unit = (ink_units[idx] if idx < len(ink_units) else 'ml').strip().lower()
+            try:
+                raw_q = max(0.00001, float((ink_qtys[idx] if idx < len(ink_qtys) else '') or 0))
+            except Exception:
+                raw_q = 0.0
+            if raw_q <= 0:
+                continue
+            q_ltr = (raw_q / 1000.0) if i_unit == 'ml' else raw_q
+            try:
+                i_waste = max(0.0, float((ink_wastes[idx] if idx < len(ink_wastes) else '') or 0))
+            except Exception:
+                i_waste = 0.0
+            recipe_entries.append({
+                "stock_item_id": sid_int,
+                "role_label": "Ink",
+                "basis": i_basis,
+                "qty_per_unit": q_ltr,
+                "waste_percent": i_waste,
             })
 
         if edit_id.isdigit():

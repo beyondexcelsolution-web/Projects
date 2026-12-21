@@ -39,8 +39,8 @@
 </head>
 <body class="antialiased h-screen overflow-hidden flex flex-col print:h-auto print:overflow-visible">
 
-    <!-- Top Navigation Bar (Clean Modern SaaS Header) -->
-    <header class="bg-white/95 backdrop-blur-md border-b border-slate-200 sticky top-0 z-40 no-print shadow-xs">
+    <!-- Top Navigation Bar (Vibrant Pastel Frosted Header) -->
+    <header class="bg-gradient-to-r from-sky-100/95 via-indigo-50/95 to-pink-100/95 backdrop-blur-md border-b border-indigo-200/80 sticky top-0 z-40 no-print shadow-[0_4px_20px_-4px_rgba(79,70,229,0.14)]">
         <div class="px-4 sm:px-6">
             <div class="flex justify-between h-16 items-center gap-3">
                 <!-- Left: Mobile Sidebar Toggle + Brand -->
@@ -53,7 +53,7 @@
                     <a href="{{ url_for('extra.billing_home') if workspace_mode == 'billing' else url_for('dashboard') }}" class="flex items-center space-x-2.5 group">
                         <img src="{{ url_for('static', filename='img/vd_logo.png') }}" alt="VD" class="w-9 h-9 rounded-xl shadow-md group-hover:scale-105 transition-transform">
                         <div>
-                            <span class="text-base sm:text-lg font-extrabold tracking-tight text-slate-900">vrishali_<span class="text-indigo-700">Digital_erp</span></span>
+                            <span class="text-base sm:text-lg font-extrabold tracking-tight text-slate-900">vrishali_<span class="text-transparent bg-clip-text bg-gradient-to-r from-pink-600 to-indigo-600">Digital_erp</span></span>
                             <span class="text-[9px] block font-bold text-slate-400 tracking-wider -mt-1 uppercase">
                                 {{ 'Counter Billing Mode' if workspace_mode == 'billing' else 'Smart Printing ERP' }} • v{{ app_version }}
                             </span>
@@ -88,7 +88,7 @@
                             <i class="fa-solid fa-bolt mr-1.5 text-emerald-600"></i> Walk-in Bill
                         </button>
 
-                        <a href="{{ url_for('new_order') }}" class="inline-flex items-center px-3.5 py-2 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold rounded-xl shadow-sm transition transform active:scale-95">
+                        <a href="{{ url_for('new_order') }}" class="inline-flex items-center px-3.5 py-2 bg-gradient-to-r from-pink-600 via-rose-600 to-indigo-600 hover:from-pink-700 hover:to-indigo-700 text-white text-xs font-bold rounded-xl shadow-md shadow-pink-500/20 transition transform active:scale-95">
                             <i class="fa-solid fa-plus-circle mr-1.5"></i> New Invoice
                         </a>
 
@@ -201,8 +201,11 @@
                     </a>
                     {% endif %}
                     {% if has_perm('suppliers') %}
-                    <a href="{{ url_for('extra.suppliers_list') }}" class="flex items-center px-3 py-2 rounded-xl transition {% if 'supplier' in ep %}bg-gradient-to-r from-blue-600 to-indigo-600 text-white font-extrabold shadow-md{% else %}text-slate-200 hover:bg-white/10 hover:text-white{% endif %}">
-                        <i class="fa-solid fa-truck-field w-5 text-sky-400"></i> Suppliers & Purchases
+                    <a href="{{ url_for('extra.suppliers_list') }}" class="flex items-center px-3 py-2 rounded-xl transition {% if ep in ('extra.suppliers_list', 'extra.supplier_ledger') %}bg-gradient-to-r from-blue-600 to-indigo-600 text-white font-extrabold shadow-md{% else %}text-slate-200 hover:bg-white/10 hover:text-white{% endif %}">
+                        <i class="fa-solid fa-truck-field w-5 text-sky-400"></i> Suppliers
+                    </a>
+                    <a href="{{ url_for('extra.purchases_page') }}" class="flex items-center px-3 py-2 rounded-xl transition {% if ep == 'extra.purchases_page' %}bg-gradient-to-r from-blue-600 to-indigo-600 text-white font-extrabold shadow-md{% else %}text-slate-200 hover:bg-white/10 hover:text-white{% endif %}">
+                        <i class="fa-solid fa-cart-shopping w-5 text-emerald-400"></i> Purchase Entry
                     </a>
                     {% endif %}
                 </div>
@@ -310,7 +313,7 @@
             </main>
 
             <!-- Footer -->
-            <footer class="bg-slate-50 border-t border-slate-200 py-2 text-center text-[11px] text-slate-500 no-print mt-auto">
+            <footer class="bg-gradient-to-r from-sky-50/90 via-indigo-50/90 to-pink-50/90 backdrop-blur-sm border-t border-indigo-200/70 py-2 text-center text-[11px] text-indigo-900/70 no-print mt-auto">
                 <p class="font-medium">&copy; 2026 <strong>vrishali_Digital_erp</strong> v{{ app_version }} • Offline-First Printing Business Management</p>
             </footer>
         </div>

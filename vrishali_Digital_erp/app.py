@@ -194,6 +194,19 @@ def dashboard():
     today_count = len(today_orders)
     month_sales = sum(o.grand_total for o in month_orders)
 
+    def _order_design_income(o) -> float:
+        item_d = (
+            sum(float(getattr(fi, 'design_charges', 0) or 0) for fi in (o.flex_items or []))
+            + sum(float(getattr(di, 'design_charges', 0) or 0) for di in (o.digital_items or []))
+            + sum(float(getattr(oi, 'design_charges', 0) or 0) for oi in (o.offset_items or []))
+            + sum(float(getattr(ot, 'design_charges', 0) or 0) for ot in (o.other_items or []))
+        )
+        return round(float(o.bill_design_charges or 0) + item_d, 2)
+
+    today_design_income = round(sum(_order_design_income(o) for o in today_orders), 2)
+    month_design_income = round(sum(_order_design_income(o) for o in month_orders), 2)
+    total_design_income = round(sum(_order_design_income(o) for o in active_orders), 2)
+
     total_orders = len(active_orders)
     unpaid_orders = sum(1 for o in active_orders if o.payment_status in ('UNPAID', 'PARTIALLY_PAID'))
     total_revenue = sum(o.grand_total for o in active_orders)
@@ -417,6 +430,9 @@ def dashboard():
         today_sales=today_sales,
         today_count=today_count,
         month_sales=month_sales,
+        today_design_income=today_design_income,
+        month_design_income=month_design_income,
+        total_design_income=total_design_income,
         total_orders=total_orders,
         unpaid_orders=unpaid_orders,
         total_revenue=total_revenue,
@@ -980,7 +996,11 @@ def view_order(order_id):
                 "waste_sqft": first_m["waste_sqft"],
                 "materials": mat_entries,
             }
-    return render_template('orders/view.html', order=order, company=company, wa_url=wa_url, flex_usage=flex_usage)
+    order_stock_txns = StockTransaction.query.filter(
+        StockTransaction.ref_id == order.id,
+        StockTransaction.source.in_(['ORDER_AUTO', 'WALKIN_RETAIL'])
+    ).order_by(StockTransaction.id.asc()).all()
+    return render_template('orders/view.html', order=order, company=company, wa_url=wa_url, flex_usage=flex_usage, order_stock_txns=order_stock_txns)
 
 
 @app.route('/orders/<int:order_id>/invoice')

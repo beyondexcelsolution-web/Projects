@@ -271,6 +271,12 @@ def _find_media_master_by_name(media_name: str, category: str = None):
     ).order_by(MediaMaster.is_active.desc(), MediaMaster.id.desc()).first()
 
 
+def _is_ink_recipe_item(st: StockItem, role_label: str = "") -> bool:
+    if st and infer_stock_type(st) == "Liquid":
+        return True
+    return (role_label or "").strip().lower().startswith("ink")
+
+
 def get_media_recipes_map() -> dict:
     """Returns {media_name: [recipe_item_dict, ...]} for all active MediaMaster entries with defined recipes."""
     out = {}
@@ -282,14 +288,16 @@ def get_media_recipes_map() -> dict:
                 continue
             sm = get_stock_item_metrics(st)
             sqft_base, sqft_landed = get_stock_item_cost_per_sqft(st, sm)
+            is_ink = _is_ink_recipe_item(st, r.role_label)
             rows.append({
                 "stock_item_id": st.id,
                 "stock_name": st.name,
                 "stock_type": sm["stock_type"],
                 "unit": sm["stock_unit"],
                 "role_label": r.role_label or "",
+                "is_ink": is_ink,
                 "basis": r.basis or "per_sqft",
-                "qty_per_unit": float(r.qty_per_unit or 1.0),
+                "qty_per_unit": float(r.qty_per_unit or 0),
                 "waste_percent": float(r.waste_percent or 0.0),
                 "cost_per_sqft": sqft_base,
                 "landed_per_sqft": sqft_landed,
@@ -498,8 +506,8 @@ def sync_physical_rolls_remaining(stock_item_id: int):
         pr.remaining_length_m = float(round2(orig_len * (rem_area / area)))
 
 
-def compute_stock_consumption_for_flex(fi: FlexOrderItem, st: StockItem, qty_per_unit=1.0, waste_percent=0.0, basis="per_sqft") -> dict:
-    """Computes native stock deduction & cost metrics for one Flex item + one material (single or combo recipe)."""
+def compute_stock_consumption_for_flex(fi, st: StockItem, qty_per_unit=1.0, waste_percent=0.0, basis="per_sqft") -> dict:
+    """Computes native stock deduction & cost metrics for one order item + one material/ink (single or combo recipe)."""
     metrics = get_stock_item_metrics(st)
     unit_cost = to_dec(metrics["weighted_avg_cost"])
     gst_pct = to_dec(metrics.get("gst_rate", 18.0))
@@ -507,12 +515,47 @@ def compute_stock_consumption_for_flex(fi: FlexOrderItem, st: StockItem, qty_per
     canon_unit = metrics["stock_unit"]
     canon_lower = canon_unit.lower()
     rw_ft = metrics.get("roll_width_ft", 0.0) if stype == "Roll" else 0.0
-    scale = max(Decimal("0.0001"), to_dec(qty_per_unit if qty_per_unit is not None else 1.0))
+    scale = max(Decimal("0.00001"), to_dec(qty_per_unit if qty_per_unit is not None else 1.0))
     extra_waste_pct = max(D_ZERO, to_dec(waste_percent or 0.0))
     extra_mult = Decimal("1") + (extra_waste_pct / Decimal("100"))
 
-    if basis == "per_qty":
-        base_qty = to_dec(fi.quantity or 1) * scale
+    item_w = getattr(fi, "width", 0) or 0
+    item_h = getattr(fi, "height", 0) or 0
+    item_u = getattr(fi, "unit", "ft") or "ft"
+    item_q = getattr(fi, "quantity", 1) or 1
+    has_area = float(item_w) > 0 and float(item_h) > 0
+
+    if stype == "Liquid":
+        if basis == "per_sqft" and has_area:
+            brk = calc_roll_consumption_breakdown(item_w, item_h, item_u, item_q, roll_gap_inches=0, roll_width_ft=0)
+            area_sqft = brk["printed_sqft"]
+            base_ltr = area_sqft * scale
+            consumed_sqft = area_sqft
+        else:
+            base_ltr = to_dec(item_q) * scale
+            consumed_sqft = D_ZERO
+        deduct_qty = round4(base_ltr * extra_mult)
+        waste_sqft = D_ZERO
+        cost_amt = round2(deduct_qty * unit_cost)
+        gap_cost_row = round2(base_ltr * (extra_waste_pct / Decimal("100")) * unit_cost)
+        gst_amt = round2(cost_amt * gst_pct / Decimal("100"))
+        ml_used = float(deduct_qty * Decimal("1000"))
+        note_tag = f"{ml_used:g} ml ({float(deduct_qty):g} {canon_unit})"
+        return {
+            "deduct_qty": deduct_qty,
+            "consumed_sqft": consumed_sqft,
+            "waste_sqft": waste_sqft,
+            "cost_amt": cost_amt,
+            "gst_amt": gst_amt,
+            "gap_cost_row": gap_cost_row,
+            "unit_cost": unit_cost,
+            "canon_unit": canon_unit,
+            "consumption_unit": canon_unit,
+            "note_tag": note_tag,
+        }
+
+    if basis == "per_qty" or not has_area:
+        base_qty = to_dec(item_q) * scale
         deduct_qty = round2(base_qty * extra_mult)
         consumed_sqft = D_ZERO
         waste_sqft = D_ZERO
@@ -534,7 +577,7 @@ def compute_stock_consumption_for_flex(fi: FlexOrderItem, st: StockItem, qty_per
         }
 
     brk = calc_roll_consumption_breakdown(
-        fi.width, fi.height, fi.unit, fi.quantity,
+        item_w, item_h, item_u, item_q,
         roll_gap_inches=(st.roll_gap_inches or 0) if stype == "Roll" else 0,
         roll_width_ft=rw_ft
     )
@@ -623,7 +666,7 @@ def _resolve_recipe_materials_for_flex(fi: FlexOrderItem, co: str) -> list:
 
 
 def auto_consume_roll_stock(order: Order):
-    """Auto-consumes mapped Flex single/combo recipe stock materials on order save and computes media_cost & printing_cost."""
+    """Auto-consumes mapped single/combo recipe stock materials + inks on order save and computes media_cost, ink_cost & printing_cost."""
     old_txns = StockTransaction.query.filter(
         StockTransaction.ref_id == order.id,
         StockTransaction.source.in_(["ORDER_AUTO", "WALKIN_RETAIL"])
@@ -643,24 +686,26 @@ def auto_consume_roll_stock(order: Order):
     total_media_gst = D_ZERO
     total_gap_cost = D_ZERO
     total_printed_sqft = D_ZERO
+    explicit_ink_cost = D_ZERO
+    fallback_ink_cost = D_ZERO
     costing_complete = True
 
-    flex_items = FlexOrderItem.query.filter_by(order_id=order.id).all()
-    for fi in flex_items:
-        sqft = to_dec(fi.total_sqft)
-        total_printed_sqft += sqft
-        materials = _resolve_recipe_materials_for_flex(fi, co)
-        if not materials:
-            costing_complete = False
-            continue
-        for st, q_per_u, w_pct, basis_v in materials:
+    def _record_line_recipe(item_obj, item_label: str, order_item_id: int, mat_tuples: list) -> bool:
+        nonlocal total_media_cost, total_media_gst, total_gap_cost, explicit_ink_cost
+        item_used_explicit_ink = False
+        for st, q_per_u, w_pct, basis_v in mat_tuples:
             affected_stock_ids.add(st.id)
+            is_ink = _is_ink_recipe_item(st)
             res = compute_stock_consumption_for_flex(
-                fi, st, qty_per_unit=q_per_u, waste_percent=w_pct, basis=basis_v
+                item_obj, st, qty_per_unit=q_per_u, waste_percent=w_pct, basis=basis_v
             )
-            total_media_cost += res["cost_amt"]
+            if is_ink:
+                explicit_ink_cost += res["cost_amt"]
+                item_used_explicit_ink = True
+            else:
+                total_media_cost += res["cost_amt"]
+                total_gap_cost += res["gap_cost_row"]
             total_media_gst += res["gst_amt"]
-            total_gap_cost += res["gap_cost_row"]
             note_extra = f" [{res['note_tag'].lstrip(', ')}]" if res["note_tag"] else ""
             txn = StockTransaction(
                 company_id=st.company_id or co,
@@ -671,21 +716,58 @@ def auto_consume_roll_stock(order: Order):
                 cost_amount=float(res["cost_amt"]),
                 source="ORDER_AUTO",
                 ref_id=order.id,
-                order_item_id=fi.id,
+                order_item_id=order_item_id,
                 ref_no=order.job_number,
-                consumption_qty=float(round2(res["consumed_sqft"] if res["consumed_sqft"] > D_ZERO else res["deduct_qty"])),
+                consumption_qty=float(round4(res["consumed_sqft"] if res["consumed_sqft"] > D_ZERO else res["deduct_qty"])),
                 consumption_unit=res["consumption_unit"],
-                notes=f"Auto stock deduction for {order.job_number} ({fi.media_name} -> {st.name}{note_extra})",
+                notes=f"Auto {'ink' if is_ink else 'stock'} deduction for {order.job_number} ({item_label} -> {st.name}{note_extra})",
                 txn_date=order.order_date.date() if order.order_date else date.today()
             )
             db.session.add(txn)
+        return item_used_explicit_ink
+
+    flex_items = FlexOrderItem.query.filter_by(order_id=order.id).all()
+    for fi in flex_items:
+        sqft = to_dec(fi.total_sqft)
+        total_printed_sqft += sqft
+        materials = _resolve_recipe_materials_for_flex(fi, co)
+        if not materials:
+            costing_complete = False
+            fallback_ink_cost += round2(sqft * ink_cost_per_sqft)
+            continue
+        has_ink = _record_line_recipe(fi, fi.media_name, fi.id, materials)
+        if not has_ink:
+            fallback_ink_cost += round2(sqft * ink_cost_per_sqft)
+
+    # Also auto-consume recipe materials & inks for Digital, Offset & Other items linked in Product & Rate Master
+    non_flex_groups = [
+        ("digital", DigitalOrderItem.query.filter_by(order_id=order.id).all(), "media_name"),
+        ("offset", OffsetOrderItem.query.filter_by(order_id=order.id).all(), "item_name"),
+        ("other", OtherOrderItem.query.filter_by(order_id=order.id).all(), "item_name"),
+    ]
+    for cat_key, rows, name_attr in non_flex_groups:
+        for obj in rows:
+            item_nm = getattr(obj, name_attr, "") or ""
+            med = _find_media_master_by_name(item_nm, category=cat_key) or _find_media_master_by_name(item_nm)
+            if not med:
+                continue
+            active_rec = [r for r in (med.recipe_items or []) if r.stock_item and r.stock_item.is_active]
+            if not active_rec:
+                continue
+            if cat_key == "other" and float(getattr(obj, "total_sqft", 0) or 0) > 0:
+                total_printed_sqft += to_dec(obj.total_sqft)
+            mat_tuples = [
+                (r.stock_item, r.qty_per_unit or 1.0, r.waste_percent or 0.0, r.basis or "per_qty")
+                for r in active_rec
+            ]
+            _record_line_recipe(obj, item_nm, obj.id, mat_tuples)
 
     db.session.flush()
     for sid in affected_stock_ids:
         sync_physical_rolls_remaining(sid)
 
     printing_cost = round2(total_printed_sqft * print_cost_per_sqft)
-    ink_cost = round2(total_printed_sqft * ink_cost_per_sqft)
+    ink_cost = round2(explicit_ink_cost + fallback_ink_cost)
     total_cost = round2(total_media_cost + printing_cost + ink_cost)
 
     order.media_cost = float(round2(total_media_cost))

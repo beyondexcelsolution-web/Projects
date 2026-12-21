@@ -8,65 +8,67 @@
     <div class="aesthetic-card p-4 bg-gradient-to-r from-white via-teal-50/40 to-indigo-50/40 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
         <div>
             <div class="flex items-center space-x-2">
-                <span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold uppercase bg-indigo-100 text-indigo-700">Roll · Sheet · Piece · Liquid</span>
-                <span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold uppercase bg-teal-100 text-teal-800">Valuation: ₹{{ "{:,.2f}".format(total_valuation) }}</span>
+                <span class="px-2.5 py-0.5 rounded-full text-[10px] font-extrabold uppercase bg-gradient-to-r from-teal-600 to-indigo-600 text-white shadow-xs">Auto Live Stock · Roll · Sheet · Piece · Liquid</span>
+                <span class="px-2.5 py-0.5 rounded-full text-[10px] font-extrabold uppercase bg-emerald-100 text-emerald-700 border border-emerald-200">Valuation: ₹{{ "{:,.2f}".format(total_valuation) }}</span>
             </div>
-            <h1 class="text-xl sm:text-2xl font-black text-slate-900 mt-1">Inventory &amp; Stock Management</h1>
-            <p class="text-xs text-slate-500">Purchase Bills, Physical Roll Tracking, Sheet-to-Sq.Ft. &amp; Roll-Gap Auto Consumption &amp; Stock Ledger.</p>
+            <h1 class="text-xl sm:text-2xl font-black text-slate-900 mt-1">Stock &amp; Roll Master (Live Balance)</h1>
+            <p class="text-xs text-slate-600">Stock updates automatically when you enter a <strong>Purchase</strong> and deducts automatically on <strong>Invoices</strong> — no double entry needed.</p>
         </div>
         <div class="flex flex-wrap items-center gap-2 text-xs">
-            {{ export_buttons('stock') }}
-            <a href="{{ url_for('extra.export_stock_csv') }}" class="px-3 py-2 bg-sky-50 hover:bg-sky-100 text-sky-700 border border-sky-200 font-bold rounded-xl transition flex items-center">
-                <i class="fa-solid fa-file-csv mr-1.5"></i> Export CSV
+            <a href="{{ url_for('extra.purchases_page') }}" class="px-3.5 py-2 bg-gradient-to-r from-pink-600 to-indigo-600 hover:opacity-90 text-white font-bold rounded-xl shadow-md shadow-indigo-500/20 transition flex items-center">
+                <i class="fa-solid fa-cart-shopping mr-1.5"></i> + New Purchase (Add Stock)
             </a>
-            <a href="{{ url_for('extra.export_stock_json') }}" class="px-3 py-2 bg-slate-800 hover:bg-slate-900 text-white font-bold rounded-xl transition flex items-center">
-                <i class="fa-solid fa-code mr-1.5"></i> Backup JSON
+            {{ export_buttons('stock') }}
+            <a href="{{ url_for('extra.export_stock_csv') }}" class="px-3 py-2 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 font-bold rounded-xl transition flex items-center">
+                <i class="fa-solid fa-file-csv mr-1.5"></i> CSV
+            </a>
+            <a href="{{ url_for('extra.export_stock_json') }}" class="px-3 py-2 bg-gradient-to-r from-slate-800 to-indigo-950 hover:opacity-90 text-white font-bold rounded-xl shadow-xs transition flex items-center">
+                <i class="fa-solid fa-code mr-1.5"></i> JSON
             </a>
             <form method="POST" action="{{ url_for('extra.load_stock_demo') }}" class="inline">
-                <button type="submit" class="px-3 py-2 bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 font-bold rounded-xl transition flex items-center">
-                    <i class="fa-solid fa-wand-magic-sparkles mr-1.5"></i> Load Sample Stock
+                <button type="submit" class="px-3 py-2 bg-amber-100 hover:bg-amber-200 text-amber-800 border border-amber-300 font-bold rounded-xl transition flex items-center">
+                    <i class="fa-solid fa-wand-magic-sparkles mr-1.5"></i> Sample Stock
                 </button>
             </form>
         </div>
     </div>
 
-    <!-- 5 Vibrant Category KPI Cards (Matching Client Spec) -->
+    <!-- 5 Vibrant Category KPI Cards -->
     <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
-        <div class="rounded-2xl p-3.5 bg-gradient-to-br from-blue-600 to-indigo-700 text-white shadow-md">
+        <div class="rounded-2xl p-3.5 bg-gradient-to-br from-blue-600 to-indigo-700 text-white shadow-lg shadow-blue-500/25">
             <span class="text-[10px] font-extrabold uppercase tracking-wider text-blue-100 block">Roll Stock</span>
-            <span class="text-lg font-black mt-1 block">{{ roll_count }} items</span>
-            <span class="text-[10px] text-blue-100">{{ "{:,.2f}".format(roll_total_sqft or 0) }} Sq.ft.</span>
+            <span class="text-lg font-black text-white mt-1 block">{{ roll_count }} items</span>
+            <span class="text-[10px] font-semibold text-blue-100">{{ "{:,.2f}".format(roll_total_sqft or 0) }} Sq.ft.</span>
         </div>
-        <div class="rounded-2xl p-3.5 bg-gradient-to-br from-emerald-500 to-teal-700 text-white shadow-md">
+        <div class="rounded-2xl p-3.5 bg-gradient-to-br from-emerald-500 to-teal-700 text-white shadow-lg shadow-emerald-500/25">
             <span class="text-[10px] font-extrabold uppercase tracking-wider text-emerald-100 block">Sheet Stock</span>
-            <span class="text-lg font-black mt-1 block">{{ sheet_count }} items</span>
-            <span class="text-[10px] text-emerald-100">{{ "{:,.2f}".format(sheet_total_sqft) }} Sq.ft.</span>
+            <span class="text-lg font-black text-white mt-1 block">{{ sheet_count }} items</span>
+            <span class="text-[10px] font-semibold text-emerald-100">{{ "{:,.2f}".format(sheet_total_sqft) }} Sq.ft.</span>
         </div>
-        <div class="rounded-2xl p-3.5 bg-gradient-to-br from-violet-600 to-purple-700 text-white shadow-md">
-            <span class="text-[10px] font-extrabold uppercase tracking-wider text-violet-100 block">Piece Stock</span>
-            <span class="text-lg font-black mt-1 block">{{ piece_count }} items</span>
-            <span class="text-[10px] text-violet-100">{{ "{:,.2f}".format(piece_total_qty) }} Pcs</span>
+        <div class="rounded-2xl p-3.5 bg-gradient-to-br from-violet-600 to-purple-700 text-white shadow-lg shadow-violet-500/25">
+            <span class="text-[10px] font-extrabold uppercase tracking-wider text-purple-100 block">Piece Stock</span>
+            <span class="text-lg font-black text-white mt-1 block">{{ piece_count }} items</span>
+            <span class="text-[10px] font-semibold text-purple-100">{{ "{:,.2f}".format(piece_total_qty) }} Pcs</span>
         </div>
-        <div class="rounded-2xl p-3.5 bg-gradient-to-br from-orange-500 to-amber-600 text-white shadow-md">
-            <span class="text-[10px] font-extrabold uppercase tracking-wider text-orange-100 block">Liquid Stock</span>
-            <span class="text-lg font-black mt-1 block">{{ liquid_count }} items</span>
-            <span class="text-[10px] text-orange-100">{{ "{:,.2f}".format(liquid_total_ltr) }} Ltr</span>
+        <div class="rounded-2xl p-3.5 bg-gradient-to-br from-orange-500 to-amber-600 text-white shadow-lg shadow-orange-500/25">
+            <span class="text-[10px] font-extrabold uppercase tracking-wider text-amber-100 block">Liquid / Ink Stock</span>
+            <span class="text-lg font-black text-white mt-1 block">{{ liquid_count }} items</span>
+            <span class="text-[10px] font-semibold text-amber-100">{{ "{:,.2f}".format(liquid_total_ltr) }} Ltr</span>
         </div>
-        <div class="col-span-2 sm:col-span-1 rounded-2xl p-3.5 bg-gradient-to-br from-pink-600 to-rose-700 text-white shadow-md">
-            <span class="text-[10px] font-extrabold uppercase tracking-wider text-pink-100 block">Low Stock</span>
-            <span class="text-lg font-black mt-1 block">{{ low_count }} items</span>
-            <span class="text-[10px] text-pink-100">{% if low_count > 0 %}Reorder Needed{% else %}All Healthy{% endif %}</span>
+        <div class="col-span-2 sm:col-span-1 rounded-2xl p-3.5 bg-gradient-to-br {{ 'from-pink-600 to-rose-700 shadow-rose-500/25' if low_count > 0 else 'from-teal-500 to-emerald-600 shadow-teal-500/25' }} text-white shadow-lg">
+            <span class="text-[10px] font-extrabold uppercase tracking-wider text-white/90 block">Low Stock</span>
+            <span class="text-lg font-black text-white mt-1 block">{{ low_count }} items</span>
+            <span class="text-[10px] font-semibold text-white/90">{% if low_count > 0 %}Reorder Needed{% else %}All Healthy{% endif %}</span>
         </div>
     </div>
 
-    <!-- Clean 3-Tab Navigation (Simple & Clutter-Free) -->
-    <div class="aesthetic-card p-1.5 flex flex-wrap items-center justify-between gap-2 text-xs font-bold bg-white/90">
+    <!-- Clean Navigation (Live Stock, History, Utilities; Purchases moved to /purchases) -->
+    <div class="aesthetic-card p-1.5 flex flex-wrap items-center justify-between gap-2 text-xs font-bold">
         {% set shown_tab = 'overview' if active_tab in ['mapping', 'overview'] else ('ledger' if active_tab in ['movement', 'invoice', 'reports', 'ledger'] else active_tab) %}
         <div class="flex flex-wrap gap-1.5">
             {% set inv_tabs = [
-                ('overview', 'fa-table-cells', '1. My Stock (Add & View)'),
-                ('purchase', 'fa-file-invoice-dollar', '2. Supplier Purchase Bill'),
-                ('ledger', 'fa-clock-rotate-left', '3. History & Reports')
+                ('overview', 'fa-table-cells', '1. Live Stock Balance'),
+                ('ledger', 'fa-clock-rotate-left', '2. Stock History & Ledger')
             ] %}
             {% for tid, ticon, tlabel in inv_tabs %}
             <button type="button" onclick="switchInvTab('{{ tid }}')" id="inv_tab_btn_{{ tid }}"
@@ -75,6 +77,10 @@
                 <span>{{ tlabel }}</span>
             </button>
             {% endfor %}
+            <a href="{{ url_for('extra.purchases_page') }}" class="px-3.5 py-2 rounded-xl transition flex items-center space-x-1.5 bg-gradient-to-r from-emerald-500 to-teal-600 text-white shadow hover:opacity-90">
+                <i class="fa-solid fa-cart-shopping"></i>
+                <span>Purchase Entry (Add Stock) &rarr;</span>
+            </a>
         </div>
         <div class="flex flex-wrap gap-1.5 text-[11px]">
             <button type="button" onclick="switchInvTab('movement')" id="inv_tab_btn_movement" class="inv-tab-btn px-2.5 py-1.5 rounded-lg bg-slate-100 text-slate-600 hover:bg-indigo-50">Stock Out / Adjust</button>
@@ -84,17 +90,17 @@
     </div>
 
     <!-- ========================================================= -->
-    <!-- TAB 1: STOCK OVERVIEW (CLIENT 4-CATEGORY LAYOUT + ENTRY)  -->
+    <!-- TAB 1: LIVE STOCK OVERVIEW (AUTO-UPDATED FROM PURCHASE)   -->
     <!-- ========================================================= -->
     <div id="inv_tab_overview" class="inv-tab-pane space-y-4 {{ '' if shown_tab == 'overview' else 'hidden' }}">
-        <!-- Client-Exact 4-Category Quick Inventory Entry Card -->
-        <div class="aesthetic-card p-4 space-y-3 text-xs border-t-4 border-t-indigo-600">
+        <!-- Hidden Quick Edit Card (Only opens if user clicks Edit icon on an existing stock row) -->
+        <div id="quickClientStockCard" class="hidden aesthetic-card p-4 space-y-3 text-xs border-t-4 border-t-indigo-600">
             <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-2">
                 <div>
                     <h2 class="font-extrabold text-sm text-slate-900" id="qEntryHeading">
-                        <i class="fa-solid fa-layer-group text-indigo-600 mr-1.5"></i> Quick Inventory Entry (Category-wise · QTY 1, 2, 3 Auto-Calculate)
+                        <i class="fa-solid fa-pen-to-square text-indigo-600 mr-1.5"></i> Edit Stock Item Settings
                     </h2>
-                    <p class="text-[11px] text-slate-500">Select category below — enter Size, QTY (1, 2...), Price &amp; GST% to auto-calculate GST, Cost &amp; Total Stock.</p>
+                    <p class="text-[11px] text-slate-500">Adjust Size, Min Low Alert, Cutting Gap, HSN, GST or reconcile QTY for this existing item.</p>
                 </div>
                 <div class="flex flex-wrap gap-1.5" id="qCatBtns">
                     <button type="button" onclick="selectQuickCat('Roll')" data-qcat="Roll" class="qcat-btn px-3 py-1.5 rounded-xl font-extrabold bg-blue-600 text-white shadow">Roll Stock</button>
@@ -240,12 +246,12 @@
         <div class="inv-cat-section aesthetic-card overflow-hidden" data-stype="{{ sec_type }}">
             <div class="px-4 py-2.5 bg-gradient-to-r {{ sec_grad }} text-white flex justify-between items-center">
                 <span class="font-extrabold text-sm tracking-wide">{{ sec_title }} ({{ sec_rows|length }})</span>
-                <button type="button" onclick="selectQuickCat('{{ sec_type }}'); document.getElementById('q_name').focus();" class="px-2.5 py-1 bg-white/20 hover:bg-white/30 text-white font-bold rounded-lg text-[11px]">+ Add {{ sec_title }}</button>
+                <a href="{{ url_for('extra.purchases_page') }}" class="px-2.5 py-1 bg-white/20 hover:bg-white/30 text-white border border-white/30 font-bold rounded-lg text-[11px] transition">+ Add via Purchase &rarr;</a>
             </div>
             <div class="overflow-x-auto">
                 <table class="w-full text-left text-xs border-collapse">
                     <thead>
-                        <tr class="bg-slate-100 text-slate-700 uppercase text-[10px] font-extrabold border-b border-slate-200">
+                        <tr class="bg-gradient-to-r from-indigo-50 to-purple-50 text-indigo-900 uppercase text-[10px] font-extrabold border-b border-indigo-100">
                             <th class="py-2 px-2.5 w-7 text-center"><input type="checkbox" onchange="toggleSelectAllRows(this)" class="w-3.5 h-3.5 rounded text-pink-600"></th>
                             <th class="py-2 px-2.5">Items Name</th>
                             <th class="py-2 px-2.5">Specification</th>
@@ -289,7 +295,7 @@
                             </td>
                         </tr>
                         {% else %}
-                        <tr><td colspan="12" class="py-4 text-center text-slate-400">No {{ sec_title }} items added yet. Select "{{ sec_title }}" above to add one!</td></tr>
+                        <tr><td colspan="12" class="py-4 text-center text-slate-400">No {{ sec_title }} items in stock yet. Record a <a href="{{ url_for('extra.purchases_page') }}" class="text-indigo-700 font-bold hover:underline">Purchase Entry</a> and stock will appear here automatically!</td></tr>
                         {% endfor %}
                     </tbody>
                 </table>
@@ -1028,6 +1034,7 @@ function recalcQuickClientStock() {
 function editQuickClientStock(itemId) {
     const it = STOCK_ITEMS_META.find(x => x.id === itemId);
     if (!it) return;
+    document.getElementById('quickClientStockCard')?.classList.remove('hidden');
     selectQuickCat(it.stock_type);
     document.getElementById('q_edit_id').value = it.id;
     document.getElementById('q_name').value = it.name;
@@ -1074,6 +1081,7 @@ function resetQuickClientForm() {
     const qForm = document.getElementById('quickClientStockForm');
     if (qForm) qForm.dataset.submitting = '0';
     document.getElementById('q_cancel_edit_btn')?.classList.add('hidden');
+    document.getElementById('quickClientStockCard')?.classList.add('hidden');
     selectQuickCat('Roll');
 }
 

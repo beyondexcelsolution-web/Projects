@@ -6,13 +6,13 @@
 
 {% block extra_css %}
 <style>
-    .section-tab-btn { transition: all 0.15s ease; }
+    .section-tab-btn { transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1); }
     .section-tab-btn.active {
-        background-color: #ffffff !important;
-        color: #4338ca !important;
-        border-color: #4f46e5 !important;
+        background: linear-gradient(135deg, #fdf2f8 0%, #ede9fe 100%) !important;
+        color: #db2777 !important;
+        border-color: #db2777 !important;
         font-weight: 800 !important;
-        box-shadow: inset 0 -2px 0 0 #4f46e5;
+        box-shadow: inset 0 -2px 0 0 #db2777;
     }
 </style>
 {% endblock %}
@@ -136,10 +136,10 @@
                     </div>
                 </div>
 
-                <div class="px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl flex items-center justify-between">
+                <div class="px-3 py-2 bg-emerald-50 border border-emerald-200 rounded-xl flex items-center justify-between">
                     <div class="flex items-center space-x-2">
                         <i class="fa-brands fa-whatsapp text-emerald-600 text-base"></i>
-                        <span class="text-[11px] font-bold text-slate-800">WhatsApp + PDF ready on save</span>
+                        <span class="text-[11px] font-bold text-emerald-800">WhatsApp + PDF ready on save</span>
                     </div>
                     <input type="checkbox" name="send_whatsapp" id="send_whatsapp" value="1" checked class="w-4 h-4 text-emerald-600 rounded">
                 </div>
@@ -149,10 +149,10 @@
             <div class="lg:col-span-8 aesthetic-card p-3 space-y-2 text-xs">
                 <div class="flex items-center justify-between border-b border-slate-100 pb-1.5">
                     <div class="flex items-center space-x-2">
-                        <span class="w-5 h-5 rounded-md bg-slate-100 text-slate-700 flex items-center justify-center text-[10px] font-extrabold">3</span>
+                        <span class="w-5 h-5 rounded-md bg-pink-100 text-pink-600 flex items-center justify-center text-[10px] font-extrabold">3</span>
                         <h3 class="font-extrabold text-slate-800 text-xs">Billing Calculation &amp; Settlement</h3>
                     </div>
-                    <span id="gst_split_preview" class="text-[10px] font-bold text-slate-700 bg-slate-100 px-2.5 py-0.5 rounded-full">Non-GST / 0% Tax</span>
+                    <span id="gst_split_preview" class="text-[10px] font-bold text-indigo-600 bg-indigo-50 px-2.5 py-0.5 rounded-full">Non-GST / 0% Tax</span>
                 </div>
 
                 <!-- Row 1: Subtotal, Bill Design, Discount, Taxable -->
@@ -176,7 +176,7 @@
                 </div>
 
                 <!-- Row 2: Unclipped GST Options Strip + Round Off -->
-                <div class="grid grid-cols-2 sm:grid-cols-5 gap-2 p-2 rounded-xl bg-slate-50 border border-slate-200 items-center">
+                <div class="grid grid-cols-2 sm:grid-cols-5 gap-2 p-2 rounded-xl bg-indigo-50/50 border border-indigo-100 items-center">
                     <div class="flex items-center justify-between gap-1">
                         <label class="text-[10px] font-bold text-slate-600 uppercase whitespace-nowrap">GST %</label>
                         {% set cur_gst = edit_order.gst_percent if edit_order else (book_profile.default_gst_rate if active_company == 'GST' else 0) %}
@@ -206,41 +206,41 @@
                     </div>
                     <div class="flex items-center justify-between">
                         <span class="text-[10px] font-bold text-slate-600 uppercase">GST Amt</span>
-                        <input type="number" step="0.01" name="gst_amount" id="calc_gst_amount" value="{{ edit_order.gst_amount if edit_order else '0.00' }}" readonly class="w-16 text-right font-bold text-slate-800 bg-transparent border-none outline-none text-xs">
+                        <input type="number" step="0.01" name="gst_amount" id="calc_gst_amount" value="{{ edit_order.gst_amount if edit_order else '0.00' }}" readonly class="w-16 text-right font-black text-indigo-800 bg-transparent border-none outline-none text-xs">
                     </div>
-                    <div class="col-span-2 sm:col-span-1 flex items-center justify-between gap-1 bg-white px-2 py-1 rounded-lg border border-slate-200">
+                    <div class="col-span-2 sm:col-span-1 flex items-center justify-between gap-1 bg-white px-2 py-1 rounded-lg border border-indigo-200">
                         <label class="flex items-center gap-1 cursor-pointer text-[10px] font-bold text-slate-700 uppercase whitespace-nowrap" title="Auto round off paise to nearest ₹">
                             <input type="checkbox" name="auto_round_off" id="calc_auto_round" value="1" {% if not edit_order or (edit_order.round_off or 0) != 0 %}checked{% endif %} onchange="onRoundOffToggle()" class="w-3.5 h-3.5 text-indigo-600 rounded">
                             <span>Round</span>
                         </label>
-                        <input type="number" step="0.01" name="round_off" id="calc_round_off" value="{{ '%.2f'|format(edit_order.round_off or 0) if edit_order else '0.00' }}" oninput="onManualRoundOffInput()" class="w-14 text-right text-xs font-bold text-slate-800 bg-transparent outline-none">
+                        <input type="number" step="0.01" name="round_off" id="calc_round_off" value="{{ '%.2f'|format(edit_order.round_off or 0) if edit_order else '0.00' }}" oninput="onManualRoundOffInput()" class="w-14 text-right text-xs font-extrabold text-rose-700 bg-transparent outline-none">
                     </div>
                 </div>
 
                 <!-- Row 3: Grand Total + Paid Now + Due + Payment Mode -->
                 <div class="grid grid-cols-2 sm:grid-cols-12 gap-2 items-center">
-                    <div class="col-span-2 sm:col-span-4 px-3 py-2 bg-indigo-50 border-2 border-indigo-300 text-slate-900 rounded-xl flex justify-between items-center">
-                        <span class="text-[10px] font-extrabold uppercase text-indigo-800">Grand Total</span>
+                    <div class="col-span-2 sm:col-span-4 px-3 py-2 bg-gradient-to-r from-slate-900 via-indigo-950 to-purple-950 text-white rounded-xl flex justify-between items-center">
+                        <span class="text-[10px] font-extrabold uppercase text-pink-300">Grand Total</span>
                         <div class="flex items-center">
-                            <span class="text-xs font-bold text-indigo-700 mr-0.5">₹</span>
-                            <input type="number" step="0.01" name="grand_total" id="calc_grand_total" value="{{ edit_order.grand_total if edit_order else '0.00' }}" readonly class="text-lg font-black text-right bg-transparent border-none outline-none text-indigo-950 w-24">
+                            <span class="text-xs font-bold text-pink-400 mr-0.5">₹</span>
+                            <input type="number" step="0.01" name="grand_total" id="calc_grand_total" value="{{ edit_order.grand_total if edit_order else '0.00' }}" readonly class="text-lg font-black text-right bg-transparent border-none outline-none text-pink-300 w-24">
                         </div>
                     </div>
 
                     {% if not edit_order %}
-                    <div class="sm:col-span-3 px-2.5 py-1.5 bg-white border border-slate-200 rounded-xl">
+                    <div class="sm:col-span-3 px-2.5 py-1.5 bg-emerald-50/70 border border-emerald-200 rounded-xl">
                         <div class="flex justify-between items-center mb-0.5">
-                            <label class="text-[9px] font-extrabold text-slate-600 uppercase">Paid Now ₹</label>
+                            <label class="text-[9px] font-extrabold text-emerald-900 uppercase">Paid Now ₹</label>
                             <div class="space-x-1.5">
-                                <button type="button" onclick="addSplitReceiptRow()" class="text-[9px] font-bold text-indigo-600 hover:underline">+Split</button>
-                                <button type="button" onclick="acceptFullPayment()" class="text-[9px] font-bold text-emerald-700 hover:underline">Full</button>
+                                <button type="button" onclick="addSplitReceiptRow()" class="text-[9px] font-extrabold text-indigo-700 hover:underline">+Split</button>
+                                <button type="button" onclick="acceptFullPayment()" class="text-[9px] font-extrabold text-emerald-700 hover:underline">Full</button>
                             </div>
                         </div>
-                        <input type="number" step="0.01" name="advance_paid" id="calc_advance_paid" value="0.00" oninput="recalculateBalance()" class="w-full bg-slate-50 px-2 py-0.5 border border-slate-200 rounded text-xs font-black text-emerald-700 outline-none">
+                        <input type="number" step="0.01" name="advance_paid" id="calc_advance_paid" value="0.00" oninput="recalculateBalance()" class="w-full bg-white px-2 py-0.5 border border-emerald-200 rounded text-xs font-black text-emerald-700 outline-none">
                     </div>
 
-                    <div class="sm:col-span-2 px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-xl text-right">
-                        <span class="text-[9px] font-bold text-slate-500 uppercase block">Balance Due</span>
+                    <div class="sm:col-span-2 px-2.5 py-1.5 bg-rose-50/70 border border-rose-200 rounded-xl text-right">
+                        <span class="text-[9px] font-bold text-rose-800 uppercase block">Balance Due</span>
                         <span id="calc_balance_badge" class="text-sm font-black text-rose-600">₹0.00</span>
                     </div>
 
@@ -275,15 +275,15 @@
 
                 {% if not edit_order %}
                 <div class="grid grid-cols-2 gap-2.5">
-                    <button type="submit" onclick="document.getElementById('save_and_print').value='0'" class="py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs rounded-xl shadow-sm transition flex items-center justify-center space-x-2">
+                    <button type="submit" onclick="document.getElementById('save_and_print').value='0'" class="py-2.5 bg-gradient-to-r from-pink-600 via-rose-600 to-indigo-600 hover:from-pink-700 hover:to-indigo-700 text-white font-extrabold text-xs rounded-xl shadow-md transition flex items-center justify-center space-x-2">
                         <i class="fa-solid fa-cloud-arrow-up"></i><span>Save Order / Invoice</span>
                     </button>
-                    <button type="submit" onclick="document.getElementById('save_and_print').value='1'" class="py-2.5 bg-slate-800 hover:bg-slate-900 text-white font-bold text-xs rounded-xl shadow-sm transition flex items-center justify-center space-x-2">
-                        <i class="fa-solid fa-print text-slate-300"></i><span>Save &amp; Print Invoice</span>
+                    <button type="submit" onclick="document.getElementById('save_and_print').value='1'" class="py-2.5 bg-slate-900 hover:bg-slate-800 text-white font-extrabold text-xs rounded-xl shadow-md transition flex items-center justify-center space-x-2">
+                        <i class="fa-solid fa-print text-pink-400"></i><span>Save &amp; Print Invoice</span>
                     </button>
                 </div>
                 {% else %}
-                <button type="submit" onclick="document.getElementById('save_and_print').value='0'" class="w-full py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs rounded-xl shadow-sm">
+                <button type="submit" onclick="document.getElementById('save_and_print').value='0'" class="w-full py-2.5 bg-gradient-to-r from-pink-600 via-rose-600 to-indigo-600 text-white font-extrabold text-xs rounded-xl shadow-md">
                     <i class="fa-solid fa-cloud-arrow-up mr-1.5"></i> Update Invoice
                 </button>
                 {% endif %}

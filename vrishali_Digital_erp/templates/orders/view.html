@@ -337,6 +337,17 @@
                     {% endif %}
                     <div class="flex justify-between border-t border-emerald-200 pt-1 text-slate-700"><span>Total Job Cost{{ ' (Incl. Pur.GST)' if is_cash_book and pur_gst_c > 0 else '' }}:</span><strong>₹{{ "{:,.2f}".format(eff_cost) }}</strong></div>
                     <div class="flex justify-between font-black {{ 'text-emerald-700' if est_margin >= 0 else 'text-rose-700' }}"><span>{{ 'Net Profit:' if est_margin >= 0 else 'Net Loss:' }}</span><span>₹{{ "{:,.2f}".format(est_margin) }}</span></div>
+                    {% if order_stock_txns %}
+                    <div class="pt-1.5 mt-1 border-t border-emerald-200/80 space-y-0.5 text-[10px] text-slate-600">
+                        <span class="font-extrabold uppercase text-slate-500 block">Stock &amp; Ink Deducted:</span>
+                        {% for stx in order_stock_txns %}
+                        <div class="flex justify-between gap-2">
+                            <span class="truncate">{{ stx.stock_item.name if stx.stock_item else 'Item' }} ({{ stx.quantity }}{% if stx.stock_item and stx.stock_item.stock_type == 'Liquid' %} Ltr / {{ "{:,.0f}".format(stx.quantity * 1000) }} ml{% elif stx.stock_item %} {{ stx.stock_item.unit }}{% endif %})</span>
+                            <strong class="text-slate-800 shrink-0">₹{{ "{:,.2f}".format(stx.cost_amount or 0) }}</strong>
+                        </div>
+                        {% endfor %}
+                    </div>
+                    {% endif %}
                     {% if order.flex_items and not order.costing_complete %}
                     <div class="text-[10px] font-semibold text-amber-800 bg-amber-50 px-2 py-1 rounded-lg border border-amber-200">Stock not linked for one or more items — click Edit to select Stock Roll.</div>
                     {% elif est_margin < 0 %}

@@ -1,11 +1,16 @@
 APP_NAME = "vrishali_Digital_erp"
 APP_DISPLAY_NAME = "vrishali_Digital_erp"
-APP_VERSION = "2.8.1"
+APP_VERSION = "2.9.0"
 DEFAULT_GITHUB_REPO = "beyondexcelsolution-web/Projects"
 RELEASE_TAG_PREFIX = "vderp-v"
 INSTALLER_ASSET_KEYWORD = "vrishali_Digital_erp"
 
 CURRENT_VERSION_CHANGES = [
+    "1-Step Purchase Entry & Auto Live Stock: separated Suppliers (/suppliers), Purchase Entry (/purchases) with Roll/Sheet/Piece/Ink stock fields directly integrated, and auto-updated Live Stock (/stock).",
+    "Simple Product, Material & Ink Costing Master: full-width easy-to-read layout with separate Multi-Material Combo selection and per-Ink-Type (ml/Ltr) usage & cost breakdown, plus auto stock/ink deduction on Flex, Digital, Offset & Custom bills.",
+    "Pure White Background with Colorful Cards + Full Untruncated Dashboard KPI Numbers + Design Charge Income card (MTD/Today/All) & Selling Report summary.",
+    "Separate Size & Qty Columns across Credit Work Register, Dashboard Pending Credit Work, and PDF/Excel exports.",
+    "Full-Color Company Logo on Shared/Downloaded PDFs while Normal Print prints clean Black-and-White Company Name & Details with zero color ink.",
     "Demo Trial Extended (+15 Days): Demo trial duration increased from 15 days to 30 days automatically for both new and existing installations.",
     "Clean Pure-White SaaS UI Overhaul: crisp white background with light structured cards across Dashboard, Billing, Quotations, Credit Work & Invoice History, plus Dashboard Credit Work shortcut, Pending Total & Unbilled list, and bottom Costing strip.",
     "Offset Rate (Rs.) Column & Invoice History Design/Jama Summary: editable Rate column beside Design Charges in Offset tab, Design Rs. column in Invoice History, Paid/Jama summary totals, and Credit Work PDF/Excel Totals row.",

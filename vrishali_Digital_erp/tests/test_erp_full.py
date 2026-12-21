@@ -1657,6 +1657,194 @@ def test_27_dashboard_today_vs_month_expense_and_edit(client):
     client.get("/switch-company/CASH", follow_redirects=True)
 
 
+def test_28_unified_purchase_page_auto_creates_stock(client):
+    """Verify separated Suppliers (/suppliers), dedicated Purchase+Stock (/purchases), and auto Live Stock (/stock) without double entry."""
+    client.get("/switch-company/GST", follow_redirects=True)
+
+    # 1. Separated pages render cleanly
+    r_sup = client.get("/suppliers")
+    assert r_sup.status_code == 200
+    assert b"Add New Supplier" in r_sup.data
+    assert b"New Purchase Entry" not in r_sup.data  # Removed crammed purchase form from Suppliers page
+
+    r_pur = client.get("/purchases")
+    assert r_pur.status_code == 200
+    assert b"Purchase Entry &amp; Stock-IN" in r_pur.data
+    assert b"Roll Size" in r_pur.data
+
+    # 2. Add supplier and record 1 multi-item purchase (new Roll + new Sheet) without pre-creating stock items
+    client.post("/suppliers/add", data={"name": "Unified Media Depot", "phone": "9988776655", "state": "Maharashtra"}, follow_redirects=True)
+    with erp_app.app.app_context():
+        sup_id = Supplier.query.filter_by(name="Unified Media Depot").first().id
+
+    pur_items = json.dumps([
+        {
+            "stock_item_id": 0,
+            "name": "Apex Gloss Roll 1.30M",
+            "stock_type": "Roll",
+            "category": "Flex Roll",
+            "roll_width_ft": 1.30,
+            "roll_width_unit": "m",
+            "roll_length_m": 70,
+            "roll_gap_inches": 2,
+            "qty": 2,
+            "unit_price": 3000,
+            "price_per": "roll",
+            "gst_rate": 18,
+            "hsn_sac": "39219026",
+            "min_stock": 200,
+        },
+        {
+            "stock_item_id": 0,
+            "name": "Sunboard 5mm Auto",
+            "stock_type": "Sheet",
+            "category": "Sheet Stock",
+            "sheet_width_ft": 8,
+            "sheet_length_ft": 4,
+            "thickness_mm": 5,
+            "qty": 10,
+            "unit_price": 250,
+            "gst_rate": 18,
+            "hsn_sac": "3920",
+            "min_stock": 5,
+        },
+    ])
+    resp = client.post("/purchases/save-with-stock", data={
+        "supplier_id": sup_id,
+        "book_id": "GST",
+        "bill_ref": "UMD-901",
+        "gst_kind": "CGST-SGST",
+        "paid_amount": "2000",
+        "purchase_items_json": pur_items,
+    }, follow_redirects=True)
+    assert resp.status_code == 200
+
+    with erp_app.app.app_context():
+        from models import Purchase, PhysicalRoll
+        pur = Purchase.query.filter_by(bill_ref="UMD-901").first()
+        assert pur is not None
+        # Roll: 2 * 3000 = 6000; Sheet: 10 * 250 = 2500 -> Subtotal = 8500, GST 18% = 1530, Grand = 10030
+        assert pur.subtotal == pytest.approx(8500.0)
+        assert pur.gst_amount == pytest.approx(1530.0)
+        assert pur.grand_total == pytest.approx(10030.0)
+        assert pur.due_amount == pytest.approx(8030.0)
+
+        st_roll = StockItem.query.filter_by(name="Apex Gloss Roll 1.30M").first()
+        assert st_roll is not None
+        one_roll = round(1.30 * 70 * 10.76391)  # 980 sqft
+        assert services.get_stock_item_metrics(st_roll)["balance"] == pytest.approx(one_roll * 2)
+        assert PhysicalRoll.query.filter_by(stock_item_id=st_roll.id).count() == 2
+
+        st_sheet = StockItem.query.filter_by(name="Sunboard 5mm Auto").first()
+        assert st_sheet is not None
+        assert services.get_stock_item_metrics(st_sheet)["balance"] == pytest.approx(10.0)
+        assert services.get_stock_item_metrics(st_sheet)["available_sqft"] == pytest.approx(320.0)
+
+    r_stk = client.get("/stock")
+    assert r_stk.status_code == 200
+    assert b"Apex Gloss Roll 1.30M" in r_stk.data
+    assert b"Sunboard 5mm Auto" in r_stk.data
+    client.get("/switch-company/CASH", follow_redirects=True)
+
+
+def test_29_combo_product_ink_types_and_print_modes(client):
+    """Verify different Ink types (cheap vs expensive in ml), 4-part Combo deduction, exact ink_cost & B&W print vs colorful PDF."""
+    from models import StockItem, Order, Customer
+    import services
+
+    with erp_app.app.app_context():
+        ink_cheap = StockItem(
+            company_id="CASH", name="Solvent Ink Economy", stock_type="Liquid", category="Ink Stock",
+            unit="Litre", pack_size_ltr=5.0, opening_qty=10.0, purchase_rate=800.0, gst_rate=18.0, min_stock=2.0, is_active=True
+        )
+        ink_uv = StockItem(
+            company_id="CASH", name="UV Premium Ink", stock_type="Liquid", category="Ink Stock",
+            unit="Litre", pack_size_ltr=5.0, opening_qty=10.0, purchase_rate=2500.0, gst_rate=18.0, min_stock=2.0, is_active=True
+        )
+        vinyl = StockItem(
+            company_id="CASH", name="UV Vinyl Roll 5ft", stock_type="Roll", category="Vinyl Roll",
+            unit="Sq.ft.", roll_width_m=5.0 / 3.28084, roll_length_m=50.0, roll_gap_inches=0.0,
+            opening_qty=500.0, purchase_rate=18.0, gst_rate=18.0, min_stock=50.0, is_active=True
+        )
+        lam = StockItem(
+            company_id="CASH", name="Matte Lamination 5ft", stock_type="Roll", category="Lamination",
+            unit="Sq.ft.", roll_width_m=5.0 / 3.28084, roll_length_m=50.0, roll_gap_inches=0.0,
+            opening_qty=500.0, purchase_rate=6.0, gst_rate=18.0, min_stock=50.0, is_active=True
+        )
+        db.session.add_all([ink_cheap, ink_uv, vinyl, lam])
+        db.session.commit()
+        cheap_id, uv_id, v_id, l_id = ink_cheap.id, ink_uv.id, vinyl.id, lam.id
+        cust_id = Customer.query.first().id
+
+    # Create product using 10 ml/sqft UV Premium Ink (₹2500/Ltr = ₹2.50/ml => ₹25/sqft Ink) + Vinyl ₹18 + Lam ₹6 = ₹49 cost vs ₹120 rate
+    resp_med = client.post("/media/add", data={
+        "category": "flex",
+        "name": "UV Vinyl + Matte Lam Display",
+        "default_rate": "120.00",
+        "unit": "sqft",
+        "gst_rate": "18",
+        "hsn_sac": "4911",
+        "stock_item_id": str(v_id),
+        "primary_basis": "per_sqft",
+        "primary_qty": "1",
+        "primary_waste": "0",
+        "recipe_stock_id[]": [str(l_id)],
+        "recipe_role[]": ["Lamination"],
+        "recipe_basis[]": ["per_sqft"],
+        "recipe_qty[]": ["1"],
+        "recipe_waste[]": ["0"],
+        "ink_stock_id[]": [str(uv_id)],
+        "ink_basis[]": ["per_sqft"],
+        "ink_qty[]": ["10"],
+        "ink_unit[]": ["ml"],
+        "ink_waste[]": ["0"],
+    }, follow_redirects=True)
+    assert resp_med.status_code == 200
+    m_html = resp_med.data.decode("utf-8")
+    assert "UV Premium Ink" in m_html
+    assert "10ml" in m_html
+    assert "25.00" in m_html  # Ink cost/sqft
+    assert "49.00" in m_html  # Material 24 + Ink 25 = 49
+    assert "71.00" in m_html  # Margin 120 - 49 = 71
+
+    # Bill 10 x 5 ft = 50 sq.ft -> should deduct 50 Vinyl, 50 Lam, 0.50 Ltr (500 ml) UV Ink & leave Solvent Ink at 10.0 Ltr
+    client.get("/switch-company/GST", follow_redirects=True)
+    r_ord = client.post("/orders/new", data={
+        "customer_id": cust_id,
+        "company_id": "GST",
+        "order_date": "2026-12-21",
+        "flex_items_json": json.dumps([{
+            "media_name": "UV Vinyl + Matte Lam Display",
+            "width": 10, "height": 5, "unit": "ft", "quantity": 1, "rate_per_sqft": 120.0
+        }]),
+        "digital_items_json": "[]",
+        "offset_items_json": "[]",
+        "other_items_json": "[]",
+        "gst_percent": "18",
+        "gst_treatment": "Exclusive",
+        "gst_kind": "CGST-SGST",
+        "advance_paid": "0",
+    }, follow_redirects=True)
+    assert r_ord.status_code == 200
+
+    with erp_app.app.app_context():
+        ord_uv = Order.query.order_by(Order.id.desc()).first()
+        assert ord_uv is not None
+        assert ord_uv.media_cost == pytest.approx(50 * 24.0, abs=0.01)  # 50*(18+6) = 1200
+        assert ord_uv.ink_cost == pytest.approx(50 * 25.0, abs=0.01)    # 50*25 = 1250
+        assert services.get_stock_item_metrics(db.session.get(StockItem, uv_id))["balance"] == pytest.approx(9.5, abs=0.001)
+        assert services.get_stock_item_metrics(db.session.get(StockItem, cheap_id))["balance"] == pytest.approx(10.0, abs=0.001)
+        oid = ord_uv.id
+
+    # Print HTML strips color/banners on @media print while PDF builds cleanly
+    inv_html = client.get(f"/orders/{oid}/invoice").data.decode("utf-8")
+    assert "no-print-banner" in inv_html and "print-plain-header" in inv_html
+    inv_pdf = client.get(f"/orders/{oid}/pdf")
+    assert inv_pdf.status_code == 200 and inv_pdf.data.startswith(b"%PDF")
+    client.get("/switch-company/CASH", follow_redirects=True)
+
+
+
 
 
 

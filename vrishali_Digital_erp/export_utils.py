@@ -12,8 +12,8 @@ from reportlab.lib.utils import ImageReader
 from reportlab.platypus import SimpleDocTemplate, Table, TableStyle, Paragraph, Spacer, Image
 
 
-def _make_pdf_banner(kind: str, max_w_mm: float, max_h_mm: float, light_wash: float = 0.32):
-    """Returns a proportional, ink-saving light ReportLab Image for brand header/footer banners."""
+def _make_pdf_banner(kind: str, max_w_mm: float, max_h_mm: float, light_wash: float = 0.0):
+    """Returns a proportional ReportLab Image for brand header/footer banners (full color by default for PDF sharing)."""
     try:
         path = services.get_brand_banner_path(kind)
         if not path:
@@ -187,7 +187,7 @@ def get_entity_export_dataset(entity: str, args: dict = None) -> tuple[str, list
         if id_set:
             q = q.filter(CreditWorkEntry.id.in_(id_set))
         entries = q.order_by(CreditWorkEntry.work_date.desc(), CreditWorkEntry.id.desc()).all()
-        headers = ["Date", "Customer", "Category", "Media / Item", "Description", "Size / Qty", "Rate", "Design", "Amount", "Paid (Bill)", "Status"]
+        headers = ["Date", "Customer", "Category", "Media / Item", "Description", "Size", "Qty", "Rate", "Design", "Amount", "Paid (Bill)", "Status"]
         rows = []
         tot_design = 0.0
         tot_amount = 0.0
@@ -206,17 +206,18 @@ def get_entity_export_dataset(entity: str, args: dict = None) -> tuple[str, list
             if e.status != "BILLED":
                 unbilled_tot += amt_v
             status_lbl = f"BILLED ({e.billed_order.job_number})" if (e.status == "BILLED" and e.billed_order) else (e.status or "UNBILLED")
+            size_val = f"{e.width}x{e.height} {e.unit} ({e.total_sqft} sqft)" if (e.total_sqft or 0) > 0 else (e.size_text or "-")
             rows.append([
                 e.work_date.strftime("%d-%b-%Y") if e.work_date else "",
                 e.customer.name if e.customer else "", e.category.upper(),
                 e.media_name, e.description or "-",
-                f"{e.width}x{e.height} {e.unit} ({e.total_sqft} sqft) x{e.quantity}" if e.total_sqft > 0 else f"Qty {e.quantity}",
+                size_val, str(e.quantity or 1),
                 f"{e.rate:,.2f}", f"{des_v:,.2f}", f"{amt_v:,.2f}",
                 f"{paid_v:,.2f}", status_lbl
             ])
         if entries:
             rows.append([
-                "TOTAL", f"{len(entries)} Entries", "", "", "", "", "",
+                "TOTAL", f"{len(entries)} Entries", "", "", "", "", "", "",
                 f"{tot_design:,.2f}", f"{tot_amount:,.2f}", f"{tot_paid:,.2f}",
                 f"Pending: {unbilled_tot:,.2f}"
             ])
@@ -465,10 +466,16 @@ def build_pdf_bytes(title: str, headers: list[str], rows: list[list], subtitle: 
     cell_style = ParagraphStyle("ERPCell", parent=styles["Normal"], fontSize=7.8, leading=10, textColor=colors.HexColor("#0F172A"))
     hdr_style = ParagraphStyle("ERPHdr", parent=styles["Normal"], fontSize=8, leading=10, textColor=colors.HexColor("#0F172A"), fontName="Helvetica-Bold")
 
-    elements = [
+    elements = []
+    if profile is None or getattr(profile, "show_brand_banner", True):
+        hdr_banner = _make_pdf_banner("header", 180 if len(headers) < 7 else 255, 34, light_wash=0.0)
+        if hdr_banner is not None:
+            elements.append(hdr_banner)
+            elements.append(Spacer(1, 3 * mm))
+    elements.extend([
         Paragraph(f"<b>{company_name}</b> — {title}", title_style),
         Paragraph(f"{subtitle} &nbsp;&nbsp;|&nbsp;&nbsp; Exported: {datetime.now().strftime('%d-%b-%Y %I:%M %p')}", sub_style),
-    ]
+    ])
 
     table_data = [[Paragraph(str(h), hdr_style) for h in headers]]
     total_row_idx = None

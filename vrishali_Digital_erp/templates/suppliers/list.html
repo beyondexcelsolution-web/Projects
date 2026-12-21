@@ -3,36 +3,41 @@
 {% block title %}Suppliers & Purchases - vrishali_Digital_erp{% endblock %}
 {% block content %}
 <div class="space-y-6">
-    <div class="aesthetic-card p-5 bg-gradient-to-r from-white via-sky-50/30 to-indigo-50/20 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+    <div class="aesthetic-card p-5 bg-gradient-to-r from-white via-indigo-50/30 to-rose-50/30 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-            <h1 class="text-2xl font-black text-slate-900">Suppliers, Purchases &amp; Payables</h1>
-            <p class="text-xs text-slate-500 mt-0.5">Manage material vendors, log roll/ink purchases (auto Stock-IN), record supplier payments, and inspect chronological ledgers.</p>
+            <h1 class="text-2xl font-black text-slate-900">Suppliers &amp; Payables</h1>
+            <p class="text-xs text-slate-600 mt-0.5">Manage material vendors, record supplier payments, and check running ledgers. For material purchases &amp; stock, use Purchase Entry.</p>
         </div>
-        <div class="flex flex-wrap items-center gap-3">
+        <div class="flex flex-wrap items-center gap-2.5">
             {{ export_buttons('suppliers') }}
-            <div class="px-4 py-2 bg-rose-50 border border-rose-200 rounded-2xl text-right">
-                <span class="text-[10px] font-extrabold uppercase text-rose-600 block">Total Supplier Payable</span>
-                <span class="text-lg font-black text-rose-700">₹{{ "{:,.2f}".format(total_payable) }}</span>
+            <a href="{{ url_for('extra.purchases_page') }}" class="px-4 py-2.5 bg-gradient-to-r from-pink-600 to-indigo-600 hover:opacity-90 text-white text-xs font-bold rounded-xl shadow-md shadow-indigo-500/20 transition flex items-center">
+                <i class="fa-solid fa-cart-shopping mr-1.5"></i> Purchase Entry &rarr;
+            </a>
+            <div class="px-4 py-2 bg-gradient-to-br from-rose-500 to-pink-600 text-white rounded-xl text-right shadow-md shadow-rose-500/25">
+                <span class="text-[10px] font-extrabold uppercase text-rose-100 block">Total Supplier Payable</span>
+                <span class="text-lg font-black text-white">₹{{ "{:,.2f}".format(total_payable) }}</span>
             </div>
         </div>
     </div>
     {{ bulk_bar('suppliers', allow_edit=True, allow_delete=(current_user.role == 'ADMIN')) }}
 
-    <!-- 3 Action Forms Grid (All Inputs Have Crisp High-Contrast Labels) -->
-    <div class="grid grid-cols-1 lg:grid-cols-3 gap-5 text-xs">
+    <!-- 2 Colorful Action Forms Grid: Add Supplier & Pay Supplier -->
+    <div class="grid grid-cols-1 lg:grid-cols-2 gap-5 text-xs">
         <!-- 1. Add Supplier -->
-        <div class="rounded-2xl p-5 space-y-3 bg-gradient-to-b from-sky-50/90 via-white to-blue-50/70 border border-sky-200 border-t-4 border-t-sky-600 shadow-md">
-            <h2 class="font-extrabold text-sm text-sky-950 border-b border-sky-200/70 pb-2"><i class="fa-solid fa-truck text-sky-600 mr-1.5"></i> Add Supplier</h2>
+        <div class="aesthetic-card p-5 space-y-3 border-t-4 border-t-indigo-600">
+            <h2 class="font-extrabold text-sm text-indigo-950 border-b border-indigo-100 pb-2"><i class="fa-solid fa-truck text-indigo-600 mr-1.5"></i> Add New Supplier</h2>
             <form method="POST" action="{{ url_for('extra.add_supplier') }}" class="space-y-2.5">
-                <div>
-                    <label class="block text-[11px] font-extrabold text-slate-800 uppercase mb-1">Supplier / Contact Name *</label>
-                    <input type="text" name="name" required placeholder="e.g. Shree Sai Flex Traders" class="w-full px-3 py-2 bg-white border border-slate-300 rounded-xl font-bold text-slate-900 outline-none">
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    <div>
+                        <label class="block text-[11px] font-extrabold text-slate-800 uppercase mb-1">Supplier / Contact Name *</label>
+                        <input type="text" name="name" required placeholder="e.g. Shree Sai Flex Traders" class="w-full px-3 py-2 bg-white border border-slate-300 rounded-xl font-bold text-slate-900 outline-none">
+                    </div>
+                    <div>
+                        <label class="block text-[11px] font-extrabold text-slate-800 uppercase mb-1">Firm / Company Name</label>
+                        <input type="text" name="company_name" placeholder="e.g. Sai Print Media Pvt Ltd" class="w-full px-3 py-2 bg-white border border-slate-300 rounded-xl text-slate-900 outline-none">
+                    </div>
                 </div>
-                <div>
-                    <label class="block text-[11px] font-extrabold text-slate-800 uppercase mb-1">Firm / Company Name</label>
-                    <input type="text" name="company_name" placeholder="e.g. Sai Print Media Pvt Ltd" class="w-full px-3 py-2 bg-white border border-slate-300 rounded-xl text-slate-900 outline-none">
-                </div>
-                <div class="grid grid-cols-2 gap-2">
+                <div class="grid grid-cols-3 gap-2">
                     <div>
                         <label class="block text-[11px] font-extrabold text-slate-800 uppercase mb-1">Mobile / Phone</label>
                         <input type="text" name="phone" placeholder="e.g. 9876543210" class="w-full px-3 py-2 bg-white border border-slate-300 rounded-xl text-slate-900 outline-none">
@@ -40,6 +45,10 @@
                     <div>
                         <label class="block text-[11px] font-extrabold text-slate-800 uppercase mb-1">State</label>
                         <input type="text" name="state" placeholder="Maharashtra" class="w-full px-3 py-2 bg-white border border-slate-300 rounded-xl text-slate-900 outline-none">
+                    </div>
+                    <div>
+                        <label class="block text-[11px] font-extrabold text-slate-800 uppercase mb-1">GSTIN (Optional)</label>
+                        <input type="text" name="gstin" placeholder="27XXXXX0000X1Z0" class="w-full px-3 py-2 bg-white border border-slate-300 rounded-xl font-mono text-slate-900 outline-none">
                     </div>
                 </div>
                 <div class="grid grid-cols-2 gap-2">
@@ -52,123 +61,13 @@
                         <input type="number" step="0.01" name="opening_gst_payable" value="0" placeholder="0.00" class="w-full px-3 py-2 bg-white border border-indigo-300 rounded-xl font-bold text-slate-900 outline-none">
                     </div>
                 </div>
-                <div>
-                    <label class="block text-[11px] font-extrabold text-slate-800 uppercase mb-1">Supplier GSTIN (Optional)</label>
-                    <input type="text" name="gstin" placeholder="27XXXXX0000X1Z0" class="w-full px-3 py-2 bg-white border border-slate-300 rounded-xl font-mono text-slate-900 outline-none">
-                </div>
-                <button type="submit" class="w-full py-2.5 bg-gradient-to-r from-sky-600 to-blue-600 hover:from-sky-700 hover:to-blue-700 text-white font-extrabold rounded-xl shadow-sm">Save Supplier</button>
+                <button type="submit" class="w-full py-2.5 bg-gradient-to-r from-pink-600 to-indigo-600 hover:opacity-90 text-white font-bold rounded-xl shadow-md shadow-indigo-500/20">Save Supplier</button>
             </form>
         </div>
 
-        <!-- 2. Record Purchase (with Auto Stock-IN) -->
-        <div class="rounded-2xl p-5 space-y-3 bg-gradient-to-b from-indigo-50/90 via-white to-purple-50/70 border border-indigo-200 border-t-4 border-t-indigo-600 shadow-md">
-            <h2 class="font-extrabold text-sm text-indigo-950 border-b border-indigo-200/70 pb-2"><i class="fa-solid fa-cart-shopping text-indigo-600 mr-1.5"></i> New Purchase Entry</h2>
-            <form method="POST" action="{{ url_for('extra.add_purchase') }}" class="space-y-2.5">
-                <div>
-                    <label class="block text-[11px] font-extrabold text-slate-800 uppercase mb-1">Select Supplier *</label>
-                    <select name="supplier_id" required class="w-full px-3 py-2 bg-white border border-slate-300 rounded-xl font-bold text-slate-900 outline-none">
-                        <option value="">-- Select Supplier --</option>
-                        {% for s in suppliers %}<option value="{{ s.id }}">{{ s.name }}</option>{% endfor %}
-                    </select>
-                </div>
-                <div class="grid grid-cols-2 gap-2">
-                    <div>
-                        <label class="block text-[11px] font-extrabold text-slate-800 uppercase mb-1">Purchase Date</label>
-                        <input type="date" name="purchase_date" value="{{ today }}" class="w-full px-3 py-2 bg-white border border-slate-300 rounded-xl font-bold text-slate-900 outline-none">
-                    </div>
-                    <div>
-                        <label class="block text-[11px] font-extrabold text-slate-800 uppercase mb-1">Vendor Bill No.</label>
-                        <input type="text" name="bill_ref" placeholder="e.g. INV-104" class="w-full px-3 py-2 bg-white border border-slate-300 rounded-xl text-slate-900 outline-none">
-                    </div>
-                </div>
-                <div>
-                    <label class="block text-[11px] font-extrabold text-slate-800 uppercase mb-1">Material / Roll Description *</label>
-                    <input type="text" name="description" required placeholder="e.g. Star Flex Roll 340 GSM" class="w-full px-3 py-2 bg-white border border-slate-300 rounded-xl text-slate-900 outline-none">
-                </div>
-                <div class="grid grid-cols-12 gap-2 items-end">
-                    <div class="col-span-3">
-                        <label class="block text-[10px] font-extrabold text-slate-800 uppercase mb-1">HSN</label>
-                        <input type="text" name="hsn_sac" placeholder="3920" class="w-full px-2 py-1.5 bg-white border border-slate-300 rounded-xl font-mono text-slate-900 outline-none">
-                    </div>
-                    <div class="col-span-2">
-                        <label class="block text-[10px] font-extrabold text-slate-800 uppercase mb-1">Qty</label>
-                        <input type="number" step="0.01" id="pur_qty" name="quantity" value="1" oninput="calcPurSub()" class="w-full px-1.5 py-1.5 bg-white border border-slate-300 rounded-xl font-bold text-slate-900 outline-none">
-                    </div>
-                    <div class="col-span-3">
-                        <label class="block text-[10px] font-extrabold text-slate-800 uppercase mb-1">Rate (₹)</label>
-                        <input type="number" step="0.01" id="pur_rate" name="rate" value="0" oninput="calcPurSub()" class="w-full px-2 py-1.5 bg-white border border-slate-300 rounded-xl font-bold text-slate-900 outline-none">
-                    </div>
-                    <div class="col-span-4">
-                        <label class="block text-[10px] font-extrabold text-slate-800 uppercase mb-1">State of Supply</label>
-                        <input type="text" name="state_of_supply" placeholder="Maharashtra" class="w-full px-2 py-1.5 bg-white border border-slate-300 rounded-xl text-slate-900 outline-none">
-                    </div>
-                </div>
-                <div class="grid grid-cols-4 gap-2 items-end">
-                    <div>
-                        <label class="block text-[10px] font-extrabold text-slate-800 uppercase mb-1">Taxable ₹ *</label>
-                        <input type="number" step="0.01" id="pur_subtotal" name="subtotal" required placeholder="0.00" class="w-full px-2 py-1.5 bg-white border border-slate-300 rounded-xl font-bold text-slate-900 outline-none">
-                    </div>
-                    <div>
-                        <label class="block text-[10px] font-extrabold text-slate-800 uppercase mb-1">Cess ₹</label>
-                        <input type="number" step="0.01" name="cess" value="0" class="w-full px-2 py-1.5 bg-white border border-slate-300 rounded-xl text-slate-900 outline-none">
-                    </div>
-                    <div>
-                        <label class="block text-[10px] font-extrabold text-slate-800 uppercase mb-1">Transp ₹</label>
-                        <input type="number" step="0.01" name="other_charges" value="0" class="w-full px-2 py-1.5 bg-white border border-slate-300 rounded-xl text-slate-900 outline-none">
-                    </div>
-                    <div>
-                        <label class="block text-[10px] font-extrabold text-emerald-800 uppercase mb-1">Paid ₹</label>
-                        <input type="number" step="0.01" name="paid_amount" value="0" class="w-full px-2 py-1.5 bg-white border border-emerald-300 rounded-xl font-bold text-emerald-700 outline-none">
-                    </div>
-                </div>
-                <script>
-                function calcPurSub() {
-                    const q = parseFloat(document.getElementById('pur_qty')?.value || 0);
-                    const r = parseFloat(document.getElementById('pur_rate')?.value || 0);
-                    if (q > 0 && r > 0) {
-                        document.getElementById('pur_subtotal').value = (q * r).toFixed(2);
-                    }
-                }
-                </script>
-                <div class="grid grid-cols-2 gap-2">
-                    <div>
-                        <label class="block text-[10px] font-extrabold text-indigo-800 uppercase mb-1">Purchase GST %</label>
-                        <select name="gst_rate" class="w-full px-2.5 py-1.5 bg-white border border-indigo-200 rounded-xl font-bold text-slate-900 outline-none">
-                            <option value="0" {% if active_company != 'GST' %}selected{% endif %}>0% (Non-GST)</option>
-                            <option value="5">5% (ITC)</option>
-                            <option value="12">12% (ITC)</option>
-                            <option value="18" {% if active_company == 'GST' %}selected{% endif %}>18% (ITC)</option>
-                            <option value="28">28% (ITC)</option>
-                        </select>
-                    </div>
-                    <div>
-                        <label class="block text-[10px] font-extrabold text-indigo-800 uppercase mb-1">GST Type</label>
-                        <select name="gst_kind" class="w-full px-2.5 py-1.5 bg-white border border-indigo-200 rounded-xl font-bold text-slate-900 outline-none">
-                            <option value="CGST-SGST">CGST + SGST</option>
-                            <option value="IGST">IGST</option>
-                        </select>
-                    </div>
-                </div>
-                <div class="grid grid-cols-3 gap-2 pt-1 border-t border-indigo-100">
-                    <div class="col-span-2">
-                        <label class="block text-[10px] font-extrabold text-teal-800 uppercase mb-1">Auto Stock-IN Roll</label>
-                        <select name="stock_item_id" class="w-full px-2 py-1.5 bg-white border border-teal-300 rounded-xl text-[11px] font-semibold text-slate-900 outline-none">
-                            <option value="">-- Optional --</option>
-                            {% for st in stock_items %}<option value="{{ st.id }}">{{ st.name }} ({{ st.unit }})</option>{% endfor %}
-                        </select>
-                    </div>
-                    <div>
-                        <label class="block text-[10px] font-extrabold text-teal-800 uppercase mb-1">Stock Qty</label>
-                        <input type="number" step="0.5" name="stock_qty" value="0" class="w-full px-2 py-1.5 bg-white border border-teal-300 rounded-xl text-[11px] font-bold text-slate-900 text-center outline-none">
-                    </div>
-                </div>
-                <button type="submit" class="w-full py-2.5 bg-gradient-to-r from-indigo-600 to-purple-600 hover:from-indigo-700 hover:to-purple-700 text-white font-extrabold rounded-xl shadow-sm">Record Purchase</button>
-            </form>
-        </div>
-
-        <!-- 3. Record Supplier Payment -->
-        <div class="rounded-2xl p-5 space-y-3 bg-gradient-to-b from-emerald-50/90 via-white to-teal-50/70 border border-emerald-200 border-t-4 border-t-emerald-600 shadow-md">
-            <h2 class="font-extrabold text-sm text-emerald-950 border-b border-emerald-200/70 pb-2"><i class="fa-solid fa-money-check-dollar text-emerald-600 mr-1.5"></i> Pay Supplier</h2>
+        <!-- 2. Record Supplier Payment -->
+        <div class="aesthetic-card p-5 space-y-3 border-t-4 border-t-emerald-500">
+            <h2 class="font-extrabold text-sm text-emerald-950 border-b border-emerald-100 pb-2"><i class="fa-solid fa-money-check-dollar text-emerald-600 mr-1.5"></i> Pay Supplier</h2>
             <form method="POST" action="{{ url_for('extra.add_supplier_payment') }}" class="space-y-2.5">
                 <div>
                     <label class="block text-[11px] font-extrabold text-slate-800 uppercase mb-1">Select Supplier *</label>
@@ -203,17 +102,17 @@
                     <label class="block text-[11px] font-extrabold text-slate-800 uppercase mb-1">Notes</label>
                     <input type="text" name="notes" placeholder="Optional note" class="w-full px-3 py-2 bg-white border border-slate-300 rounded-xl text-slate-900 outline-none">
                 </div>
-                <button type="submit" class="w-full py-2.5 bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 text-white font-extrabold rounded-xl shadow-sm">Save Supplier Payment</button>
+                <button type="submit" class="w-full py-2.5 bg-gradient-to-r from-emerald-500 to-teal-600 hover:opacity-90 text-white font-bold rounded-xl shadow-md shadow-emerald-500/20">Save Supplier Payment</button>
             </form>
         </div>
     </div>
 
     <!-- Suppliers Table -->
     <div class="aesthetic-card overflow-hidden">
-        <div class="p-4 border-b border-slate-100 font-extrabold text-sm text-slate-900">Supplier Directory &amp; Running Payables</div>
+        <div class="p-4 border-b border-indigo-100 bg-gradient-to-r from-indigo-50/70 to-purple-50/50 font-extrabold text-sm text-indigo-950">Supplier Directory &amp; Running Payables</div>
         <div class="overflow-x-auto">
             <table class="w-full text-left text-xs border-collapse">
-                <thead class="bg-slate-100/70 text-slate-600 uppercase text-[10px] font-bold">
+                <thead class="bg-gradient-to-r from-indigo-50 to-purple-50 text-indigo-900 uppercase text-[10px] font-extrabold">
                     <tr>
                         <th class="py-3 px-3 w-10 text-center"><input type="checkbox" id="selectAllCb" onchange="toggleSelectAllRows(this)" class="w-4 h-4 rounded text-pink-600"></th>
                         <th class="py-3 px-4">Supplier</th>

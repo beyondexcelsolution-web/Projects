@@ -9,7 +9,15 @@
         body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; }
         @media print {
             .no-print { display: none !important; }
-            body { padding: 0; background: white; }
+            html, body { padding: 0 !important; margin: 0 !important; background: #ffffff !important; color: #000000 !important; }
+            .max-w-4xl { background: #ffffff !important; border-color: #334155 !important; box-shadow: none !important; }
+            .max-w-4xl * {
+                color: #000000 !important;
+                background: transparent !important;
+                background-color: transparent !important;
+                box-shadow: none !important;
+                border-color: #64748b !important;
+            }
             @page { margin: 10mm; }
         }
     </style>

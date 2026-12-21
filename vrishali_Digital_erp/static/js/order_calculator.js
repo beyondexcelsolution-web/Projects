@@ -1252,7 +1252,71 @@ function recalculateLiveCosting(taxableAmount) {
     const inkPerSqft = (typeof SHOP_INK_COST !== 'undefined') ? parseFloat(SHOP_INK_COST || 0) : 0;
 
     let printedSqft = 0, totalRollUsed = 0, totalWasteSqft = 0;
-    let rawMedia = 0, wasteCost = 0, purGst = 0, highRateWarn = false;
+    let rawMedia = 0, wasteCost = 0, purGst = 0, explicitInkCost = 0, fallbackInkSqft = 0, highRateWarn = false, hasAnyRecipeCost = false;
+
+    function _applyRecipeCost(rowItem, matSpecs, areaSqft, isFlexRow) {
+        let rowHasInk = false;
+        matSpecs.forEach((mSpec, mIdx) => {
+            const st = rollsList.find(x => String(x.id) === String(mSpec.stock_item_id));
+            if (!st) return;
+            hasAnyRecipeCost = true;
+            const unitCost = parseFloat(st.cost || mSpec.unit_cost || 0);
+            const isInk = !!mSpec.is_ink || st.type === 'Liquid';
+            const gstPct = parseFloat(st.gst_rate ?? 18);
+            const scale = Math.max(0.00001, parseFloat(mSpec.qty_per_unit ?? 1) || 0);
+            const wPct = Math.max(0, parseFloat(mSpec.waste_percent ?? 0) || 0) / 100.0;
+            const wMult = 1 + wPct;
+
+            if (isInk) {
+                rowHasInk = true;
+                const baseUnits = ((mSpec.basis || 'per_sqft') === 'per_sqft' && areaSqft > 0)
+                    ? (areaSqft * scale)
+                    : ((parseInt(rowItem.quantity) || 1) * scale);
+                const rowInk = baseUnits * wMult * unitCost;
+                explicitInkCost += rowInk;
+                purGst += rowInk * (gstPct / 100.0);
+                return;
+            }
+
+            if (st.type === 'Roll' && unitCost >= 200) highRateWarn = true;
+            let rowBaseMedia = 0, rowWasteCost = 0;
+            if ((mSpec.basis || 'per_sqft') === 'per_qty' || areaSqft <= 0) {
+                const qUnits = (parseInt(rowItem.quantity) || 1) * scale;
+                rowBaseMedia = qUnits * unitCost;
+                rowWasteCost = qUnits * wPct * unitCost;
+            } else {
+                const usage = isFlexRow
+                    ? calcFlexRowRollUsage(rowItem, st)
+                    : { consumedSqft: areaSqft, wasteSqft: 0, printedSqft: areaSqft };
+                const baseConsSqft = usage.consumedSqft * scale;
+                const extraWasteSqft = baseConsSqft * wPct;
+                const rollWasteSqft = (st.type === 'Roll' ? usage.wasteSqft * scale : 0);
+                const totWasteSqft = rollWasteSqft + extraWasteSqft;
+                const consSqft = baseConsSqft + extraWasteSqft;
+                if (isFlexRow && mIdx === 0) {
+                    totalRollUsed += consSqft;
+                    totalWasteSqft += totWasteSqft;
+                }
+                const printedScaled = (st.type === 'Roll' ? usage.printedSqft : areaSqft) * scale;
+                if (st.type === 'Sheet' && st.area_per_sheet > 0) {
+                    rowBaseMedia = (printedScaled / st.area_per_sheet) * unitCost;
+                    rowWasteCost = (totWasteSqft / st.area_per_sheet) * unitCost;
+                } else if (st.type === 'Roll' && st.unit === 'Meter' && st.roll_width_m > 0) {
+                    const factor = st.roll_width_m * 3.28084;
+                    rowBaseMedia = (printedScaled / factor) * unitCost;
+                    rowWasteCost = (totWasteSqft / factor) * unitCost;
+                } else {
+                    rowBaseMedia = printedScaled * unitCost;
+                    rowWasteCost = totWasteSqft * unitCost;
+                }
+            }
+            rawMedia += rowBaseMedia;
+            wasteCost += rowWasteCost;
+            purGst += (rowBaseMedia + rowWasteCost) * (gstPct / 100.0);
+        });
+        return rowHasInk;
+    }
+
     flexRows.forEach(r => {
         const sqft = parseFloat(r.total_sqft || 0);
         if (sqft <= 0) return;
@@ -1271,66 +1335,45 @@ function recalculateLiveCosting(taxableAmount) {
                     stock_item_id: explicitId,
                     qty_per_unit: recipe[0].qty_per_unit || 1,
                     waste_percent: recipe[0].waste_percent || 0,
-                    basis: recipe[0].basis || 'per_sqft'
+                    basis: recipe[0].basis || 'per_sqft',
+                    is_ink: !!recipe[0].is_ink
                 });
                 recipe.slice(1).forEach(x => matSpecs.push(x));
             } else {
                 matSpecs = recipe.slice();
             }
         } else if (explicitId) {
-            matSpecs.push({ stock_item_id: explicitId, qty_per_unit: 1, waste_percent: 0, basis: 'per_sqft' });
+            matSpecs.push({ stock_item_id: explicitId, qty_per_unit: 1, waste_percent: 0, basis: 'per_sqft', is_ink: false });
         }
 
-        matSpecs.forEach((mSpec, mIdx) => {
-            const st = rollsList.find(x => String(x.id) === String(mSpec.stock_item_id));
-            if (!st) return;
-            const unitCost = parseFloat(st.cost || 0);
-            if (st.type === 'Roll' && unitCost >= 200) highRateWarn = true;
-            const gstPct = parseFloat(st.gst_rate ?? 18);
-            const scale = Math.max(0.0001, parseFloat(mSpec.qty_per_unit ?? 1) || 1);
-            const wPct = Math.max(0, parseFloat(mSpec.waste_percent ?? 0) || 0) / 100.0;
-
-            let rowBaseMedia = 0, rowWasteCost = 0;
-            if ((mSpec.basis || 'per_sqft') === 'per_qty') {
-                const qUnits = (parseInt(r.quantity) || 1) * scale;
-                rowBaseMedia = qUnits * unitCost;
-                rowWasteCost = qUnits * wPct * unitCost;
-            } else {
-                const usage = calcFlexRowRollUsage(r, st);
-                const baseConsSqft = usage.consumedSqft * scale;
-                const extraWasteSqft = baseConsSqft * wPct;
-                const rollWasteSqft = (st.type === 'Roll' ? usage.wasteSqft * scale : 0);
-                const totWasteSqft = rollWasteSqft + extraWasteSqft;
-                const consSqft = baseConsSqft + extraWasteSqft;
-                if (mIdx === 0) {
-                    totalRollUsed += consSqft;
-                    totalWasteSqft += totWasteSqft;
-                }
-                const printedScaled = (st.type === 'Roll' ? usage.printedSqft : sqft) * scale;
-                if (st.type === 'Sheet' && st.area_per_sheet > 0) {
-                    rowBaseMedia = (printedScaled / st.area_per_sheet) * unitCost;
-                    rowWasteCost = (totWasteSqft / st.area_per_sheet) * unitCost;
-                } else if (st.type === 'Roll' && st.unit === 'Meter' && st.roll_width_m > 0) {
-                    const factor = st.roll_width_m * 3.28084;
-                    rowBaseMedia = (printedScaled / factor) * unitCost;
-                    rowWasteCost = (totWasteSqft / factor) * unitCost;
-                } else {
-                    rowBaseMedia = printedScaled * unitCost;
-                    rowWasteCost = totWasteSqft * unitCost;
-                }
-            }
-            rawMedia += rowBaseMedia;
-            wasteCost += rowWasteCost;
-            purGst += (rowBaseMedia + rowWasteCost) * (gstPct / 100.0);
-        });
+        const usedInk = _applyRecipeCost(r, matSpecs, sqft, true);
+        if (!usedInk) fallbackInkSqft += sqft;
     });
 
-    if (printedSqft <= 0 && taxableAmount <= 0) {
+    digitalRows.forEach(d => {
+        const rec = getMediaRecipeList(d.media_name);
+        if (rec.length > 0) _applyRecipeCost(d, rec, 0, false);
+    });
+    offsetRows.forEach(o => {
+        const rec = getMediaRecipeList(o.item_name);
+        if (rec.length > 0) _applyRecipeCost(o, rec, 0, false);
+    });
+    otherRows.forEach(oth => {
+        const rec = getMediaRecipeList(oth.item_name);
+        if (rec.length > 0) {
+            const w = parseFloat(oth.width || 0), h = parseFloat(oth.height || 0), q = parseInt(oth.quantity || 1);
+            const a = (w > 0 && h > 0) ? (w * h * q) : 0;
+            if (a > 0) printedSqft += a;
+            _applyRecipeCost(oth, rec, a, false);
+        }
+    });
+
+    if (printedSqft <= 0 && !hasAnyRecipeCost && taxableAmount <= 0) {
         strip.classList.add('hidden');
         return;
     }
 
-    const inkCost = printedSqft * inkPerSqft;
+    const inkCost = explicitInkCost + (fallbackInkSqft * inkPerSqft);
     const printCost = printedSqft * printPerSqft;
     const baseTotalCost = rawMedia + wasteCost + inkCost + printCost;
     const inclGstTotalCost = baseTotalCost + purGst;
@@ -1352,10 +1395,10 @@ function recalculateLiveCosting(taxableAmount) {
     strip.innerHTML = `
         <div class="flex flex-wrap items-center gap-2.5">
             ${rollTag}
-            <span><i class="fa-solid fa-calculator mr-1"></i>Media: <strong>₹${rawMedia.toFixed(2)}</strong></span>
+            <span><i class="fa-solid fa-calculator mr-1"></i>Material: <strong>₹${rawMedia.toFixed(2)}</strong></span>
             <span>Waste/Gap: <strong>₹${wasteCost.toFixed(2)}</strong></span>
             <span>Pur.GST: <strong>₹${purGst.toFixed(2)}</strong></span>
-            <span>Ink+Print: <strong>₹${(inkCost + printCost).toFixed(2)}</strong></span>
+            <span>Ink: <strong>₹${inkCost.toFixed(2)}</strong>${printCost > 0 ? ` · Print: <strong>₹${printCost.toFixed(2)}</strong>` : ''}</span>
             <span>Total Cost${coBook === 'CASH' ? ' (Incl.GST)' : ''}: <strong>₹${effectiveCost.toFixed(2)}</strong></span>
             ${highRateWarn ? '<span class="px-2 py-0.5 rounded bg-amber-200 text-amber-950 font-black">⚠ Check Roll Cost/Sq.Ft in Stock!</span>' : ''}
         </div>

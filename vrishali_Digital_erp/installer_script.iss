@@ -1,6 +1,6 @@
 ; Inno Setup 6 Script — vrishali_Digital_erp v2.1.0 (15-Day Demo Edition)
 #define MyAppName "vrishali_Digital_erp"
-#define MyAppVersion "2.8.1 (30-Day Demo Edition)"
+#define MyAppVersion "2.9.0 (30-Day Demo Edition)"
 #define MyAppPublisher "Vrishali Digital Solutions"
 #define MyAppURL "https://vrishalidigital.example"
 #define MyAppExeName "vrishali_Digital_erp.exe"
