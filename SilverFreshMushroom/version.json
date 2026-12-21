@@ -1,40 +1,46 @@
 {
-  "version": "1.0.7",
-  "version_code": 107,
-  "release_date": "14-Dec-2026",
-  "title": "v1.0.7 — Extended Year Selector (2023–2040+), 15-Day Demo, Multi-Item Bills & Bank/QR Rules",
-  "summary": "Expanded year dropdowns across Dashboard, Vendors, Ledger, Expenses, and Reports from 2027 to 2023–2040+ (auto-extending every year), includes fresh 15-day demo window without touching saved data, + Add Another Item multi-item bills, 1-Click Merge into 1 Bill, Bank/QR visibility rules, and Double-Submit Guard.",
+  "version": "1.0.8",
+  "version_code": 108,
+  "release_date": "21-Dec-2026",
+  "title": "v1.0.8 — Opening Balance in Total Due, Ledger B/F Carry-Forward, Party GSTIN, All-Data Filter & Tab Add Row",
+  "summary": "Dashboard & Reports Total Due now include Party Opening Balances and prior-month B/F carry-forward; Party Ledger carries middle-month balances into any selected month; added Party GSTIN on modals, prints & PDFs; added All Months & All Years full-data filter; and Tab key auto-adds rows.",
   "highlights": [
     {
       "category": "fix",
       "badge": "Fixed",
-      "title": "Extended Year Selector (2023–2040+)",
-      "detail": "Year dropdowns across Dashboard, Vendors, Ledger, Expenses, and Reports now show 2023 through 2040 and automatically roll 10+ years ahead every year."
-    },
-    {
-      "category": "improvement",
-      "badge": "15-Day Demo",
-      "title": "Fresh 15-Day Demo Window Activated",
-      "detail": "Resets expired demo timer cleanly for a full 15 days starting 14-Dec-2026 while keeping all saved business records 100% intact."
+      "title": "Opening Balance & Middle-Month Carry-Forward (Dashboard, Vendors, Ledger & Reports)",
+      "detail": "Dashboard Total Due, Vendors Summary, and Reports now include Customer Opening Balances + prior months B/F; Party Ledger automatically carries forward previous/middle months into B/F Balance for accurate month-wise Current Outstanding."
     },
     {
       "category": "feature",
       "badge": "New",
-      "title": "Multi-Item Bills (+ Add Another Item) & 1-Click Merge",
-      "detail": "Add multiple items under one Bill/Invoice/Voucher number across Purchase, Expense, and Sales, or merge previously split bills with Merge into 1 Bill."
+      "title": "Customer & Vendor GSTIN Support",
+      "detail": "Add and edit GSTIN / GST Number across Party Registry, Vendors, Ledger, and Quick Add modals, with automatic GSTIN printing on Invoices, Challans, Quotations, Purchases, Ledgers & PDFs."
     },
     {
-      "category": "fix",
-      "badge": "Fixed",
-      "title": "Bank/QR Visibility Rules & Double-Entry Guard",
-      "detail": "Bank Details & UPI QR appear only on Sales Invoice, Delivery Challan, Quotation, and Customer Ledger; prevents accidental duplicate bill saves."
+      "category": "feature",
+      "badge": "New",
+      "title": "All Months & All Years (Full Data View)",
+      "detail": "Added All Months and All Years options on Dashboard, Vendors, Expenses, Ledger, and Reports to view complete cumulative totals and multi-period charts."
+    },
+    {
+      "category": "improvement",
+      "badge": "Improved",
+      "title": "Tab Key to Auto-Add Rows",
+      "detail": "Press Tab on the last cell (Transport in Daily Avg Sheet, Rate in Sales/Purchase, Amount in Expense) to automatically add a new row and jump straight into it."
     }
   ],
   "download_url": "https://raw.githubusercontent.com/beyondexcelsolution-web/Projects/main/SilverFreshMushroom/installer_output/Silver_Green_Mushroom_Demo_Setup.exe",
-  "filesize_bytes": 45013246,
-  "filesize_mb": "42.9 MB",
+  "filesize_bytes": 45830010,
+  "filesize_mb": "43.7 MB",
   "mandatory": false,
   "history": [
+    {
+      "version": "1.0.7",
+      "release_date": "14-Dec-2026",
+      "title": "v1.0.7 — Extended Year Selector (2023–2040+), 15-Day Demo, Multi-Item Bills & Bank/QR Rules",
+      "summary": "Expanded year dropdowns to 2023–2040+ across all pages, fresh 15-day demo window, Multi-Item bills, Merge into 1 Bill, Bank/QR visibility rules, and Double-Submit Guard."
+    },
     {
       "version": "1.0.6",
       "release_date": "14-Dec-2026",
