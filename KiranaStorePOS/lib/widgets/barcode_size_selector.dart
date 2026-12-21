@@ -10,6 +10,7 @@ class BarcodeSizeSelector extends StatefulWidget {
   final double gapMm;
   final double offsetXMm;
   final double offsetYMm;
+  final String fontStyle;
   final Future<void> Function(String mode, double widthMm, double heightMm, double gapMm) onChanged;
   final bool compact;
 
@@ -21,6 +22,7 @@ class BarcodeSizeSelector extends StatefulWidget {
     required this.gapMm,
     this.offsetXMm = 0.0,
     this.offsetYMm = 0.0,
+    this.fontStyle = 'MODERN',
     required this.onChanged,
     this.compact = false,
   });
@@ -43,6 +45,13 @@ class _BarcodeSizeSelectorState extends State<BarcodeSizeSelector> {
     (mode: 'TSPL_40X25', label: '40×25 mm', w: 40, h: 25),
     (mode: 'TSPL_38X25', label: '38×25 mm', w: 38, h: 25),
     (mode: 'ESCPOS_58', label: '58mm Bill Paper', w: 58, h: 30),
+  ];
+
+  static const List<({String id, String label})> _fontStyles = [
+    (id: 'MODERN', label: 'Modern Clean'),
+    (id: 'STYLISH', label: 'Stylish Bold'),
+    (id: 'CLASSIC', label: 'Classic Serif'),
+    (id: 'PRINTER', label: 'Printer Mono'),
   ];
 
   static String _fmt(double v) => (v - v.roundToDouble()).abs() < 0.05 ? '${v.round()}' : v.toStringAsFixed(1);
@@ -171,6 +180,34 @@ class _BarcodeSizeSelectorState extends State<BarcodeSizeSelector> {
                 setState(() => _showCustom = !_showCustom);
               },
             ),
+          ],
+        ),
+        const SizedBox(height: 6),
+        Wrap(
+          spacing: 6,
+          runSpacing: 4,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            Text(
+              'Font Style:',
+              style: TextStyle(fontSize: widget.compact ? 11.5 : 12.5, fontWeight: FontWeight.bold),
+            ),
+            for (final f in _fontStyles)
+              ChoiceChip(
+                label: Text(f.label, style: TextStyle(fontSize: fontSize)),
+                selected: widget.fontStyle.toUpperCase() == f.id,
+                visualDensity: VisualDensity.compact,
+                onSelected: (sel) async {
+                  if (!sel) return;
+                  await PcPrintBridgeService.saveFormatPrefs(fontStyle: f.id);
+                  await widget.onChanged(
+                    widget.selectedMode,
+                    widget.widthMm,
+                    widget.heightMm,
+                    widget.gapMm,
+                  );
+                },
+              ),
           ],
         ),
         if (_showCustom || widget.selectedMode == 'TSPL_CUSTOM') ...[

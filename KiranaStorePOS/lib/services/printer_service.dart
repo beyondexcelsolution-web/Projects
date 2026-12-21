@@ -123,7 +123,7 @@ class PrinterService {
                           borderRadius: const pw.BorderRadius.all(pw.Radius.circular(2)),
                         ),
                         child: pw.Text(
-                          'SKS: Rs. ${product.sksPrice.toStringAsFixed(2)}',
+                          'SP\'S: Rs. ${product.sksPrice.toStringAsFixed(2)}',
                           style: pw.TextStyle(fontSize: compact ? 7.5 : 8.5, fontWeight: pw.FontWeight.bold),
                         ),
                       ),

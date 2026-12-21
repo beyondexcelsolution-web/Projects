@@ -671,7 +671,7 @@ class _InventoryScreenState extends State<InventoryScreen> with SingleTickerProv
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          p.billingRateType == 'MRP' ? 'Bill @ MRP' : 'Bill @ SKS',
+                          p.billingRateType == 'MRP' ? 'Bill @ MRP' : 'Bill @ SP\'S',
                           style: TextStyle(
                             fontSize: 9,
                             color: p.billingRateType == 'MRP' ? Colors.brown.shade800 : Colors.teal.shade900,

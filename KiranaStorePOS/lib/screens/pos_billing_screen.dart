@@ -650,7 +650,7 @@ class _PosBillingScreenState extends State<PosBillingScreen> {
     });
 
     final effectiveRate = product.effectiveSellingPrice;
-    final rateLabel = product.billingRateType == 'MRP' ? 'MRP' : 'SKS Rate';
+    final rateLabel = product.billingRateType == 'MRP' ? 'MRP' : 'SP\'S Rate';
     ScaffoldMessenger.of(context).hideCurrentSnackBar();
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(

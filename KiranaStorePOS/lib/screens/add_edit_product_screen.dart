@@ -104,7 +104,7 @@ class _AddEditProductScreenState extends State<AddEditProductScreen> {
     } else {
       setState(() {
         _existingProduct = null;
-        _autoFillMessage = '📷 Barcode captured ($clean). Please enter product name, MRP & SKS Rate.';
+        _autoFillMessage = '📷 Barcode captured ($clean). Please enter product name, MRP & SP\'S Rate.';
       });
     }
   }
@@ -531,12 +531,12 @@ class _AddEditProductScreenState extends State<AddEditProductScreen> {
             ),
             const SizedBox(height: 12),
 
-            // SKS Rate (Store Selling Price for Customer)
+            // SP'S Rate (Store Selling Price for Customer)
             TextFormField(
               controller: _sksPriceController,
               keyboardType: const TextInputType.numberWithOptions(decimal: true),
               decoration: InputDecoration(
-                labelText: 'SKS Rate (Shri Kirana Store Rate) *',
+                labelText: 'SP\'S Rate (Store Selling Rate) *',
                 hintText: 'Discounted rate offered to customer (e.g. 45.00)',
                 prefixText: '₹ ',
                 prefixIcon: const Icon(Icons.sell_outlined, color: Colors.teal),
@@ -610,7 +610,7 @@ class _AddEditProductScreenState extends State<AddEditProductScreen> {
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
                                 const Text(
-                                  'Sell at SKS Rate (Store Discounted Price)',
+                                  'Sell at SP\'S Rate (Store Discounted Price)',
                                   style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
                                 ),
                                 Text(
@@ -619,7 +619,7 @@ class _AddEditProductScreenState extends State<AddEditProductScreen> {
                                 ),
                                 if (_sksPrice > 0 && _sellingPrice > 0 && _sksPrice >= _sellingPrice)
                                   Text(
-                                    '💡 Tip: Enter a lower price in SKS Rate box if offering discount to customer.',
+                                    '💡 Tip: Enter a lower price in SP\'S Rate box if offering discount to customer.',
                                     style: TextStyle(fontSize: 10, color: Colors.amber.shade900, fontStyle: FontStyle.italic),
                                   ),
                               ],
@@ -698,7 +698,7 @@ class _AddEditProductScreenState extends State<AddEditProductScreen> {
                   Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text('Gross Profit (based on ${_billingRateType == "MRP" ? "MRP" : "SKS Rate"}):', style: const TextStyle(fontSize: 12)),
+                      Text('Gross Profit (based on ${_billingRateType == "MRP" ? "MRP" : "SP'S Rate"}):', style: const TextStyle(fontSize: 12)),
                       Text(
                         '₹${_profitPerUnit.toStringAsFixed(2)} / $_selectedUnit',
                         style: TextStyle(

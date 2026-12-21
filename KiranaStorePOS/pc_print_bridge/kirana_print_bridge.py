@@ -306,15 +306,50 @@ _CODE128B_PATTERNS = [
 
 
 def _encode_code128b_modules(data: str) -> list[int]:
-    """Encodes printable ASCII text into Code 128B module widths (bar, space, ...)."""
+    """Encodes ASCII text into optimal Code 128 (Auto B/C switching) module widths."""
     clean = "".join(ch if 32 <= ord(ch) <= 126 else " " for ch in (data or "000000"))
     if not clean:
         clean = "000000"
-    codes = [104]  # Start Code B
-    checksum = 104
-    for pos, ch in enumerate(clean, start=1):
-        val = ord(ch) - 32
-        codes.append(val)
+
+    def _digit_run(pos: int) -> int:
+        cnt = 0
+        while pos + cnt < len(clean) and clean[pos + cnt].isdigit():
+            cnt += 1
+        return cnt
+
+    codes = []
+    i = 0
+    in_c = False
+    if _digit_run(0) >= 4 or (len(clean) >= 2 and len(clean) == _digit_run(0) and len(clean) % 2 == 0):
+        codes.append(105)  # Start Code C
+        in_c = True
+    else:
+        codes.append(104)  # Start Code B
+
+    while i < len(clean):
+        if in_c:
+            if _digit_run(i) >= 2:
+                codes.append(int(clean[i : i + 2]))
+                i += 2
+            else:
+                codes.append(100)  # Switch to Code B
+                in_c = False
+        else:
+            run = _digit_run(i)
+            # Switch to Code C if >= 4 consecutive digits (or >= 4 digits reach end cleanly in pairs)
+            if run >= 4:
+                if run % 2 == 1 and i + run == len(clean):
+                    # Emit first single digit in B so remaining even digits use C cleanly
+                    codes.append(ord(clean[i]) - 32)
+                    i += 1
+                codes.append(99)  # Switch to Code C
+                in_c = True
+            else:
+                codes.append(ord(clean[i]) - 32)
+                i += 1
+
+    checksum = codes[0]
+    for pos, val in enumerate(codes[1:], start=1):
         checksum += pos * val
     codes.append(checksum % 103)
     codes.append(106)  # Stop
@@ -325,13 +360,27 @@ def _encode_code128b_modules(data: str) -> list[int]:
     return modules
 
 
-def _load_gdi_font(size: int, bold: bool = False):
+def _load_gdi_font(size: int, bold: bool = False, style: str = "MODERN"):
     from PIL import ImageFont
-    candidates = (
-        ["arialbd.ttf", "segoeuib.ttf", "calibrib.ttf"]
-        if bold
-        else ["arial.ttf", "segoeui.ttf", "calibri.ttf"]
-    )
+    st = (style or "MODERN").upper()
+    if st == "CLASSIC":
+        candidates = (
+            ["georgiab.ttf", "cambriab.ttf", "arialbd.ttf"]
+            if bold
+            else ["georgia.ttf", "cambria.ttc", "arial.ttf"]
+        )
+    elif st == "STYLISH":
+        candidates = (
+            ["trebucbd.ttf", "verdanab.ttf", "tahomabd.ttf", "segoeuib.ttf"]
+            if bold
+            else ["trebuc.ttf", "verdana.ttf", "tahoma.ttf", "segoeui.ttf"]
+        )
+    else:  # MODERN (Default crisp geometric Segoe UI / Calibri)
+        candidates = (
+            ["segoeuib.ttf", "calibrib.ttf", "arialbd.ttf"]
+            if bold
+            else ["segoeui.ttf", "calibri.ttf", "arial.ttf"]
+        )
     win_fonts = os.path.join(os.environ.get("WINDIR", r"C:\Windows"), "Fonts")
     for name in candidates:
         p = os.path.join(win_fonts, name)
@@ -451,13 +500,14 @@ def build_tspl_for_label(label_info: dict) -> bytes:
 
 
 def render_barcode_label_image(label_info: dict, width_px: int = 400, height_px: int = 200) -> Image.Image:
-    """Renders a jet-black monochrome barcode sticker with balanced top/bottom spacing and medium centered barcode."""
+    """Renders a jet-black monochrome barcode sticker with sleek TrueType font, balanced margins & medium barcode."""
     w = max(160, int(width_px))
     h = max(96, int(height_px))
     w_mm = _safe_float(label_info.get("width_mm"), 50.0, 20.0, 120.0)
     h_mm = _safe_float(label_info.get("height_mm"), 25.0, 12.0, 120.0)
     ox_mm = _safe_float(label_info.get("offset_x_mm"), 0.0, -8.0, 8.0)
     oy_mm = _safe_float(label_info.get("offset_y_mm"), 0.0, -8.0, 8.0)
+    font_style = (label_info.get("font_style") or "MODERN").strip().upper()
     shift_x = int(round((ox_mm / w_mm) * w))
     shift_y = int(round((oy_mm / h_mm) * h))
 
@@ -474,39 +524,59 @@ def render_barcode_label_image(label_info: dict, width_px: int = 400, height_px:
     mrp_text = (label_info.get("mrp_text") or "").strip()
     sks_text = (label_info.get("sks_text") or "").strip()
 
-    f_store = _load_gdi_font(max(12, int(h * 0.082)), bold=True)
-    f_name = _load_gdi_font(max(13, int(h * 0.090)), bold=True)
-    f_code = _load_gdi_font(max(12, int(h * 0.082)), bold=True)
-    f_price = _load_gdi_font(max(13, int(h * 0.092)), bold=True)
-
-    pad_x = max(12, int(w * 0.045))
-    pad_top = max(8, int(h * 0.07))
-    pad_bot = max(10, int(h * 0.08))
+    pad_x = max(10, int(w * 0.04))
+    avail_w = max(60, w - pad_x * 2)
+    pad_top = max(10, int(h * 0.07))
+    pad_bot = max(10, int(h * 0.07))
     cx = (w // 2) + shift_x
-    y = pad_top + shift_y
 
-    draw.text((cx, y), store[:36], fill="black", font=f_store, anchor="ma")
-    y += max(13, int(h * 0.105))
-    draw.text((cx, y), name[:34], fill="black", font=f_name, anchor="ma")
-    y += max(15, int(h * 0.120))
+    def _fit_font_and_text(txt: str, start_sz: int, min_sz: int, bold: bool = True):
+        for sz in range(start_sz, min_sz - 1, -1):
+            f = _load_gdi_font(sz, bold=bold, style=font_style)
+            bbox = draw.textbbox((0, 0), txt, font=f)
+            if (bbox[2] - bbox[0]) <= avail_w:
+                return f, txt, max(8, bbox[3] - bbox[1])
+        f = _load_gdi_font(min_sz, bold=bold, style=font_style)
+        cur = txt
+        while len(cur) > 6:
+            bbox = draw.textbbox((0, 0), cur + "..", font=f)
+            if (bbox[2] - bbox[0]) <= avail_w:
+                cur = cur + ".."
+                break
+            cur = cur[:-1]
+        bbox = draw.textbbox((0, 0), cur, font=f)
+        return f, cur, max(8, bbox[3] - bbox[1])
 
+    f_store, s_txt, s_h = _fit_font_and_text(store, max(13, int(h * 0.082)), 10, bold=True)
+    f_name, n_txt, n_h = _fit_font_and_text(name, max(14, int(h * 0.090)), 11, bold=True)
+    f_code, c_txt, c_h = _fit_font_and_text(barcode_val or " ", max(12, int(h * 0.075)), 9, bold=True)
     price_line = f"{mrp_text}   {sks_text}".strip()
-    price_y = h - pad_bot + shift_y
-    price_reserve = (max(18, int(h * 0.12)) + pad_bot) if price_line else pad_bot
+    f_price, p_txt, p_h = _fit_font_and_text(price_line or " ", max(14, int(h * 0.092)), 10, bold=True)
 
-    # Medium centered Code 128 barcode bars (easy phone & gun scan, safe gap from top/bottom)
+    y = pad_top + shift_y
+    draw.text((cx, y), s_txt, fill="black", font=f_store, anchor="ma")
+    y += s_h + max(4, int(h * 0.025))
+    draw.text((cx, y), n_txt, fill="black", font=f_name, anchor="ma")
+    top_end = y + n_h
+
+    price_top = (h - pad_bot - p_h) + shift_y
+    price_anchor_y = (h - pad_bot) + shift_y
+
+    # Medium centered Code 128 barcode bars + digits placed cleanly between top & bottom text
     if barcode_val:
         modules = _encode_code128b_modules(barcode_val)
         total_modules = sum(modules)
-        avail_w = w - (pad_x * 2)
-        hri_space = max(16, int(h * 0.115))
-        zone_h = max(32, (h - price_reserve - shift_y) - y)
-        bar_h = max(24, min(int(h * 0.27), zone_h - hri_space - 6))
-        quiet_w = max(10, int(avail_w * 0.07))
+        zone_top = top_end + max(4, int(h * 0.02))
+        zone_bot = (price_top - max(4, int(h * 0.02))) if price_line else (h - pad_bot + shift_y)
+        zone_h = max(28, zone_bot - zone_top)
+        code_gap = max(3, int(h * 0.015))
+        bar_h = max(24, min(int(h * 0.27), zone_h - c_h - code_gap - 2))
+        quiet_w = max(10, int(avail_w * 0.06))
         bars_max_w = max(72, avail_w - quiet_w * 2)
         mod_w = max(1, bars_max_w // max(1, total_modules))
         actual_bars_w = total_modules * mod_w
-        bar_y = y + max(2, (zone_h - (bar_h + hri_space)) // 2)
+        total_block = bar_h + code_gap + c_h
+        bar_y = zone_top + max(0, (zone_h - total_block) // 2)
         x = ((w - actual_bars_w) // 2) + shift_x
         is_bar = True
         for m in modules:
@@ -515,12 +585,42 @@ def render_barcode_label_image(label_info: dict, width_px: int = 400, height_px:
                 draw.rectangle([x, bar_y, x + seg_w - 1, bar_y + bar_h], fill="black")
             x += seg_w
             is_bar = not is_bar
-        draw.text((cx, bar_y + bar_h + max(2, int(h * 0.015))), barcode_val, fill="black", font=f_code, anchor="ma")
+        draw.text((cx, bar_y + bar_h + code_gap), c_txt, fill="black", font=f_code, anchor="ma")
 
     if price_line:
-        draw.text((cx, price_y), price_line[:38], fill="black", font=f_price, anchor="ms")
+        draw.text((cx, price_anchor_y), p_txt, fill="black", font=f_price, anchor="ms")
 
     return img
+
+
+def build_tspl_bitmap_for_label(label_info: dict) -> bytes:
+    """Renders sleek TrueType label as 1-bit TSPL BITMAP command for TSC TE244 / TSPL2 printers."""
+    w_mm = _safe_float(label_info.get("width_mm"), 50.0, 20.0, 120.0)
+    h_mm = _safe_float(label_info.get("height_mm"), 25.0, 12.0, 120.0)
+    g_mm = _safe_float(label_info.get("gap_mm"), 2.0, 0.0, 10.0)
+    copies = max(1, min(200, int(label_info.get("copies") or 1)))
+
+    dots_w = max(160, int(round(w_mm * 8.0)))
+    dots_h = max(96, int(round(h_mm * 8.0)))
+    width_bytes = (dots_w + 7) // 8
+    padded_w = width_bytes * 8
+
+    img = render_barcode_label_image(label_info, width_px=padded_w, height_px=dots_h)
+    bw = img.convert("1", dither=Image.Dither.NONE)
+    raw_bitmap = bw.tobytes()
+
+    header = (
+        f"SIZE {_fmt_mm(w_mm)} mm,{_fmt_mm(h_mm)} mm\r\n"
+        f"GAP {_fmt_mm(g_mm)} mm,0 mm\r\n"
+        "SPEED 4\r\n"
+        "DENSITY 10\r\n"
+        "DIRECTION 1\r\n"
+        "REFERENCE 0,0\r\n"
+        "CLS\r\n"
+        f"BITMAP 0,0,{width_bytes},{dots_h},0,"
+    ).encode("ascii")
+    footer = f"\r\nPRINT {copies},1\r\n".encode("ascii")
+    return header + raw_bitmap + footer
 
 
 def _parse_label_info(label_info: dict | None, fallback_text: str) -> dict | None:
@@ -535,12 +635,12 @@ def _parse_label_info(label_info: dict | None, fallback_text: str) -> dict | Non
     for ln in lines:
         if ln.lower().startswith("barcode:"):
             barcode_val = ln.split(":", 1)[1].strip()
-        elif "mrp:" in ln.lower() or "sks:" in ln.lower():
+        elif "mrp:" in ln.lower() or "sks:" in ln.lower() or "sp's:" in ln.lower():
             parts = [p.strip() for p in ln.split("|")]
             for p in parts:
                 if p.lower().startswith("mrp:"):
                     mrp_text = p
-                elif p.lower().startswith("sks:"):
+                elif p.lower().startswith("sks:") or p.lower().startswith("sp's:"):
                     sks_text = p
     if not barcode_val and len(lines) >= 3:
         candidate = lines[2].strip()
@@ -1006,6 +1106,15 @@ def make_handler(state: BridgeState):
                     else:
                         printer_name = state.config.get("bill_printer", "")
                         mode = state.config.get("bill_mode", "AUTO")
+
+                # Upgrade TSPL barcode labels to crisp TrueType BITMAP (modern/stylish/classic font) unless ESC/POS or PRINTER font requested
+                if (
+                    role == "barcode"
+                    and label_info is not None
+                    and label_info.get("mode") != "ESCPOS_58"
+                    and (label_info.get("font_style") or "MODERN").upper() != "PRINTER"
+                ):
+                    raw_bytes = build_tspl_bitmap_for_label(label_info)
 
                 if not printer_name:
                     # Fallback to Windows default printer if none explicitly picked
@@ -1518,14 +1627,15 @@ class KiranaBridgeApp:
             "name": "Test Item 1kg",
             "barcode": "8901234567890",
             "mrp_text": "MRP:50",
-            "sks_text": "SKS:Rs.45.00",
+            "sks_text": "SP'S:Rs.45.00",
             "copies": 1,
             "width_mm": w_mm,
             "height_mm": h_mm,
             "gap_mm": g_mm,
+            "font_style": "MODERN",
         }
-        tspl = build_tspl_for_label(label_info)
-        fallback = "KIRANA STORE\nTest Item 1kg\n8901234567890\nMRP:50  SKS:Rs.45.00\n"
+        tspl = build_tspl_bitmap_for_label(label_info)
+        fallback = "KIRANA STORE\nTest Item 1kg\n8901234567890\nMRP:50  SP'S:Rs.45.00\n"
         try:
             used, actual_p, switch_note = dispatch_print_job(
                 p, tspl, fallback, mode, role="barcode", label_info=label_info

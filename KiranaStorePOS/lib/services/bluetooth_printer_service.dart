@@ -696,7 +696,7 @@ class BluetoothPrinterService {
     final safeBarcode = cleanedBarcode.isNotEmpty ? cleanedBarcode : '000000';
     final mrpText = 'MRP:${product.sellingPrice.toStringAsFixed(0)}';
     final sksVal = product.sksPrice > 0 ? product.sksPrice : product.sellingPrice;
-    final sksText = 'SKS:Rs.${sksVal.toStringAsFixed(2)}';
+    final sksText = 'SP\'S:Rs.${sksVal.toStringAsFixed(2)}';
     final safeCopies = copies < 1 ? 1 : copies;
 
     final spec = parseLabelDimensions(

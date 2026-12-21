@@ -282,7 +282,7 @@ class _BarcodeLabelScreenState extends State<BarcodeLabelScreen> {
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.end,
                           children: [
-                            const Text('SKS RATE', style: TextStyle(fontSize: 10, fontWeight: FontWeight.bold, color: Colors.green)),
+                            const Text('SP\'S RATE', style: TextStyle(fontSize: 10, fontWeight: FontWeight.bold, color: Colors.green)),
                             Text(
                               '₹${p.sksPrice.toStringAsFixed(2)}',
                               style: TextStyle(
@@ -320,9 +320,9 @@ class _BarcodeLabelScreenState extends State<BarcodeLabelScreen> {
                   const SizedBox(height: 8),
                   Text('• Wholesale Cost: ₹${p.costPrice.toStringAsFixed(2)}'),
                   Text('• Printed MRP: ₹${p.sellingPrice.toStringAsFixed(2)}'),
-                  Text('• SKS Rate (Store Selling Price): ₹${p.sksPrice.toStringAsFixed(2)}',
+                  Text('• SP\'S Rate (Store Selling Price): ₹${p.sksPrice.toStringAsFixed(2)}',
                       style: const TextStyle(fontWeight: FontWeight.bold, color: Colors.teal)),
-                  Text('• Active Billing Rate: ${p.billingRateType == "MRP" ? "MRP" : "SKS Rate"} (₹${p.effectiveSellingPrice.toStringAsFixed(2)})',
+                  Text('• Active Billing Rate: ${p.billingRateType == "MRP" ? "MRP" : "SP'S Rate"} (₹${p.effectiveSellingPrice.toStringAsFixed(2)})',
                       style: TextStyle(fontWeight: FontWeight.bold, color: p.billingRateType == "MRP" ? Colors.brown.shade800 : Colors.teal.shade800)),
                   Text('• Gross Profit Margin: ₹${p.profitPerUnit.toStringAsFixed(2)} (${p.profitMarginPercent.toStringAsFixed(1)}%)',
                       style: const TextStyle(fontWeight: FontWeight.bold, color: Colors.green)),
@@ -460,6 +460,7 @@ class _BarcodeLabelScreenState extends State<BarcodeLabelScreen> {
               gapMm: _labelGapMm,
               offsetXMm: _labelOffsetXMm,
               offsetYMm: _labelOffsetYMm,
+              fontStyle: _pcConfig?.barcodeFontStyle ?? 'MODERN',
               onChanged: (mode, w, h, g) async {
                 await _loadStoreName(syncLive: false);
               },

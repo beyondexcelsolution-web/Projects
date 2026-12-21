@@ -848,9 +848,9 @@ class _PurchaseBillScannerScreenState extends State<PurchaseBillScannerScreen> {
                     Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        const Text('SKS Rate / Selling Rate (₹) *', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: Colors.teal)),
+                        const Text('SP\'S Rate / Selling Rate (₹) *', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: Colors.teal)),
                         const SizedBox(height: 2),
-                        const Text('Discounted Customer Rate at Shri Kirana Store (defaults to MRP)', style: TextStyle(fontSize: 10, color: Colors.teal)),
+                        const Text('Discounted Customer Rate at Store (defaults to MRP)', style: TextStyle(fontSize: 10, color: Colors.teal)),
                         const SizedBox(height: 4),
                         TextField(
                           controller: sksController,
@@ -924,7 +924,7 @@ class _PurchaseBillScannerScreenState extends State<PurchaseBillScannerScreen> {
                                   ),
                                   Expanded(
                                     child: Text(
-                                      'Sell at SKS Rate (₹${sks > 0 ? sks.toStringAsFixed(2) : sell.toStringAsFixed(2)})',
+                                      'Sell at SP\'S Rate (₹${sks > 0 ? sks.toStringAsFixed(2) : sell.toStringAsFixed(2)})',
                                       style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12),
                                     ),
                                   ),

@@ -20,6 +20,7 @@ class PcBridgeConfig {
   final double barcodeGapMm;
   final double barcodeOffsetXMm;
   final double barcodeOffsetYMm;
+  final String barcodeFontStyle;
   final bool isBillActive;
   final bool isBarcodeActive;
 
@@ -36,6 +37,7 @@ class PcBridgeConfig {
     this.barcodeGapMm = 2.0,
     this.barcodeOffsetXMm = 0.0,
     this.barcodeOffsetYMm = 0.0,
+    this.barcodeFontStyle = 'MODERN',
     required this.isBillActive,
     required this.isBarcodeActive,
   });
@@ -83,6 +85,7 @@ class PcPrintBridgeService {
   static const String keyPcPrinters = 'pc_bridge_printers';
   static const String keyPcBillPaperMm = 'pc_bridge_bill_paper_mm';
   static const String keyPcBarcodeMode = 'pc_bridge_barcode_mode';
+  static const String keyPcBarcodeFontStyle = 'barcode_label_font_style'; // 'MODERN' | 'STYLISH' | 'CLASSIC' | 'PRINTER'
 
   static Future<String> getBillPrintMode() async {
     return await DatabaseHelper.instance.getSetting(keyBillPrintMode, defaultValue: 'BLUETOOTH');
@@ -111,6 +114,8 @@ class PcPrintBridgeService {
     final rawBarcodeMode = (await db.getSetting(keyPcBarcodeMode, defaultValue: 'TSPL_50X25')).trim();
     final validModes = {'TSPL_50X25', 'TSPL_50X30', 'TSPL_40X25', 'TSPL_38X25', 'TSPL_CUSTOM', 'ESCPOS_58'};
     final barcodeMode = validModes.contains(rawBarcodeMode) ? rawBarcodeMode : 'TSPL_50X25';
+    final rawFontStyle = (await db.getSetting(keyPcBarcodeFontStyle, defaultValue: 'MODERN')).trim().toUpperCase();
+    final fontStyle = {'MODERN', 'STYLISH', 'CLASSIC', 'PRINTER'}.contains(rawFontStyle) ? rawFontStyle : 'MODERN';
     final dims = await BluetoothPrinterService.getBarcodeDimensions();
     final spec = BluetoothPrinterService.parseLabelDimensions(
       mode: barcodeMode,
@@ -144,6 +149,7 @@ class PcPrintBridgeService {
       barcodeGapMm: spec.gapMm,
       barcodeOffsetXMm: dims.offsetXMm,
       barcodeOffsetYMm: dims.offsetYMm,
+      barcodeFontStyle: fontStyle,
       isBillActive: billMode == 'PC' && ip.isNotEmpty,
       isBarcodeActive: barMode == 'PC' && ip.isNotEmpty,
     );
@@ -157,10 +163,14 @@ class PcPrintBridgeService {
     double? gapMm,
     double? offsetXMm,
     double? offsetYMm,
+    String? fontStyle,
   }) async {
     final db = DatabaseHelper.instance;
     if (paperMm != null) {
       await db.setSetting(keyPcBillPaperMm, paperMm == '80' ? '80' : '58');
+    }
+    if (fontStyle != null && {'MODERN', 'STYLISH', 'CLASSIC', 'PRINTER'}.contains(fontStyle.toUpperCase())) {
+      await db.setSetting(keyPcBarcodeFontStyle, fontStyle.toUpperCase());
     }
     if (barcodeMode != null) {
       await db.setSetting(keyPcBarcodeMode, barcodeMode);
@@ -888,9 +898,9 @@ class PcPrintBridgeService {
 
     final mrpText = 'MRP:${product.sellingPrice.toStringAsFixed(0)}';
     final sksVal = product.sksPrice > 0 ? product.sksPrice : product.sellingPrice;
-    final sksText = 'SKS:Rs.${sksVal.toStringAsFixed(2)}';
+    final sksText = 'SP\'S:Rs.${sksVal.toStringAsFixed(2)}';
     final fallback = '${storeName.toUpperCase()}\n${product.name} (${product.unit})\n'
-        'Barcode: $cleanBarcode\nMRP: Rs.${product.sellingPrice.toStringAsFixed(2)} | SKS: Rs.${sksVal.toStringAsFixed(2)}';
+        'Barcode: $cleanBarcode\nMRP: Rs.${product.sellingPrice.toStringAsFixed(2)} | SP\'S: Rs.${sksVal.toStringAsFixed(2)}';
 
     return await _postRawToPc(
       ip: cfg.ip,
@@ -911,6 +921,7 @@ class PcPrintBridgeService {
         'gap_mm': spec.gapMm,
         'offset_x_mm': cfg.barcodeOffsetXMm,
         'offset_y_mm': cfg.barcodeOffsetYMm,
+        'font_style': cfg.barcodeFontStyle,
       },
     );
   }
