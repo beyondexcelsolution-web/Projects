@@ -157,12 +157,12 @@ def init_db():
         "admin_setup_done": "0",
         "firebase_project_id": "rsconstruction-416b7",
         "firebase_rtdb_url": "https://rsconstruction-416b7-default-rtdb.asia-southeast1.firebasedatabase.app",
-        "firebase_pwa_url": "https://rsconstruction-416b7.web.app",
+        "firebase_pwa_url": "https://rsconstruction.web.app",
     }
     for k, v in defaults.items():
         cur.execute("INSERT OR IGNORE INTO settings (key, value) VALUES (?, ?)", (k, v))
 
-    # Populate Firebase defaults automatically if blank on an upgraded DB
+    # Populate Firebase defaults automatically if blank or using legacy fallback URL on an upgraded DB
     cur.execute(
         "UPDATE settings SET value = 'rsconstruction-416b7' WHERE key = 'firebase_project_id' AND TRIM(value) = ''"
     )
@@ -170,7 +170,7 @@ def init_db():
         "UPDATE settings SET value = 'https://rsconstruction-416b7-default-rtdb.asia-southeast1.firebasedatabase.app' WHERE key = 'firebase_rtdb_url' AND TRIM(value) = ''"
     )
     cur.execute(
-        "UPDATE settings SET value = 'https://rsconstruction-416b7.web.app' WHERE key = 'firebase_pwa_url' AND TRIM(value) = ''"
+        "UPDATE settings SET value = 'https://rsconstruction.web.app' WHERE key = 'firebase_pwa_url' AND (TRIM(value) = '' OR value IN ('https://rsconstruction-416b7.web.app', 'https://rsconstruction-app.web.app'))"
     )
 
     # Migrate old default brand name automatically if untouched

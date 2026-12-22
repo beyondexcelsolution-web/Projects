@@ -1,14 +1,15 @@
 {
-  "database": {
-    "rules": "database.rules.json"
-  },
-  "hosting": {
-    "public": ".",
-    "ignore": [
-      "firebase.json",
-      ".firebaserc",
-      "database.rules.json",
-      "**/.*"
-    ]
-  }
+    "database":  {
+                     "rules":  "database.rules.json"
+                 },
+    "hosting":  {
+                    "ignore":  [
+                                   "firebase.json",
+                                   ".firebaserc",
+                                   "database.rules.json",
+                                   "**/.*"
+                               ],
+                    "site":  "rsconstruction",
+                    "public":  "."
+                }
 }

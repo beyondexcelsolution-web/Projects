@@ -39,6 +39,7 @@ def sync_to_projects_repo():
         "BricksPlantManager.spec",
         "create_icon.py",
         "database.py",
+        "deploy-firebase.bat",
         "deploy-firebase.ps1",
         "exports.py",
         "firebase_sync.py",

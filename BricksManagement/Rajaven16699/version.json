@@ -9,7 +9,7 @@
       "category": "feature",
       "badge": "New",
       "title": "Mobile & Laptop Employee PWA (Firebase Cloud Relay)",
-      "detail": "Share https://rsconstruction-416b7.web.app with employees so they can log in from Mobile or Laptop and access ONLY the pages Admin allowed, while all data stays in your PC SQLite."
+      "detail": "Share https://rsconstruction.web.app with employees so they can log in from Mobile or Laptop and access ONLY the pages Admin allowed, while all data stays in your PC SQLite."
     },
     {
       "category": "feature",
@@ -25,7 +25,7 @@
     }
   ],
   "download_url": "https://raw.githubusercontent.com/beyondexcelsolution-web/Projects/main/BricksManagement/Rajaven16699/installer_output/BricksPlantManager_Setup_v1.0.1.exe",
-  "filesize_bytes": 14430796,
+  "filesize_bytes": 14432697,
   "filesize_mb": "13.8 MB",
   "mandatory": false,
   "history": [
