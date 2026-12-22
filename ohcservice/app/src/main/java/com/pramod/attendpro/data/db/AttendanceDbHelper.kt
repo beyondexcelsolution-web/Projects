@@ -4,6 +4,7 @@ import android.content.ContentValues
 import android.content.Context
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
+import com.pramod.attendpro.BuildConfig
 import com.pramod.attendpro.data.model.AttendanceStatus
 import com.pramod.attendpro.data.model.RequestStatus
 import com.pramod.attendpro.data.model.SyncStatus
@@ -265,9 +266,9 @@ class AttendanceDbHelper(context: Context) :
 
         val officeValues = ContentValues().apply {
             put("id", 1)
-            put("company_name", "OHC SERVICES")
-            put("office_name", "Head Office - Main Branch")
-            put("office_address", "Corporate Park, Sector 18, Main Road")
+            put("company_name", if (BuildConfig.IS_TEST_ENV) "OHC SERVICES (TEST)" else "OHC SERVICES")
+            put("office_name", if (BuildConfig.IS_TEST_ENV) "Test Office - Sandbox" else "Head Office - Main Branch")
+            put("office_address", if (BuildConfig.IS_TEST_ENV) "Developer Test Location" else "Corporate Park, Sector 18, Main Road")
             put("latitude", 19.0760)
             put("longitude", 72.8777)
             put("radius_meters", 100.0)
@@ -291,15 +292,15 @@ class AttendanceDbHelper(context: Context) :
             put("app_id", DefaultFirebaseConfig.APP_ID)
             put("auto_sync", 1)
             put("last_synced_at", 0L)
-            put("last_sync_summary", "Connected to ${DefaultFirebaseConfig.PROJECT_ID} • Live Sync Active")
+            put("last_sync_summary", if (BuildConfig.IS_TEST_ENV) "Connected to TEST Sandbox (Isolated from Client)" else "Connected to ${DefaultFirebaseConfig.PROJECT_ID} • Live Sync Active")
         }
         db.insertWithOnConflict(TABLE_FIREBASE_CONFIG, null, fbValues, SQLiteDatabase.CONFLICT_REPLACE)
 
         val adminCv = ContentValues().apply {
-            put("id", "usr_admin_1")
-            put("employee_code", "EMP001")
-            put("full_name", "Admin")
-            put("email", "admin@company.com")
+            put("id", if (BuildConfig.IS_TEST_ENV) "test_admin_001" else "usr_admin_1")
+            put("employee_code", if (BuildConfig.IS_TEST_ENV) "TEST-001" else "EMP001")
+            put("full_name", if (BuildConfig.IS_TEST_ENV) "Test Admin" else "Admin")
+            put("email", if (BuildConfig.IS_TEST_ENV) "admin@test.com" else "admin@company.com")
             put("password", "admin123")
             put("department", "Administration")
             put("designation", "Administrator")

@@ -78,6 +78,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.FileProvider
+import com.pramod.attendpro.BuildConfig
 import com.pramod.attendpro.data.model.RequestStatus
 import com.pramod.attendpro.data.model.User
 import com.pramod.attendpro.data.model.UserRole
@@ -364,7 +365,7 @@ fun AttendProApp() {
 
     fun shareEmployeeCredentialsOnWhatsApp(emp: User) {
         val company = repository.getOfficeConfig().companyName
-        val pwaUrl = "https://virendermobileapp.web.app"
+        val pwaUrl = BuildConfig.PWA_URL
         val message = buildString {
             appendLine("*Welcome to $company Attendance App!*")
             appendLine()

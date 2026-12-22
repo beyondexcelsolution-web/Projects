@@ -9,6 +9,7 @@ import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.ListenerRegistration
 import com.google.firebase.firestore.SetOptions
 import com.google.firebase.firestore.Source
+import com.pramod.attendpro.BuildConfig
 import com.pramod.attendpro.data.db.AttendanceDbHelper
 import com.pramod.attendpro.data.model.AttendanceRecord
 import com.pramod.attendpro.data.model.AttendanceStatus
@@ -51,13 +52,13 @@ class FirebaseSyncManager(
 ) {
     companion object {
         private const val DYNAMIC_APP_NAME = "attendpro_cloud"
-        private const val COL_USERS = "users"
-        private const val COL_ATTENDANCE = "attendance_records"
-        private const val COL_OFFICE = "office_config"
-        private const val COL_HOLIDAYS = "holidays"
-        private const val COL_LEAVES = "leave_requests"
-        private const val COL_ADVANCES = "salary_advances"
-        private const val COL_MISSED_PUNCHES = "missed_punch_requests"
+        private val COL_USERS = "${BuildConfig.COL_PREFIX}users"
+        private val COL_ATTENDANCE = "${BuildConfig.COL_PREFIX}attendance_records"
+        private val COL_OFFICE = "${BuildConfig.COL_PREFIX}office_config"
+        private val COL_HOLIDAYS = "${BuildConfig.COL_PREFIX}holidays"
+        private val COL_LEAVES = "${BuildConfig.COL_PREFIX}leave_requests"
+        private val COL_ADVANCES = "${BuildConfig.COL_PREFIX}salary_advances"
+        private val COL_MISSED_PUNCHES = "${BuildConfig.COL_PREFIX}missed_punch_requests"
     }
 
     private val activeListeners = mutableListOf<ListenerRegistration>()

@@ -21,6 +21,26 @@ android {
         }
     }
 
+    flavorDimensions += "env"
+    productFlavors {
+        create("prod") {
+            dimension = "env"
+            resValue("string", "app_name", "OHC Services")
+            buildConfigField("boolean", "IS_TEST_ENV", "false")
+            buildConfigField("String", "COL_PREFIX", "\"\"")
+            buildConfigField("String", "PWA_URL", "\"https://virendermobileapp.web.app\"")
+        }
+        create("sandbox") {
+            dimension = "env"
+            applicationIdSuffix = ".test"
+            versionNameSuffix = "-TEST"
+            resValue("string", "app_name", "OHC Test")
+            buildConfigField("boolean", "IS_TEST_ENV", "true")
+            buildConfigField("String", "COL_PREFIX", "\"test_\"")
+            buildConfigField("String", "PWA_URL", "\"https://virendermobileapp.web.app/test/\"")
+        }
+    }
+
     signingConfigs {
         create("release") {
             val keystoreFile = file("attendpro-release.jks")
