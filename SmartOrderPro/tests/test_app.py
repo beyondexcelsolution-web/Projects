@@ -3,6 +3,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 import app.database as db_mod
+from app import trial_manager
 from app.excel_importer import import_order_excel
 from app.main import app
 
@@ -11,6 +12,7 @@ from app.main import app
 def empty_client(tmp_path, monkeypatch):
     test_db = str(tmp_path / "clean_orders.db")
     monkeypatch.setattr(db_mod, "DB_PATH", test_db)
+    monkeypatch.setattr(trial_manager, "get_license_file", lambda: str(tmp_path / "license_15d.json"))
     with TestClient(app) as c:
         yield c
 
@@ -19,6 +21,7 @@ def empty_client(tmp_path, monkeypatch):
 def client(tmp_path, monkeypatch):
     test_db = str(tmp_path / "test_orders.db")
     monkeypatch.setattr(db_mod, "DB_PATH", test_db)
+    monkeypatch.setattr(trial_manager, "get_license_file", lambda: str(tmp_path / "license_15d.json"))
     with TestClient(app) as c:
         import_order_excel(db_mod.DEFAULT_EXCEL_PATH, replace_existing_orders=False)
         yield c

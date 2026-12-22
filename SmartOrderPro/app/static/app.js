@@ -9,9 +9,12 @@ const state = {
   departments: [],
   today: "",
   selectedIds: new Set(),
-  ordersSubTab: "lines",
-  openingSubTab: "entry", // 'entry' | 'logs'
-  dispatchSubTab: "queue", // 'queue' | 'history'
+  stockSubTab: "sheet", // 'sheet' | 'logs'
+  ordersSubTab: "by_customer", // 'by_customer' | 'all_lines'
+  ordersPartyFilter: "all", // 'all' | 'ready' | 'packed' | 'done'
+  activePartyId: null,
+  dispatchSubTab: "ready", // 'ready' | 'history'
+  setupSubTab: "parties", // 'parties' | 'depts'
   reportType: "party_completion",
   filters: {
     search: "",
@@ -19,16 +22,14 @@ const state = {
     party_id: "",
     status: "",
     stock_filter: "",
-    strategy: "max_parties",
-    dashPartyId: "",
     onlyStockAvail: false,
   },
   cache: {
     dashboard: null,
     orders: [],
     partySummary: [],
-    opening: null,
     inventory: [],
+    logs: [],
     smart: null,
     dispatches: [],
     readyQueue: [],
@@ -80,16 +81,16 @@ function fmtNum(n) {
 
 function statusBadge(st) {
   const s = (st || "").toLowerCase();
-  if (s.includes("completed") || s === "dispatched" || s === "delivered" || s === "sufficient" || s.includes("finish & dispatch")) {
+  if (s.includes("completed") || s === "dispatched" || s === "delivered" || s === "sufficient" || s.includes("all stock ready") || s.includes("finish")) {
     return `<span class="badge badge-emerald">${esc(st)}</span>`;
   }
-  if (s.includes("ready") || s.includes("surplus")) {
+  if (s.includes("ready") || s.includes("packed") || s.includes("surplus")) {
     return `<span class="badge badge-cyan">${esc(st)}</span>`;
   }
-  if (s.includes("partial") || s.includes("progress") || s.includes("almost") || s.includes("conflict") || s === "shortage") {
+  if (s.includes("partial") || s.includes("some stock") || s.includes("almost") || s.includes("progress") || s === "shortage") {
     return `<span class="badge badge-amber">${esc(st)}</span>`;
   }
-  if (s.includes("out of stock") || s.includes("urgent")) {
+  if (s.includes("out of stock") || s.includes("no stock") || s.includes("empty") || s.includes("urgent")) {
     return `<span class="badge badge-rose">${esc(st)}</span>`;
   }
   return `<span class="badge badge-slate">${esc(st)}</span>`;
@@ -141,7 +142,6 @@ function exportEntity(entity, fmt) {
   if (state.filters.status) params.set("status", state.filters.status);
   if (state.filters.stock_filter) params.set("stock_filter", state.filters.stock_filter);
   if (state.filters.search) params.set("search", state.filters.search);
-  if (state.filters.strategy) params.set("strategy", state.filters.strategy);
   window.open(`/api/export/${entity}/${fmt}?${params.toString()}`, "_blank");
 }
 
@@ -177,14 +177,12 @@ function openCombo(id) {
     if (m.id !== `menu_${id}`) m.classList.remove("open");
   });
   renderComboMenu(id, "");
-  const menu = document.getElementById(`menu_${id}`);
-  if (menu) menu.classList.add("open");
+  document.getElementById(`menu_${id}`)?.classList.add("open");
 }
 
 function filterCombo(id, query) {
   renderComboMenu(id, query);
-  const menu = document.getElementById(`menu_${id}`);
-  if (menu) menu.classList.add("open");
+  document.getElementById(`menu_${id}`)?.classList.add("open");
 }
 
 function renderComboMenu(id, query) {
@@ -212,8 +210,7 @@ function pickCombo(id, val, label) {
   if (hidden) hidden.value = val;
   if (inp) inp.value = label;
   if (menu) menu.classList.remove("open");
-  const reg = _comboRegistry[id];
-  if (reg && reg.onSelect) reg.onSelect(val, label);
+  if (_comboRegistry[id]?.onSelect) _comboRegistry[id].onSelect(val, label);
 }
 
 document.addEventListener("click", (e) => {
@@ -229,31 +226,30 @@ function debouncedSearch(val, fn) {
   _searchTimer = setTimeout(() => fn(), 220);
 }
 
-// -------------------- Bootstrap & Navigation --------------------
+// -------------------- Trial & Bootstrap --------------------
 
 async function checkTrialBanner() {
   const tr = await api("/api/trial/status");
   const badge = document.getElementById("demoTrialBadge");
   if (badge) {
-    badge.innerHTML = tr.is_activated ? "&#9989; Commercial License" : `&#9203; ${esc(tr.badge_text)}`;
+    badge.innerHTML = tr.is_activated ? "&#9989; Licensed" : `&#9203; ${esc(tr.badge_text)}`;
     badge.className = tr.is_activated ? "pill-tag pill-mint" : tr.is_valid ? "pill-tag pill-amber" : "pill-tag pill-blue";
   }
   if (!tr.is_valid) {
     document.getElementById("navBar").style.display = "none";
     document.querySelector(".header-actions").style.display = "none";
     document.getElementById("appContent").innerHTML = `
-      <div class="card" style="max-width:560px;margin:48px auto;text-align:center;padding:32px 26px;border-color:#fca5a5;">
-        <div style="font-size:40px;">&#128274;</div>
+      <div class="card" style="max-width:540px;margin:48px auto;text-align:center;padding:30px;">
+        <div style="font-size:38px;">&#128274;</div>
         <h2 style="color:#991b1b;margin-top:8px;">15-Day Demo Trial Expired</h2>
-        <p class="card-sub" style="margin:10px 0 18px;font-size:13.5px;line-height:1.5;">
-          ${esc(tr.error || "Your 15-day evaluation period has ended. Enter a valid license key to unlock SmartOrder Pro.")}
+        <p class="card-sub" style="margin:10px 0 18px;font-size:13.5px;">
+          ${esc(tr.error || "Your 15-day evaluation period has ended. Enter a license key to unlock SmartOrder Pro.")}
         </p>
         <div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap;">
-          <input class="input" id="trialLicKey" placeholder="Enter License Key (e.g. SMRT-...)" style="min-width:250px;" />
+          <input class="input" id="trialLicKey" placeholder="Enter License Key (SMRT-...)" style="min-width:240px;" />
           <button class="btn btn-primary" onclick="submitTrialKey()">Activate License</button>
         </div>
-      </div>
-    `;
+      </div>`;
     return false;
   }
   return true;
@@ -292,7 +288,6 @@ async function bootstrap() {
   state.settings = data.settings;
   state.departments = data.departments || [];
   state.today = data.today;
-  state.filters.strategy = state.settings.smart_decider_strategy || "max_parties";
   syncSettingsUI();
   runSessionUpdateCheck();
   return true;
@@ -301,18 +296,14 @@ async function bootstrap() {
 function syncSettingsUI() {
   document.getElementById("toggleSmartDecider").checked = !!state.settings.smart_decider_enabled;
   document.getElementById("togglePrivacyMask").checked = !!state.settings.privacy_mask_enabled;
-  document.getElementById("navSmartBadge").textContent = state.settings.smart_decider_enabled ? "ON" : "OFF";
 }
 
 async function toggleSetting(key, value) {
   try {
-    const res = await api("/api/settings", {
-      method: "POST",
-      body: JSON.stringify({ [key]: value }),
-    });
+    const res = await api("/api/settings", { method: "POST", body: JSON.stringify({ [key]: value }) });
     state.settings = res.settings;
     syncSettingsUI();
-    toast(`${key === "smart_decider_enabled" ? "Smart Decider" : "Privacy Lock"} ${value ? "enabled" : "disabled"}.`);
+    toast(`${key === "smart_decider_enabled" ? "Smart Advisor" : "Hide Real Names"} ${value ? "enabled" : "disabled"}.`);
     renderPage();
   } catch (e) {
     toast(e.message, true);
@@ -324,26 +315,22 @@ function navigate(page) {
   state.selectedIds.clear();
   state.filters.search = "";
   state.filters.dept = "";
+  state.filters.party_id = "";
   state.filters.status = "";
   state.filters.stock_filter = "";
   state.filters.onlyStockAvail = false;
-  document.querySelectorAll(".nav-pill").forEach((b) => {
-    b.classList.toggle("active", b.dataset.page === page);
-  });
+  document.querySelectorAll(".nav-pill").forEach((b) => b.classList.toggle("active", b.dataset.page === page));
   renderPage();
 }
 
 async function renderPage() {
   try {
     if (state.page === "dashboard") await renderDashboard();
+    else if (state.page === "stock") await renderStock();
     else if (state.page === "orders") await renderOrders();
-    else if (state.page === "opening") await renderOpeningBalance();
-    else if (state.page === "parties") await renderParties();
-    else if (state.page === "inventory") await renderInventory();
     else if (state.page === "dispatch") await renderDispatch();
-    else if (state.page === "smart") await renderSmartDecider();
-    else if (state.page === "dept") await renderDeptMaster();
     else if (state.page === "reports") await renderReports();
+    else if (state.page === "setup") await renderSetup();
     else if (state.page === "updates") await renderUpdates();
     updateNavBadges();
   } catch (e) {
@@ -356,11 +343,10 @@ async function updateNavBadges() {
     const [d, depts] = await Promise.all([api("/api/dashboard"), api("/api/departments")]);
     state.cache.dashboard = d;
     state.departments = depts.departments.map((x) => x.dept_code);
-    document.getElementById("navOrdersCount").textContent = d.kpis.order_lines_count;
     document.getElementById("navSkuCount").textContent = d.kpis.sku_count;
+    document.getElementById("navOrdersCount").textContent = d.kpis.order_lines_count;
     document.getElementById("navDispatchCount").textContent = d.kpis.dispatch_count;
     document.getElementById("navPartiesCount").textContent = d.kpis.party_count;
-    document.getElementById("navDeptCount").textContent = depts.departments.length;
   } catch (_) {}
 }
 
@@ -368,15 +354,15 @@ async function updateNavBadges() {
 
 function buildDonutSvg(segments, centerTop, centerBottom) {
   const total = segments.reduce((a, s) => a + s.value, 0) || 1;
-  const r = 52;
+  const r = 50;
   const c = 2 * Math.PI * r;
   let offset = 0;
   const arcs = segments
     .map((s) => {
       const len = (s.value / total) * c;
-      const el = `<circle cx="72" cy="72" r="${r}" fill="none" stroke="${s.color}" stroke-width="17"
-        stroke-dasharray="${len} ${c - len}" stroke-dashoffset="${-offset}" transform="rotate(-90 72 72)">
-        <title>${esc(s.label)}: ${fmtNum(s.value)} (${Math.round((s.value / total) * 100)}%)</title>
+      const el = `<circle cx="70" cy="70" r="${r}" fill="none" stroke="${s.color}" stroke-width="16"
+        stroke-dasharray="${len} ${c - len}" stroke-dashoffset="${-offset}" transform="rotate(-90 70 70)">
+        <title>${esc(s.label)}: ${fmtNum(s.value)}</title>
       </circle>`;
       offset += len;
       return el;
@@ -384,24 +370,24 @@ function buildDonutSvg(segments, centerTop, centerBottom) {
     .join("");
 
   return `
-    <div style="display:flex;align-items:center;gap:18px;flex-wrap:wrap;">
-      <svg width="144" height="144" viewBox="0 0 144 144" style="flex-shrink:0;">
-        <circle cx="72" cy="72" r="${r}" fill="none" stroke="#e2e8f0" stroke-width="17" />
+    <div style="display:flex;align-items:center;gap:16px;flex-wrap:wrap;">
+      <svg width="140" height="140" viewBox="0 0 140 140" style="flex-shrink:0;">
+        <circle cx="70" cy="70" r="${r}" fill="none" stroke="#e2e8f0" stroke-width="16" />
         ${arcs}
-        <text x="72" y="69" text-anchor="middle" font-size="18" font-weight="800" fill="#152238">${esc(centerTop)}</text>
-        <text x="72" y="86" text-anchor="middle" font-size="10.5" font-weight="600" fill="#5a6c87">${esc(centerBottom)}</text>
+        <text x="70" y="67" text-anchor="middle" font-size="18" font-weight="800" fill="#152238">${esc(centerTop)}</text>
+        <text x="70" y="84" text-anchor="middle" font-size="10.5" font-weight="600" fill="#5a6c87">${esc(centerBottom)}</text>
       </svg>
-      <div style="display:flex;flex-direction:column;gap:8px;flex:1;min-width:170px;">
+      <div style="display:flex;flex-direction:column;gap:7px;flex:1;min-width:165px;">
         ${segments
           .map((s) => {
             const pct = Math.round((s.value / total) * 100);
             return `
-            <div class="inner-box" style="padding:8px 11px;">
-              <div style="display:flex;justify-content:space-between;align-items:center;font-size:12px;">
+            <div class="inner-box" style="padding:7px 10px;">
+              <div style="display:flex;justify-content:space-between;font-size:12px;">
                 <span class="legend-item"><span class="dot" style="background:${s.color}"></span><b>${esc(s.label)}</b></span>
                 <span><b>${fmtNum(s.value)}</b> <small style="color:#64748b;">(${pct}%)</small></span>
               </div>
-              <div class="prog-wrap" style="margin-top:5px;height:5px;">
+              <div class="prog-wrap" style="margin-top:4px;height:5px;">
                 <div style="height:100%;width:${pct}%;background:${s.color};border-radius:999px;"></div>
               </div>
             </div>`;
@@ -412,40 +398,7 @@ function buildDonutSvg(segments, centerTop, centerBottom) {
   `;
 }
 
-function buildDeptBarSvg(depts) {
-  if (!depts.length) return `<p class="card-sub">No department data.</p>`;
-  const maxVal = Math.max(...depts.map((d) => Math.max(d.ordered, d.stock_on_hand)), 1);
-  return `
-    <div style="display:flex;flex-direction:column;gap:12px;">
-      ${depts
-        .map((d) => {
-          const wDisp = (d.dispatched / maxVal) * 100;
-          const wAsgn = (d.assigned / maxVal) * 100;
-          const wPend = (d.pending / maxVal) * 100;
-          return `
-          <div class="inner-box">
-            <div style="display:flex;justify-content:space-between;font-size:12px;margin-bottom:6px;">
-              <strong>${esc(d.dept)} <span style="font-weight:500;color:#64748b;">(${d.sku_count} SKUs)</span></strong>
-              <span>Ord: <b>${fmtNum(d.ordered)}</b> &bull; Stock Free: <b style="color:#059669">${fmtNum(d.available)}</b></span>
-            </div>
-            <div style="height:14px;background:#dde6f3;border-radius:8px;overflow:hidden;display:flex;">
-              <div style="width:${wDisp}%;background:#059669;" title="Dispatched: ${d.dispatched}"></div>
-              <div style="width:${wAsgn}%;background:#2546c7;" title="Assigned: ${d.assigned}"></div>
-              <div style="width:${wPend}%;background:#f59e0b;" title="Pending: ${d.pending}"></div>
-            </div>
-          </div>`;
-        })
-        .join("")}
-      <div style="display:flex;gap:14px;flex-wrap:wrap;">
-        <span class="legend-item"><span class="dot" style="background:#059669"></span>Dispatched</span>
-        <span class="legend-item"><span class="dot" style="background:#2546c7"></span>Assigned (Locked)</span>
-        <span class="legend-item"><span class="dot" style="background:#f59e0b"></span>Pending</span>
-      </div>
-    </div>
-  `;
-}
-
-// -------------------- 1. DASHBOARD --------------------
+// -------------------- 1. OVERVIEW (DAILY WORKFLOW DASHBOARD) --------------------
 
 async function renderDashboard() {
   const [data, pRes] = await Promise.all([api("/api/dashboard"), api("/api/parties")]);
@@ -453,144 +406,200 @@ async function renderDashboard() {
   state.cache.parties = pRes.parties;
   const k = data.kpis;
   const sd = data.smart_decider;
+  const activeParties = pRes.parties.filter((p) => p.total_ordered > 0);
+  const readyCoverCount = activeParties.filter((p) => p.total_pending > 0 && p.coverable_now > 0).length;
 
-  const selectedParty = data.top_parties.find((p) => String(p.party_id) === String(state.filters.dashPartyId))
-    || pRes.parties.find((p) => String(p.party_id) === String(state.filters.dashPartyId));
+  const isCleanEmpty = k.order_lines_count === 0 && k.sku_count === 0;
 
-  const heroPartyStats = selectedParty
-    ? `<div class="hero-stat-pill"><span>Ordered</span><strong>${fmtNum(selectedParty.total_ordered)}</strong></div>
-       <div class="hero-stat-pill"><span>Pending</span><strong>${fmtNum(selectedParty.total_pending)}</strong></div>`
-    : `<div class="hero-stat-pill"><span>Total Ordered</span><strong>${fmtNum(k.total_ordered)}</strong></div>
-       <div class="hero-stat-pill"><span>Stock Free</span><strong>${fmtNum(k.total_available)}</strong></div>`;
+  const onboardingCard = isCleanEmpty
+    ? `
+    <div class="card" style="background:linear-gradient(135deg,#eef4ff 0%,#ecfdf5 100%);border:1px solid #93c5fd;padding:24px;">
+      <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:16px;">
+        <div>
+          <h3 style="font-size:17px;font-weight:800;color:#1b2a78;">Welcome to SmartOrder Pro — Clean Start Ready!</h3>
+          <p style="font-size:13px;color:#334155;margin-top:4px;">
+            Start in 2 simple steps: upload your Excel Order Sheet (or add items &amp; orders manually), then enter Today's Stock to start packing &amp; dispatching.
+          </p>
+        </div>
+        <div style="display:flex;gap:9px;flex-wrap:wrap;">
+          <button class="btn btn-primary" onclick="openImportExcelModal()">&#128229; Import Order Sheet (.xlsx)</button>
+          <button class="btn btn-emerald" onclick="navigate('stock')">+ Add Stock / Items</button>
+          <button class="btn btn-soft" onclick="openNewOrderModal()">+ Add First Order</button>
+        </div>
+      </div>
+    </div>`
+    : "";
 
-  let smartHeadline = "";
-  let smartChipsHtml = "";
-  if (sd) {
-    if (sd.summary.finish_today_count > 0) {
-      smartHeadline = `&#9889; Smart Order Decider: ${sd.summary.finish_today_count} party(ies) 100% ready to finish &amp; dispatch today (${fmtNum(sd.summary.finish_today_boxes)} boxes)!`;
-      smartChipsHtml = sd.recommended_today
-        .slice(0, 6)
-        .map((p) => `<span class="chip">&#9989; ${esc(p.party_code)} (${fmtNum(p.total_pending)} box)</span>`)
-        .join("");
-    } else if (sd.quick_unlock && sd.quick_unlock.length > 0) {
-      smartHeadline = `&#9889; Smart Order Decider: ${sd.summary.near_ready_count} party(ies) Almost Ready! (${fmtNum(sd.summary.total_coverable_boxes)} pending boxes covered by current stock)`;
-      smartChipsHtml = sd.quick_unlock
-        .slice(0, 5)
-        .map((p) => `<span class="chip" style="border-color:#f59e0b;color:#92400e;">&#9889; ${esc(p.party_code)}: ${p.readiness_pct}% (${p.coverable_now}/${p.total_pending}, short ${p.shortfall_qty})</span>`)
-        .join("");
-    } else if (sd.summary.total_available_boxes > 0) {
-      smartHeadline = `&#9889; Smart Order Decider: ${fmtNum(sd.summary.total_coverable_boxes)} pending boxes across parties can be assigned from current stock!`;
-      smartChipsHtml = `<span class="chip">Free Inventory: ${fmtNum(sd.summary.total_available_boxes)} boxes</span>`;
-    } else {
-      smartHeadline = `&#9889; Smart Order Decider: Free inventory is currently 0`;
-      smartChipsHtml = `<span class="chip">Add Daily Opening Balance to see recommendations</span>`;
-    }
+  let smartCard = "";
+  if (state.settings.smart_decider_enabled && sd && !isCleanEmpty) {
+    const quickWins = sd.recommended_today && sd.recommended_today.length ? sd.recommended_today : sd.quick_unlock || [];
+    const isFullWins = sd.recommended_today && sd.recommended_today.length > 0;
+    smartCard = `
+      <div class="smart-banner">
+        <div style="flex:1;min-width:260px;">
+          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+            <strong style="font-size:13.5px;color:#1b2a78;">
+              &#9889; Smart Advisor (Optional):
+              ${
+                isFullWins
+                  ? `${sd.recommended_today.length} customer(s) can be 100% finished &amp; dispatched today!`
+                  : quickWins.length
+                  ? `${quickWins.length} customer(s) are Almost Ready (just a few boxes short)`
+                  : `${fmtNum(sd.summary.total_available_boxes)} free boxes in godown ready to pack`
+              }
+            </strong>
+          </div>
+          <div class="smart-chips">
+            ${
+              quickWins.length
+                ? quickWins
+                    .slice(0, 5)
+                    .map(
+                      (p) => `
+                  <span class="chip" style="${isFullWins ? "border-color:#059669;color:#065f46;" : "border-color:#f59e0b;color:#92400e;"}">
+                    ${isFullWins ? "&#9989;" : "&#9889;"} ${esc(p.party_code)} (${fmtNum(p.coverable_now)}/${fmtNum(p.total_pending)} box)
+                  </span>`
+                    )
+                    .join("")
+                : `<span class="chip">Add Today's Stock in Step 1 to see instant finish suggestions</span>`
+            }
+          </div>
+        </div>
+        <div style="display:flex;gap:7px;flex-wrap:wrap;">
+          ${isFullWins ? `<button class="btn btn-emerald btn-xs" onclick="openCustomerAndJump(${sd.recommended_today[0].party_id})">Pack ${esc(sd.recommended_today[0].party_code)} Now</button>` : ""}
+          <button class="btn btn-soft btn-xs" onclick="toggleSetting('smart_decider_enabled', false)">Hide Advisor</button>
+        </div>
+      </div>`;
   }
 
-  const smartBanner =
-    state.settings.smart_decider_enabled && sd
-      ? `
-      <div class="smart-banner">
-        <div>
-          <strong style="font-size:13.5px;color:#1b2a78;">${smartHeadline}</strong>
-          <div class="smart-chips">${smartChipsHtml}</div>
-        </div>
-        <div style="display:flex;gap:7px;">
-          <button class="btn btn-primary btn-xs" onclick="navigate('smart')">Open Smart Decider</button>
-          <button class="btn btn-soft btn-xs" onclick="toggleSetting('smart_decider_enabled', false)">Hide</button>
-        </div>
-      </div>`
-      : "";
+  const maxDeptOrd = Math.max(...data.dept_breakdown.map((d) => Math.max(d.ordered, d.stock_on_hand)), 1);
 
   document.getElementById("appContent").innerHTML = `
-    <div class="hero-bar">
-      <div class="hero-left">
-        <div class="hero-icon">&#9881;</div>
+    <div class="flow-stepper">
+      <div class="flow-step step-blue" onclick="navigate('stock')">
+        <div class="flow-num">1</div>
         <div>
-          <div class="hero-label">Select Party Code To Inspect Or Filter Live</div>
-          ${renderComboHtml("dashPartyCombo", "Search Party Code (e.g. JTK, KRSHN.KAT)...")}
+          <div class="flow-title">Add Today's Stock</div>
+          <div class="flow-desc"><b>${fmtNum(k.total_available)}</b> free boxes in godown</div>
         </div>
       </div>
-      <div class="hero-right">
-        ${heroPartyStats}
-        ${selectedParty ? `<button class="btn btn-hero-soft" onclick="jumpToPartyOrders(${selectedParty.party_id})">Inspect Orders</button>` : ""}
-        <button class="btn btn-emerald" onclick="openDailyOpeningModal()">+ Opening Balance</button>
-        <button class="btn btn-excel" onclick="exportEntity('party_summary', 'xlsx')">Excel</button>
-        <button class="btn btn-pdf" onclick="exportEntity('party_summary', 'pdf')">PDF</button>
+      <div class="flow-step step-emerald" onclick="navigate('orders')">
+        <div class="flow-num">2</div>
+        <div>
+          <div class="flow-title">Pack Customer Orders</div>
+          <div class="flow-desc"><b>${readyCoverCount}</b> customer(s) have stock ready</div>
+        </div>
+      </div>
+      <div class="flow-step step-amber" onclick="navigate('dispatch')">
+        <div class="flow-num">3</div>
+        <div>
+          <div class="flow-title">Send Dispatch</div>
+          <div class="flow-desc"><b>${fmtNum(k.total_assigned)}</b> boxes packed &amp; waiting</div>
+        </div>
+      </div>
+      <div class="flow-step step-indigo" onclick="navigate('reports')">
+        <div class="flow-num">4</div>
+        <div>
+          <div class="flow-title">Completed &amp; Reports</div>
+          <div class="flow-desc"><b>${fmtNum(k.total_dispatched)}</b> boxes dispatched (${k.dispatched_pct}%)</div>
+        </div>
       </div>
     </div>
+
+    ${onboardingCard}
+    ${smartCard}
 
     <div class="kpi-strip">
       <div class="kpi-box accent-blue">
-        <div class="kpi-head"><span class="kpi-title">Total Ordered</span><span class="kpi-badge-sm">${k.order_lines_count} lines</span></div>
+        <div class="kpi-head"><span class="kpi-title">Total Ordered</span><span class="kpi-badge-sm">${k.party_count} parties</span></div>
         <div class="kpi-val">${fmtNum(k.total_ordered)}</div>
-        <div class="kpi-sub">${k.party_count} active party codes</div>
+        <div class="kpi-sub">${k.order_lines_count} order items total</div>
       </div>
       <div class="kpi-box">
-        <div class="kpi-head"><span class="kpi-title">Available Stock</span><span class="kpi-badge-sm">Free</span></div>
+        <div class="kpi-head"><span class="kpi-title">Free Stock (Godown)</span><span class="kpi-badge-sm">Step 1</span></div>
         <div class="kpi-val" style="color:#0284c7;">${fmtNum(k.total_available)}</div>
-        <div class="kpi-sub">On Hand: ${fmtNum(k.total_on_hand)} &bull; Locked: ${fmtNum(k.total_assigned)}</div>
-      </div>
-      <div class="kpi-box accent-green">
-        <div class="kpi-head"><span class="kpi-title">Dispatched</span><span class="kpi-badge-sm">${k.dispatched_pct}%</span></div>
-        <div class="kpi-val">${fmtNum(k.total_dispatched)}</div>
-        <div class="kpi-sub">${k.dispatch_count} dispatch record(s)</div>
+        <div class="kpi-sub">Total In: ${fmtNum(k.total_on_hand)} &bull; Packed: ${fmtNum(k.total_assigned)}</div>
       </div>
       <div class="kpi-box accent-amber">
-        <div class="kpi-head"><span class="kpi-title">Pending Balance</span><span class="kpi-badge-sm">${k.fulfillment_pct}% done</span></div>
-        <div class="kpi-val" style="color:#d97706;">${fmtNum(k.total_pending)}</div>
-        <div class="kpi-sub">Remaining boxes to fulfill</div>
+        <div class="kpi-head"><span class="kpi-title">Packed &amp; Waiting</span><span class="kpi-badge-sm">Step 2</span></div>
+        <div class="kpi-val" style="color:#d97706;">${fmtNum(k.total_assigned)}</div>
+        <div class="kpi-sub">Ready to go to Dispatch</div>
+      </div>
+      <div class="kpi-box accent-green">
+        <div class="kpi-head"><span class="kpi-title">Dispatched</span><span class="kpi-badge-sm">Step 3</span></div>
+        <div class="kpi-val">${fmtNum(k.total_dispatched)}</div>
+        <div class="kpi-sub">${k.dispatch_count} dispatch entry(s)</div>
       </div>
       <div class="kpi-box">
-        <div class="kpi-head"><span class="kpi-title">Parties Done / Ready</span><span class="kpi-badge-sm">${k.sku_count} SKUs</span></div>
-        <div class="kpi-val">${k.ready_parties + k.completed_parties} / ${k.party_count}</div>
-        <div class="kpi-sub">${k.ready_parties} ready &bull; ${k.completed_parties} dispatched</div>
+        <div class="kpi-head"><span class="kpi-title">Remaining Pending</span><span class="kpi-badge-sm">${k.fulfillment_pct}% done</span></div>
+        <div class="kpi-val">${fmtNum(k.total_pending)}</div>
+        <div class="kpi-sub">${k.completed_parties} of ${k.party_count} parties finished</div>
       </div>
     </div>
 
-    ${smartBanner}
-
-    <div class="grid-1-2">
+    <div class="grid-2">
       <div class="card">
         <div class="card-head">
           <div>
-            <div class="card-title">Order Fulfillment Breakdown</div>
-            <div class="card-sub">Dispatched vs Locked (Assigned) vs Pending</div>
+            <div class="card-title">Order Progress Overview</div>
+            <div class="card-sub">Sent vs Packed vs Remaining</div>
           </div>
-          <span class="badge badge-emerald">${k.fulfillment_pct}% Fulfilled</span>
+          <span class="badge badge-emerald">${k.fulfillment_pct}% Packed/Sent</span>
         </div>
         ${buildDonutSvg(
           [
-            { label: "Dispatched", value: k.total_dispatched, color: "#059669" },
-            { label: "Assigned (Locked)", value: k.total_assigned, color: "#2546c7" },
-            { label: "Pending", value: k.total_pending, color: "#f59e0b" },
+            { label: "Dispatched (Sent)", value: k.total_dispatched, color: "#059669" },
+            { label: "Packed (Reserved)", value: k.total_assigned, color: "#2546c7" },
+            { label: "Waiting Stock", value: k.total_pending, color: "#f59e0b" },
           ],
           `${k.fulfillment_pct}%`,
-          "Complete"
+          "Done"
         )}
       </div>
 
       <div class="card">
         <div class="card-head">
           <div>
-            <div class="card-title">Department Demand &amp; Stock Overview</div>
-            <div class="card-sub">Live breakdown across Dept Master</div>
+            <div class="card-title">Department Breakdown</div>
+            <div class="card-sub">Orders vs Free Stock per Department</div>
           </div>
-          <button class="btn btn-soft btn-xs" onclick="navigate('dept')">Dept Master</button>
+          <button class="btn btn-soft btn-xs" onclick="state.setupSubTab='depts';navigate('setup')">Manage Depts</button>
         </div>
-        ${buildDeptBarSvg(data.dept_breakdown)}
+        <div style="display:flex;flex-direction:column;gap:10px;">
+          ${
+            data.dept_breakdown.length
+              ? data.dept_breakdown
+                  .map(
+                    (d) => `
+              <div class="inner-box">
+                <div style="display:flex;justify-content:space-between;font-size:12px;margin-bottom:5px;">
+                  <b>${esc(d.dept)} <small style="color:#64748b;">(${d.sku_count} items)</small></b>
+                  <span>Ordered: <b>${fmtNum(d.ordered)}</b> &bull; Free Stock: <b style="color:#059669">${fmtNum(d.available)}</b></span>
+                </div>
+                <div style="height:12px;background:#dde6f3;border-radius:8px;overflow:hidden;display:flex;">
+                  <div style="width:${(d.dispatched / maxDeptOrd) * 100}%;background:#059669;" title="Dispatched: ${d.dispatched}"></div>
+                  <div style="width:${(d.assigned / maxDeptOrd) * 100}%;background:#2546c7;" title="Packed: ${d.assigned}"></div>
+                  <div style="width:${(d.pending / maxDeptOrd) * 100}%;background:#f59e0b;" title="Waiting: ${d.pending}"></div>
+                </div>
+              </div>`
+                  )
+                  .join("")
+              : `<div class="inner-box" style="color:#64748b;text-align:center;">No items added yet.</div>`
+          }
+        </div>
       </div>
     </div>
 
     <div class="toolbar">
       <div class="toolbar-group">
-        <strong>Party Completion Summary</strong>
+        <strong>Customer Order Status (${activeParties.length})</strong>
         <span class="badge badge-indigo" id="selectedCountLabel">0 selected</span>
-        <button class="btn btn-danger btn-xs" id="bulkDeleteBtn" disabled onclick="bulkDeletePartiesFromDash()">Delete Selected</button>
+        <button class="btn btn-danger btn-xs" id="bulkDeleteBtn" disabled onclick="bulkDeleteParties()">Delete Selected</button>
       </div>
       <div class="toolbar-group">
-        <button class="btn btn-excel" onclick="exportEntity('party_summary', 'xlsx')">Excel Export</button>
-        <button class="btn btn-pdf" onclick="exportEntity('party_summary', 'pdf')">PDF Export</button>
+        <button class="btn btn-primary btn-xs" onclick="openNewOrderModal()">+ New Order</button>
+        <button class="btn btn-excel" onclick="exportEntity('party_summary', 'xlsx')">Excel</button>
+        <button class="btn btn-pdf" onclick="exportEntity('party_summary', 'pdf')">PDF</button>
       </div>
     </div>
 
@@ -599,101 +608,307 @@ async function renderDashboard() {
         <table>
           <thead>
             <tr>
-              <th class="chk-col"><input type="checkbox" onclick="toggleSelectAll(this, [${data.top_parties.map((p) => p.party_id).join(",")}])" /></th>
+              <th class="chk-col"><input type="checkbox" onclick="toggleSelectAll(this, [${activeParties.map((p) => p.party_id).join(",")}])" /></th>
               <th>Party Code</th>
               <th>Identity</th>
-              <th class="num">Items</th>
               <th class="num">Ordered</th>
-              <th class="num">Assigned</th>
-              <th class="num">Dispatched</th>
-              <th class="num">Pending</th>
-              <th>Avail For Party</th>
-              <th>Progress</th>
+              <th class="num">Packed</th>
+              <th class="num">Sent</th>
+              <th class="num">Left</th>
+              <th>Stock Ready Now</th>
               <th>Status</th>
-              <th>Actions</th>
+              <th>Action</th>
             </tr>
           </thead>
           <tbody>
-            ${data.top_parties
-              .map((p) => {
-                const rowCls =
-                  p.total_pending > 0 && p.coverable_now >= p.total_pending
-                    ? "row-stock-full"
-                    : p.coverable_now > 0
-                    ? "row-stock-partial"
-                    : "";
-                const availCell =
-                  p.total_pending === 0
-                    ? `<span class="badge badge-slate">Fulfilled</span>`
-                    : p.coverable_now >= p.total_pending
-                    ? `<span class="badge badge-emerald">&#10003; ${fmtNum(p.coverable_now)} / ${fmtNum(p.total_pending)} (Full)</span>`
-                    : p.coverable_now > 0
-                    ? `<span class="badge badge-amber">${fmtNum(p.coverable_now)} / ${fmtNum(p.total_pending)} Avail</span>`
-                    : `<span class="badge badge-rose">0 Avail</span>`;
-                return `
-              <tr class="${rowCls}">
-                <td class="chk-col"><input type="checkbox" class="row-chk" onchange="toggleRowSelect(${p.party_id}, this.checked)" /></td>
-                <td><b>${esc(p.party_code)}</b></td>
-                <td>${esc(p.actual_name_display)}</td>
-                <td class="num">${p.line_count}</td>
-                <td class="num"><b>${fmtNum(p.total_ordered)}</b></td>
-                <td class="num" style="color:#2546c7;font-weight:700;">${fmtNum(p.total_assigned)}</td>
-                <td class="num" style="color:#059669;font-weight:700;">${fmtNum(p.total_dispatched)}</td>
-                <td class="num" style="color:#d97706;font-weight:700;">${fmtNum(p.total_pending)}</td>
-                <td>${availCell}</td>
-                <td><div class="prog-wrap"><div class="prog-fill" style="width:${p.completion_pct}%"></div></div> <small>${p.completion_pct}%</small></td>
-                <td>${statusBadge(p.status)}</td>
-                <td style="white-space:nowrap;">
-                  <button class="btn btn-soft btn-xs" onclick="openPartyModal(${p.party_id})">Edit</button>
-                  <button class="btn btn-primary btn-xs" onclick="jumpToPartyOrders(${p.party_id})">Orders</button>
-                  <button class="btn btn-danger btn-xs" onclick="deleteParty(${p.party_id})">Del</button>
-                </td>
-              </tr>`;
-              })
-              .join("")}
+            ${
+              activeParties.length
+                ? activeParties
+                    .map((p) => {
+                      const cls =
+                        p.total_pending > 0 && p.coverable_now >= p.total_pending
+                          ? "row-stock-full"
+                          : p.coverable_now > 0
+                          ? "row-stock-partial"
+                          : "";
+                      const stockPill =
+                        p.total_pending === 0
+                          ? `<span class="badge badge-slate">Done</span>`
+                          : p.coverable_now >= p.total_pending
+                          ? `<span class="badge badge-emerald">&#10003; All ${fmtNum(p.total_pending)} Ready</span>`
+                          : p.coverable_now > 0
+                          ? `<span class="badge badge-amber">${fmtNum(p.coverable_now)} of ${fmtNum(p.total_pending)} Ready</span>`
+                          : `<span class="badge badge-rose">0 Ready</span>`;
+                      return `
+                <tr class="${cls}">
+                  <td class="chk-col"><input type="checkbox" class="row-chk" onchange="toggleRowSelect(${p.party_id}, this.checked)" /></td>
+                  <td><b>${esc(p.party_code)}</b></td>
+                  <td>${esc(p.actual_name_display)}</td>
+                  <td class="num"><b>${fmtNum(p.total_ordered)}</b></td>
+                  <td class="num" style="color:#2546c7;font-weight:700;">${fmtNum(p.total_assigned)}</td>
+                  <td class="num" style="color:#059669;font-weight:700;">${fmtNum(p.total_dispatched)}</td>
+                  <td class="num" style="color:#d97706;font-weight:700;">${fmtNum(p.total_pending)}</td>
+                  <td>${stockPill}</td>
+                  <td>${statusBadge(p.status)}</td>
+                  <td style="white-space:nowrap;">
+                    <button class="btn btn-primary btn-xs" onclick="openCustomerAndJump(${p.party_id})">Open &amp; Pack</button>
+                    <button class="btn btn-soft btn-xs" onclick="openPartyModal(${p.party_id})">Edit</button>
+                    <button class="btn btn-danger btn-xs" onclick="deleteParty(${p.party_id})">Del</button>
+                  </td>
+                </tr>`;
+                    })
+                    .join("")
+                : `<tr><td colspan="10" style="text-align:center;padding:24px;color:#64748b;">No orders yet. Click "Import Excel" or "+ New Order" above to begin!</td></tr>`
+            }
           </tbody>
         </table>
       </div>
     </div>
   `;
-
-  initCombo(
-    "dashPartyCombo",
-    [{ value: "", label: "All Parties (Overview)" }].concat(
-      pRes.parties.map((p) => ({
-        value: String(p.party_id),
-        label: `${p.party_code} (${p.total_ordered} ordered, ${p.total_pending} pend)`,
-      }))
-    ),
-    state.filters.dashPartyId,
-    (val) => {
-      state.filters.dashPartyId = val;
-      renderDashboard();
-    }
-  );
 }
 
-function jumpToPartyOrders(partyId) {
-  state.page = "orders";
-  state.ordersSubTab = "lines";
-  state.filters.party_id = String(partyId);
-  document.querySelectorAll(".nav-pill").forEach((b) => b.classList.toggle("active", b.dataset.page === "orders"));
-  renderPage();
+function openCustomerAndJump(partyId) {
+  state.activePartyId = partyId;
+  state.ordersSubTab = "by_customer";
+  navigate("orders");
 }
 
-async function bulkDeletePartiesFromDash() {
-  if (!confirm(`Delete ${state.selectedIds.size} selected party(ies) and their un-dispatched orders?`)) return;
+// -------------------- 2. STEP 1: STOCK & DAILY OPENING --------------------
+
+async function renderStock() {
+  const qs = new URLSearchParams();
+  if (state.filters.dept) qs.set("dept", state.filters.dept);
+  if (state.filters.search) qs.set("search", state.filters.search);
+
+  const [sumData, invData] = await Promise.all([
+    api(`/api/opening-balance/summary?${qs.toString()}`),
+    api(`/api/inventory?${qs.toString()}`),
+  ]);
+  state.cache.inventory = invData.items;
+  state.cache.logs = sumData.logs || [];
+
+  const k = sumData.kpis;
+  const isSheet = state.stockSubTab === "sheet";
+
+  let items = invData.items;
+  if (state.filters.stock_filter === "in_stock") items = items.filter((x) => x.available_stock > 0);
+  else if (state.filters.stock_filter === "empty") items = items.filter((x) => x.available_stock === 0);
+
+  const allIds = isSheet ? items.map((x) => x.id) : state.cache.logs.map((l) => l.id);
+  const deptColors = ["#2546c7", "#059669", "#d97706", "#0284c7", "#7c3aed"];
+  const deptSegs = sumData.dept_stock.map((d, i) => ({
+    label: d.dept,
+    value: d.on_hand,
+    color: deptColors[i % deptColors.length],
+  }));
+  const topStocked = sumData.top_stocked || [];
+  const maxSt = Math.max(...topStocked.map((x) => x.stock_on_hand), 1);
+
+  const tableHtml = isSheet
+    ? `
+    <table>
+      <thead>
+        <tr>
+          <th class="chk-col"><input type="checkbox" onclick="toggleSelectAll(this, [${allIds.join(",")}])" /></th>
+          <th>Item Name</th>
+          <th>Dept</th>
+          <th class="num">Packing</th>
+          <th class="num">In Godown (Total)</th>
+          <th class="num">Packed (Locked)</th>
+          <th class="num">Free to Use</th>
+          <th>Add Today's Stock (+)</th>
+          <th>Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+        ${
+          items.length
+            ? items
+                .map(
+                  (s) => `
+          <tr class="${s.available_stock > 0 ? "row-stock-full" : ""}">
+            <td class="chk-col"><input type="checkbox" class="row-chk" onchange="toggleRowSelect(${s.id}, this.checked)" /></td>
+            <td><b>${esc(s.item_name)}</b><br><small style="color:#64748b;">Last Open: ${esc(s.last_opening_date || "Not updated")}</small></td>
+            <td><span class="badge badge-indigo">${esc(s.dept)}</span></td>
+            <td class="num">${s.packing}</td>
+            <td class="num"><b>${fmtNum(s.stock_on_hand)}</b></td>
+            <td class="num" style="color:#2546c7;font-weight:700;">${fmtNum(s.total_assigned)}</td>
+            <td class="num"><span class="badge ${s.available_stock > 0 ? "badge-emerald" : "badge-rose"}">${fmtNum(s.available_stock)} Free</span></td>
+            <td style="white-space:nowrap;">
+              <div class="inline-qty-group">
+                <input type="number" class="inline-qty-input" id="addStk_${s.id}" min="1" placeholder="+Qty" />
+                <button class="btn btn-emerald btn-xs" onclick="quickAddSkuStock(${s.id})">+ Add</button>
+              </div>
+            </td>
+            <td style="white-space:nowrap;">
+              <button class="btn btn-soft btn-xs" onclick="openSingleOpeningModal(${s.id})">Set</button>
+              <button class="btn btn-soft btn-xs" onclick="openSkuModal(${s.id})">Edit</button>
+              <button class="btn btn-danger btn-xs" onclick="deleteSku(${s.id})">Del</button>
+            </td>
+          </tr>`
+                )
+                .join("")
+            : `<tr><td colspan="9" style="text-align:center;padding:24px;color:#64748b;">No items found. Click "+ Add New Item" or import your Order Sheet Excel.</td></tr>`
+        }
+      </tbody>
+    </table>`
+    : `
+    <table>
+      <thead>
+        <tr>
+          <th>Date</th><th>Item Name</th><th>Dept</th><th class="num">Pack</th><th>Type</th><th class="num">Change</th><th class="num">Prev</th><th class="num">New Stock</th><th>Note</th>
+        </tr>
+      </thead>
+      <tbody>
+        ${
+          state.cache.logs.length
+            ? state.cache.logs
+                .map(
+                  (l) => `
+          <tr>
+            <td>${esc(l.log_date)}</td>
+            <td><b>${esc(l.item_name)}</b></td>
+            <td>${esc(l.dept)}</td>
+            <td class="num">${l.packing}</td>
+            <td>${statusBadge(l.entry_type)}</td>
+            <td class="num" style="color:${l.qty_change >= 0 ? "#059669" : "#dc2626"};font-weight:700;">${l.qty_change >= 0 ? "+" : ""}${fmtNum(l.qty_change)}</td>
+            <td class="num">${fmtNum(l.previous_stock)}</td>
+            <td class="num"><b>${fmtNum(l.resulting_stock)}</b></td>
+            <td>${esc(l.note)}</td>
+          </tr>`
+                )
+                .join("")
+            : `<tr><td colspan="9" style="text-align:center;padding:22px;color:#64748b;">No stock movement logs yet.</td></tr>`
+        }
+      </tbody>
+    </table>`;
+
+  document.getElementById("appContent").innerHTML = `
+    <div class="hero-bar">
+      <div class="hero-left">
+        <div class="hero-icon">&#128230;</div>
+        <div>
+          <div class="hero-label">Step 1 of Daily Flow &mdash; Warehouse Stock</div>
+          <div style="font-size:15px;font-weight:700;">Add Today's Opening Stock / Production</div>
+          <div style="font-size:11.5px;color:#cbd5e1;">Type +Qty directly on any item row or open Bulk Sheet. Packed boxes stay locked so stock is never double-assigned.</div>
+        </div>
+      </div>
+      <div class="hero-right">
+        <button class="btn btn-emerald" onclick="openDailyOpeningModal()">+ Bulk Opening Entry</button>
+        <button class="btn btn-hero-soft" onclick="openSkuModal(null)">+ Add New Item</button>
+        <button class="btn btn-hero-soft" onclick="navigate('orders')">Next: Pack Orders &rarr;</button>
+      </div>
+    </div>
+
+    <div class="kpi-strip">
+      <div class="kpi-box accent-blue"><div class="kpi-head"><span class="kpi-title">Total In Godown</span></div><div class="kpi-val">${fmtNum(k.total_on_hand)}</div><div class="kpi-sub">${k.stocked_skus} of ${k.total_skus} items in stock</div></div>
+      <div class="kpi-box accent-green"><div class="kpi-head"><span class="kpi-title">Free to Use</span></div><div class="kpi-val">${fmtNum(k.total_available)}</div><div class="kpi-sub">Available to pack for customers</div></div>
+      <div class="kpi-box"><div class="kpi-head"><span class="kpi-title">Packed (Locked)</span></div><div class="kpi-val" style="color:#2546c7;">${fmtNum(k.total_assigned)}</div><div class="kpi-sub">Reserved for customer orders</div></div>
+      <div class="kpi-box accent-amber"><div class="kpi-head"><span class="kpi-title">Added Today</span></div><div class="kpi-val" style="color:#d97706;">+${fmtNum(k.today_added)}</div><div class="kpi-sub">${k.today_skus_updated} item(s) updated today</div></div>
+      <div class="kpi-box"><div class="kpi-head"><span class="kpi-title">Total Items</span></div><div class="kpi-val">${k.total_skus}</div><div class="kpi-sub">Active SKUs across depts</div></div>
+    </div>
+
+    <div class="grid-2">
+      <div class="card">
+        <div class="card-title">Stock by Department</div>
+        ${
+          k.total_on_hand > 0
+            ? buildDonutSvg(deptSegs, fmtNum(k.total_on_hand), "In Godown")
+            : `<div class="inner-box" style="text-align:center;padding:22px;color:#64748b;">Warehouse stock is 0. Use the <b>+ Add</b> box below or <b>+ Bulk Opening Entry</b> to add today's stock.</div>`
+        }
+      </div>
+      <div class="card">
+        <div class="card-title">Top Stocked Items (Free vs Locked)</div>
+        <div style="display:flex;flex-direction:column;gap:7px;max-height:190px;overflow-y:auto;">
+          ${
+            topStocked.length
+              ? topStocked
+                  .map(
+                    (s) => `
+              <div class="inner-box" style="padding:7px 10px;">
+                <div style="display:flex;justify-content:space-between;font-size:12px;margin-bottom:3px;">
+                  <b>${esc(s.item_name)} <small>(P:${s.packing})</small></b>
+                  <span>Free: <b style="color:#059669">${s.available_stock}</b> &bull; Packed: <b style="color:#2546c7">${s.total_assigned}</b></span>
+                </div>
+                <div style="height:8px;background:#dde6f3;border-radius:999px;overflow:hidden;display:flex;">
+                  <div style="width:${(s.available_stock / maxSt) * 100}%;background:#10b981;"></div>
+                  <div style="width:${(s.total_assigned / maxSt) * 100}%;background:#2546c7;"></div>
+                </div>
+              </div>`
+                  )
+                  .join("")
+              : `<div class="inner-box" style="text-align:center;padding:22px;color:#64748b;">No stocked items yet.</div>`
+          }
+        </div>
+      </div>
+    </div>
+
+    <div class="toolbar">
+      <div class="toolbar-group">
+        <div class="subtabs">
+          <button class="subtab ${isSheet ? "active" : ""}" onclick="state.stockSubTab='sheet';clearSelection();renderStock()">Stock Sheet (${items.length})</button>
+          <button class="subtab ${!isSheet ? "active" : ""}" onclick="state.stockSubTab='logs';clearSelection();renderStock()">Stock History (${state.cache.logs.length})</button>
+        </div>
+        ${
+          isSheet
+            ? `
+          <input class="input" placeholder="Search item, packing..." value="${esc(state.filters.search)}" oninput="debouncedSearch(this.value, renderStock)" />
+          ${renderComboHtml("stkDeptCombo", "All Depts...")}
+          <select class="select" onchange="state.filters.stock_filter=this.value;renderStock()">
+            <option value="">All Items</option>
+            <option value="in_stock" ${state.filters.stock_filter === "in_stock" ? "selected" : ""}>Has Free Stock</option>
+            <option value="empty" ${state.filters.stock_filter === "empty" ? "selected" : ""}>Zero Free Stock</option>
+          </select>`
+            : ""
+        }
+      </div>
+      <div class="toolbar-group">
+        <span class="badge badge-indigo" id="selectedCountLabel">0 selected</span>
+        ${isSheet ? `<button class="btn btn-danger btn-xs" id="bulkDeleteBtn" disabled onclick="bulkDeleteSkus()">Delete Selected</button>` : `<button id="bulkDeleteBtn" style="display:none"></button>`}
+        <button class="btn btn-excel" onclick="exportEntity('${isSheet ? "inventory" : "inventory_logs"}', 'xlsx')">Excel</button>
+        <button class="btn btn-pdf" onclick="exportEntity('${isSheet ? "inventory" : "inventory_logs"}', 'pdf')">PDF</button>
+      </div>
+    </div>
+
+    <div class="table-wrap"><div class="table-scroll">${tableHtml}</div></div>
+  `;
+
+  if (isSheet) {
+    initCombo(
+      "stkDeptCombo",
+      [{ value: "", label: "All Depts" }].concat(state.departments.map((d) => ({ value: d, label: d }))),
+      state.filters.dept,
+      (v) => {
+        state.filters.dept = v;
+        renderStock();
+      }
+    );
+  }
+}
+
+async function quickAddSkuStock(skuId) {
+  const inp = document.getElementById(`addStk_${skuId}`);
+  const qty = Number(inp ? inp.value : 0);
+  if (!qty || qty <= 0) {
+    toast("Enter a positive box quantity first.", true);
+    return;
+  }
   try {
-    await api("/api/parties/bulk-delete", { method: "POST", body: JSON.stringify({ ids: Array.from(state.selectedIds) }) });
-    toast("Selected parties deleted.");
-    clearSelection();
-    renderPage();
+    await api("/api/inventory/opening-balance", {
+      method: "POST",
+      body: JSON.stringify({
+        log_date: state.today,
+        entries: [{ sku_id: skuId, mode: "add", qty, note: "Quick daily stock added" }],
+      }),
+    });
+    toast(`Added +${qty} boxes to stock!`);
+    renderStock();
   } catch (e) {
     toast(e.message, true);
   }
 }
 
-// -------------------- 2. ORDERS & PARTY COMPLETION --------------------
+// -------------------- 3. STEP 2: CUSTOMER ORDERS (PARTY-FIRST WORKSPACE) --------------------
 
 async function renderOrders() {
   const qs = new URLSearchParams();
@@ -702,198 +917,294 @@ async function renderOrders() {
   if (state.filters.status) qs.set("status", state.filters.status);
   if (state.filters.search) qs.set("search", state.filters.search);
 
-  const [data, pData] = await Promise.all([api(`/api/orders?${qs.toString()}`), api("/api/parties")]);
-  state.cache.orders = data.orders;
-  state.cache.partySummary = data.party_summary;
+  const [allOrdersRes, filteredOrdersRes, pData] = await Promise.all([
+    api("/api/orders"),
+    api(`/api/orders?${qs.toString()}`),
+    api("/api/parties"),
+  ]);
+  state.cache.orders = allOrdersRes.orders;
+  state.cache.partySummary = pData.parties;
   state.cache.parties = pData.parties;
 
-  const isLines = state.ordersSubTab === "lines";
-  const displayedOrders = state.filters.onlyStockAvail
-    ? data.orders.filter((o) => o.can_assign_now > 0)
-    : data.orders;
-  const displayedParties = state.filters.onlyStockAvail
-    ? data.party_summary.filter((p) => p.coverable_now > 0)
-    : data.party_summary;
-  const allIds = (isLines ? displayedOrders : displayedParties).map((r) => (isLines ? r.id : r.party_id));
+  const isByCust = state.ordersSubTab === "by_customer";
 
-  const availLinesCount = data.orders.filter((o) => o.can_assign_now > 0).length;
-  const availPartiesCount = data.party_summary.filter((p) => p.coverable_now > 0).length;
+  let workspaceHtml = "";
+  if (isByCust) {
+    // Sort parties: Ready stock first, then Packed, then Waiting, then Completed
+    let parties = pData.parties.filter((p) => p.total_ordered > 0);
+    if (state.filters.search) {
+      const q = state.filters.search.toLowerCase();
+      parties = parties.filter((p) => p.party_code.toLowerCase().includes(q));
+    }
+    if (state.ordersPartyFilter === "ready") parties = parties.filter((p) => p.coverable_now > 0);
+    else if (state.ordersPartyFilter === "packed") parties = parties.filter((p) => p.total_assigned > 0);
+    else if (state.ordersPartyFilter === "done") parties = parties.filter((p) => p.total_pending === 0 && p.total_assigned === 0);
 
-  const tableHtml = isLines
-    ? `
-    <table>
-      <thead>
-        <tr>
-          <th class="chk-col"><input type="checkbox" onclick="toggleSelectAll(this, [${allIds.join(",")}])" /></th>
-          <th>Party Code</th>
-          <th>Item Name</th>
-          <th>Dept</th>
-          <th class="num">Pack</th>
-          <th class="num">Ordered</th>
-          <th class="num">Assigned</th>
-          <th class="num">Dispatched</th>
-          <th class="num">Pending</th>
-          <th>Avail For Order</th>
-          <th>Status</th>
-          <th>Actions</th>
-        </tr>
-      </thead>
-      <tbody>
-        ${
-          displayedOrders.length
-            ? displayedOrders
-                .map((o) => {
-                  const rowCls =
-                    o.pending_qty > 0 && o.available_stock >= o.pending_qty
-                      ? "row-stock-full"
-                      : o.can_assign_now > 0
-                      ? "row-stock-partial"
-                      : "";
-                  const availBadge =
-                    o.pending_qty === 0
-                      ? `<span class="badge badge-slate">Done</span>`
-                      : o.available_stock >= o.pending_qty
-                      ? `<span class="badge badge-emerald">&#10003; ${fmtNum(o.can_assign_now)} / ${fmtNum(o.pending_qty)} (Full)</span>`
-                      : o.can_assign_now > 0
-                      ? `<span class="badge badge-amber">${fmtNum(o.can_assign_now)} / ${fmtNum(o.pending_qty)} Avail</span>`
-                      : `<span class="badge badge-rose">0 Avail</span>`;
-                  return `
-          <tr class="${rowCls}">
-            <td class="chk-col"><input type="checkbox" class="row-chk" onchange="toggleRowSelect(${o.id}, this.checked)" ${state.selectedIds.has(o.id) ? "checked" : ""} /></td>
-            <td><b>${esc(o.party_code)}</b></td>
-            <td><b>${esc(o.item_name)}</b><br><small style="color:#64748b">${esc(o.order_no)} &bull; ${esc(o.order_date)}</small></td>
-            <td><span class="badge badge-indigo">${esc(o.dept)}</span></td>
-            <td class="num">${o.packing}</td>
-            <td class="num"><b>${fmtNum(o.ordered_qty)}</b></td>
-            <td class="num" style="color:#2546c7;font-weight:700;">${fmtNum(o.assigned_qty)}</td>
-            <td class="num" style="color:#059669;font-weight:700;">${fmtNum(o.dispatched_qty)}</td>
-            <td class="num" style="color:#d97706;font-weight:700;">${fmtNum(o.pending_qty)}</td>
-            <td>${availBadge}<br><small style="color:#64748b;">Free Stock: ${fmtNum(o.available_stock)}</small></td>
-            <td>${statusBadge(o.status)}</td>
-            <td style="white-space:nowrap;">
-              ${o.pending_qty > 0 ? `<button class="btn btn-primary btn-xs" onclick="openAssignModal(${o.id})">Assign</button>` : ""}
-              ${o.assigned_qty > 0 ? `<button class="btn btn-emerald btn-xs" onclick="quickDispatchOrder(${o.id})">Dispatch</button>` : ""}
-              <button class="btn btn-soft btn-xs" onclick="openEditOrderModal(${o.id})">Edit</button>
-              <button class="btn btn-danger btn-xs" onclick="deleteOrder(${o.id})">Del</button>
-            </td>
-          </tr>`;
-                })
-                .join("")
-            : `<tr><td colspan="12" style="text-align:center;padding:22px;color:#64748b;">No orders match your filters.</td></tr>`
-        }
-      </tbody>
-    </table>`
-    : `
-    <table>
-      <thead>
-        <tr>
-          <th class="chk-col"><input type="checkbox" onclick="toggleSelectAll(this, [${allIds.join(",")}])" /></th>
-          <th>Party Code</th>
-          <th>Identity</th>
-          <th class="num">Lines</th>
-          <th class="num">Ordered</th>
-          <th class="num">Assigned</th>
-          <th class="num">Dispatched</th>
-          <th class="num">Pending</th>
-          <th>Avail For Party</th>
-          <th>Completion</th>
-          <th>Status</th>
-          <th>Actions</th>
-        </tr>
-      </thead>
-      <tbody>
-        ${
-          displayedParties.length
-            ? displayedParties
-                .map((p) => {
-                  const rowCls =
-                    p.total_pending > 0 && p.coverable_now >= p.total_pending
-                      ? "row-stock-full"
-                      : p.coverable_now > 0
-                      ? "row-stock-partial"
-                      : "";
-                  const availBadge =
-                    p.total_pending === 0
-                      ? `<span class="badge badge-slate">Fulfilled</span>`
-                      : p.coverable_now >= p.total_pending
-                      ? `<span class="badge badge-emerald">&#10003; ${fmtNum(p.coverable_now)} / ${fmtNum(p.total_pending)} (100% Ready)</span>`
-                      : p.coverable_now > 0
-                      ? `<span class="badge badge-amber">${fmtNum(p.coverable_now)} / ${fmtNum(p.total_pending)} Avail (${p.ready_lines} line)</span>`
-                      : `<span class="badge badge-rose">0 Avail</span>`;
-                  return `
-          <tr class="${rowCls}">
-            <td class="chk-col"><input type="checkbox" class="row-chk" onchange="toggleRowSelect(${p.party_id}, this.checked)" ${state.selectedIds.has(p.party_id) ? "checked" : ""} /></td>
-            <td><b>${esc(p.party_code)}</b></td>
-            <td>${esc(p.actual_name_display)}</td>
-            <td class="num">${p.line_count}</td>
-            <td class="num"><b>${fmtNum(p.total_ordered)}</b></td>
-            <td class="num" style="color:#2546c7;font-weight:700;">${fmtNum(p.total_assigned)}</td>
-            <td class="num" style="color:#059669;font-weight:700;">${fmtNum(p.total_dispatched)}</td>
-            <td class="num" style="color:#d97706;font-weight:700;">${fmtNum(p.total_pending)}</td>
-            <td>${availBadge}</td>
-            <td><div class="prog-wrap"><div class="prog-fill" style="width:${p.completion_pct}%"></div></div> <small>${p.completion_pct}%</small></td>
-            <td>${statusBadge(p.status)}</td>
-            <td style="white-space:nowrap;">
-              <button class="btn btn-primary btn-xs" onclick="jumpToPartyOrders(${p.party_id})">Inspect</button>
-              ${p.total_assigned > 0 ? `<button class="btn btn-emerald btn-xs" onclick="openCreateDispatchModal(${p.party_id})">Dispatch</button>` : ""}
-              <button class="btn btn-soft btn-xs" onclick="openPartyModal(${p.party_id})">Edit</button>
-              <button class="btn btn-danger btn-xs" onclick="deleteParty(${p.party_id})">Del</button>
-            </td>
-          </tr>`;
-                })
-                .join("")
-            : `<tr><td colspan="12" style="text-align:center;padding:22px;color:#64748b;">No parties match your filters.</td></tr>`
-        }
-      </tbody>
-    </table>`;
+    parties.sort((a, b) => {
+      const score = (x) =>
+        x.total_pending > 0 && x.coverable_now >= x.total_pending
+          ? 0
+          : x.coverable_now > 0
+          ? 1
+          : x.total_assigned > 0
+          ? 2
+          : x.total_pending > 0
+          ? 3
+          : 4;
+      return score(a) - score(b) || b.coverable_now - a.coverable_now || a.party_code.localeCompare(b.party_code);
+    });
+
+    if (!state.activePartyId || !parties.some((p) => p.party_id === state.activePartyId)) {
+      state.activePartyId = parties[0] ? parties[0].party_id : null;
+    }
+
+    const selParty = parties.find((p) => p.party_id === state.activePartyId) || null;
+    const custLines = selParty ? allOrdersRes.orders.filter((o) => o.party_id === selParty.party_id) : [];
+
+    const partyCardsHtml = parties.length
+      ? parties
+          .map((p) => {
+            const isActive = p.party_id === state.activePartyId;
+            let cls = "party-item";
+            let lbl = "";
+            if (p.total_pending === 0 && p.total_assigned === 0) {
+              cls += " p-done";
+              lbl = `<span class="badge badge-emerald">Completed</span>`;
+            } else if (p.total_pending > 0 && p.coverable_now >= p.total_pending) {
+              cls += " p-ready";
+              lbl = `<span class="badge badge-emerald">All Stock Ready</span>`;
+            } else if (p.coverable_now > 0) {
+              cls += " p-partial";
+              lbl = `<span class="badge badge-amber">${p.coverable_now} Box Ready</span>`;
+            } else if (p.total_assigned > 0) {
+              cls += " p-packed";
+              lbl = `<span class="badge badge-cyan">${p.total_assigned} Packed</span>`;
+            } else {
+              lbl = `<span class="badge badge-slate">Waiting Stock</span>`;
+            }
+            return `
+            <div class="${cls} ${isActive ? "active" : ""}" onclick="state.activePartyId=${p.party_id};renderOrders()">
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
+                <b style="font-size:13.5px;">${esc(p.party_code)}</b>
+                ${lbl}
+              </div>
+              <div style="font-size:11px;color:#5a6c87;margin-top:4px;">
+                Ord: <b>${p.total_ordered}</b> &bull; Packed: <b style="color:#2546c7">${p.total_assigned}</b> &bull; Sent: <b style="color:#059669">${p.total_dispatched}</b>
+              </div>
+              <div class="prog-wrap" style="margin-top:5px;height:5px;">
+                <div class="prog-fill" style="width:${p.completion_pct}%"></div>
+              </div>
+            </div>`;
+          })
+          .join("")
+      : `<div style="padding:20px;text-align:center;color:#64748b;font-size:12.5px;">No customers match this filter.</div>`;
+
+    const rightPanelHtml = selParty
+      ? `
+      <div class="card">
+        <div class="card-head">
+          <div>
+            <div class="card-title" style="font-size:17px;">Customer: ${esc(selParty.party_code)} <span style="font-size:12px;font-weight:500;color:#64748b;">(${esc(selParty.actual_name_display)})</span></div>
+            <div class="card-sub">
+              Ordered: <b>${fmtNum(selParty.total_ordered)}</b> &bull;
+              Packed: <b style="color:#2546c7">${fmtNum(selParty.total_assigned)}</b> &bull;
+              Dispatched: <b style="color:#059669">${fmtNum(selParty.total_dispatched)}</b> &bull;
+              Left: <b style="color:#d97706">${fmtNum(selParty.total_pending)}</b>
+            </div>
+          </div>
+          <div style="display:flex;gap:7px;flex-wrap:wrap;">
+            ${selParty.coverable_now > 0 ? `<button class="btn btn-primary" onclick="packAllForCustomer(${selParty.party_id})">&#9889; Pack All Ready (${fmtNum(selParty.coverable_now)} box)</button>` : ""}
+            ${selParty.total_assigned > 0 ? `<button class="btn btn-emerald" onclick="openCreateDispatchModal(${selParty.party_id})">&#128666; Send to Dispatch (${fmtNum(selParty.total_assigned)} box)</button>` : ""}
+            <button class="btn btn-soft btn-xs" onclick="openNewOrderModal(${selParty.party_id})">+ Add Item</button>
+          </div>
+        </div>
+
+        <div class="table-wrap">
+          <div class="table-scroll" style="max-height:54vh;">
+            <table>
+              <thead>
+                <tr>
+                  <th>Item Name</th>
+                  <th>Dept / Pack</th>
+                  <th class="num">Ordered</th>
+                  <th class="num">Packed</th>
+                  <th class="num">Sent</th>
+                  <th class="num">Left</th>
+                  <th class="num">Free in Godown</th>
+                  <th>Pack / Unpack</th>
+                  <th>Actions</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${custLines
+                  .map((o) => {
+                    const rowCls =
+                      o.pending_qty > 0 && o.available_stock >= o.pending_qty
+                        ? "row-stock-full"
+                        : o.can_assign_now > 0
+                        ? "row-stock-partial"
+                        : "";
+                    return `
+                  <tr class="${rowCls}">
+                    <td><b>${esc(o.item_name)}</b><br><small style="color:#64748b;">${esc(o.order_date)}</small></td>
+                    <td><span class="badge badge-indigo">${esc(o.dept)}</span> <small>P:${o.packing}</small></td>
+                    <td class="num"><b>${o.ordered_qty}</b></td>
+                    <td class="num" style="color:#2546c7;font-weight:700;">${o.assigned_qty}</td>
+                    <td class="num" style="color:#059669;font-weight:700;">${o.dispatched_qty}</td>
+                    <td class="num" style="color:#d97706;font-weight:700;">${o.pending_qty}</td>
+                    <td class="num"><span class="badge ${o.available_stock > 0 ? "badge-emerald" : "badge-rose"}">${o.available_stock} Free</span></td>
+                    <td style="white-space:nowrap;">
+                      ${
+                        o.pending_qty > 0
+                          ? `<div class="inline-qty-group">
+                               <input type="number" class="inline-qty-input" id="packQty_${o.id}" min="1" max="${o.ordered_qty}" value="${o.can_assign_now > 0 ? o.can_assign_now : o.pending_qty}" />
+                               <button class="btn btn-primary btn-xs" onclick="inlinePackOrder(${o.id})">Pack</button>
+                             </div>`
+                          : `<span class="badge badge-emerald">All Packed/Sent</span>`
+                      }
+                      ${o.assigned_qty > 0 ? `<button class="btn btn-soft btn-xs" style="margin-left:4px;" onclick="unassignOrder(${o.id}, ${o.assigned_qty})" title="Release packed boxes back to Free Stock">Unpack</button>` : ""}
+                    </td>
+                    <td style="white-space:nowrap;">
+                      <button class="btn btn-soft btn-xs" onclick="openEditOrderModal(${o.id})">Edit</button>
+                      <button class="btn btn-danger btn-xs" onclick="deleteOrder(${o.id})">Del</button>
+                    </td>
+                  </tr>`;
+                  })
+                  .join("")}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>`
+      : `<div class="card" style="text-align:center;padding:42px;color:#64748b;">
+           <h3>No Customer Orders Yet</h3>
+           <p style="margin:8px 0 16px;">Import your Excel Order Sheet or click "+ New Order" to create customer orders.</p>
+           <div style="display:flex;gap:8px;justify-content:center;">
+             <button class="btn btn-primary" onclick="openImportExcelModal()">Import Excel</button>
+             <button class="btn btn-emerald" onclick="openNewOrderModal()">+ New Order</button>
+           </div>
+         </div>`;
+
+    workspaceHtml = `
+      <div class="split-workspace">
+        <div class="party-list-panel">
+          <div style="padding:10px;border-bottom:1px solid var(--border);display:flex;flex-direction:column;gap:8px;">
+            <input class="input" placeholder="Search customer code..." value="${esc(state.filters.search)}" oninput="debouncedSearch(this.value, renderOrders)" />
+            <div style="display:flex;gap:4px;flex-wrap:wrap;">
+              <button class="btn btn-xs ${state.ordersPartyFilter === "all" ? "btn-primary" : "btn-soft"}" onclick="state.ordersPartyFilter='all';renderOrders()">All</button>
+              <button class="btn btn-xs ${state.ordersPartyFilter === "ready" ? "btn-emerald" : "btn-soft"}" onclick="state.ordersPartyFilter='ready';renderOrders()">Stock Ready</button>
+              <button class="btn btn-xs ${state.ordersPartyFilter === "packed" ? "btn-primary" : "btn-soft"}" onclick="state.ordersPartyFilter='packed';renderOrders()">Packed</button>
+              <button class="btn btn-xs ${state.ordersPartyFilter === "done" ? "btn-primary" : "btn-soft"}" onclick="state.ordersPartyFilter='done';renderOrders()">Done</button>
+            </div>
+          </div>
+          <div class="party-list-scroll">${partyCardsHtml}</div>
+        </div>
+        <div>${rightPanelHtml}</div>
+      </div>`;
+  } else {
+    const displayed = state.filters.onlyStockAvail
+      ? filteredOrdersRes.orders.filter((o) => o.can_assign_now > 0)
+      : filteredOrdersRes.orders;
+    const allIds = displayed.map((o) => o.id);
+    workspaceHtml = `
+      <div class="toolbar">
+        <div class="toolbar-group">
+          <input class="input" placeholder="Search item or party..." value="${esc(state.filters.search)}" oninput="debouncedSearch(this.value, renderOrders)" />
+          ${renderComboHtml("ordDeptCombo", "All Depts...")}
+          ${renderComboHtml("ordPartyCombo", "All Parties...")}
+          <button class="btn ${state.filters.onlyStockAvail ? "btn-emerald" : "btn-soft"} btn-xs" onclick="state.filters.onlyStockAvail=!state.filters.onlyStockAvail;renderOrders()">
+            ${state.filters.onlyStockAvail ? "&#10003; Stock Ready Only" : "Show Stock Ready Only"}
+          </button>
+        </div>
+        <div class="toolbar-group">
+          <span class="badge badge-indigo" id="selectedCountLabel">0 selected</span>
+          <button class="btn btn-danger btn-xs" id="bulkDeleteBtn" disabled onclick="bulkDeleteOrders()">Delete Selected</button>
+          <button class="btn btn-excel" onclick="exportEntity('orders', 'xlsx')">Excel</button>
+          <button class="btn btn-pdf" onclick="exportEntity('orders', 'pdf')">PDF</button>
+        </div>
+      </div>
+      <div class="table-wrap">
+        <div class="table-scroll">
+          <table>
+            <thead>
+              <tr>
+                <th class="chk-col"><input type="checkbox" onclick="toggleSelectAll(this, [${allIds.join(",")}])" /></th>
+                <th>Party Code</th>
+                <th>Item Name</th>
+                <th>Dept / Pack</th>
+                <th class="num">Ordered</th>
+                <th class="num">Packed</th>
+                <th class="num">Sent</th>
+                <th class="num">Left</th>
+                <th class="num">Free Stock</th>
+                <th>Status</th>
+                <th>Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${
+                displayed.length
+                  ? displayed
+                      .map((o) => {
+                        const rowCls =
+                          o.pending_qty > 0 && o.available_stock >= o.pending_qty
+                            ? "row-stock-full"
+                            : o.can_assign_now > 0
+                            ? "row-stock-partial"
+                            : "";
+                        return `
+                <tr class="${rowCls}">
+                  <td class="chk-col"><input type="checkbox" class="row-chk" onchange="toggleRowSelect(${o.id}, this.checked)" /></td>
+                  <td><b>${esc(o.party_code)}</b></td>
+                  <td><b>${esc(o.item_name)}</b></td>
+                  <td><span class="badge badge-indigo">${esc(o.dept)}</span> <small>P:${o.packing}</small></td>
+                  <td class="num"><b>${o.ordered_qty}</b></td>
+                  <td class="num" style="color:#2546c7;font-weight:700;">${o.assigned_qty}</td>
+                  <td class="num" style="color:#059669;font-weight:700;">${o.dispatched_qty}</td>
+                  <td class="num" style="color:#d97706;font-weight:700;">${o.pending_qty}</td>
+                  <td class="num"><span class="badge ${o.available_stock > 0 ? "badge-emerald" : "badge-rose"}">${o.available_stock}</span></td>
+                  <td>${statusBadge(o.status)}</td>
+                  <td style="white-space:nowrap;">
+                    <button class="btn btn-primary btn-xs" onclick="openCustomerAndJump(${o.party_id})">Open</button>
+                    <button class="btn btn-soft btn-xs" onclick="openEditOrderModal(${o.id})">Edit</button>
+                    <button class="btn btn-danger btn-xs" onclick="deleteOrder(${o.id})">Del</button>
+                  </td>
+                </tr>`;
+                      })
+                      .join("")
+                  : `<tr><td colspan="11" style="text-align:center;padding:24px;">No orders match your filter.</td></tr>`
+              }
+            </tbody>
+          </table>
+        </div>
+      </div>`;
+  }
 
   document.getElementById("appContent").innerHTML = `
-    <div class="toolbar" style="padding:8px 14px;background:#f4f8ff;">
-      <div class="toolbar-group" style="font-size:12px;">
-        <strong>Stock Highlight Guide:</strong>
-        <span class="badge badge-emerald">&#9632; Green Row = 100% Pending Stock Available</span>
-        <span class="badge badge-amber">&#9632; Amber Row = Partial Stock Available</span>
-        <span class="badge badge-rose">0 Avail = Need Opening Stock</span>
-      </div>
-      <div class="toolbar-group">
-        <button class="btn ${state.filters.onlyStockAvail ? "btn-emerald" : "btn-soft"} btn-xs" onclick="state.filters.onlyStockAvail=!state.filters.onlyStockAvail;renderOrders()">
-          ${state.filters.onlyStockAvail ? "&#10003; Showing Stock Available Only" : `Filter Stock Available (${isLines ? availLinesCount : availPartiesCount})`}
-        </button>
-      </div>
-    </div>
-
-    <div class="toolbar">
-      <div class="toolbar-group">
-        <div class="subtabs">
-          <button class="subtab ${isLines ? "active" : ""}" onclick="state.ordersSubTab='lines';clearSelection();renderOrders()">Order Lines (${displayedOrders.length})</button>
-          <button class="subtab ${!isLines ? "active" : ""}" onclick="state.ordersSubTab='parties';clearSelection();renderOrders()">Party Completion (${displayedParties.length})</button>
+    <div class="hero-bar">
+      <div class="hero-left">
+        <div class="hero-icon">&#128203;</div>
+        <div>
+          <div class="hero-label">Step 2 of Daily Flow &mdash; Customer Orders</div>
+          <div style="font-size:15px;font-weight:700;">Select a Customer &amp; Pack Available Stock</div>
+          <div style="font-size:11.5px;color:#cbd5e1;">Green = All items in stock &bull; Amber = Some items in stock. Packing locks stock so another customer cannot take the same boxes.</div>
         </div>
-        <input class="input" id="ordSearchInp" placeholder="Type to search item, party..." value="${esc(state.filters.search)}" oninput="debouncedSearch(this.value, renderOrders)" />
-        ${
-          isLines
-            ? `
-          ${renderComboHtml("ordDeptCombo", "All Depts...")}
-          ${renderComboHtml("ordPartyCombo", "Search Party Code...")}
-          <select class="select" onchange="state.filters.status=this.value;renderOrders()">
-            <option value="">All Status</option>
-            ${["Pending", "Partial", "Ready to Dispatch", "Dispatched"].map((s) => `<option value="${s}" ${state.filters.status === s ? "selected" : ""}>${s}</option>`).join("")}
-          </select>`
-            : ""
-        }
-        <button class="btn btn-soft btn-xs" onclick="state.filters.search='';state.filters.dept='';state.filters.party_id='';state.filters.status='';state.filters.onlyStockAvail=false;renderOrders()">Reset</button>
       </div>
-      <div class="toolbar-group">
-        <span class="badge badge-indigo" id="selectedCountLabel">0 selected</span>
-        <button class="btn btn-danger btn-xs" id="bulkDeleteBtn" disabled onclick="${isLines ? "bulkDeleteOrders()" : "bulkDeletePartiesFromDash()"}">Delete Selected</button>
-        <button class="btn btn-excel" onclick="exportEntity('${isLines ? "orders" : "party_summary"}', 'xlsx')">Excel</button>
-        <button class="btn btn-pdf" onclick="exportEntity('${isLines ? "orders" : "party_summary"}', 'pdf')">PDF</button>
+      <div class="hero-right">
+        <div class="subtabs" style="background:rgba(255,255,255,0.16);">
+          <button class="subtab ${isByCust ? "active" : ""}" onclick="state.ordersSubTab='by_customer';clearSelection();renderOrders()">By Customer (Easy View)</button>
+          <button class="subtab ${!isByCust ? "active" : ""}" onclick="state.ordersSubTab='all_lines';clearSelection();renderOrders()">All Order Lines (${allOrdersRes.orders.length})</button>
+        </div>
+        <button class="btn btn-emerald" onclick="openNewOrderModal()">+ New Order</button>
+        <button class="btn btn-excel" onclick="exportEntity('orders', 'xlsx')">Excel</button>
+        <button class="btn btn-pdf" onclick="exportEntity('orders', 'pdf')">PDF</button>
       </div>
     </div>
 
-    <div class="table-wrap"><div class="table-scroll">${tableHtml}</div></div>
+    ${workspaceHtml}
   `;
 
-  if (isLines) {
+  if (!isByCust) {
     initCombo(
       "ordDeptCombo",
       [{ value: "", label: "All Depts" }].concat(state.departments.map((d) => ({ value: d, label: d }))),
@@ -915,62 +1226,33 @@ async function renderOrders() {
   }
 }
 
-async function openAssignModal(orderId) {
-  const o = state.cache.orders.find((x) => x.id === orderId);
-  if (!o) return;
-  const maxAllowed = Math.min(o.pending_qty, o.available_stock);
-  openModal(
-    `Assign Stock — ${o.party_code}`,
-    `
-      <div class="inner-box" style="font-size:13px;">
-        <div><b>Item:</b> ${esc(o.item_name)} (${esc(o.dept)}, Pack ${o.packing})</div>
-        <div style="margin-top:4px;">Ordered: <b>${o.ordered_qty}</b> &bull; Assigned: <b>${o.assigned_qty}</b> &bull; Pending: <b>${o.pending_qty}</b></div>
-        <div style="margin-top:4px;">Available Free Stock: <b style="color:${o.available_stock > 0 ? "#059669" : "#dc2626"}">${o.available_stock} box(es)</b></div>
-      </div>
-      <div class="form-grid">
-        <div class="field">
-          <label>Boxes to Assign (Strictly Stock Locked)</label>
-          <input type="number" class="input" id="assignQtyInput" min="1" max="${Math.max(1, o.pending_qty)}" value="${Math.max(1, maxAllowed || o.pending_qty)}" />
-        </div>
-        <div class="field">
-          <label>Action</label>
-          <select class="select" id="assignDispatchMode">
-            <option value="assign_only">Assign &amp; Lock Stock</option>
-            <option value="assign_and_dispatch">Assign &amp; Dispatch Now</option>
-          </select>
-        </div>
-      </div>
-    `,
-    `
-      ${o.assigned_qty > 0 ? `<button class="btn btn-soft" onclick="unassignOrder(${o.id}, ${o.assigned_qty})">Release (${o.assigned_qty})</button>` : ""}
-      <button class="btn btn-soft" onclick="closeModal()">Cancel</button>
-      <button class="btn btn-primary" onclick="submitAssign(${o.id}, ${o.party_id})">Confirm</button>
-    `
-  );
+async function inlinePackOrder(orderId) {
+  const inp = document.getElementById(`packQty_${orderId}`);
+  const qty = Number(inp ? inp.value : 0);
+  if (!qty || qty <= 0) {
+    toast("Enter a valid quantity to pack.", true);
+    return;
+  }
+  try {
+    const res = await api("/api/orders/assign", {
+      method: "POST",
+      body: JSON.stringify({ order_id: orderId, qty }),
+    });
+    toast(`Packed ${qty} box(es)! Remaining free stock: ${res.new_available_stock}`);
+    renderOrders();
+  } catch (e) {
+    toast(e.message, true);
+  }
 }
 
-async function submitAssign(orderId, partyId) {
-  const qty = Number(document.getElementById("assignQtyInput").value || 0);
-  const mode = document.getElementById("assignDispatchMode").value;
+async function packAllForCustomer(partyId) {
   try {
-    if (mode === "assign_and_dispatch") {
-      const res = await api("/api/dispatches", {
-        method: "POST",
-        body: JSON.stringify({
-          party_id: partyId,
-          dispatch_date: state.today,
-          status: "Dispatched",
-          remarks: "Direct dispatch",
-          items: [{ order_id: orderId, qty }],
-        }),
-      });
-      toast(`Dispatched ${qty} box(es)! Ref ${res.challan_no}.`);
-    } else {
-      await api("/api/orders/assign", { method: "POST", body: JSON.stringify({ order_id: orderId, qty }) });
-      toast(`Assigned ${qty} box(es) & locked inventory.`);
-    }
-    closeModal();
-    renderPage();
+    const res = await api("/api/smart-decider/apply", {
+      method: "POST",
+      body: JSON.stringify({ party_id: partyId, auto_dispatch: false }),
+    });
+    toast(`Packed ${res.newly_assigned_boxes} available box(es) for ${res.party_code}!`);
+    renderOrders();
   } catch (e) {
     toast(e.message, true);
   }
@@ -979,1177 +1261,191 @@ async function submitAssign(orderId, partyId) {
 async function unassignOrder(orderId, qty) {
   try {
     await api("/api/orders/unassign", { method: "POST", body: JSON.stringify({ order_id: orderId, qty }) });
-    toast(`Released ${qty} box(es) back to free stock.`);
-    closeModal();
+    toast(`Unpacked ${qty} box(es) back to free stock.`);
     renderPage();
   } catch (e) {
     toast(e.message, true);
   }
 }
 
-function quickDispatchOrder(orderId) {
-  const o = state.cache.orders.find((x) => x.id === orderId);
-  if (o) openCreateDispatchModal(o.party_id);
-}
+// -------------------- 4. STEP 3: DISPATCH --------------------
 
-async function openNewOrderModal() {
-  const [pRes, iRes] = await Promise.all([api("/api/parties"), api("/api/inventory")]);
-  const parties = pRes.parties;
-  const skus = iRes.items;
-  openModal(
-    "Create New Order Line",
-    `
-      <div class="form-grid">
-        <div class="field">
-          <label>Party Code (Searchable)</label>
-          ${renderComboHtml("newOrdPartyCombo", "Type Party Code...")}
-        </div>
-        <div class="field">
-          <label>Order Date</label>
-          <input type="date" class="input" id="newOrdDate" value="${state.today}" />
-        </div>
-        <div class="field full">
-          <label>Item / SKU (Searchable)</label>
-          ${renderComboHtml("newOrdSkuCombo", "Type item name, dept, or packing...")}
-        </div>
-        <div class="field">
-          <label>Ordered Qty (Boxes)</label>
-          <input type="number" class="input" id="newOrdQty" min="1" value="20" />
-        </div>
-        <div class="field">
-          <label>Assign Immediately (Optional)</label>
-          <input type="number" class="input" id="newOrdAssign" min="0" value="0" />
-        </div>
-        <div class="field">
-          <label>Priority</label>
-          <select class="select" id="newOrdPriority">
-            <option value="Normal">Normal</option>
-            <option value="High">High</option>
-            <option value="Urgent">Urgent</option>
-          </select>
-        </div>
-        <div class="field">
-          <label>Notes</label>
-          <input class="input" id="newOrdNotes" placeholder="Optional remarks" />
-        </div>
-      </div>
-    `,
-    `
-      <button class="btn btn-soft" onclick="closeModal()">Cancel</button>
-      <button class="btn btn-primary" onclick="submitNewOrder()">Save Order</button>
-    `
-  );
-
-  initCombo(
-    "newOrdPartyCombo",
-    parties.map((p) => ({ value: String(p.party_id), label: p.party_code })),
-    parties[0] ? String(parties[0].party_id) : ""
-  );
-  initCombo(
-    "newOrdSkuCombo",
-    skus.map((s) => ({
-      value: String(s.id),
-      label: `${s.item_name} | ${s.dept} | Pack ${s.packing} (Avail: ${s.available_stock})`,
-    })),
-    skus[0] ? String(skus[0].id) : ""
-  );
-}
-
-async function submitNewOrder() {
-  try {
-    await api("/api/orders", {
-      method: "POST",
-      body: JSON.stringify({
-        party_id: Number(document.getElementById("newOrdPartyCombo").value),
-        order_date: document.getElementById("newOrdDate").value,
-        sku_id: Number(document.getElementById("newOrdSkuCombo").value),
-        ordered_qty: Number(document.getElementById("newOrdQty").value),
-        assigned_qty: Number(document.getElementById("newOrdAssign").value || 0),
-        priority: document.getElementById("newOrdPriority").value,
-        notes: document.getElementById("newOrdNotes").value,
-      }),
-    });
-    toast("New order created.");
-    closeModal();
-    renderPage();
-  } catch (e) {
-    toast(e.message, true);
-  }
-}
-
-function openEditOrderModal(orderId) {
-  const o = state.cache.orders.find((x) => x.id === orderId);
-  if (!o) return;
-  openModal(
-    `Edit Order — ${o.party_code}`,
-    `
-      <div class="form-grid">
-        <div class="field"><label>Order No</label><input class="input" id="edOrdNo" value="${esc(o.order_no)}" /></div>
-        <div class="field"><label>Order Date</label><input type="date" class="input" id="edOrdDate" value="${esc(o.order_date)}" /></div>
-        <div class="field"><label>Ordered Qty</label><input type="number" class="input" id="edOrdQty" min="${Math.max(1, o.dispatched_qty)}" value="${o.ordered_qty}" /></div>
-        <div class="field"><label>Assigned Qty (Avail Free: ${o.available_stock})</label><input type="number" class="input" id="edOrdAssign" min="0" value="${o.assigned_qty}" /></div>
-        <div class="field"><label>Priority</label>
-          <select class="select" id="edOrdPrio">
-            ${["Normal", "High", "Urgent"].map((p) => `<option value="${p}" ${o.priority === p ? "selected" : ""}>${p}</option>`).join("")}
-          </select>
-        </div>
-        <div class="field"><label>Notes</label><input class="input" id="edOrdNotes" value="${esc(o.notes)}" /></div>
-      </div>
-    `,
-    `
-      <button class="btn btn-soft" onclick="closeModal()">Cancel</button>
-      <button class="btn btn-primary" onclick="submitEditOrder(${o.id})">Update Order</button>
-    `
-  );
-}
-
-async function submitEditOrder(orderId) {
-  try {
-    await api(`/api/orders/${orderId}`, {
-      method: "PUT",
-      body: JSON.stringify({
-        order_no: document.getElementById("edOrdNo").value,
-        order_date: document.getElementById("edOrdDate").value,
-        ordered_qty: Number(document.getElementById("edOrdQty").value),
-        assigned_qty: Number(document.getElementById("edOrdAssign").value),
-        priority: document.getElementById("edOrdPrio").value,
-        notes: document.getElementById("edOrdNotes").value,
-      }),
-    });
-    toast("Order updated.");
-    closeModal();
-    renderPage();
-  } catch (e) {
-    toast(e.message, true);
-  }
-}
-
-async function deleteOrder(orderId) {
-  if (!confirm("Delete this order line?")) return;
-  try {
-    await api(`/api/orders/${orderId}`, { method: "DELETE" });
-    toast("Order deleted.");
-    renderPage();
-  } catch (e) {
-    toast(e.message, true);
-  }
-}
-
-async function bulkDeleteOrders() {
-  if (!confirm(`Delete ${state.selectedIds.size} selected order line(s)?`)) return;
-  try {
-    await api("/api/orders/bulk-delete", { method: "POST", body: JSON.stringify({ ids: Array.from(state.selectedIds) }) });
-    toast("Selected orders deleted.");
-    clearSelection();
-    renderPage();
-  } catch (e) {
-    toast(e.message, true);
-  }
-}
-
-// -------------------- 3. DAILY OPENING BALANCE (SEPARATE, NO DEMAND, WITH VISUALS) --------------------
-
-async function renderOpeningBalance() {
+async function renderDispatch() {
   const qs = new URLSearchParams();
-  if (state.filters.dept) qs.set("dept", state.filters.dept);
   if (state.filters.search) qs.set("search", state.filters.search);
+  const [data, smartData] = await Promise.all([
+    api(`/api/dispatches?${qs.toString()}`),
+    state.settings.smart_decider_enabled ? api("/api/smart-decider") : Promise.resolve(null),
+  ]);
+  state.cache.dispatches = data.dispatches;
+  state.cache.readyQueue = data.ready_queue;
 
-  const data = await api(`/api/opening-balance/summary?${qs.toString()}`);
-  state.cache.opening = data;
-  state.cache.inventory = data.items;
-  const k = data.kpis;
-  const isEntry = state.openingSubTab === "entry";
-  const allIds = isEntry ? data.items.map((x) => x.id) : data.logs.map((l) => l.id);
-
-  const deptColors = ["#2546c7", "#059669", "#d97706", "#0284c7", "#7c3aed"];
-  const deptSegs = data.dept_stock.map((d, i) => ({
-    label: `${d.dept} (${d.skus_with_stock}/${d.total_skus} SKUs)`,
-    value: d.on_hand,
-    color: deptColors[i % deptColors.length],
-  }));
-
-  const maxStock = Math.max(...data.top_stocked.map((x) => x.stock_on_hand), 1);
-
-  const tableHtml = isEntry
-    ? `
-    <table>
-      <thead>
-        <tr>
-          <th class="chk-col"><input type="checkbox" onclick="toggleSelectAll(this, [${allIds.join(",")}])" /></th>
-          <th>Item Name</th>
-          <th>Dept</th>
-          <th class="num">Packing</th>
-          <th class="num">Last Opening</th>
-          <th>Opening Date</th>
-          <th class="num">On Hand</th>
-          <th class="num">Locked (Assigned)</th>
-          <th class="num">Available Free</th>
-          <th>Quick Add / Set</th>
-          <th>Actions</th>
-        </tr>
-      </thead>
-      <tbody>
-        ${data.items
-          .map(
-            (s) => `
-          <tr>
-            <td class="chk-col"><input type="checkbox" class="row-chk" onchange="toggleRowSelect(${s.id}, this.checked)" /></td>
-            <td><b>${esc(s.item_name)}</b></td>
-            <td><span class="badge badge-indigo">${esc(s.dept)}</span></td>
-            <td class="num">${s.packing}</td>
-            <td class="num">${fmtNum(s.last_opening_balance)}</td>
-            <td>${esc(s.last_opening_date || "-")}</td>
-            <td class="num"><b>${fmtNum(s.stock_on_hand)}</b></td>
-            <td class="num" style="color:#2546c7;font-weight:700;">${fmtNum(s.total_assigned)}</td>
-            <td class="num" style="color:#059669;font-weight:800;">${fmtNum(s.available_stock)}</td>
-            <td style="white-space:nowrap;">
-              <button class="btn btn-emerald btn-xs" onclick="openSingleOpeningModal(${s.id})">+ Add / Set Stock</button>
-            </td>
-            <td style="white-space:nowrap;">
-              <button class="btn btn-soft btn-xs" onclick="openSkuModal(${s.id})">Edit</button>
-              <button class="btn btn-danger btn-xs" onclick="deleteSku(${s.id})">Del</button>
-            </td>
-          </tr>`
-          )
-          .join("")}
-      </tbody>
-    </table>`
-    : `
-    <table>
-      <thead>
-        <tr>
-          <th class="chk-col"><input type="checkbox" onclick="toggleSelectAll(this, [${allIds.join(",")}])" /></th>
-          <th>Date</th>
-          <th>Item Name</th>
-          <th>Dept</th>
-          <th class="num">Pack</th>
-          <th>Entry Type</th>
-          <th class="num">Qty Change</th>
-          <th class="num">Prev</th>
-          <th class="num">New Stock</th>
-          <th>Note</th>
-        </tr>
-      </thead>
-      <tbody>
-        ${data.logs
-          .map(
-            (l) => `
-          <tr>
-            <td class="chk-col"><input type="checkbox" class="row-chk" onchange="toggleRowSelect(${l.id}, this.checked)" /></td>
-            <td>${esc(l.log_date)}</td>
-            <td><b>${esc(l.item_name)}</b></td>
-            <td>${esc(l.dept)}</td>
-            <td class="num">${l.packing}</td>
-            <td>${statusBadge(l.entry_type)}</td>
-            <td class="num" style="color:${l.qty_change >= 0 ? "#059669" : "#dc2626"};font-weight:700;">${l.qty_change >= 0 ? "+" : ""}${fmtNum(l.qty_change)}</td>
-            <td class="num">${fmtNum(l.previous_stock)}</td>
-            <td class="num"><b>${fmtNum(l.resulting_stock)}</b></td>
-            <td>${esc(l.note)}</td>
-          </tr>`
-          )
-          .join("")}
-      </tbody>
-    </table>`;
-
-  document.getElementById("appContent").innerHTML = `
-    <div class="kpi-strip">
-      <div class="kpi-box accent-blue">
-        <div class="kpi-head"><span class="kpi-title">Total On-Hand</span><span class="kpi-badge-sm">${k.stocked_skus}/${k.total_skus} SKUs</span></div>
-        <div class="kpi-val">${fmtNum(k.total_on_hand)}</div>
-        <div class="kpi-sub">Physical stock in warehouse</div>
-      </div>
-      <div class="kpi-box accent-green">
-        <div class="kpi-head"><span class="kpi-title">Available Free</span><span class="kpi-badge-sm">Ready</span></div>
-        <div class="kpi-val">${fmtNum(k.total_available)}</div>
-        <div class="kpi-sub">Unassigned stock ready to use</div>
-      </div>
-      <div class="kpi-box">
-        <div class="kpi-head"><span class="kpi-title">Locked (Assigned)</span><span class="kpi-badge-sm">Reserved</span></div>
-        <div class="kpi-val" style="color:#2546c7;">${fmtNum(k.total_assigned)}</div>
-        <div class="kpi-sub">Blocked for pending orders</div>
-      </div>
-      <div class="kpi-box accent-amber">
-        <div class="kpi-head"><span class="kpi-title">Added Today</span><span class="kpi-badge-sm">${esc(data.today)}</span></div>
-        <div class="kpi-val" style="color:#d97706;">+${fmtNum(k.today_added)}</div>
-        <div class="kpi-sub">${k.today_skus_updated} SKU(s) updated today</div>
-      </div>
-      <div class="kpi-box">
-        <div class="kpi-head"><span class="kpi-title">Bulk Sheet Entry</span><span class="kpi-badge-sm">Fast</span></div>
-        <div style="margin-top:6px;"><button class="btn btn-emerald" style="width:100%;" onclick="openDailyOpeningModal()">+ Open Bulk Entry</button></div>
-      </div>
-    </div>
-
-    <div class="grid-2">
-      <div class="card">
-        <div class="card-head">
-          <div>
-            <div class="card-title">Opening Stock by Department</div>
-            <div class="card-sub">Warehouse physical balance split across departments</div>
-          </div>
-        </div>
-        ${
-          k.total_on_hand > 0
-            ? buildDonutSvg(deptSegs, fmtNum(k.total_on_hand), "On-Hand")
-            : `<div class="inner-box" style="text-align:center;padding:24px;color:#64748b;">Warehouse stock is currently 0. Click <b>"+ Open Bulk Entry"</b> above to add today's Opening Balance.</div>`
-        }
-      </div>
-
-      <div class="card">
-        <div class="card-head">
-          <div>
-            <div class="card-title">Top Stocked Items (Free vs Locked)</div>
-            <div class="card-sub">At-a-glance view of available vs reserved inventory per item</div>
-          </div>
-        </div>
-        <div style="display:flex;flex-direction:column;gap:8px;max-height:220px;overflow-y:auto;">
-          ${
-            data.top_stocked.length
-              ? data.top_stocked
-                  .map((s) => {
-                    const wFree = (s.available_stock / maxStock) * 100;
-                    const wLock = (s.total_assigned / maxStock) * 100;
-                    return `
-                  <div class="inner-box" style="padding:8px 10px;">
-                    <div style="display:flex;justify-content:space-between;font-size:12px;margin-bottom:4px;">
-                      <b>${esc(s.item_name)} <small style="color:#64748b;">(P:${s.packing})</small></b>
-                      <span>Free: <b style="color:#059669">${s.available_stock}</b> &bull; Locked: <b style="color:#2546c7">${s.total_assigned}</b></span>
-                    </div>
-                    <div style="height:10px;background:#dde6f3;border-radius:999px;overflow:hidden;display:flex;">
-                      <div style="width:${wFree}%;background:#10b981;"></div>
-                      <div style="width:${wLock}%;background:#2546c7;"></div>
-                    </div>
-                  </div>`;
-                  })
-                  .join("")
-              : `<div class="inner-box" style="text-align:center;padding:24px;color:#64748b;">No stocked items yet.</div>`
-          }
-        </div>
-      </div>
-    </div>
-
-    <div class="toolbar">
-      <div class="toolbar-group">
-        <div class="subtabs">
-          <button class="subtab ${isEntry ? "active" : ""}" onclick="state.openingSubTab='entry';clearSelection();renderOpeningBalance()">Daily Opening Sheet (${data.items.length})</button>
-          <button class="subtab ${!isEntry ? "active" : ""}" onclick="state.openingSubTab='logs';clearSelection();renderOpeningBalance()">Opening &amp; Stock Log (${data.logs.length})</button>
-        </div>
-        ${
-          isEntry
-            ? `
-          <input class="input" placeholder="Search item, dept, pack..." value="${esc(state.filters.search)}" oninput="debouncedSearch(this.value, renderOpeningBalance)" />
-          ${renderComboHtml("openDeptCombo", "All Depts...")}`
-            : ""
-        }
-      </div>
-      <div class="toolbar-group">
-        <span class="badge badge-indigo" id="selectedCountLabel">0 selected</span>
-        <button class="btn btn-danger btn-xs" id="bulkDeleteBtn" disabled onclick="${isEntry ? "bulkDeleteSkus()" : "toast('Logs are audit history', false)"}">Delete Selected</button>
-        <button class="btn btn-excel" onclick="exportEntity('${isEntry ? "opening_balance" : "inventory_logs"}', 'xlsx')">Excel</button>
-        <button class="btn btn-pdf" onclick="exportEntity('${isEntry ? "opening_balance" : "inventory_logs"}', 'pdf')">PDF</button>
-      </div>
-    </div>
-
-    <div class="table-wrap"><div class="table-scroll">${tableHtml}</div></div>
-  `;
-
-  if (isEntry) {
-    initCombo(
-      "openDeptCombo",
-      [{ value: "", label: "All Depts" }].concat(state.departments.map((d) => ({ value: d, label: d }))),
-      state.filters.dept,
-      (v) => {
-        state.filters.dept = v;
-        renderOpeningBalance();
-      }
-    );
-  }
-}
-
-// Daily Opening Bulk Modal (NO DEMAND COLUMN as requested!)
-async function openDailyOpeningModal() {
-  const res = await api("/api/inventory");
-  const skus = res.items;
-  openModal(
-    "Daily Opening Balance — Quick Entry",
-    `
-      <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;" class="inner-box">
-        <div class="field" style="flex:1;min-width:140px;">
-          <label>Opening Date</label>
-          <input type="date" class="input" id="bulkOpenDate" value="${state.today}" />
-        </div>
-        <div class="field" style="flex:1.2;min-width:170px;">
-          <label>Entry Mode</label>
-          <select class="select" id="bulkOpenMode">
-            <option value="add">Add Today's Stock (+)</option>
-            <option value="set">Set Total Physical Opening (=)</option>
-          </select>
-        </div>
-        <div class="field" style="flex:1.2;min-width:160px;">
-          <label>Search Item / Dept</label>
-          <input class="input" placeholder="Type to filter..." oninput="filterOpeningRows(this.value)" />
-        </div>
-      </div>
-      <div class="table-scroll" style="max-height:46vh;border:1px solid var(--border);border-radius:10px;">
-        <table>
-          <thead>
-            <tr><th>Item (Dept / Pack)</th><th class="num">On-Hand</th><th class="num">Locked</th><th class="num">Avail Free</th><th style="width:120px;">Opening Qty</th></tr>
-          </thead>
-          <tbody id="bulkOpeningTbody">
-            ${skus
-              .map(
-                (s) => `
-              <tr data-search="${esc((s.item_name + " " + s.dept + " " + s.packing).toLowerCase())}">
-                <td><b>${esc(s.item_name)}</b> <small>(${esc(s.dept)} &bull; P:${s.packing})</small></td>
-                <td class="num">${s.stock_on_hand}</td>
-                <td class="num" style="color:#2546c7">${s.total_assigned}</td>
-                <td class="num" style="color:#059669;font-weight:700;">${s.available_stock}</td>
-                <td><input type="number" class="input opening-qty-input" data-sku="${s.id}" min="0" placeholder="0" style="width:100px;" /></td>
-              </tr>`
-              )
-              .join("")}
-          </tbody>
-        </table>
-      </div>
-    `,
-    `
-      <button class="btn btn-soft" onclick="closeModal()">Cancel</button>
-      <button class="btn btn-emerald" onclick="submitDailyOpeningBulk()">Save Opening Balance</button>
-    `,
-    true
-  );
-}
-
-function filterOpeningRows(q) {
-  const needle = q.trim().toLowerCase();
-  document.querySelectorAll("#bulkOpeningTbody tr").forEach((tr) => {
-    tr.style.display = tr.dataset.search.includes(needle) ? "" : "none";
-  });
-}
-
-async function submitDailyOpeningBulk() {
-  const logDate = document.getElementById("bulkOpenDate").value;
-  const mode = document.getElementById("bulkOpenMode").value;
-  const entries = [];
-  document.querySelectorAll(".opening-qty-input").forEach((inp) => {
-    const val = inp.value.trim();
-    if (val !== "" && Number(val) >= 0) {
-      if (mode === "add" && Number(val) === 0) return;
-      entries.push({ sku_id: Number(inp.dataset.sku), mode, qty: Number(val), note: "Daily Opening Entry" });
+  const isReady = state.dispatchSubTab === "ready";
+  const readyByParty = new Map();
+  data.ready_queue.forEach((o) => {
+    if (!readyByParty.has(o.party_id)) {
+      readyByParty.set(o.party_id, { party_id: o.party_id, party_code: o.party_code, boxes: 0, lines: [] });
     }
+    const g = readyByParty.get(o.party_id);
+    g.boxes += o.assigned_qty;
+    g.lines.push(o);
   });
-  if (!entries.length) {
-    toast("Enter quantity for at least one item.", true);
-    return;
-  }
-  try {
-    const res = await api("/api/inventory/opening-balance", {
-      method: "POST",
-      body: JSON.stringify({ log_date: logDate, entries }),
-    });
-    toast(`Updated opening balance for ${res.updated} item(s).`);
-    closeModal();
-    renderPage();
-  } catch (e) {
-    toast(e.message, true);
-  }
-}
+  const readyGroups = Array.from(readyByParty.values());
+  const allIds = isReady ? data.ready_queue.map((o) => o.id) : data.dispatches.map((d) => d.id);
 
-function openSingleOpeningModal(skuId) {
-  const s = state.cache.inventory.find((x) => x.id === skuId);
-  if (!s) return;
-  openModal(
-    `Opening Stock — ${s.item_name}`,
-    `
-      <div class="inner-box" style="font-size:13px;">
-        On Hand: <b>${s.stock_on_hand}</b> &bull; Locked: <b>${s.total_assigned}</b> &bull; Available Free: <b style="color:#059669">${s.available_stock}</b>
-      </div>
-      <div class="form-grid">
-        <div class="field"><label>Mode</label>
-          <select class="select" id="sinOpenMode">
-            <option value="add">Add Stock (+)</option>
-            <option value="set">Set Total On-Hand (=)</option>
-          </select>
+  const smartQuickHtml =
+    state.settings.smart_decider_enabled && smartData && smartData.recommended_today.length
+      ? `
+    <div class="smart-banner">
+      <div>
+        <strong style="font-size:13px;color:#1b2a78;">&#9889; Smart Advisor: ${smartData.recommended_today.length} customer(s) can be packed &amp; dispatched 100% right now!</strong>
+        <div class="smart-chips">
+          ${smartData.recommended_today
+            .slice(0, 4)
+            .map(
+              (p) =>
+                `<button class="btn btn-emerald btn-xs" onclick="smartFinishDispatch(${p.party_id})">&#128666; Finish &amp; Dispatch ${esc(p.party_code)} (${p.total_pending} box)</button>`
+            )
+            .join("")}
         </div>
-        <div class="field"><label>Quantity (Boxes)</label><input type="number" class="input" id="sinOpenQty" min="0" value="0" /></div>
-        <div class="field"><label>Date</label><input type="date" class="input" id="sinOpenDate" value="${state.today}" /></div>
-        <div class="field"><label>Note</label><input class="input" id="sinOpenNote" placeholder="e.g. Morning batch" /></div>
       </div>
-    `,
-    `
-      <button class="btn btn-soft" onclick="closeModal()">Cancel</button>
-      <button class="btn btn-emerald" onclick="submitSingleOpening(${s.id})">Update Stock</button>
-    `
-  );
-}
+    </div>`
+      : "";
 
-async function submitSingleOpening(skuId) {
-  try {
-    await api("/api/inventory/opening-balance", {
-      method: "POST",
-      body: JSON.stringify({
-        log_date: document.getElementById("sinOpenDate").value,
-        entries: [
-          {
-            sku_id: skuId,
-            mode: document.getElementById("sinOpenMode").value,
-            qty: Number(document.getElementById("sinOpenQty").value || 0),
-            note: document.getElementById("sinOpenNote").value,
-          },
-        ],
-      }),
-    });
-    toast("Opening stock updated.");
-    closeModal();
-    renderPage();
-  } catch (e) {
-    toast(e.message, true);
-  }
-}
+  const readyCardsHtml = readyGroups.length
+    ? `<div class="grid-2">
+        ${readyGroups
+          .map(
+            (g) => `
+          <div class="card" style="border-left:4px solid #059669;">
+            <div class="card-head">
+              <div>
+                <div class="card-title" style="font-size:16px;">${esc(g.party_code)}</div>
+                <div class="card-sub">${g.lines.length} item(s) packed &bull; <b>${fmtNum(g.boxes)} boxes</b> ready</div>
+              </div>
+              <button class="btn btn-emerald" onclick="openCreateDispatchModal(${g.party_id})">&#128666; Dispatch Now</button>
+            </div>
+            <div style="display:flex;flex-direction:column;gap:5px;font-size:12px;">
+              ${g.lines
+                .map(
+                  (l) => `
+                <div class="inner-box" style="padding:6px 10px;display:flex;justify-content:space-between;">
+                  <span><b>${esc(l.item_name)}</b> (${esc(l.dept)}, P:${l.packing})</span>
+                  <b>${l.assigned_qty} box</b>
+                </div>`
+                )
+                .join("")}
+            </div>
+          </div>`
+          )
+          .join("")}
+      </div>`
+    : `<div class="card" style="text-align:center;padding:34px;color:#64748b;">
+         <h3>No Packed Orders Waiting</h3>
+         <p style="margin:6px 0 14px;">Go to <b>2. Customer Orders</b> to pack available stock for a customer, or click <b>+ Direct Dispatch</b>.</p>
+         <div style="display:flex;gap:8px;justify-content:center;">
+           <button class="btn btn-primary" onclick="navigate('orders')">Go to Customer Orders</button>
+           <button class="btn btn-emerald" onclick="openCreateDispatchModal(null)">+ Direct Dispatch</button>
+         </div>
+       </div>`;
 
-// -------------------- 4. PARTY CODES VAULT (RIGHT BELOW OPENING BALANCE) --------------------
-
-async function renderParties() {
-  const qs = state.filters.search ? `?search=${encodeURIComponent(state.filters.search)}` : "";
-  const data = await api(`/api/parties${qs}`);
-  state.cache.parties = data.parties;
-  const allIds = data.parties.map((p) => p.party_id);
-
-  document.getElementById("appContent").innerHTML = `
-    <div class="toolbar">
-      <div class="toolbar-group">
-        <input class="input" placeholder="Search party code or city..." value="${esc(state.filters.search)}" oninput="debouncedSearch(this.value, renderParties)" />
-        <button class="btn btn-primary btn-xs" onclick="openPartyModal(null)">+ Add Party Code</button>
-        <span class="badge ${data.privacy_mask_enabled ? "badge-indigo" : "badge-amber"}">
-          ${data.privacy_mask_enabled ? "&#128274; Privacy ON (Employees only see Code)" : "&#128275; Privacy OFF (Owner View)"}
-        </span>
-      </div>
-      <div class="toolbar-group">
-        <span class="badge badge-indigo" id="selectedCountLabel">0 selected</span>
-        <button class="btn btn-danger btn-xs" id="bulkDeleteBtn" disabled onclick="bulkDeletePartiesFromDash()">Delete Selected</button>
-        <button class="btn btn-excel" onclick="exportEntity('parties', 'xlsx')">Excel</button>
-        <button class="btn btn-pdf" onclick="exportEntity('parties', 'pdf')">PDF</button>
-      </div>
-    </div>
-
+  const historyHtml = `
     <div class="table-wrap">
       <div class="table-scroll">
         <table>
           <thead>
             <tr>
               <th class="chk-col"><input type="checkbox" onclick="toggleSelectAll(this, [${allIds.join(",")}])" /></th>
-              <th>Party Code (Alias)</th>
-              <th>Confidential Real Name</th>
-              <th>City</th>
-              <th class="num">Ordered</th>
-              <th class="num">Dispatched</th>
-              <th class="num">Pending</th>
+              <th>Dispatch Ref</th>
+              <th>Date</th>
+              <th>Party Code</th>
+              <th class="num">Boxes</th>
+              <th>Items Sent</th>
+              <th>Vehicle / Note</th>
               <th>Status</th>
               <th>Actions</th>
             </tr>
           </thead>
           <tbody>
-            ${data.parties
-              .map(
-                (p) => `
+            ${
+              data.dispatches.length
+                ? data.dispatches
+                    .map(
+                      (d) => `
               <tr>
-                <td class="chk-col"><input type="checkbox" class="row-chk" onchange="toggleRowSelect(${p.party_id}, this.checked)" /></td>
-                <td><b>${esc(p.party_code)}</b></td>
-                <td>${esc(p.actual_name_display)}</td>
-                <td>${esc(p.city || "-")}</td>
-                <td class="num">${fmtNum(p.total_ordered)}</td>
-                <td class="num" style="color:#059669">${fmtNum(p.total_dispatched)}</td>
-                <td class="num" style="color:#d97706">${fmtNum(p.total_pending)}</td>
-                <td>${statusBadge(p.status)}</td>
+                <td class="chk-col"><input type="checkbox" class="row-chk" onchange="toggleRowSelect(${d.id}, this.checked)" /></td>
+                <td><b>${esc(d.challan_no)}</b></td>
+                <td>${esc(d.dispatch_date)}</td>
+                <td><b>${esc(d.party_code)}</b></td>
+                <td class="num"><b>${fmtNum(d.total_boxes)}</b></td>
+                <td style="max-width:260px;font-size:12px;">${esc(d.items_summary)}</td>
+                <td>${esc(d.vehicle_no || d.remarks || "-")}</td>
+                <td>${statusBadge(d.status)}</td>
                 <td style="white-space:nowrap;">
-                  <button class="btn btn-soft btn-xs" onclick="openPartyModal(${p.party_id})">Edit</button>
-                  <button class="btn btn-danger btn-xs" onclick="deleteParty(${p.party_id})">Del</button>
+                  <button class="btn btn-soft btn-xs" onclick="openEditDispatchModal(${d.id})">Edit</button>
+                  <button class="btn btn-danger btn-xs" onclick="deleteDispatch(${d.id})">Del &amp; Restore</button>
                 </td>
               </tr>`
-              )
-              .join("")}
+                    )
+                    .join("")
+                : `<tr><td colspan="9" style="text-align:center;padding:24px;color:#64748b;">No dispatches recorded yet.</td></tr>`
+            }
           </tbody>
         </table>
       </div>
-    </div>
-  `;
-}
-
-async function openPartyModal(partyId) {
-  if (!state.cache.parties.length) {
-    const r = await api("/api/parties");
-    state.cache.parties = r.parties;
-  }
-  const p = partyId ? state.cache.parties.find((x) => x.party_id === partyId) : null;
-  const masked = state.settings.privacy_mask_enabled;
-
-  openModal(
-    p ? `Edit Party — ${p.party_code}` : "Add New Party Code",
-    `
-      <div class="form-grid">
-        <div class="field"><label>Party Code (Shown to Employees)</label><input class="input" id="ptyCode" value="${esc(p ? p.party_code : "")}" placeholder="e.g. KRSHN.KAT" /></div>
-        <div class="field"><label>Actual Party Name ${masked ? "(Locked)" : "(Owner Only)"}</label><input class="input" id="ptyReal" value="${esc(p && !masked ? p.actual_name : "")}" placeholder="${masked ? "Unlock Privacy to view/edit" : "Real customer name"}" /></div>
-        <div class="field"><label>Contact</label><input class="input" id="ptyContact" value="${esc(p ? p.contact : "")}" /></div>
-        <div class="field"><label>City</label><input class="input" id="ptyCity" value="${esc(p ? p.city : "")}" /></div>
-        <div class="field full"><label>Notes</label><input class="input" id="ptyNotes" value="${esc(p ? p.notes : "")}" /></div>
-      </div>
-    `,
-    `
-      <button class="btn btn-soft" onclick="closeModal()">Cancel</button>
-      <button class="btn btn-primary" onclick="submitParty(${partyId || "null"})">Save Party</button>
-    `
-  );
-}
-
-async function submitParty(partyId) {
-  const body = {
-    party_code: document.getElementById("ptyCode").value,
-    actual_name: document.getElementById("ptyReal").value,
-    contact: document.getElementById("ptyContact").value,
-    city: document.getElementById("ptyCity").value,
-    notes: document.getElementById("ptyNotes").value,
-  };
-  try {
-    if (partyId) {
-      await api(`/api/parties/${partyId}`, { method: "PUT", body: JSON.stringify(body) });
-      toast("Party updated.");
-    } else {
-      await api("/api/parties", { method: "POST", body: JSON.stringify(body) });
-      toast("Party created.");
-    }
-    state.cache.parties = [];
-    closeModal();
-    renderPage();
-  } catch (e) {
-    toast(e.message, true);
-  }
-}
-
-async function deleteParty(partyId) {
-  if (!confirm("Delete this party and its un-dispatched orders?")) return;
-  try {
-    await api(`/api/parties/${partyId}`, { method: "DELETE" });
-    state.cache.parties = [];
-    toast("Party deleted.");
-    renderPage();
-  } catch (e) {
-    toast(e.message, true);
-  }
-}
-
-// -------------------- 5. INVENTORY STATUS (SEPARATE WITH HEALTH & SHORTAGE VISUALS) --------------------
-
-async function renderInventory() {
-  const qs = new URLSearchParams();
-  if (state.filters.dept) qs.set("dept", state.filters.dept);
-  if (state.filters.stock_filter) qs.set("stock_filter", state.filters.stock_filter);
-  if (state.filters.search) qs.set("search", state.filters.search);
-
-  const [data, allData] = await Promise.all([api(`/api/inventory?${qs.toString()}`), api("/api/inventory")]);
-  state.cache.inventory = data.items;
-  const all = allData.items;
-
-  const totalOnHand = all.reduce((a, x) => a + x.stock_on_hand, 0);
-  const totalAssigned = all.reduce((a, x) => a + x.total_assigned, 0);
-  const totalAvail = all.reduce((a, x) => a + x.available_stock, 0);
-  const totalShort = all.reduce((a, x) => a + x.shortfall, 0);
-
-  const cntSuff = all.filter((x) => x.health_status === "Sufficient" || x.health_status === "Surplus / Free").length;
-  const cntShort = all.filter((x) => x.health_status === "Shortage").length;
-  const cntOut = all.filter((x) => x.health_status === "Out of Stock").length;
-  const cntZero = all.filter((x) => x.health_status === "Zero / No Demand").length;
-
-  const topShortages = all.filter((x) => x.shortfall > 0).sort((a, b) => b.shortfall - a.shortfall).slice(0, 7);
-  const allIds = data.items.map((x) => x.id);
+    </div>`;
 
   document.getElementById("appContent").innerHTML = `
-    <div class="kpi-strip">
-      <div class="kpi-box accent-blue">
-        <div class="kpi-head"><span class="kpi-title">Total SKUs</span><span class="kpi-badge-sm">Master</span></div>
-        <div class="kpi-val">${all.length}</div>
-        <div class="kpi-sub">${cntSuff} healthy &bull; ${cntOut} out of stock</div>
-      </div>
-      <div class="kpi-box">
-        <div class="kpi-head"><span class="kpi-title">On Hand Stock</span><span class="kpi-badge-sm">Physical</span></div>
-        <div class="kpi-val">${fmtNum(totalOnHand)}</div>
-        <div class="kpi-sub">Total boxes currently inside</div>
-      </div>
-      <div class="kpi-box">
-        <div class="kpi-head"><span class="kpi-title">Assigned (Locked)</span><span class="kpi-badge-sm">Reserved</span></div>
-        <div class="kpi-val" style="color:#2546c7;">${fmtNum(totalAssigned)}</div>
-        <div class="kpi-sub">Cannot be double-assigned</div>
-      </div>
-      <div class="kpi-box accent-green">
-        <div class="kpi-head"><span class="kpi-title">Available Free</span><span class="kpi-badge-sm">Open</span></div>
-        <div class="kpi-val">${fmtNum(totalAvail)}</div>
-        <div class="kpi-sub">Ready for new assignments</div>
-      </div>
-      <div class="kpi-box accent-rose">
-        <div class="kpi-head"><span class="kpi-title">Total Shortfall</span><span class="kpi-badge-sm">Gap</span></div>
-        <div class="kpi-val">${fmtNum(totalShort)}</div>
-        <div class="kpi-sub">${cntShort + cntOut} SKUs need stock</div>
-      </div>
-    </div>
-
-    <div class="grid-2">
-      <div class="card">
-        <div class="card-head">
-          <div>
-            <div class="card-title">Inventory Health Status (${all.length} SKUs)</div>
-            <div class="card-sub">Instant overview of sufficient, partial, and out-of-stock SKUs</div>
-          </div>
-        </div>
-        ${buildDonutSvg(
-          [
-            { label: "Sufficient / Surplus", value: cntSuff, color: "#059669" },
-            { label: "Partial Shortage", value: cntShort, color: "#f59e0b" },
-            { label: "Out of Stock", value: cntOut, color: "#dc2626" },
-            { label: "No Pending Demand", value: cntZero, color: "#94a3b8" },
-          ],
-          `${all.length}`,
-          "SKUs"
-        )}
-      </div>
-
-      <div class="card">
-        <div class="card-head">
-          <div>
-            <div class="card-title">Critical Stock Shortages</div>
-            <div class="card-sub">Items running short against pending order demand</div>
-          </div>
-          <button class="btn btn-emerald btn-xs" onclick="openDailyOpeningModal()">+ Add Stock</button>
-        </div>
-        <div style="display:flex;flex-direction:column;gap:8px;max-height:220px;overflow-y:auto;">
-          ${
-            topShortages.length
-              ? topShortages
-                  .map((s) => {
-                    const pct = s.pending_demand ? Math.round((s.available_stock / s.pending_demand) * 100) : 100;
-                    return `
-                  <div class="inner-box" style="padding:8px 10px;">
-                    <div style="display:flex;justify-content:space-between;font-size:12px;margin-bottom:4px;">
-                      <b>${esc(s.item_name)} <small style="color:#64748b;">(${esc(s.dept)}, P:${s.packing})</small></b>
-                      <span>Avail: <b>${s.available_stock}</b> / ${s.pending_demand} &bull; <b style="color:#dc2626">-${s.shortfall}</b></span>
-                    </div>
-                    <div class="prog-wrap" style="height:7px;">
-                      <div style="height:100%;width:${pct}%;background:${pct > 50 ? "#f59e0b" : "#dc2626"};border-radius:999px;"></div>
-                    </div>
-                  </div>`;
-                  })
-                  .join("")
-              : `<div class="inner-box" style="text-align:center;padding:24px;color:#059669;font-weight:700;">All SKUs have enough stock!</div>`
-          }
+    <div class="hero-bar">
+      <div class="hero-left">
+        <div class="hero-icon">&#128666;</div>
+        <div>
+          <div class="hero-label">Step 3 of Daily Flow &mdash; Dispatch</div>
+          <div style="font-size:15px;font-weight:700;">Send Packed Orders &amp; Track Dispatched History</div>
+          <div style="font-size:11.5px;color:#cbd5e1;">Click "Dispatch Now" on any ready customer to deduct stock and mark their order as Dispatched.</div>
         </div>
       </div>
-    </div>
-
-    <div class="toolbar">
-      <div class="toolbar-group">
-        <input class="input" placeholder="Search item, dept, pack..." value="${esc(state.filters.search)}" oninput="debouncedSearch(this.value, renderInventory)" />
-        ${renderComboHtml("invDeptCombo", "All Depts...")}
-        <select class="select" onchange="state.filters.stock_filter=this.value;renderInventory()">
-          <option value="">All Stock Health</option>
-          <option value="available" ${state.filters.stock_filter === "available" ? "selected" : ""}>Available &gt; 0</option>
-          <option value="shortage" ${state.filters.stock_filter === "shortage" ? "selected" : ""}>Shortage Only</option>
-          <option value="assigned" ${state.filters.stock_filter === "assigned" ? "selected" : ""}>Has Locked/Assigned</option>
-          <option value="out" ${state.filters.stock_filter === "out" ? "selected" : ""}>Zero Available</option>
-        </select>
-        <button class="btn btn-primary btn-xs" onclick="openSkuModal(null)">+ New SKU</button>
-      </div>
-      <div class="toolbar-group">
-        <span class="badge badge-indigo" id="selectedCountLabel">0 selected</span>
-        <button class="btn btn-danger btn-xs" id="bulkDeleteBtn" disabled onclick="bulkDeleteSkus()">Delete Selected</button>
-        <button class="btn btn-excel" onclick="exportEntity('inventory', 'xlsx')">Excel</button>
-        <button class="btn btn-pdf" onclick="exportEntity('inventory', 'pdf')">PDF</button>
+      <div class="hero-right">
+        <button class="btn btn-emerald" onclick="openCreateDispatchModal(null)">+ Direct Dispatch</button>
+        <button class="btn btn-excel" onclick="exportEntity('dispatches', 'xlsx')">Excel</button>
+        <button class="btn btn-pdf" onclick="exportEntity('dispatches', 'pdf')">PDF</button>
       </div>
     </div>
 
-    <div class="table-wrap">
-      <div class="table-scroll">
-        <table>
-          <thead>
-            <tr>
-              <th class="chk-col"><input type="checkbox" onclick="toggleSelectAll(this, [${allIds.join(",")}])" /></th>
-              <th>Item Name</th>
-              <th>Dept</th>
-              <th class="num">Pack</th>
-              <th class="num">On Hand</th>
-              <th class="num">Locked (Assigned)</th>
-              <th class="num">Available Free</th>
-              <th class="num">Pending Demand</th>
-              <th class="num">Shortfall</th>
-              <th>Health</th>
-              <th>Actions</th>
-            </tr>
-          </thead>
-          <tbody>
-            ${data.items
-              .map(
-                (s) => `
-              <tr>
-                <td class="chk-col"><input type="checkbox" class="row-chk" onchange="toggleRowSelect(${s.id}, this.checked)" /></td>
-                <td><b>${esc(s.item_name)}</b></td>
-                <td><span class="badge badge-indigo">${esc(s.dept)}</span></td>
-                <td class="num">${s.packing}</td>
-                <td class="num"><b>${fmtNum(s.stock_on_hand)}</b></td>
-                <td class="num" style="color:#2546c7;font-weight:700;">${fmtNum(s.total_assigned)}</td>
-                <td class="num" style="color:#059669;font-weight:800;">${fmtNum(s.available_stock)}</td>
-                <td class="num">${fmtNum(s.pending_demand)}</td>
-                <td class="num" style="color:${s.shortfall > 0 ? "#dc2626" : "#64748b"};font-weight:700;">${s.shortfall > 0 ? "-" + fmtNum(s.shortfall) : "0"}</td>
-                <td>${statusBadge(s.health_status)}</td>
-                <td style="white-space:nowrap;">
-                  <button class="btn btn-soft btn-xs" onclick="openSkuModal(${s.id})">Edit</button>
-                  <button class="btn btn-danger btn-xs" onclick="deleteSku(${s.id})">Del</button>
-                </td>
-              </tr>`
-              )
-              .join("")}
-          </tbody>
-        </table>
-      </div>
-    </div>
-  `;
-
-  initCombo(
-    "invDeptCombo",
-    [{ value: "", label: "All Depts" }].concat(state.departments.map((d) => ({ value: d, label: d }))),
-    state.filters.dept,
-    (v) => {
-      state.filters.dept = v;
-      renderInventory();
-    }
-  );
-}
-
-function openSkuModal(skuId) {
-  const s = skuId ? state.cache.inventory.find((x) => x.id === skuId) : null;
-  openModal(
-    s ? `Edit SKU — ${s.item_name}` : "Add New SKU",
-    `
-      <div class="form-grid">
-        <div class="field full"><label>Item Name</label><input class="input" id="skuName" value="${esc(s ? s.item_name : "")}" /></div>
-        <div class="field"><label>Department (Searchable)</label>${renderComboHtml("skuDeptCombo", "Select Department...")}</div>
-        <div class="field"><label>Packing</label><input type="number" class="input" id="skuPack" min="1" value="${s ? s.packing : 50}" /></div>
-        <div class="field"><label>Stock On Hand</label><input type="number" class="input" id="skuStock" min="0" value="${s ? s.stock_on_hand : 0}" /></div>
-        <div class="field"><label>Min Alert Qty</label><input type="number" class="input" id="skuMin" min="0" value="${s ? s.min_alert_qty : 0}" /></div>
-      </div>
-    `,
-    `
-      <button class="btn btn-soft" onclick="closeModal()">Cancel</button>
-      <button class="btn btn-primary" onclick="submitSku(${skuId || "null"})">Save SKU</button>
-    `
-  );
-  initCombo(
-    "skuDeptCombo",
-    state.departments.map((d) => ({ value: d, label: d })),
-    s ? s.dept : state.departments[0] || "AMPACK"
-  );
-}
-
-async function submitSku(skuId) {
-  const body = {
-    item_name: document.getElementById("skuName").value,
-    dept: document.getElementById("skuDeptCombo").value || document.getElementById("inp_skuDeptCombo").value,
-    packing: Number(document.getElementById("skuPack").value || 1),
-    stock_on_hand: Number(document.getElementById("skuStock").value || 0),
-    min_alert_qty: Number(document.getElementById("skuMin").value || 0),
-  };
-  try {
-    if (skuId) {
-      await api(`/api/inventory/sku/${skuId}`, { method: "PUT", body: JSON.stringify(body) });
-      toast("SKU updated.");
-    } else {
-      await api("/api/inventory/sku", { method: "POST", body: JSON.stringify(body) });
-      toast("SKU created.");
-    }
-    closeModal();
-    renderPage();
-  } catch (e) {
-    toast(e.message, true);
-  }
-}
-
-async function deleteSku(skuId) {
-  if (!confirm("Delete this SKU?")) return;
-  try {
-    await api(`/api/inventory/sku/${skuId}`, { method: "DELETE" });
-    toast("SKU deleted.");
-    renderPage();
-  } catch (e) {
-    toast(e.message, true);
-  }
-}
-
-async function bulkDeleteSkus() {
-  if (!confirm(`Delete ${state.selectedIds.size} selected SKU(s)?`)) return;
-  try {
-    await api("/api/inventory/bulk-delete", { method: "POST", body: JSON.stringify({ ids: Array.from(state.selectedIds) }) });
-    toast("Selected SKUs deleted.");
-    clearSelection();
-    renderPage();
-  } catch (e) {
-    toast(e.message, true);
-  }
-}
-
-// -------------------- 6. DISPATCH (CLEAN, NO DELIVERY CHALLAN CLUTTER) --------------------
-
-async function renderDispatch() {
-  const qs = new URLSearchParams();
-  if (state.filters.status) qs.set("status", state.filters.status);
-  if (state.filters.search) qs.set("search", state.filters.search);
-  const data = await api(`/api/dispatches?${qs.toString()}`);
-  state.cache.dispatches = data.dispatches;
-  state.cache.readyQueue = data.ready_queue;
-
-  const isQueue = state.dispatchSubTab === "queue";
-  const allIds = isQueue ? data.ready_queue.map((o) => o.id) : data.dispatches.map((d) => d.id);
-
-  const readyPartiesMap = new Map();
-  data.ready_queue.forEach((o) => {
-    if (!readyPartiesMap.has(o.party_id)) readyPartiesMap.set(o.party_id, { code: o.party_code, boxes: 0 });
-    readyPartiesMap.get(o.party_id).boxes += o.assigned_qty;
-  });
-
-  const tableHtml = isQueue
-    ? `
-    <table>
-      <thead>
-        <tr>
-          <th class="chk-col"><input type="checkbox" onclick="toggleSelectAll(this, [${allIds.join(",")}])" /></th>
-          <th>Party Code</th>
-          <th>Item Name</th>
-          <th>Dept</th>
-          <th class="num">Pack</th>
-          <th class="num">Ordered</th>
-          <th class="num">Assigned (Ready)</th>
-          <th class="num">Dispatched</th>
-          <th>Actions</th>
-        </tr>
-      </thead>
-      <tbody>
-        ${
-          data.ready_queue.length
-            ? data.ready_queue
-                .map(
-                  (o) => `
-          <tr>
-            <td class="chk-col"><input type="checkbox" class="row-chk" onchange="toggleRowSelect(${o.id}, this.checked)" /></td>
-            <td><b>${esc(o.party_code)}</b></td>
-            <td><b>${esc(o.item_name)}</b></td>
-            <td><span class="badge badge-indigo">${esc(o.dept)}</span></td>
-            <td class="num">${o.packing}</td>
-            <td class="num">${fmtNum(o.ordered_qty)}</td>
-            <td class="num" style="color:#059669;font-weight:800;">${fmtNum(o.assigned_qty)}</td>
-            <td class="num">${fmtNum(o.dispatched_qty)}</td>
-            <td style="white-space:nowrap;">
-              <button class="btn btn-emerald btn-xs" onclick="openCreateDispatchModal(${o.party_id})">Dispatch</button>
-              <button class="btn btn-soft btn-xs" onclick="openEditOrderModal(${o.id})">Edit</button>
-              <button class="btn btn-danger btn-xs" onclick="unassignOrder(${o.id}, ${o.assigned_qty})">Release</button>
-            </td>
-          </tr>`
-                )
-                .join("")
-            : `<tr><td colspan="9" style="text-align:center;padding:24px;color:#64748b;">No assigned items waiting. Click "+ New Dispatch" to dispatch directly from available stock.</td></tr>`
-        }
-      </tbody>
-    </table>`
-    : `
-    <table>
-      <thead>
-        <tr>
-          <th class="chk-col"><input type="checkbox" onclick="toggleSelectAll(this, [${allIds.join(",")}])" /></th>
-          <th>Dispatch Ref</th>
-          <th>Date</th>
-          <th>Party Code</th>
-          <th class="num">Total Boxes</th>
-          <th>Items Dispatched</th>
-          <th>Vehicle / Note</th>
-          <th>Status</th>
-          <th>Actions</th>
-        </tr>
-      </thead>
-      <tbody>
-        ${
-          data.dispatches.length
-            ? data.dispatches
-                .map(
-                  (d) => `
-          <tr>
-            <td class="chk-col"><input type="checkbox" class="row-chk" onchange="toggleRowSelect(${d.id}, this.checked)" /></td>
-            <td><b>${esc(d.challan_no)}</b></td>
-            <td>${esc(d.dispatch_date)}</td>
-            <td><b>${esc(d.party_code)}</b></td>
-            <td class="num"><b>${fmtNum(d.total_boxes)}</b></td>
-            <td style="max-width:260px;font-size:12px;">${esc(d.items_summary)}</td>
-            <td style="font-size:12px;">${esc(d.vehicle_no || d.remarks || "-")}</td>
-            <td>${statusBadge(d.status)}</td>
-            <td style="white-space:nowrap;">
-              <button class="btn btn-soft btn-xs" onclick="openEditDispatchModal(${d.id})">Edit</button>
-              <button class="btn btn-danger btn-xs" onclick="deleteDispatch(${d.id})">Del</button>
-            </td>
-          </tr>`
-                )
-                .join("")
-            : `<tr><td colspan="9" style="text-align:center;padding:24px;color:#64748b;">No dispatches recorded yet.</td></tr>`
-        }
-      </tbody>
-    </table>`;
-
-  const quickReadyChips = Array.from(readyPartiesMap.entries())
-    .map(
-      ([pid, info]) =>
-        `<button class="btn btn-emerald btn-xs" onclick="openCreateDispatchModal(${pid})">&#128666; Dispatch ${esc(info.code)} (${fmtNum(info.boxes)} box)</button>`
-    )
-    .join(" ");
-
-  document.getElementById("appContent").innerHTML = `
-    ${
-      quickReadyChips
-        ? `<div class="card" style="padding:11px 15px;">
-            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
-              <strong style="font-size:12.5px;">Ready to Dispatch Parties:</strong> ${quickReadyChips}
-            </div>
-          </div>`
-        : ""
-    }
+    ${smartQuickHtml}
 
     <div class="toolbar">
       <div class="toolbar-group">
         <div class="subtabs">
-          <button class="subtab ${isQueue ? "active" : ""}" onclick="state.dispatchSubTab='queue';clearSelection();renderDispatch()">Ready Queue (${data.ready_queue.length})</button>
-          <button class="subtab ${!isQueue ? "active" : ""}" onclick="state.dispatchSubTab='history';clearSelection();renderDispatch()">Dispatch History (${data.dispatches.length})</button>
+          <button class="subtab ${isReady ? "active" : ""}" onclick="state.dispatchSubTab='ready';clearSelection();renderDispatch()">Ready to Send (${readyGroups.length} parties)</button>
+          <button class="subtab ${!isReady ? "active" : ""}" onclick="state.dispatchSubTab='history';clearSelection();renderDispatch()">Dispatched History (${data.dispatches.length})</button>
         </div>
-        ${
-          !isQueue
-            ? `
-          <input class="input" placeholder="Search party, ref, vehicle..." value="${esc(state.filters.search)}" oninput="debouncedSearch(this.value, renderDispatch)" />
-          <select class="select" onchange="state.filters.status=this.value;renderDispatch()">
-            <option value="">All Status</option>
-            ${["Dispatched", "Delivered"].map((s) => `<option value="${s}" ${state.filters.status === s ? "selected" : ""}>${s}</option>`).join("")}
-          </select>`
-            : ""
-        }
-        <button class="btn btn-primary btn-xs" onclick="openCreateDispatchModal(null)">+ New Dispatch</button>
+        ${!isReady ? `<input class="input" placeholder="Search party, ref, vehicle..." value="${esc(state.filters.search)}" oninput="debouncedSearch(this.value, renderDispatch)" />` : ""}
       </div>
       <div class="toolbar-group">
-        <span class="badge badge-indigo" id="selectedCountLabel">0 selected</span>
-        <button class="btn btn-danger btn-xs" id="bulkDeleteBtn" disabled onclick="${isQueue ? "bulkDeleteOrders()" : "bulkDeleteDispatches()"}">Delete Selected</button>
-        <button class="btn btn-excel" onclick="exportEntity('${isQueue ? "orders" : "dispatches"}', 'xlsx')">Excel</button>
-        <button class="btn btn-pdf" onclick="exportEntity('${isQueue ? "orders" : "dispatches"}', 'pdf')">PDF</button>
+        ${
+          !isReady
+            ? `<span class="badge badge-indigo" id="selectedCountLabel">0 selected</span>
+               <button class="btn btn-danger btn-xs" id="bulkDeleteBtn" disabled onclick="bulkDeleteDispatches()">Delete Selected</button>`
+            : ""
+        }
+        <button class="btn btn-excel" onclick="exportEntity('${isReady ? "orders" : "dispatches"}', 'xlsx')">Excel</button>
+        <button class="btn btn-pdf" onclick="exportEntity('${isReady ? "orders" : "dispatches"}', 'pdf')">PDF</button>
       </div>
     </div>
 
-    <div class="table-wrap"><div class="table-scroll">${tableHtml}</div></div>
+    ${isReady ? readyCardsHtml : historyHtml}
   `;
 }
 
-async function openCreateDispatchModal(preselectPartyId) {
-  const [pRes, oRes] = await Promise.all([api("/api/parties"), api("/api/orders")]);
-  const parties = pRes.parties.filter((p) => p.total_ordered > p.total_dispatched);
-  const allOrders = oRes.orders;
-  const chosenParty = preselectPartyId || (parties[0] ? parties[0].party_id : "");
-
-  openModal(
-    "Create Dispatch Entry (Stock Locked)",
-    `
-      <div class="form-grid">
-        <div class="field">
-          <label>Party Code (Searchable)</label>
-          ${renderComboHtml("dspPartyCombo", "Type Party Code...")}
-        </div>
-        <div class="field">
-          <label>Dispatch Date</label>
-          <input type="date" class="input" id="dspDate" value="${state.today}" />
-        </div>
-        <div class="field">
-          <label>Vehicle / Dispatch Info</label>
-          <input class="input" id="dspVehicle" placeholder="Optional vehicle or courier note" />
-        </div>
-        <div class="field">
-          <label>Status &amp; Remarks</label>
-          <div style="display:flex;gap:6px;">
-            <select class="select" id="dspStatus">
-              <option value="Dispatched">Dispatched</option>
-              <option value="Delivered">Delivered</option>
-            </select>
-            <input class="input" id="dspRemarks" placeholder="Remarks" style="flex:1" />
-          </div>
-        </div>
-      </div>
-      <div class="table-scroll" style="max-height:38vh;border:1px solid var(--border);border-radius:10px;">
-        <table>
-          <thead>
-            <tr><th>Item (Dept / Pack)</th><th class="num">Rem Order</th><th class="num">Assigned</th><th class="num">Avail Free</th><th style="width:110px;">Dispatch Qty</th></tr>
-          </thead>
-          <tbody id="dspLinesTbody"></tbody>
-        </table>
-      </div>
-    `,
-    `
-      <button class="btn btn-soft" onclick="closeModal()">Cancel</button>
-      <button class="btn btn-emerald" onclick="submitCreateDispatch()">Confirm Dispatch</button>
-    `,
-    true
-  );
-
-  window._modalOrdersCache = allOrders;
-  initCombo(
-    "dspPartyCombo",
-    parties.map((p) => ({ value: String(p.party_id), label: `${p.party_code} (Asgn: ${p.total_assigned}, Pend: ${p.total_pending})` })),
-    chosenParty ? String(chosenParty) : "",
-    (val) => renderDispatchPartyLines(val)
-  );
-  if (chosenParty) renderDispatchPartyLines(chosenParty);
-}
-
-function renderDispatchPartyLines(partyId) {
-  const lines = (window._modalOrdersCache || []).filter(
-    (o) => String(o.party_id) === String(partyId) && o.ordered_qty - o.dispatched_qty > 0
-  );
-  const tbody = document.getElementById("dspLinesTbody");
-  if (!tbody) return;
-  tbody.innerHTML = lines.length
-    ? lines
-        .map((o) => {
-          const rem = o.ordered_qty - o.dispatched_qty;
-          const defaultQty = o.assigned_qty > 0 ? o.assigned_qty : 0;
-          return `
-        <tr>
-          <td><b>${esc(o.item_name)}</b> <small>(${esc(o.dept)}, P:${o.packing})</small></td>
-          <td class="num">${rem}</td>
-          <td class="num" style="color:#2546c7;font-weight:700;">${o.assigned_qty}</td>
-          <td class="num" style="color:#059669;font-weight:700;">${o.available_stock}</td>
-          <td><input type="number" class="input dsp-line-qty" data-order="${o.id}" min="0" max="${rem}" value="${defaultQty}" style="width:95px;" /></td>
-        </tr>`;
-        })
-        .join("")
-    : `<tr><td colspan="5" style="text-align:center;color:#64748b;">No remaining order items for this party.</td></tr>`;
-}
-
-async function submitCreateDispatch() {
-  const items = [];
-  document.querySelectorAll(".dsp-line-qty").forEach((inp) => {
-    const q = Number(inp.value || 0);
-    if (q > 0) items.push({ order_id: Number(inp.dataset.order), qty: q });
-  });
-  if (!items.length) {
-    toast("Enter dispatch quantity for at least one item.", true);
-    return;
-  }
+async function smartFinishDispatch(partyId) {
+  if (!confirm("Pack all remaining items and dispatch this customer now?")) return;
   try {
-    const res = await api("/api/dispatches", {
+    const res = await api("/api/smart-decider/apply", {
       method: "POST",
-      body: JSON.stringify({
-        party_id: Number(document.getElementById("dspPartyCombo").value),
-        dispatch_date: document.getElementById("dspDate").value,
-        vehicle_no: document.getElementById("dspVehicle").value,
-        status: document.getElementById("dspStatus").value,
-        remarks: document.getElementById("dspRemarks").value,
-        items,
-      }),
+      body: JSON.stringify({ party_id: partyId, auto_dispatch: true }),
     });
-    toast(`Dispatched! Reference ${res.challan_no} saved.`);
-    closeModal();
+    toast(`${res.party_code} dispatched (${res.challan_no})!`);
     state.dispatchSubTab = "history";
     renderPage();
   } catch (e) {
@@ -2157,433 +1453,7 @@ async function submitCreateDispatch() {
   }
 }
 
-function openEditDispatchModal(id) {
-  const d = state.cache.dispatches.find((x) => x.id === id);
-  if (!d) return;
-  openModal(
-    `Edit Dispatch — ${d.challan_no}`,
-    `
-      <div class="form-grid">
-        <div class="field"><label>Date</label><input type="date" class="input" id="edDspDate" value="${esc(d.dispatch_date)}" /></div>
-        <div class="field"><label>Status</label>
-          <select class="select" id="edDspStatus">
-            ${["Dispatched", "Delivered"].map((s) => `<option value="${s}" ${d.status === s ? "selected" : ""}>${s}</option>`).join("")}
-          </select>
-        </div>
-        <div class="field"><label>Vehicle / Info</label><input class="input" id="edDspVeh" value="${esc(d.vehicle_no)}" /></div>
-        <div class="field"><label>Remarks</label><input class="input" id="edDspRem" value="${esc(d.remarks)}" /></div>
-      </div>
-    `,
-    `
-      <button class="btn btn-soft" onclick="closeModal()">Cancel</button>
-      <button class="btn btn-primary" onclick="submitEditDispatch(${d.id})">Save Changes</button>
-    `
-  );
-}
-
-async function submitEditDispatch(id) {
-  try {
-    await api(`/api/dispatches/${id}`, {
-      method: "PUT",
-      body: JSON.stringify({
-        dispatch_date: document.getElementById("edDspDate").value,
-        status: document.getElementById("edDspStatus").value,
-        vehicle_no: document.getElementById("edDspVeh").value,
-        remarks: document.getElementById("edDspRem").value,
-      }),
-    });
-    toast("Dispatch updated.");
-    closeModal();
-    renderPage();
-  } catch (e) {
-    toast(e.message, true);
-  }
-}
-
-async function deleteDispatch(id) {
-  if (!confirm("Delete this dispatch record and restore boxes back to inventory?")) return;
-  try {
-    await api(`/api/dispatches/${id}?restore_stock=true`, { method: "DELETE" });
-    toast("Dispatch deleted & stock restored.");
-    renderPage();
-  } catch (e) {
-    toast(e.message, true);
-  }
-}
-
-async function bulkDeleteDispatches() {
-  if (!confirm(`Delete ${state.selectedIds.size} selected dispatch record(s) and restore stock?`)) return;
-  try {
-    await api("/api/dispatches/bulk-delete?restore_stock=true", {
-      method: "POST",
-      body: JSON.stringify({ ids: Array.from(state.selectedIds) }),
-    });
-    toast("Selected dispatches deleted & stock restored.");
-    clearSelection();
-    renderPage();
-  } catch (e) {
-    toast(e.message, true);
-  }
-}
-
-// -------------------- 7. SMART ORDER DECIDER (AFTER DISPATCH, OPTIONAL) --------------------
-
-async function renderSmartDecider() {
-  const data = await api(`/api/smart-decider?strategy=${encodeURIComponent(state.filters.strategy)}`);
-  state.cache.smart = data;
-
-  if (!state.settings.smart_decider_enabled) {
-    document.getElementById("appContent").innerHTML = `
-      <div class="card" style="text-align:center;padding:38px 22px;">
-        <h2>&#9889; Smart Order Decider is Currently OFF</h2>
-        <p class="card-sub" style="margin:10px auto 16px;max-width:520px;">
-          This advisor is completely optional — you can manage Orders &amp; Dispatch manually anytime, or turn it ON to see which parties can be completed and dispatched fastest based on live stock.
-        </p>
-        <div><button class="btn btn-primary" onclick="toggleSetting('smart_decider_enabled', true)">Enable Smart Order Decider</button></div>
-      </div>
-    `;
-    return;
-  }
-
-  const allIds = data.all_rows.map((r) => r.party_id);
-  const unlockCards = (data.recommended_today.length ? data.recommended_today : data.quick_unlock || []).slice(0, 4);
-  const showUnlockTitle = data.recommended_today.length
-    ? "Finish &amp; Dispatch 100% Today"
-    : "Smart Quick-Finish Suggestions (Minor Stock Top-Up Needed)";
-
-  document.getElementById("appContent").innerHTML = `
-    <div class="kpi-strip">
-      <div class="kpi-box accent-green">
-        <div class="kpi-head"><span class="kpi-title">Finish &amp; Dispatch Today</span><span class="kpi-badge-sm">100% Ready</span></div>
-        <div class="kpi-val">${data.summary.finish_today_count} Parties</div>
-        <div class="kpi-sub">${fmtNum(data.summary.finish_today_boxes)} pending boxes covered</div>
-      </div>
-      <div class="kpi-box accent-blue">
-        <div class="kpi-head"><span class="kpi-title">Coverable Boxes Now</span><span class="kpi-badge-sm">Inventory Match</span></div>
-        <div class="kpi-val">${fmtNum(data.summary.total_coverable_boxes || 0)}</div>
-        <div class="kpi-sub">${data.summary.already_assigned_ready_count} party already assigned</div>
-      </div>
-      <div class="kpi-box accent-amber">
-        <div class="kpi-head"><span class="kpi-title">Almost Ready (&ge;60%)</span><span class="kpi-badge-sm">Near</span></div>
-        <div class="kpi-val" style="color:#d97706;">${data.summary.near_ready_count} Parties</div>
-        <div class="kpi-sub">Minor stock addition needed</div>
-      </div>
-      <div class="kpi-box">
-        <div class="kpi-head"><span class="kpi-title">Conflict Alternatives</span><span class="kpi-badge-sm">Shared</span></div>
-        <div class="kpi-val">${data.summary.conflict_alternative_count}</div>
-        <div class="kpi-sub">Share stock with higher pick</div>
-      </div>
-      <div class="kpi-box">
-        <div class="kpi-head"><span class="kpi-title">Free Pool Available</span><span class="kpi-badge-sm">Stock</span></div>
-        <div class="kpi-val" style="color:#0284c7;">${fmtNum(data.summary.total_available_boxes)}</div>
-        <div class="kpi-sub">Unreserved boxes in warehouse</div>
-      </div>
-    </div>
-
-    ${
-      unlockCards.length
-        ? `
-      <div class="card">
-        <div class="card-head">
-          <div>
-            <div class="card-title">&#9889; ${showUnlockTitle}</div>
-            <div class="card-sub">Fastest-to-complete customers based on live inventory and opening balance</div>
-          </div>
-        </div>
-        <div class="grid-2">
-          ${unlockCards
-            .map((c) => {
-              const firstMiss = c.missing_items && c.missing_items[0];
-              return `
-            <div class="inner-box" style="display:flex;justify-content:space-between;align-items:center;gap:10px;border-left:4px solid ${c.shortfall_qty === 0 ? "#059669" : "#f59e0b"};">
-              <div>
-                <div style="font-size:13.5px;font-weight:800;color:#152238;">${esc(c.party_code)} &mdash; <span style="color:${c.shortfall_qty === 0 ? "#059669" : "#d97706"}">${c.readiness_pct}% Ready</span></div>
-                <div style="font-size:12px;color:#475569;margin-top:3px;">
-                  Available Now: <b>${fmtNum(c.coverable_now)} / ${fmtNum(c.total_pending)}</b> pending boxes
-                  ${firstMiss ? `<br>Missing: <b style="color:#dc2626;">+${firstMiss.short}</b> of ${esc(firstMiss.item_name)} (P:${firstMiss.packing})` : ""}
-                </div>
-              </div>
-              <div style="display:flex;flex-direction:column;gap:5px;flex-shrink:0;">
-                ${c.coverable_now > 0 ? `<button class="btn btn-primary btn-xs" onclick="applySmartParty(${c.party_id}, false)">Assign ${fmtNum(c.coverable_now)}</button>` : ""}
-                ${c.shortfall_qty === 0 ? `<button class="btn btn-emerald btn-xs" onclick="applySmartParty(${c.party_id}, true)">Finish &amp; Dispatch</button>` : firstMiss ? `<button class="btn btn-amber btn-xs" onclick="openTopUpSkuModal(${firstMiss.sku_id}, '${esc(firstMiss.item_name)}', ${firstMiss.short})">+ Add ${firstMiss.short} Stock</button>` : ""}
-              </div>
-            </div>`;
-            })
-            .join("")}
-        </div>
-      </div>`
-        : ""
-    }
-
-    <div class="toolbar">
-      <div class="toolbar-group">
-        <strong>Strategy:</strong>
-        <select class="select" onchange="state.filters.strategy=this.value;toggleSetting('smart_decider_strategy', this.value)">
-          <option value="max_parties" ${state.filters.strategy === "max_parties" ? "selected" : ""}>Finish Maximum Parties Today</option>
-          <option value="max_boxes" ${state.filters.strategy === "max_boxes" ? "selected" : ""}>Dispatch Maximum Boxes Today</option>
-          <option value="fastest_lines" ${state.filters.strategy === "fastest_lines" ? "selected" : ""}>Fewest Pending Items First</option>
-        </select>
-        <button class="btn btn-soft btn-xs" onclick="toggleSetting('smart_decider_enabled', false)">Turn Off</button>
-      </div>
-      <div class="toolbar-group">
-        <span class="badge badge-indigo" id="selectedCountLabel">0 selected</span>
-        <button class="btn btn-danger btn-xs" id="bulkDeleteBtn" disabled onclick="bulkDeletePartiesFromDash()">Delete Selected</button>
-        <button class="btn btn-excel" onclick="exportEntity('smart_decider', 'xlsx')">Excel</button>
-        <button class="btn btn-pdf" onclick="exportEntity('smart_decider', 'pdf')">PDF</button>
-      </div>
-    </div>
-
-    <div class="table-wrap">
-      <div class="table-scroll">
-        <table>
-          <thead>
-            <tr>
-              <th class="chk-col"><input type="checkbox" onclick="toggleSelectAll(this, [${allIds.join(",")}])" /></th>
-              <th>Party Code</th>
-              <th>Decision</th>
-              <th class="num">Ordered</th>
-              <th class="num">Dispatched</th>
-              <th class="num">Assigned</th>
-              <th class="num">Pending</th>
-              <th class="num">Coverable</th>
-              <th class="num">Shortfall</th>
-              <th>Readiness</th>
-              <th>Details / Missing</th>
-              <th>Actions</th>
-            </tr>
-          </thead>
-          <tbody>
-            ${data.all_rows
-              .map((r) => {
-                const missingTxt = r.missing_items && r.missing_items.length
-                  ? r.missing_items.slice(0, 2).map((m) => `${m.item_name} (-${m.short})`).join(", ")
-                  : r.reason || "100% ready";
-                const rowCls =
-                  r.shortfall_qty === 0 && (r.total_pending > 0 || r.total_assigned > 0)
-                    ? "row-stock-full"
-                    : r.coverable_now > 0
-                    ? "row-stock-partial"
-                    : "";
-                return `
-                <tr class="${rowCls}">
-                  <td class="chk-col"><input type="checkbox" class="row-chk" onchange="toggleRowSelect(${r.party_id}, this.checked)" /></td>
-                  <td><b>${esc(r.party_code)}</b></td>
-                  <td>${statusBadge(r.status_tag)}</td>
-                  <td class="num">${fmtNum(r.total_ordered)}</td>
-                  <td class="num" style="color:#059669">${fmtNum(r.total_dispatched)}</td>
-                  <td class="num" style="color:#2546c7">${fmtNum(r.total_assigned)}</td>
-                  <td class="num"><b>${fmtNum(r.total_pending)}</b></td>
-                  <td class="num" style="color:#059669;font-weight:700;">${fmtNum(r.coverable_now)}</td>
-                  <td class="num" style="color:${r.shortfall_qty > 0 ? "#dc2626" : "#64748b"};font-weight:700;">${fmtNum(r.shortfall_qty)}</td>
-                  <td><div class="prog-wrap"><div class="prog-fill" style="width:${r.readiness_pct}%"></div></div> <small>${r.readiness_pct}%</small></td>
-                  <td style="max-width:240px;font-size:11.5px;color:#475569;">${esc(missingTxt)}</td>
-                  <td style="white-space:nowrap;">
-                    ${r.coverable_now > 0 ? `<button class="btn btn-primary btn-xs" onclick="applySmartParty(${r.party_id}, false)">Assign</button>` : ""}
-                    ${r.status_tag === "Finish & Dispatch Today" ? `<button class="btn btn-emerald btn-xs" onclick="applySmartParty(${r.party_id}, true)">Finish &amp; Dispatch</button>` : ""}
-                    ${r.status_tag === "Assigned & Ready for Dispatch" ? `<button class="btn btn-emerald btn-xs" onclick="openCreateDispatchModal(${r.party_id})">Dispatch</button>` : ""}
-                    <button class="btn btn-soft btn-xs" onclick="jumpToPartyOrders(${r.party_id})">Edit</button>
-                    <button class="btn btn-danger btn-xs" onclick="deleteParty(${r.party_id})">Del</button>
-                  </td>
-                </tr>`;
-              })
-              .join("")}
-          </tbody>
-        </table>
-      </div>
-    </div>
-  `;
-}
-
-async function applySmartParty(partyId, autoDispatch) {
-  if (!confirm(autoDispatch ? "Assign & Dispatch this party now?" : "Reserve/Assign coverable items for this party?")) return;
-  try {
-    const res = await api("/api/smart-decider/apply", {
-      method: "POST",
-      body: JSON.stringify({ party_id: partyId, strategy: state.filters.strategy, auto_dispatch: autoDispatch }),
-    });
-    toast(res.challan_no ? `${res.party_code} dispatched (${res.challan_no})!` : `Assigned ${res.newly_assigned_boxes} boxes.`);
-    renderPage();
-  } catch (e) {
-    toast(e.message, true);
-  }
-}
-
-function openTopUpSkuModal(skuId, itemName, suggestedQty) {
-  openModal(
-    `Quick Stock Top-Up — ${itemName}`,
-    `
-      <div class="form-grid">
-        <div class="field">
-          <label>Boxes to Add (+)</label>
-          <input type="number" class="input" id="topUpQty" min="1" value="${suggestedQty}" />
-        </div>
-        <div class="field">
-          <label>Date</label>
-          <input type="date" class="input" id="topUpDate" value="${state.today}" />
-        </div>
-      </div>
-    `,
-    `
-      <button class="btn btn-soft" onclick="closeModal()">Cancel</button>
-      <button class="btn btn-emerald" onclick="submitTopUpSku(${skuId})">Add Stock Now</button>
-    `
-  );
-}
-
-async function submitTopUpSku(skuId) {
-  try {
-    await api("/api/inventory/opening-balance", {
-      method: "POST",
-      body: JSON.stringify({
-        log_date: document.getElementById("topUpDate").value,
-        entries: [{ sku_id: skuId, mode: "add", qty: Number(document.getElementById("topUpQty").value || 0), note: "Smart Decider Quick Top-Up" }],
-      }),
-    });
-    toast("Stock added! Smart Decider refreshed.");
-    closeModal();
-    renderPage();
-  } catch (e) {
-    toast(e.message, true);
-  }
-}
-
-// -------------------- 8. DEPT MASTER --------------------
-
-async function renderDeptMaster() {
-  const qs = state.filters.search ? `?search=${encodeURIComponent(state.filters.search)}` : "";
-  const data = await api(`/api/departments${qs}`);
-  state.cache.depts = data.departments;
-  state.departments = data.departments.map((d) => d.dept_code);
-  const allIds = data.departments.map((d) => d.id);
-
-  document.getElementById("appContent").innerHTML = `
-    <div class="toolbar">
-      <div class="toolbar-group">
-        <input class="input" placeholder="Search department code, name, head..." value="${esc(state.filters.search)}" oninput="debouncedSearch(this.value, renderDeptMaster)" />
-        <button class="btn btn-primary btn-xs" onclick="openDeptModal(null)">+ Add Department</button>
-      </div>
-      <div class="toolbar-group">
-        <span class="badge badge-indigo" id="selectedCountLabel">0 selected</span>
-        <button class="btn btn-danger btn-xs" id="bulkDeleteBtn" disabled onclick="bulkDeleteDepts()">Delete Selected</button>
-        <button class="btn btn-excel" onclick="exportEntity('departments', 'xlsx')">Excel</button>
-        <button class="btn btn-pdf" onclick="exportEntity('departments', 'pdf')">PDF</button>
-      </div>
-    </div>
-
-    <div class="table-wrap">
-      <div class="table-scroll">
-        <table>
-          <thead>
-            <tr>
-              <th class="chk-col"><input type="checkbox" onclick="toggleSelectAll(this, [${allIds.join(",")}])" /></th>
-              <th>Dept Code</th>
-              <th>Department Name</th>
-              <th>Description</th>
-              <th>Dept Head</th>
-              <th class="num">SKUs</th>
-              <th class="num">On Hand</th>
-              <th class="num">Available</th>
-              <th class="num">Ordered</th>
-              <th class="num">Dispatched</th>
-              <th class="num">Pending</th>
-              <th>Actions</th>
-            </tr>
-          </thead>
-          <tbody>
-            ${data.departments
-              .map(
-                (d) => `
-              <tr>
-                <td class="chk-col"><input type="checkbox" class="row-chk" onchange="toggleRowSelect(${d.id}, this.checked)" /></td>
-                <td><span class="badge badge-indigo">${esc(d.dept_code)}</span></td>
-                <td><b>${esc(d.dept_name)}</b></td>
-                <td>${esc(d.description || "-")}</td>
-                <td>${esc(d.head_name || "-")}</td>
-                <td class="num">${d.sku_count}</td>
-                <td class="num">${fmtNum(d.total_on_hand)}</td>
-                <td class="num" style="color:#059669;font-weight:700;">${fmtNum(d.available_stock)}</td>
-                <td class="num"><b>${fmtNum(d.total_ordered)}</b></td>
-                <td class="num" style="color:#059669">${fmtNum(d.total_dispatched)}</td>
-                <td class="num" style="color:#d97706">${fmtNum(d.pending_qty)}</td>
-                <td style="white-space:nowrap;">
-                  <button class="btn btn-soft btn-xs" onclick="openDeptModal(${d.id})">Edit</button>
-                  <button class="btn btn-danger btn-xs" onclick="deleteDept(${d.id})">Del</button>
-                </td>
-              </tr>`
-              )
-              .join("")}
-          </tbody>
-        </table>
-      </div>
-    </div>
-  `;
-}
-
-function openDeptModal(deptId) {
-  const d = deptId ? state.cache.depts.find((x) => x.id === deptId) : null;
-  openModal(
-    d ? `Edit Department — ${d.dept_code}` : "Add New Department",
-    `
-      <div class="form-grid">
-        <div class="field"><label>Dept Code (Unique)</label><input class="input" id="deptCode" value="${esc(d ? d.dept_code : "")}" placeholder="e.g. AMPACK" /></div>
-        <div class="field"><label>Department Name</label><input class="input" id="deptName" value="${esc(d ? d.dept_name : "")}" placeholder="e.g. Ampack Paper Cups" /></div>
-        <div class="field"><label>Department Head</label><input class="input" id="deptHead" value="${esc(d ? d.head_name : "")}" placeholder="Optional supervisor name" /></div>
-        <div class="field"><label>Description</label><input class="input" id="deptDesc" value="${esc(d ? d.description : "")}" placeholder="Product category details" /></div>
-      </div>
-    `,
-    `
-      <button class="btn btn-soft" onclick="closeModal()">Cancel</button>
-      <button class="btn btn-primary" onclick="submitDept(${deptId || "null"})">Save Department</button>
-    `
-  );
-}
-
-async function submitDept(deptId) {
-  const body = {
-    dept_code: document.getElementById("deptCode").value,
-    dept_name: document.getElementById("deptName").value,
-    head_name: document.getElementById("deptHead").value,
-    description: document.getElementById("deptDesc").value,
-  };
-  try {
-    if (deptId) {
-      await api(`/api/departments/${deptId}`, { method: "PUT", body: JSON.stringify(body) });
-      toast("Department updated.");
-    } else {
-      await api("/api/departments", { method: "POST", body: JSON.stringify(body) });
-      toast("Department created.");
-    }
-    closeModal();
-    renderPage();
-  } catch (e) {
-    toast(e.message, true);
-  }
-}
-
-async function deleteDept(deptId) {
-  if (!confirm("Delete this department?")) return;
-  try {
-    await api(`/api/departments/${deptId}`, { method: "DELETE" });
-    toast("Department deleted.");
-    renderPage();
-  } catch (e) {
-    toast(e.message, true);
-  }
-}
-
-async function bulkDeleteDepts() {
-  if (!confirm(`Delete ${state.selectedIds.size} selected department(s)?`)) return;
-  try {
-    await api("/api/departments/bulk-delete", { method: "POST", body: JSON.stringify({ ids: Array.from(state.selectedIds) }) });
-    toast("Selected departments deleted.");
-    clearSelection();
-    renderPage();
-  } catch (e) {
-    toast(e.message, true);
-  }
-}
-
-// -------------------- 9. REPORTS CENTER --------------------
+// -------------------- 5. STEP 4: REPORTS --------------------
 
 async function renderReports() {
   const rt = state.reportType;
@@ -2591,15 +1461,13 @@ async function renderReports() {
   if (state.filters.search) qs.set("search", state.filters.search);
   if (state.filters.dept) qs.set("dept", state.filters.dept);
   const data = await api(`/api/reports/${rt}?${qs.toString()}`);
-  state.cache.reportRows = data.rows;
 
   const exportMap = {
     party_completion: "report_party_completion",
-    dept_summary: "report_dept_summary",
     inventory_status: "report_inventory_status",
     shortage: "report_shortage",
+    dept_summary: "report_dept_summary",
     dispatch_register: "report_dispatch_register",
-    opening_balance_log: "report_opening_balance_log",
   };
 
   let head = "";
@@ -2608,35 +1476,33 @@ async function renderReports() {
 
   if (rt === "party_completion") {
     allIds = data.rows.map((r) => r.party_id);
-    head = `<tr><th class="chk-col"><input type="checkbox" onclick="toggleSelectAll(this, [${allIds.join(",")}])" /></th><th>Party Code</th><th class="num">Lines</th><th class="num">Ordered</th><th class="num">Assigned</th><th class="num">Dispatched</th><th class="num">Pending</th><th>Done %</th><th>Status</th><th>Actions</th></tr>`;
+    head = `<tr><th class="chk-col"><input type="checkbox" onclick="toggleSelectAll(this, [${allIds.join(",")}])" /></th><th>Party Code</th><th class="num">Ordered</th><th class="num">Packed</th><th class="num">Sent</th><th class="num">Left</th><th>Done %</th><th>Status</th></tr>`;
     body = data.rows
       .map(
         (r) => `<tr>
         <td class="chk-col"><input type="checkbox" class="row-chk" onchange="toggleRowSelect(${r.party_id}, this.checked)" /></td>
-        <td><b>${esc(r.party_code)}</b></td><td class="num">${r.line_count}</td><td class="num">${fmtNum(r.total_ordered)}</td>
+        <td><b>${esc(r.party_code)}</b></td><td class="num">${fmtNum(r.total_ordered)}</td>
         <td class="num" style="color:#2546c7">${fmtNum(r.total_assigned)}</td><td class="num" style="color:#059669">${fmtNum(r.total_dispatched)}</td>
         <td class="num" style="color:#d97706">${fmtNum(r.total_pending)}</td><td><b>${r.completion_pct}%</b></td><td>${statusBadge(r.status)}</td>
-        <td><button class="btn btn-soft btn-xs" onclick="openPartyModal(${r.party_id})">Edit</button> <button class="btn btn-danger btn-xs" onclick="deleteParty(${r.party_id})">Del</button></td>
       </tr>`
       )
       .join("");
   } else if (rt === "dept_summary") {
     allIds = data.rows.map((_, i) => i + 1);
-    head = `<tr><th class="chk-col"><input type="checkbox" onclick="toggleSelectAll(this, [${allIds.join(",")}])" /></th><th>Department</th><th class="num">SKUs</th><th class="num">On Hand</th><th class="num">Available</th><th class="num">Ordered</th><th class="num">Assigned</th><th class="num">Dispatched</th><th class="num">Pending</th><th>Fulfillment %</th></tr>`;
+    head = `<tr><th>Department</th><th class="num">Items</th><th class="num">In Godown</th><th class="num">Free</th><th class="num">Ordered</th><th class="num">Packed</th><th class="num">Sent</th><th class="num">Left</th></tr>`;
     body = data.rows
       .map(
-        (r, i) => `<tr>
-        <td class="chk-col"><input type="checkbox" class="row-chk" onchange="toggleRowSelect(${i + 1}, this.checked)" /></td>
+        (r) => `<tr>
         <td><b>${esc(r.dept)}</b></td><td class="num">${r.total_skus}</td><td class="num">${fmtNum(r.total_on_hand)}</td>
         <td class="num" style="color:#059669">${fmtNum(r.available_stock)}</td><td class="num"><b>${fmtNum(r.total_ordered)}</b></td>
         <td class="num" style="color:#2546c7">${fmtNum(r.total_assigned)}</td><td class="num" style="color:#059669">${fmtNum(r.total_dispatched)}</td>
-        <td class="num" style="color:#d97706">${fmtNum(r.pending_qty)}</td><td><b>${r.fulfillment_pct}%</b></td>
+        <td class="num" style="color:#d97706">${fmtNum(r.pending_qty)}</td>
       </tr>`
       )
       .join("");
   } else if (rt === "inventory_status" || rt === "shortage") {
     allIds = data.rows.map((r) => r.id);
-    head = `<tr><th class="chk-col"><input type="checkbox" onclick="toggleSelectAll(this, [${allIds.join(",")}])" /></th><th>Item Name</th><th>Dept</th><th class="num">Pack</th><th class="num">On Hand</th><th class="num">Assigned</th><th class="num">Available</th><th class="num">Demand</th><th class="num">Shortfall</th><th>Health</th><th>Actions</th></tr>`;
+    head = `<tr><th class="chk-col"><input type="checkbox" onclick="toggleSelectAll(this, [${allIds.join(",")}])" /></th><th>Item Name</th><th>Dept</th><th class="num">Pack</th><th class="num">In Godown</th><th class="num">Packed</th><th class="num">Free</th><th class="num">Ordered Left</th><th class="num">Shortfall</th><th>Health</th></tr>`;
     body = data.rows
       .map(
         (r) => `<tr>
@@ -2645,13 +1511,12 @@ async function renderReports() {
         <td class="num">${fmtNum(r.stock_on_hand)}</td><td class="num">${fmtNum(r.total_assigned)}</td>
         <td class="num" style="color:#059669">${fmtNum(r.available_stock)}</td><td class="num">${fmtNum(r.pending_demand)}</td>
         <td class="num" style="color:#dc2626;font-weight:700;">${fmtNum(r.shortfall)}</td><td>${statusBadge(r.health_status)}</td>
-        <td><button class="btn btn-soft btn-xs" onclick="openSkuModal(${r.id})">Edit</button> <button class="btn btn-danger btn-xs" onclick="deleteSku(${r.id})">Del</button></td>
       </tr>`
       )
       .join("");
-  } else if (rt === "dispatch_register") {
+  } else {
     allIds = data.rows.map((r) => r.id);
-    head = `<tr><th class="chk-col"><input type="checkbox" onclick="toggleSelectAll(this, [${allIds.join(",")}])" /></th><th>Dispatch Ref</th><th>Date</th><th>Party Code</th><th class="num">Boxes</th><th>Items</th><th>Vehicle / Note</th><th>Status</th><th>Actions</th></tr>`;
+    head = `<tr><th class="chk-col"><input type="checkbox" onclick="toggleSelectAll(this, [${allIds.join(",")}])" /></th><th>Ref</th><th>Date</th><th>Party Code</th><th class="num">Boxes</th><th>Items</th><th>Note</th><th>Status</th></tr>`;
     body = data.rows
       .map(
         (r) => `<tr>
@@ -2659,57 +1524,31 @@ async function renderReports() {
         <td><b>${esc(r.challan_no)}</b></td><td>${esc(r.dispatch_date)}</td><td><b>${esc(r.party_code)}</b></td>
         <td class="num"><b>${fmtNum(r.total_boxes)}</b></td><td>${esc(r.items_summary)}</td>
         <td>${esc(r.vehicle_no || r.remarks || "-")}</td><td>${statusBadge(r.status)}</td>
-        <td><button class="btn btn-soft btn-xs" onclick="openEditDispatchModal(${r.id})">Edit</button> <button class="btn btn-danger btn-xs" onclick="deleteDispatch(${r.id})">Del</button></td>
-      </tr>`
-      )
-      .join("");
-  } else {
-    allIds = data.rows.map((r) => r.id);
-    head = `<tr><th class="chk-col"><input type="checkbox" onclick="toggleSelectAll(this, [${allIds.join(",")}])" /></th><th>Date</th><th>Item Name</th><th>Dept</th><th class="num">Pack</th><th>Type</th><th class="num">Change</th><th class="num">Prev</th><th class="num">New</th><th>Note</th></tr>`;
-    body = data.rows
-      .map(
-        (r) => `<tr>
-        <td class="chk-col"><input type="checkbox" class="row-chk" onchange="toggleRowSelect(${r.id}, this.checked)" /></td>
-        <td>${esc(r.log_date)}</td><td><b>${esc(r.item_name)}</b></td><td>${esc(r.dept)}</td><td class="num">${r.packing}</td>
-        <td>${statusBadge(r.entry_type)}</td><td class="num">${r.qty_change >= 0 ? "+" : ""}${r.qty_change}</td>
-        <td class="num">${r.previous_stock}</td><td class="num"><b>${r.resulting_stock}</b></td><td>${esc(r.note)}</td>
       </tr>`
       )
       .join("");
   }
 
-  const bulkAction =
-    rt === "party_completion"
-      ? "bulkDeletePartiesFromDash()"
-      : rt === "inventory_status" || rt === "shortage"
-      ? "bulkDeleteSkus()"
-      : rt === "dispatch_register"
-      ? "bulkDeleteDispatches()"
-      : "toast('Select rows to export Excel/PDF', false)";
-
   document.getElementById("appContent").innerHTML = `
     <div class="toolbar">
       <div class="toolbar-group">
         <select class="select" onchange="state.reportType=this.value;clearSelection();renderReports()">
-          <option value="party_completion" ${rt === "party_completion" ? "selected" : ""}>Party Completion Report</option>
-          <option value="dept_summary" ${rt === "dept_summary" ? "selected" : ""}>Department Summary Report</option>
-          <option value="inventory_status" ${rt === "inventory_status" ? "selected" : ""}>Full Inventory Status Report</option>
+          <option value="party_completion" ${rt === "party_completion" ? "selected" : ""}>Customer Summary Report</option>
+          <option value="inventory_status" ${rt === "inventory_status" ? "selected" : ""}>Full Stock Status Report</option>
           <option value="shortage" ${rt === "shortage" ? "selected" : ""}>Stock Shortage Report</option>
-          <option value="dispatch_register" ${rt === "dispatch_register" ? "selected" : ""}>Dispatch Register Report</option>
-          <option value="opening_balance_log" ${rt === "opening_balance_log" ? "selected" : ""}>Opening Balance &amp; Stock Log</option>
+          <option value="dept_summary" ${rt === "dept_summary" ? "selected" : ""}>Department Summary Report</option>
+          <option value="dispatch_register" ${rt === "dispatch_register" ? "selected" : ""}>Dispatch Register</option>
         </select>
-        <input class="input" placeholder="Type to search report..." value="${esc(state.filters.search)}" oninput="debouncedSearch(this.value, renderReports)" />
+        <input class="input" placeholder="Search report..." value="${esc(state.filters.search)}" oninput="debouncedSearch(this.value, renderReports)" />
         ${renderComboHtml("repDeptCombo", "All Depts...")}
       </div>
       <div class="toolbar-group">
         <span class="badge badge-indigo" id="selectedCountLabel">0 selected</span>
-        <button class="btn btn-danger btn-xs" id="bulkDeleteBtn" disabled onclick="${bulkAction}">Delete Selected</button>
-        <button class="btn btn-excel" onclick="exportEntity('${exportMap[rt]}', 'xlsx')">Excel</button>
-        <button class="btn btn-pdf" onclick="exportEntity('${exportMap[rt]}', 'pdf')">PDF</button>
+        <button class="btn btn-excel" onclick="exportEntity('${exportMap[rt]}', 'xlsx')">Excel Export</button>
+        <button class="btn btn-pdf" onclick="exportEntity('${exportMap[rt]}', 'pdf')">PDF Export</button>
       </div>
     </div>
-
-    <div class="table-wrap"><div class="table-scroll"><table><thead>${head}</thead><tbody>${body || `<tr><td colspan="11" style="text-align:center;padding:24px;">No rows found.</td></tr>`}</tbody></table></div></div>
+    <div class="table-wrap"><div class="table-scroll"><table><thead>${head}</thead><tbody>${body || `<tr><td colspan="10" style="text-align:center;padding:24px;">No rows found.</td></tr>`}</tbody></table></div></div>
   `;
 
   initCombo(
@@ -2723,7 +1562,113 @@ async function renderReports() {
   );
 }
 
-// -------------------- 10. SOFTWARE UPDATE & BACKUPS --------------------
+// -------------------- 6. SETUP (PARTIES & DEPTS) --------------------
+
+async function renderSetup() {
+  const isParties = state.setupSubTab === "parties";
+  const qs = state.filters.search ? `?search=${encodeURIComponent(state.filters.search)}` : "";
+
+  if (isParties) {
+    const data = await api(`/api/parties${qs}`);
+    state.cache.parties = data.parties;
+    const allIds = data.parties.map((p) => p.party_id);
+    document.getElementById("appContent").innerHTML = `
+      <div class="toolbar">
+        <div class="toolbar-group">
+          <div class="subtabs">
+            <button class="subtab active" onclick="state.setupSubTab='parties';clearSelection();renderSetup()">Party Codes (${data.parties.length})</button>
+            <button class="subtab" onclick="state.setupSubTab='depts';clearSelection();renderSetup()">Departments</button>
+          </div>
+          <input class="input" placeholder="Search party code or city..." value="${esc(state.filters.search)}" oninput="debouncedSearch(this.value, renderSetup)" />
+          <button class="btn btn-primary btn-xs" onclick="openPartyModal(null)">+ Add Party Code</button>
+          <span class="badge ${data.privacy_mask_enabled ? "badge-indigo" : "badge-amber"}">
+            ${data.privacy_mask_enabled ? "&#128274; Real Names Hidden" : "&#128275; Real Names Visible"}
+          </span>
+        </div>
+        <div class="toolbar-group">
+          <span class="badge badge-indigo" id="selectedCountLabel">0 selected</span>
+          <button class="btn btn-danger btn-xs" id="bulkDeleteBtn" disabled onclick="bulkDeleteParties()">Delete Selected</button>
+          <button class="btn btn-excel" onclick="exportEntity('parties', 'xlsx')">Excel</button>
+          <button class="btn btn-pdf" onclick="exportEntity('parties', 'pdf')">PDF</button>
+        </div>
+      </div>
+      <div class="table-wrap"><div class="table-scroll">
+        <table>
+          <thead><tr><th class="chk-col"><input type="checkbox" onclick="toggleSelectAll(this, [${allIds.join(",")}])" /></th><th>Party Code</th><th>Real Name</th><th>City</th><th class="num">Ordered</th><th class="num">Sent</th><th class="num">Left</th><th>Actions</th></tr></thead>
+          <tbody>
+            ${data.parties
+              .map(
+                (p) => `
+              <tr>
+                <td class="chk-col"><input type="checkbox" class="row-chk" onchange="toggleRowSelect(${p.party_id}, this.checked)" /></td>
+                <td><b>${esc(p.party_code)}</b></td>
+                <td>${esc(p.actual_name_display)}</td>
+                <td>${esc(p.city || "-")}</td>
+                <td class="num">${fmtNum(p.total_ordered)}</td>
+                <td class="num" style="color:#059669">${fmtNum(p.total_dispatched)}</td>
+                <td class="num" style="color:#d97706">${fmtNum(p.total_pending)}</td>
+                <td style="white-space:nowrap;">
+                  <button class="btn btn-soft btn-xs" onclick="openPartyModal(${p.party_id})">Edit</button>
+                  <button class="btn btn-danger btn-xs" onclick="deleteParty(${p.party_id})">Del</button>
+                </td>
+              </tr>`
+              )
+              .join("")}
+          </tbody>
+        </table>
+      </div></div>`;
+  } else {
+    const data = await api(`/api/departments${qs}`);
+    state.cache.depts = data.departments;
+    state.departments = data.departments.map((d) => d.dept_code);
+    const allIds = data.departments.map((d) => d.id);
+    document.getElementById("appContent").innerHTML = `
+      <div class="toolbar">
+        <div class="toolbar-group">
+          <div class="subtabs">
+            <button class="subtab" onclick="state.setupSubTab='parties';clearSelection();renderSetup()">Party Codes</button>
+            <button class="subtab active" onclick="state.setupSubTab='depts';clearSelection();renderSetup()">Departments (${data.departments.length})</button>
+          </div>
+          <input class="input" placeholder="Search department..." value="${esc(state.filters.search)}" oninput="debouncedSearch(this.value, renderSetup)" />
+          <button class="btn btn-primary btn-xs" onclick="openDeptModal(null)">+ Add Department</button>
+        </div>
+        <div class="toolbar-group">
+          <span class="badge badge-indigo" id="selectedCountLabel">0 selected</span>
+          <button class="btn btn-danger btn-xs" id="bulkDeleteBtn" disabled onclick="bulkDeleteDepts()">Delete Selected</button>
+          <button class="btn btn-excel" onclick="exportEntity('departments', 'xlsx')">Excel</button>
+          <button class="btn btn-pdf" onclick="exportEntity('departments', 'pdf')">PDF</button>
+        </div>
+      </div>
+      <div class="table-wrap"><div class="table-scroll">
+        <table>
+          <thead><tr><th class="chk-col"><input type="checkbox" onclick="toggleSelectAll(this, [${allIds.join(",")}])" /></th><th>Dept Code</th><th>Department Name</th><th>Head</th><th>Description</th><th class="num">Items</th><th class="num">In Godown</th><th class="num">Ordered</th><th>Actions</th></tr></thead>
+          <tbody>
+            ${data.departments
+              .map(
+                (d) => `
+              <tr>
+                <td class="chk-col"><input type="checkbox" class="row-chk" onchange="toggleRowSelect(${d.id}, this.checked)" /></td>
+                <td><span class="badge badge-indigo">${esc(d.dept_code)}</span></td>
+                <td><b>${esc(d.dept_name)}</b></td>
+                <td>${esc(d.head_name || "-")}</td>
+                <td>${esc(d.description || "-")}</td>
+                <td class="num">${d.sku_count}</td>
+                <td class="num">${fmtNum(d.total_on_hand)}</td>
+                <td class="num"><b>${fmtNum(d.total_ordered)}</b></td>
+                <td style="white-space:nowrap;">
+                  <button class="btn btn-soft btn-xs" onclick="openDeptModal(${d.id})">Edit</button>
+                  <button class="btn btn-danger btn-xs" onclick="deleteDept(${d.id})">Del</button>
+                </td>
+              </tr>`
+              )
+              .join("")}
+          </tbody>
+        </table>
+      </div></div>`;
+  }
+}
+
+// -------------------- 7. SOFTWARE UPDATE & BACKUPS --------------------
 
 let _updPollTimer = null;
 
@@ -2746,9 +1691,7 @@ async function renderUpdates() {
   window._backupNamesByIdx = backups.map((b) => b.filename);
 
   const errBanner = upd.error
-    ? `<div class="card" style="background:#fffbeb;border-color:#fcd34d;color:#92400e;flex-direction:row;align-items:center;gap:10px;padding:12px 16px;">
-         <span>&#9888;</span><span>${esc(upd.error)}</span>
-       </div>`
+    ? `<div class="card" style="background:#fffbeb;border-color:#fcd34d;color:#92400e;flex-direction:row;align-items:center;gap:10px;padding:12px 16px;"><span>&#9888;</span><span>${esc(upd.error)}</span></div>`
     : "";
 
   const actionBoxHtml = (isUpdateAvail) => `
@@ -2796,9 +1739,7 @@ async function renderUpdates() {
       <div id="installingSection" style="display:none;text-align:center;padding:8px 0;">
         <div style="width:40px;height:40px;border-radius:10px;background:#059669;color:#fff;display:inline-flex;align-items:center;justify-content:center;font-size:18px;margin-bottom:8px;">&#10003;</div>
         <h4 style="font-size:15px;font-weight:700;margin-bottom:4px;">The setup window is open</h4>
-        <p style="font-size:12px;color:var(--text-muted);margin-bottom:12px;">
-          Stay on that window and choose Next, then Install, then Finish. There is no need to open the Downloads folder.
-        </p>
+        <p style="font-size:12px;color:var(--text-muted);margin-bottom:12px;">Stay on that window and choose Next, then Install, then Finish. There is no need to open the Downloads folder.</p>
         <button type="button" class="btn btn-emerald" onclick="applyUpdateInstallation()">Open the setup window again</button>
       </div>
     </div>
@@ -2813,17 +1754,10 @@ async function renderUpdates() {
           <div>
             <span class="badge badge-emerald">New release</span>
             <h4 style="font-size:16px;font-weight:700;margin:6px 0 3px;">${esc(upd.title)}</h4>
-            <div style="font-size:12px;color:var(--text-muted);">
-              Version ${esc(upd.latest_version)}
-              ${upd.release_date ? " &middot; Released " + esc(upd.release_date) : ""}
-              ${upd.filesize_mb && upd.filesize_mb !== "Setup" ? " &middot; " + esc(upd.filesize_mb) : ""}
-            </div>
+            <div style="font-size:12px;color:var(--text-muted);">Version ${esc(upd.latest_version)}${upd.release_date ? " &middot; Released " + esc(upd.release_date) : ""}${upd.filesize_mb && upd.filesize_mb !== "Setup" ? " &middot; " + esc(upd.filesize_mb) : ""}</div>
           </div>
         </div>
-        <div style="text-align:right;">
-          <div style="font-size:11px;font-weight:700;text-transform:uppercase;color:var(--text-muted);">Installed version</div>
-          <div style="font-size:18px;font-weight:800;">v${esc(upd.current_version)}</div>
-        </div>
+        <div style="text-align:right;"><div style="font-size:11px;font-weight:700;text-transform:uppercase;color:var(--text-muted);">Installed version</div><div style="font-size:18px;font-weight:800;">v${esc(upd.current_version)}</div></div>
       </div>
       ${upd.summary ? `<p style="font-size:13px;line-height:1.5;">${esc(upd.summary)}</p>` : ""}
       ${actionBoxHtml(true)}
@@ -2833,16 +1767,9 @@ async function renderUpdates() {
       <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:14px;">
         <div style="display:flex;align-items:center;gap:13px;">
           <div style="width:44px;height:44px;border-radius:11px;background:#059669;color:#fff;display:flex;align-items:center;justify-content:center;font-size:20px;">&#10003;</div>
-          <div>
-            <h4 style="font-size:16px;font-weight:700;margin-bottom:3px;">You are using the latest version</h4>
-            <p style="font-size:12.5px;color:var(--text-muted);">SmartOrder Pro is up to date. A newer release will appear automatically when published.</p>
-          </div>
+          <div><h4 style="font-size:16px;font-weight:700;margin-bottom:3px;">You are using the latest version</h4><p style="font-size:12.5px;color:var(--text-muted);">SmartOrder Pro is up to date. A newer release will appear automatically when published.</p></div>
         </div>
-        <div style="text-align:right;">
-          <div style="font-size:11px;font-weight:700;text-transform:uppercase;color:var(--text-muted);">Current version</div>
-          <div style="font-size:18px;font-weight:800;color:#059669;">v${esc(upd.current_version)}</div>
-          <div style="font-size:11.5px;color:var(--text-muted);">Last checked ${esc(upd.checked_at)}</div>
-        </div>
+        <div style="text-align:right;"><div style="font-size:11px;font-weight:700;text-transform:uppercase;color:var(--text-muted);">Current version</div><div style="font-size:18px;font-weight:800;color:#059669;">v${esc(upd.current_version)}</div><div style="font-size:11.5px;color:var(--text-muted);">Last checked ${esc(upd.checked_at)}</div></div>
       </div>
       ${upd.download_url ? actionBoxHtml(false) : ""}
     </div>`;
@@ -2851,25 +1778,12 @@ async function renderUpdates() {
     upd.highlights && upd.highlights.length
       ? `
     <div class="card">
-      <div class="card-head">
-        <div class="card-title">What is included in this release</div>
-        <div class="toolbar-group">
-          <button class="btn btn-excel btn-xs" onclick="exportEntity('updates', 'xlsx')">Excel</button>
-          <button class="btn btn-pdf btn-xs" onclick="exportEntity('updates', 'pdf')">PDF</button>
-        </div>
-      </div>
+      <div class="card-head"><div class="card-title">What is included in this release</div><div class="toolbar-group"><button class="btn btn-excel btn-xs" onclick="exportEntity('updates', 'xlsx')">Excel</button><button class="btn btn-pdf btn-xs" onclick="exportEntity('updates', 'pdf')">PDF</button></div></div>
       <div style="display:flex;flex-direction:column;gap:9px;">
         ${upd.highlights
           .map((item) => {
             const cls = item.category === "fix" ? "badge-rose" : item.category === "new" || item.category === "feature" ? "badge-emerald" : "badge-indigo";
-            return `
-          <div class="inner-box" style="display:flex;align-items:flex-start;gap:12px;">
-            <span class="badge ${cls}" style="margin-top:2px;">${esc(item.badge || "Update")}</span>
-            <div>
-              <div style="font-weight:700;font-size:13px;">${esc(item.title)}</div>
-              <div style="font-size:12px;color:var(--text-muted);margin-top:2px;">${esc(item.detail)}</div>
-            </div>
-          </div>`;
+            return `<div class="inner-box" style="display:flex;align-items:flex-start;gap:12px;"><span class="badge ${cls}" style="margin-top:2px;">${esc(item.badge || "Update")}</span><div><div style="font-weight:700;font-size:13px;">${esc(item.title)}</div><div style="font-size:12px;color:var(--text-muted);margin-top:2px;">${esc(item.detail)}</div></div></div>`;
           })
           .join("")}
       </div>
@@ -2878,41 +1792,18 @@ async function renderUpdates() {
 
   const historyHtml =
     upd.history && upd.history.length
-      ? `
-    <div class="card">
-      <div class="card-title">Earlier releases</div>
-      <div style="display:flex;flex-direction:column;gap:12px;">
-        ${upd.history
-          .map(
-            (item) => `
-          <div style="border-left:3px solid #10b981;padding-left:12px;">
-            <div style="font-weight:700;font-size:13.5px;">${esc(item.title)}</div>
-            <div style="font-size:11.5px;color:var(--text-muted);">${esc(item.release_date)}</div>
-            <div style="font-size:12.5px;margin-top:3px;">${esc(item.summary)}</div>
-          </div>`
-          )
-          .join("")}
-      </div>
-    </div>`
+      ? `<div class="card"><div class="card-title">Earlier releases</div><div style="display:flex;flex-direction:column;gap:12px;">${upd.history.map((item) => `<div style="border-left:3px solid #10b981;padding-left:12px;"><div style="font-weight:700;font-size:13.5px;">${esc(item.title)}</div><div style="font-size:11.5px;color:var(--text-muted);">${esc(item.release_date)}</div><div style="font-size:12.5px;margin-top:3px;">${esc(item.summary)}</div></div>`).join("")}</div></div>`
       : "";
 
   document.getElementById("appContent").innerHTML = `
     <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;">
-      <div>
-        <h2 style="font-size:19px;font-weight:800;">&#128640; Software Update</h2>
-        <p style="font-size:12.5px;color:var(--text-muted);margin-top:2px;">Check for a new release, review what has changed, and install it on this computer.</p>
-      </div>
-      <button id="btnCheckUpdates" type="button" class="btn btn-soft" onclick="manualCheckUpdates()">
-        <span id="checkSpinner" style="display:none;">&#8987;</span>
-        <span>&#128260; Check for Updates</span>
-      </button>
+      <div><h2 style="font-size:19px;font-weight:800;">&#128640; Software Update</h2><p style="font-size:12.5px;color:var(--text-muted);margin-top:2px;">Check for a new release, review what has changed, and install it on this computer.</p></div>
+      <button id="btnCheckUpdates" type="button" class="btn btn-soft" onclick="manualCheckUpdates()"><span id="checkSpinner" style="display:none;">&#8987;</span><span>&#128260; Check for Updates</span></button>
     </div>
-
     ${errBanner}
     ${mainStatusCard}
     ${highlightsHtml}
     ${historyHtml}
-
     <div class="toolbar">
       <div class="toolbar-group">
         <strong>SQLite Data Backups (${backups.length})</strong>
@@ -2921,53 +1812,16 @@ async function renderUpdates() {
         <span class="badge badge-indigo" id="selectedCountLabel">0 selected</span>
         <button class="btn btn-danger btn-xs" id="bulkDeleteBtn" disabled onclick="bulkDeleteBackups()">Delete Selected</button>
       </div>
-      <div class="toolbar-group">
-        <button class="btn btn-excel" onclick="exportEntity('backups', 'xlsx')">Excel</button>
-        <button class="btn btn-pdf" onclick="exportEntity('backups', 'pdf')">PDF</button>
-      </div>
+      <div class="toolbar-group"><button class="btn btn-excel" onclick="exportEntity('backups', 'xlsx')">Excel</button><button class="btn btn-pdf" onclick="exportEntity('backups', 'pdf')">PDF</button></div>
     </div>
-
-    <div class="table-wrap">
-      <div class="table-scroll" style="max-height:30vh;">
-        <table>
-          <thead>
-            <tr>
-              <th class="chk-col"><input type="checkbox" onclick="toggleSelectAll(this, [${allBackupIds.join(",")}])" /></th>
-              <th>Backup Filename</th>
-              <th>Label</th>
-              <th>Created At</th>
-              <th class="num">Size (KB)</th>
-              <th>Integrity</th>
-              <th>Actions</th>
-            </tr>
-          </thead>
-          <tbody>
-            ${
-              backups.length
-                ? backups
-                    .map(
-                      (b, idx) => `
-              <tr>
-                <td class="chk-col"><input type="checkbox" class="row-chk" onchange="toggleRowSelect(${idx + 1}, this.checked)" /></td>
-                <td><b>${esc(b.filename)}</b></td>
-                <td>${statusBadge(b.label)}</td>
-                <td>${esc(b.created_at)}</td>
-                <td class="num">${b.size_kb} KB</td>
-                <td><span class="badge badge-emerald">${esc(b.integrity || "ok")}</span></td>
-                <td style="white-space:nowrap;">
-                  <button class="btn btn-primary btn-xs" onclick="restoreBackup('${esc(b.filename)}')">Restore</button>
-                  <button class="btn btn-danger btn-xs" onclick="deleteBackupFile('${esc(b.filename)}')">Del</button>
-                </td>
-              </tr>`
-                    )
-                    .join("")
-                : `<tr><td colspan="7" style="text-align:center;padding:18px;color:#64748b;">No backups yet. Click "+ Create Backup Now" or start an update.</td></tr>`
-            }
-          </tbody>
-        </table>
-      </div>
-    </div>
-  `;
+    <div class="table-wrap"><div class="table-scroll" style="max-height:28vh;">
+      <table>
+        <thead><tr><th class="chk-col"><input type="checkbox" onclick="toggleSelectAll(this, [${allBackupIds.join(",")}])" /></th><th>Backup Filename</th><th>Label</th><th>Created At</th><th class="num">Size (KB)</th><th>Integrity</th><th>Actions</th></tr></thead>
+        <tbody>
+          ${backups.length ? backups.map((b, idx) => `<tr><td class="chk-col"><input type="checkbox" class="row-chk" onchange="toggleRowSelect(${idx + 1}, this.checked)" /></td><td><b>${esc(b.filename)}</b></td><td>${statusBadge(b.label)}</td><td>${esc(b.created_at)}</td><td class="num">${b.size_kb} KB</td><td><span class="badge badge-emerald">${esc(b.integrity || "ok")}</span></td><td style="white-space:nowrap;"><button class="btn btn-primary btn-xs" onclick="restoreBackup('${esc(b.filename)}')">Restore</button> <button class="btn btn-danger btn-xs" onclick="deleteBackupFile('${esc(b.filename)}')">Del</button></td></tr>`).join("") : `<tr><td colspan="7" style="text-align:center;padding:18px;color:#64748b;">No backups yet.</td></tr>`}
+        </tbody>
+      </table>
+    </div></div>`;
 }
 
 function manualCheckUpdates() {
@@ -2976,189 +1830,416 @@ function manualCheckUpdates() {
   if (btn) btn.disabled = true;
   if (spinner) spinner.style.display = "inline-block";
   sessionStorage.removeItem("smartorder_upd_avail");
-  fetch("/api/updates/check")
-    .then((r) => r.json())
-    .then(() => renderUpdates())
-    .catch(() => {
-      if (spinner) spinner.style.display = "none";
-      if (btn) btn.disabled = false;
-      toast("Could not reach the update service. Check your internet connection.", true);
-    });
+  fetch("/api/updates/check").then((r) => r.json()).then(() => renderUpdates()).catch(() => { if (spinner) spinner.style.display = "none"; if (btn) btn.disabled = false; toast("Could not reach update service.", true); });
 }
 
 function resetUpdateUI() {
-  if (_updPollTimer) {
-    clearInterval(_updPollTimer);
-    _updPollTimer = null;
-  }
-  const initBox = document.getElementById("btnGroupInitial");
-  const progBox = document.getElementById("progressSection");
-  const instBox = document.getElementById("installingSection");
-  if (initBox) initBox.style.display = "flex";
-  if (progBox) progBox.style.display = "none";
-  if (instBox) instBox.style.display = "none";
+  if (_updPollTimer) { clearInterval(_updPollTimer); _updPollTimer = null; }
+  document.getElementById("btnGroupInitial").style.display = "flex";
+  document.getElementById("progressSection").style.display = "none";
+  document.getElementById("installingSection").style.display = "none";
 }
 
 function startUpdateDownload(url, version) {
-  const initBox = document.getElementById("btnGroupInitial");
-  const progBox = document.getElementById("progressSection");
-  if (initBox) initBox.style.display = "none";
-  if (progBox) progBox.style.display = "block";
-
-  fetch("/api/updates/download", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ download_url: url, version: version }),
-  })
-    .then((res) => res.json())
-    .then((data) => {
-      if (data.success) {
-        _updPollTimer = setInterval(checkDownloadProgress, 500);
-      } else {
-        toast(data.message || "The download could not be started.", true);
-        resetUpdateUI();
-      }
-    })
-    .catch(() => {
-      toast("The download could not be started.", true);
-      resetUpdateUI();
-    });
+  document.getElementById("btnGroupInitial").style.display = "none";
+  document.getElementById("progressSection").style.display = "block";
+  fetch("/api/updates/download", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ download_url: url, version }) })
+    .then((r) => r.json())
+    .then((d) => { if (d.success) _updPollTimer = setInterval(checkDownloadProgress, 500); else { toast(d.message || "Download failed.", true); resetUpdateUI(); } })
+    .catch(() => { toast("Download failed.", true); resetUpdateUI(); });
 }
 
 function checkDownloadProgress() {
-  fetch("/api/updates/status")
-    .then((res) => res.json())
-    .then((st) => {
-      if (st.status === "downloading") {
-        const pct = st.progress || 0;
-        const bar = document.getElementById("progressBar");
-        const pctEl = document.getElementById("progressPercent");
-        const szEl = document.getElementById("downloadSizeInfo");
-        const spEl = document.getElementById("downloadSpeedInfo");
-        if (bar) bar.style.width = pct + "%";
-        if (pctEl) pctEl.innerText = pct + "%";
-        if (szEl) szEl.innerText = (st.downloaded_mb || 0) + " MB / " + (st.total_mb || 0) + " MB";
-        if (spEl) spEl.innerText = st.speed || "Downloading";
-      } else if (st.status === "completed") {
-        clearInterval(_updPollTimer);
-        _updPollTimer = null;
-        const txt = document.getElementById("progressStatusText");
-        if (txt) txt.innerText = "Download complete";
-        setTimeout(applyUpdateInstallation, 800);
-      } else if (st.status === "error") {
-        clearInterval(_updPollTimer);
-        _updPollTimer = null;
-        toast(st.error_message || "The download did not complete.", true);
-        resetUpdateUI();
-      }
-    });
+  fetch("/api/updates/status").then((r) => r.json()).then((st) => {
+    if (st.status === "downloading") {
+      const pct = st.progress || 0;
+      document.getElementById("progressBar").style.width = pct + "%";
+      document.getElementById("progressPercent").innerText = pct + "%";
+      document.getElementById("downloadSizeInfo").innerText = (st.downloaded_mb || 0) + " MB / " + (st.total_mb || 0) + " MB";
+      document.getElementById("downloadSpeedInfo").innerText = st.speed || "Downloading";
+    } else if (st.status === "completed") {
+      clearInterval(_updPollTimer); _updPollTimer = null;
+      document.getElementById("progressStatusText").innerText = "Download complete";
+      setTimeout(applyUpdateInstallation, 800);
+    } else if (st.status === "error") {
+      clearInterval(_updPollTimer); _updPollTimer = null;
+      toast(st.error_message || "Download error.", true); resetUpdateUI();
+    }
+  });
 }
 
 function applyUpdateInstallation() {
-  const initBox = document.getElementById("btnGroupInitial");
-  const progBox = document.getElementById("progressSection");
-  const instBox = document.getElementById("installingSection");
-  if (initBox) initBox.style.display = "none";
-  if (progBox) progBox.style.display = "none";
-  if (instBox) instBox.style.display = "block";
-  fetch("/api/updates/install", { method: "POST" })
-    .then((res) => res.json())
-    .then((data) => {
-      if (data.success) toast(data.message);
-      else toast(data.message || "Could not launch setup.", true);
-    })
-    .catch(() => toast("Setup launch error.", true));
+  document.getElementById("btnGroupInitial").style.display = "none";
+  document.getElementById("progressSection").style.display = "none";
+  document.getElementById("installingSection").style.display = "block";
+  fetch("/api/updates/install", { method: "POST" }).then((r) => r.json()).then((d) => toast(d.message, !d.success));
+}
+
+// -------------------- Shared Modals & CRUD Actions --------------------
+
+async function openDailyOpeningModal() {
+  const res = await api("/api/inventory");
+  const skus = res.items;
+  openModal(
+    "Bulk Daily Opening Stock Entry",
+    `
+      <div style="display:flex;gap:10px;flex-wrap:wrap;" class="inner-box">
+        <div class="field" style="flex:1;"><label>Date</label><input type="date" class="input" id="bulkOpenDate" value="${state.today}" /></div>
+        <div class="field" style="flex:1;"><label>Mode</label><select class="select" id="bulkOpenMode"><option value="add">Add Today's Stock (+)</option><option value="set">Set Total Stock (=)</option></select></div>
+        <div class="field" style="flex:1;"><label>Filter Items</label><input class="input" placeholder="Search..." oninput="filterOpeningRows(this.value)" /></div>
+      </div>
+      <div class="table-scroll" style="max-height:46vh;border:1px solid var(--border);border-radius:10px;">
+        <table>
+          <thead><tr><th>Item (Dept / Pack)</th><th class="num">In Godown</th><th class="num">Packed</th><th class="num">Free</th><th style="width:110px;">Qty</th></tr></thead>
+          <tbody id="bulkOpeningTbody">
+            ${skus.map((s) => `<tr data-search="${esc((s.item_name + " " + s.dept).toLowerCase())}"><td><b>${esc(s.item_name)}</b> <small>(${esc(s.dept)} &bull; P:${s.packing})</small></td><td class="num">${s.stock_on_hand}</td><td class="num" style="color:#2546c7">${s.total_assigned}</td><td class="num" style="color:#059669">${s.available_stock}</td><td><input type="number" class="input opening-qty-input" data-sku="${s.id}" min="0" placeholder="0" style="width:95px;" /></td></tr>`).join("")}
+          </tbody>
+        </table>
+      </div>`,
+    `<button class="btn btn-soft" onclick="closeModal()">Cancel</button><button class="btn btn-emerald" onclick="submitDailyOpeningBulk()">Save All</button>`,
+    true
+  );
+}
+function filterOpeningRows(q) {
+  const n = q.trim().toLowerCase();
+  document.querySelectorAll("#bulkOpeningTbody tr").forEach((tr) => { tr.style.display = tr.dataset.search.includes(n) ? "" : "none"; });
+}
+async function submitDailyOpeningBulk() {
+  const logDate = document.getElementById("bulkOpenDate").value;
+  const mode = document.getElementById("bulkOpenMode").value;
+  const entries = [];
+  document.querySelectorAll(".opening-qty-input").forEach((inp) => {
+    const val = inp.value.trim();
+    if (val !== "" && Number(val) >= 0) {
+      if (mode === "add" && Number(val) === 0) return;
+      entries.push({ sku_id: Number(inp.dataset.sku), mode, qty: Number(val), note: "Bulk Opening Entry" });
+    }
+  });
+  if (!entries.length) return toast("Enter quantity for at least one item.", true);
+  try {
+    const res = await api("/api/inventory/opening-balance", { method: "POST", body: JSON.stringify({ log_date: logDate, entries }) });
+    toast(`Updated stock for ${res.updated} item(s).`);
+    closeModal();
+    renderPage();
+  } catch (e) { toast(e.message, true); }
+}
+
+function openSingleOpeningModal(skuId) {
+  const s = state.cache.inventory.find((x) => x.id === skuId);
+  if (!s) return;
+  openModal(
+    `Set / Add Stock — ${s.item_name}`,
+    `<div class="inner-box" style="font-size:13px;">In Godown: <b>${s.stock_on_hand}</b> &bull; Packed: <b>${s.total_assigned}</b> &bull; Free: <b style="color:#059669">${s.available_stock}</b></div>
+     <div class="form-grid">
+       <div class="field"><label>Mode</label><select class="select" id="sinOpenMode"><option value="add">Add Stock (+)</option><option value="set">Set Total In Godown (=)</option></select></div>
+       <div class="field"><label>Quantity</label><input type="number" class="input" id="sinOpenQty" min="0" value="0" /></div>
+       <div class="field"><label>Date</label><input type="date" class="input" id="sinOpenDate" value="${state.today}" /></div>
+       <div class="field"><label>Note</label><input class="input" id="sinOpenNote" placeholder="Optional note" /></div>
+     </div>`,
+    `<button class="btn btn-soft" onclick="closeModal()">Cancel</button><button class="btn btn-emerald" onclick="submitSingleOpening(${s.id})">Save Stock</button>`
+  );
+}
+async function submitSingleOpening(skuId) {
+  try {
+    await api("/api/inventory/opening-balance", {
+      method: "POST",
+      body: JSON.stringify({
+        log_date: document.getElementById("sinOpenDate").value,
+        entries: [{ sku_id: skuId, mode: document.getElementById("sinOpenMode").value, qty: Number(document.getElementById("sinOpenQty").value || 0), note: document.getElementById("sinOpenNote").value }],
+      }),
+    });
+    toast("Stock updated."); closeModal(); renderPage();
+  } catch (e) { toast(e.message, true); }
+}
+
+function openSkuModal(skuId) {
+  const s = skuId ? state.cache.inventory.find((x) => x.id === skuId) : null;
+  openModal(
+    s ? `Edit Item — ${s.item_name}` : "Add New Item (SKU)",
+    `<div class="form-grid">
+       <div class="field full"><label>Item Name</label><input class="input" id="skuName" value="${esc(s ? s.item_name : "")}" /></div>
+       <div class="field"><label>Department</label>${renderComboHtml("skuDeptCombo", "Select Dept...")}</div>
+       <div class="field"><label>Packing</label><input type="number" class="input" id="skuPack" min="1" value="${s ? s.packing : 50}" /></div>
+       <div class="field"><label>In Godown Stock</label><input type="number" class="input" id="skuStock" min="0" value="${s ? s.stock_on_hand : 0}" /></div>
+       <div class="field"><label>Low Stock Alert</label><input type="number" class="input" id="skuMin" min="0" value="${s ? s.min_alert_qty : 0}" /></div>
+     </div>`,
+    `<button class="btn btn-soft" onclick="closeModal()">Cancel</button><button class="btn btn-primary" onclick="submitSku(${skuId || "null"})">Save Item</button>`
+  );
+  initCombo("skuDeptCombo", state.departments.map((d) => ({ value: d, label: d })), s ? s.dept : state.departments[0] || "AMPACK");
+}
+async function submitSku(skuId) {
+  const body = {
+    item_name: document.getElementById("skuName").value,
+    dept: document.getElementById("skuDeptCombo").value || document.getElementById("inp_skuDeptCombo").value,
+    packing: Number(document.getElementById("skuPack").value || 1),
+    stock_on_hand: Number(document.getElementById("skuStock").value || 0),
+    min_alert_qty: Number(document.getElementById("skuMin").value || 0),
+  };
+  try {
+    if (skuId) await api(`/api/inventory/sku/${skuId}`, { method: "PUT", body: JSON.stringify(body) });
+    else await api("/api/inventory/sku", { method: "POST", body: JSON.stringify(body) });
+    toast("Item saved."); closeModal(); renderPage();
+  } catch (e) { toast(e.message, true); }
+}
+async function deleteSku(skuId) {
+  if (!confirm("Delete this item?")) return;
+  try { await api(`/api/inventory/sku/${skuId}`, { method: "DELETE" }); toast("Item deleted."); renderPage(); } catch (e) { toast(e.message, true); }
+}
+async function bulkDeleteSkus() {
+  if (!confirm(`Delete ${state.selectedIds.size} selected item(s)?`)) return;
+  try { await api("/api/inventory/bulk-delete", { method: "POST", body: JSON.stringify({ ids: Array.from(state.selectedIds) }) }); toast("Deleted."); clearSelection(); renderPage(); } catch (e) { toast(e.message, true); }
+}
+
+async function openNewOrderModal(prePartyId = null) {
+  const [pRes, iRes] = await Promise.all([api("/api/parties"), api("/api/inventory")]);
+  const parties = pRes.parties;
+  const skus = iRes.items;
+  openModal(
+    "Add Customer Order",
+    `<div class="form-grid">
+       <div class="field"><label>Party Code</label>${renderComboHtml("newOrdPartyCombo", "Type Party Code...")}</div>
+       <div class="field"><label>Order Date</label><input type="date" class="input" id="newOrdDate" value="${state.today}" /></div>
+       <div class="field full"><label>Item / SKU</label>${renderComboHtml("newOrdSkuCombo", "Type item name...")}</div>
+       <div class="field"><label>Ordered Qty (Boxes)</label><input type="number" class="input" id="newOrdQty" min="1" value="20" /></div>
+       <div class="field"><label>Pack Now (Optional)</label><input type="number" class="input" id="newOrdAssign" min="0" value="0" /></div>
+     </div>`,
+    `<button class="btn btn-soft" onclick="closeModal()">Cancel</button><button class="btn btn-primary" onclick="submitNewOrder()">Save Order</button>`
+  );
+  initCombo("newOrdPartyCombo", parties.map((p) => ({ value: String(p.party_id), label: p.party_code })), String(prePartyId || (parties[0] ? parties[0].party_id : "")));
+  initCombo("newOrdSkuCombo", skus.map((s) => ({ value: String(s.id), label: `${s.item_name} | ${s.dept} | P:${s.packing} (Free: ${s.available_stock})` })), skus[0] ? String(skus[0].id) : "");
+}
+async function submitNewOrder() {
+  try {
+    await api("/api/orders", {
+      method: "POST",
+      body: JSON.stringify({
+        party_id: Number(document.getElementById("newOrdPartyCombo").value),
+        order_date: document.getElementById("newOrdDate").value,
+        sku_id: Number(document.getElementById("newOrdSkuCombo").value),
+        ordered_qty: Number(document.getElementById("newOrdQty").value),
+        assigned_qty: Number(document.getElementById("newOrdAssign").value || 0),
+        priority: "Normal",
+        notes: "",
+      }),
+    });
+    toast("Order saved."); closeModal(); renderPage();
+  } catch (e) { toast(e.message, true); }
+}
+
+function openEditOrderModal(orderId) {
+  const o = state.cache.orders.find((x) => x.id === orderId);
+  if (!o) return;
+  openModal(
+    `Edit Order — ${o.party_code}`,
+    `<div class="form-grid">
+       <div class="field"><label>Ordered Qty</label><input type="number" class="input" id="edOrdQty" min="${Math.max(1, o.dispatched_qty)}" value="${o.ordered_qty}" /></div>
+       <div class="field"><label>Packed Qty (Free: ${o.available_stock})</label><input type="number" class="input" id="edOrdAssign" min="0" value="${o.assigned_qty}" /></div>
+       <div class="field full"><label>Notes</label><input class="input" id="edOrdNotes" value="${esc(o.notes)}" /></div>
+     </div>`,
+    `<button class="btn btn-soft" onclick="closeModal()">Cancel</button><button class="btn btn-primary" onclick="submitEditOrder(${o.id})">Update</button>`
+  );
+}
+async function submitEditOrder(orderId) {
+  try {
+    await api(`/api/orders/${orderId}`, {
+      method: "PUT",
+      body: JSON.stringify({
+        ordered_qty: Number(document.getElementById("edOrdQty").value),
+        assigned_qty: Number(document.getElementById("edOrdAssign").value),
+        notes: document.getElementById("edOrdNotes").value,
+      }),
+    });
+    toast("Order updated."); closeModal(); renderPage();
+  } catch (e) { toast(e.message, true); }
+}
+async function deleteOrder(orderId) {
+  if (!confirm("Delete this order?")) return;
+  try { await api(`/api/orders/${orderId}`, { method: "DELETE" }); toast("Order deleted."); renderPage(); } catch (e) { toast(e.message, true); }
+}
+async function bulkDeleteOrders() {
+  if (!confirm(`Delete ${state.selectedIds.size} selected order(s)?`)) return;
+  try { await api("/api/orders/bulk-delete", { method: "POST", body: JSON.stringify({ ids: Array.from(state.selectedIds) }) }); toast("Deleted."); clearSelection(); renderPage(); } catch (e) { toast(e.message, true); }
+}
+
+async function openCreateDispatchModal(preselectPartyId) {
+  const [pRes, oRes] = await Promise.all([api("/api/parties"), api("/api/orders")]);
+  const parties = pRes.parties.filter((p) => p.total_ordered > p.total_dispatched);
+  const chosenParty = preselectPartyId || (parties[0] ? parties[0].party_id : "");
+  window._modalOrdersCache = oRes.orders;
+
+  openModal(
+    "Confirm Dispatch",
+    `<div class="form-grid">
+       <div class="field"><label>Party Code</label>${renderComboHtml("dspPartyCombo", "Type Party Code...")}</div>
+       <div class="field"><label>Dispatch Date</label><input type="date" class="input" id="dspDate" value="${state.today}" /></div>
+       <div class="field"><label>Vehicle / Info (Optional)</label><input class="input" id="dspVehicle" placeholder="Vehicle number or note" /></div>
+       <div class="field"><label>Status</label><select class="select" id="dspStatus"><option value="Dispatched">Dispatched</option><option value="Delivered">Delivered</option></select></div>
+     </div>
+     <div class="table-scroll" style="max-height:36vh;border:1px solid var(--border);border-radius:10px;">
+       <table><thead><tr><th>Item (Dept / Pack)</th><th class="num">Left</th><th class="num">Packed</th><th class="num">Free</th><th style="width:105px;">Send Qty</th></tr></thead><tbody id="dspLinesTbody"></tbody></table>
+     </div>`,
+    `<button class="btn btn-soft" onclick="closeModal()">Cancel</button><button class="btn btn-emerald" onclick="submitCreateDispatch()">Confirm Dispatch</button>`,
+    true
+  );
+  initCombo("dspPartyCombo", parties.map((p) => ({ value: String(p.party_id), label: `${p.party_code} (Packed: ${p.total_assigned})` })), chosenParty ? String(chosenParty) : "", (v) => renderDispatchPartyLines(v));
+  if (chosenParty) renderDispatchPartyLines(chosenParty);
+}
+function renderDispatchPartyLines(partyId) {
+  const lines = (window._modalOrdersCache || []).filter((o) => String(o.party_id) === String(partyId) && o.ordered_qty - o.dispatched_qty > 0);
+  const tbody = document.getElementById("dspLinesTbody");
+  if (!tbody) return;
+  tbody.innerHTML = lines.length
+    ? lines.map((o) => {
+        const rem = o.ordered_qty - o.dispatched_qty;
+        return `<tr><td><b>${esc(o.item_name)}</b> <small>(${esc(o.dept)}, P:${o.packing})</small></td><td class="num">${rem}</td><td class="num" style="color:#2546c7">${o.assigned_qty}</td><td class="num" style="color:#059669">${o.available_stock}</td><td><input type="number" class="input dsp-line-qty" data-order="${o.id}" min="0" max="${rem}" value="${o.assigned_qty}" style="width:90px;" /></td></tr>`;
+      }).join("")
+    : `<tr><td colspan="5" style="text-align:center;color:#64748b;">No items remaining for this party.</td></tr>`;
+}
+async function submitCreateDispatch() {
+  const items = [];
+  document.querySelectorAll(".dsp-line-qty").forEach((inp) => { const q = Number(inp.value || 0); if (q > 0) items.push({ order_id: Number(inp.dataset.order), qty: q }); });
+  if (!items.length) return toast("Enter quantity to send for at least one item.", true);
+  try {
+    const res = await api("/api/dispatches", {
+      method: "POST",
+      body: JSON.stringify({
+        party_id: Number(document.getElementById("dspPartyCombo").value),
+        dispatch_date: document.getElementById("dspDate").value,
+        vehicle_no: document.getElementById("dspVehicle").value,
+        status: document.getElementById("dspStatus").value,
+        remarks: "",
+        items,
+      }),
+    });
+    toast(`Dispatched (${res.challan_no})!`); closeModal(); state.dispatchSubTab = "history"; renderPage();
+  } catch (e) { toast(e.message, true); }
+}
+
+function openEditDispatchModal(id) {
+  const d = state.cache.dispatches.find((x) => x.id === id);
+  if (!d) return;
+  openModal(
+    `Edit Dispatch — ${d.challan_no}`,
+    `<div class="form-grid">
+       <div class="field"><label>Date</label><input type="date" class="input" id="edDspDate" value="${esc(d.dispatch_date)}" /></div>
+       <div class="field"><label>Status</label><select class="select" id="edDspStatus"><option value="Dispatched" ${d.status === "Dispatched" ? "selected" : ""}>Dispatched</option><option value="Delivered" ${d.status === "Delivered" ? "selected" : ""}>Delivered</option></select></div>
+       <div class="field full"><label>Vehicle / Note</label><input class="input" id="edDspVeh" value="${esc(d.vehicle_no)}" /></div>
+     </div>`,
+    `<button class="btn btn-soft" onclick="closeModal()">Cancel</button><button class="btn btn-primary" onclick="submitEditDispatch(${d.id})">Save</button>`
+  );
+}
+async function submitEditDispatch(id) {
+  try {
+    await api(`/api/dispatches/${id}`, { method: "PUT", body: JSON.stringify({ dispatch_date: document.getElementById("edDspDate").value, status: document.getElementById("edDspStatus").value, vehicle_no: document.getElementById("edDspVeh").value }) });
+    toast("Dispatch updated."); closeModal(); renderPage();
+  } catch (e) { toast(e.message, true); }
+}
+async function deleteDispatch(id) {
+  if (!confirm("Delete this dispatch and restore boxes back to stock?")) return;
+  try { await api(`/api/dispatches/${id}?restore_stock=true`, { method: "DELETE" }); toast("Deleted & stock restored."); renderPage(); } catch (e) { toast(e.message, true); }
+}
+async function bulkDeleteDispatches() {
+  if (!confirm(`Delete ${state.selectedIds.size} selected dispatch(es) and restore stock?`)) return;
+  try { await api("/api/dispatches/bulk-delete?restore_stock=true", { method: "POST", body: JSON.stringify({ ids: Array.from(state.selectedIds) }) }); toast("Deleted & stock restored."); clearSelection(); renderPage(); } catch (e) { toast(e.message, true); }
+}
+
+async function openPartyModal(partyId) {
+  if (!state.cache.parties.length) state.cache.parties = (await api("/api/parties")).parties;
+  const p = partyId ? state.cache.parties.find((x) => x.party_id === partyId) : null;
+  const masked = state.settings.privacy_mask_enabled;
+  openModal(
+    p ? `Edit Party — ${p.party_code}` : "Add Party Code",
+    `<div class="form-grid">
+       <div class="field"><label>Party Code (Shown to Staff)</label><input class="input" id="ptyCode" value="${esc(p ? p.party_code : "")}" placeholder="e.g. VEF" /></div>
+       <div class="field"><label>Real Name ${masked ? "(Hidden)" : "(Owner View)"}</label><input class="input" id="ptyReal" value="${esc(p && !masked ? p.actual_name : "")}" placeholder="${masked ? "Turn off Hide Real Names to edit" : "Customer real name"}" /></div>
+       <div class="field"><label>Contact</label><input class="input" id="ptyContact" value="${esc(p ? p.contact : "")}" /></div>
+       <div class="field"><label>City</label><input class="input" id="ptyCity" value="${esc(p ? p.city : "")}" /></div>
+     </div>`,
+    `<button class="btn btn-soft" onclick="closeModal()">Cancel</button><button class="btn btn-primary" onclick="submitParty(${partyId || "null"})">Save</button>`
+  );
+}
+async function submitParty(partyId) {
+  const body = { party_code: document.getElementById("ptyCode").value, actual_name: document.getElementById("ptyReal").value, contact: document.getElementById("ptyContact").value, city: document.getElementById("ptyCity").value, notes: "" };
+  try {
+    if (partyId) await api(`/api/parties/${partyId}`, { method: "PUT", body: JSON.stringify(body) });
+    else await api("/api/parties", { method: "POST", body: JSON.stringify(body) });
+    toast("Party saved."); closeModal(); renderPage();
+  } catch (e) { toast(e.message, true); }
+}
+async function deleteParty(partyId) {
+  if (!confirm("Delete this party and its un-dispatched orders?")) return;
+  try { await api(`/api/parties/${partyId}`, { method: "DELETE" }); toast("Party deleted."); renderPage(); } catch (e) { toast(e.message, true); }
+}
+async function bulkDeleteParties() {
+  if (!confirm(`Delete ${state.selectedIds.size} selected party(ies)?`)) return;
+  try { await api("/api/parties/bulk-delete", { method: "POST", body: JSON.stringify({ ids: Array.from(state.selectedIds) }) }); toast("Deleted."); clearSelection(); renderPage(); } catch (e) { toast(e.message, true); }
+}
+
+function openDeptModal(deptId) {
+  const d = deptId ? state.cache.depts.find((x) => x.id === deptId) : null;
+  openModal(
+    d ? `Edit Dept — ${d.dept_code}` : "Add Department",
+    `<div class="form-grid">
+       <div class="field"><label>Dept Code</label><input class="input" id="deptCode" value="${esc(d ? d.dept_code : "")}" /></div>
+       <div class="field"><label>Department Name</label><input class="input" id="deptName" value="${esc(d ? d.dept_name : "")}" /></div>
+       <div class="field"><label>Head</label><input class="input" id="deptHead" value="${esc(d ? d.head_name : "")}" /></div>
+       <div class="field"><label>Description</label><input class="input" id="deptDesc" value="${esc(d ? d.description : "")}" /></div>
+     </div>`,
+    `<button class="btn btn-soft" onclick="closeModal()">Cancel</button><button class="btn btn-primary" onclick="submitDept(${deptId || "null"})">Save</button>`
+  );
+}
+async function submitDept(deptId) {
+  const body = { dept_code: document.getElementById("deptCode").value, dept_name: document.getElementById("deptName").value, head_name: document.getElementById("deptHead").value, description: document.getElementById("deptDesc").value };
+  try {
+    if (deptId) await api(`/api/departments/${deptId}`, { method: "PUT", body: JSON.stringify(body) });
+    else await api("/api/departments", { method: "POST", body: JSON.stringify(body) });
+    toast("Department saved."); closeModal(); renderPage();
+  } catch (e) { toast(e.message, true); }
+}
+async function deleteDept(deptId) {
+  if (!confirm("Delete this department?")) return;
+  try { await api(`/api/departments/${deptId}`, { method: "DELETE" }); toast("Department deleted."); renderPage(); } catch (e) { toast(e.message, true); }
+}
+async function bulkDeleteDepts() {
+  if (!confirm(`Delete ${state.selectedIds.size} selected department(s)?`)) return;
+  try { await api("/api/departments/bulk-delete", { method: "POST", body: JSON.stringify({ ids: Array.from(state.selectedIds) }) }); toast("Deleted."); clearSelection(); renderPage(); } catch (e) { toast(e.message, true); }
 }
 
 async function createManualBackup() {
-  try {
-    const res = await api("/api/backups/create?label=manual", { method: "POST" });
-    toast(`Backup saved: ${res.backup.filename}`);
-    renderUpdates();
-  } catch (e) {
-    toast(e.message, true);
-  }
+  try { const res = await api("/api/backups/create?label=manual", { method: "POST" }); toast(`Backup saved: ${res.backup.filename}`); renderUpdates(); } catch (e) { toast(e.message, true); }
 }
-
 async function cleanAllDataStart() {
-  if (!confirm("Clear ALL orders, inventory, opening balance, dispatches, and parties for a Fresh Clean Start? An automatic SQLite backup will be saved first.")) return;
-  try {
-    const res = await api("/api/system/clean-all-data", { method: "POST" });
-    toast(res.message);
-    renderUpdates();
-  } catch (e) {
-    toast(e.message, true);
-  }
+  if (!confirm("Clear ALL orders, stock, dispatches, and parties? An automatic backup will be created first.")) return;
+  try { const res = await api("/api/system/clean-all-data", { method: "POST" }); toast(res.message); renderUpdates(); } catch (e) { toast(e.message, true); }
 }
-
 async function restoreBackup(filename) {
-  if (!confirm(`Restore database from '${filename}'? A pre-restore safety backup will be created automatically first.`)) return;
-  try {
-    const res = await api(`/api/backups/restore/${encodeURIComponent(filename)}`, { method: "POST" });
-    toast(res.message);
-    renderUpdates();
-  } catch (e) {
-    toast(e.message, true);
-  }
+  if (!confirm(`Restore database from '${filename}'?`)) return;
+  try { const res = await api(`/api/backups/restore/${encodeURIComponent(filename)}`, { method: "POST" }); toast(res.message); renderUpdates(); } catch (e) { toast(e.message, true); }
 }
-
 async function deleteBackupFile(filename) {
   if (!confirm(`Delete backup '${filename}'?`)) return;
-  try {
-    await api(`/api/backups/${encodeURIComponent(filename)}`, { method: "DELETE" });
-    toast("Backup deleted.");
-    renderUpdates();
-  } catch (e) {
-    toast(e.message, true);
-  }
+  try { await api(`/api/backups/${encodeURIComponent(filename)}`, { method: "DELETE" }); toast("Backup deleted."); renderUpdates(); } catch (e) { toast(e.message, true); }
 }
-
 async function bulkDeleteBackups() {
-  const names = Array.from(state.selectedIds)
-    .map((idx) => (window._backupNamesByIdx || [])[idx - 1])
-    .filter(Boolean);
-  if (!names.length) return;
-  if (!confirm(`Delete ${names.length} selected backup(s)?`)) return;
-  try {
-    await api("/api/backups/bulk-delete", { method: "POST", body: JSON.stringify({ filenames: names }) });
-    toast("Selected backups deleted.");
-    clearSelection();
-    renderUpdates();
-  } catch (e) {
-    toast(e.message, true);
-  }
+  const names = Array.from(state.selectedIds).map((idx) => (window._backupNamesByIdx || [])[idx - 1]).filter(Boolean);
+  if (!names.length || !confirm(`Delete ${names.length} selected backup(s)?`)) return;
+  try { await api("/api/backups/bulk-delete", { method: "POST", body: JSON.stringify({ filenames: names }) }); toast("Backups deleted."); clearSelection(); renderUpdates(); } catch (e) { toast(e.message, true); }
 }
-
-// -------------------- Excel Import Modal --------------------
 
 function openImportExcelModal() {
   openModal(
     "Import Matrix Order Sheet (.xlsx)",
-    `
-      <p style="font-size:13px;color:var(--text-muted);">
-        Upload your matrix Order Sheet (ITEM NAME, DEPT, PACKING, Party Code columns). Our importer automatically fixes Excel SUM formula errors and registers new Departments &amp; Party Codes.
-      </p>
-      <div class="field"><label>Select Excel File (.xlsx)</label><input type="file" class="input" id="impExcelFile" accept=".xlsx,.xlsm" /></div>
-      <label style="display:flex;align-items:center;gap:8px;font-size:13px;cursor:pointer;">
-        <input type="checkbox" id="impReplace" />
-        <span>Replace existing orders &amp; dispatches (uncheck to append new orders)</span>
-      </label>
-    `,
-    `
-      <button class="btn btn-soft" onclick="closeModal()">Cancel</button>
-      <button class="btn btn-primary" onclick="submitImportExcel()">Upload &amp; Import</button>
-    `
+    `<p style="font-size:13px;color:var(--text-muted);">Upload your Order Sheet Excel (ITEM NAME, DEPT, PACKING, and Party columns). It automatically imports all items, party codes, and quantities.</p>
+     <div class="field"><label>Choose Excel File (.xlsx)</label><input type="file" class="input" id="impExcelFile" accept=".xlsx,.xlsm" /></div>
+     <label style="display:flex;align-items:center;gap:8px;font-size:13px;cursor:pointer;"><input type="checkbox" id="impReplace" /><span>Replace existing orders (uncheck to add to existing)</span></label>`,
+    `<button class="btn btn-soft" onclick="closeModal()">Cancel</button><button class="btn btn-primary" onclick="submitImportExcel()">Upload &amp; Import</button>`
   );
 }
-
 async function submitImportExcel() {
-  const fileInput = document.getElementById("impExcelFile");
-  if (!fileInput.files.length) {
-    toast("Please choose an .xlsx file first.", true);
-    return;
-  }
+  const f = document.getElementById("impExcelFile");
+  if (!f.files.length) return toast("Select an .xlsx file first.", true);
   const fd = new FormData();
-  fd.append("file", fileInput.files[0]);
+  fd.append("file", f.files[0]);
   fd.append("replace_existing", document.getElementById("impReplace").checked ? "true" : "false");
   try {
     const res = await api("/api/orders/import-excel", { method: "POST", body: fd });
@@ -3166,19 +2247,14 @@ async function submitImportExcel() {
     closeModal();
     await bootstrap();
     renderPage();
-  } catch (e) {
-    toast(e.message, true);
-  }
+  } catch (e) { toast(e.message, true); }
 }
 
 // Init
 (async () => {
   const ok = await bootstrap();
   if (ok) {
-    if (window.location.pathname === "/updates") {
-      navigate("updates");
-    } else {
-      await renderPage();
-    }
+    if (window.location.pathname === "/updates") navigate("updates");
+    else await renderPage();
   }
 })();

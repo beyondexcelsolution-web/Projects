@@ -1,0 +1,570 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>SmartOrder Pro — Easy Daily Flow (Mobile Preview)</title>
+  <style>
+    :root {
+      --bg-canvas: #edf2f8; --bg-card: #ffffff; --bg-head: #e4ebf5; --bg-zebra: #f4f7fc;
+      --border: #d7e1ef; --border-strong: #c0cde0;
+      --hero-grad: linear-gradient(90deg, #1b2a78 0%, #243b9e 55%, #1f338b 100%);
+      --text-main: #152238; --text-muted: #5a6c87; --text-soft: #7c8da6;
+      --primary: #2546c7; --emerald: #059669; --emerald-tint: #dcfce7;
+      --amber: #d97706; --amber-tint: #fef3c7; --rose: #dc2626; --rose-tint: #fee2e2;
+      --indigo: #4338ca; --indigo-tint: #e0e7ff; --cyan: #0284c7; --cyan-tint: #e0f2fe;
+      --shadow-xs: 0 1px 3px rgba(21, 34, 56, 0.05); --shadow-sm: 0 3px 10px rgba(21, 34, 56, 0.06);
+      --radius: 13px;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif; background: linear-gradient(180deg, #e9eff7 0%, #f1f5fb 100%); color: var(--text-main); min-height: 100vh; display: flex; flex-direction: column; }
+    .erp-header { background: #f8faff; border-bottom: 1px solid var(--border); position: sticky; top: 0; z-index: 40; box-shadow: var(--shadow-xs); }
+    .header-top { max-width: 1360px; margin: 0 auto; padding: 10px 14px 6px; display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+    .brand { display: flex; align-items: center; gap: 9px; }
+    .brand-icon { width: 34px; height: 34px; border-radius: 9px; background: linear-gradient(135deg, #1b2a78, #2546c7); color: #fff; font-weight: 800; font-size: 13px; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+    .brand-title { font-size: 15.5px; font-weight: 800; }
+    .brand-sub { font-size: 11px; color: var(--text-muted); }
+    .pill-tag { font-size: 10px; font-weight: 700; padding: 2px 7px; border-radius: 999px; white-space: nowrap; }
+    .pill-mint { background: #d1fae5; color: #065f46; }
+    .pill-amber { background: #fef3c7; color: #92400e; }
+    .header-actions { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+    .mini-toggle { display: inline-flex; align-items: center; gap: 5px; background: #edf2fb; border: 1px solid var(--border); padding: 4px 8px; border-radius: 999px; font-size: 11px; font-weight: 700; cursor: pointer; }
+    .switch { position: relative; display: inline-block; width: 30px; height: 17px; }
+    .switch input { opacity: 0; width: 0; height: 0; }
+    .slider { position: absolute; cursor: pointer; inset: 0; background: #94a3b8; transition: .2s; border-radius: 999px; }
+    .slider:before { position: absolute; content: ""; height: 11px; width: 11px; left: 3px; bottom: 3px; background: #fff; transition: .2s; border-radius: 50%; }
+    .switch input:checked + .slider { background: #059669; }
+    .switch input:checked + .slider:before { transform: translateX(13px); }
+
+    .nav-bar { max-width: 1360px; margin: 0 auto; padding: 4px 14px 9px; display: flex; align-items: center; gap: 6px; overflow-x: auto; -webkit-overflow-scrolling: touch; }
+    .nav-pill { display: inline-flex; align-items: center; gap: 5px; padding: 7px 11px; border-radius: 10px; border: 1px solid var(--border); background: #fff; color: var(--text-muted); font-size: 12px; font-weight: 600; cursor: pointer; white-space: nowrap; }
+    .nav-pill.active { background: linear-gradient(135deg, #1b2f88, #2546c7); color: #fff; border-color: transparent; }
+    .nav-count { font-size: 10px; font-weight: 700; padding: 1px 6px; border-radius: 999px; background: #e2e8f0; color: #334155; }
+    .nav-pill.active .nav-count { background: rgba(255,255,255,.22); color: #fff; }
+
+    .page-shell { max-width: 1360px; width: 100%; margin: 0 auto; padding: 12px 12px 34px; display: flex; flex-direction: column; gap: 12px; }
+    .flow-stepper { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 9px; }
+    .flow-step { background: #fff; border: 1px solid var(--border); border-radius: 12px; padding: 11px 12px; display: flex; align-items: center; gap: 10px; cursor: pointer; box-shadow: var(--shadow-xs); }
+    .flow-num { width: 30px; height: 30px; border-radius: 8px; font-weight: 800; font-size: 13px; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+    .step-blue .flow-num { background: #e0e8ff; color: #1d38a8; }
+    .step-emerald .flow-num { background: #dcfce7; color: #047857; }
+    .step-amber .flow-num { background: #fef3c7; color: #b45309; }
+    .step-indigo .flow-num { background: #e0e7ff; color: #4338ca; }
+    .flow-title { font-size: 12px; font-weight: 800; }
+    .flow-desc { font-size: 10.5px; color: var(--text-muted); }
+
+    .hero-bar { background: var(--hero-grad); border-radius: 14px; padding: 13px 15px; color: #fff; display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+    .hero-label { font-size: 10px; font-weight: 700; letter-spacing: .5px; text-transform: uppercase; color: #bfdbfe; }
+    .kpi-strip { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 9px; }
+    .kpi-box { background: var(--bg-card); border: 1px solid var(--border); border-radius: 11px; padding: 10px 12px; box-shadow: var(--shadow-xs); }
+    .kpi-title { font-size: 10px; font-weight: 700; text-transform: uppercase; color: var(--text-muted); }
+    .kpi-val { font-size: 19px; font-weight: 800; margin: 2px 0; }
+    .kpi-sub { font-size: 10.5px; color: var(--text-soft); }
+
+    .grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+    .split-workspace { display: grid; grid-template-columns: 310px minmax(0, 1fr); gap: 12px; align-items: start; }
+    .party-list-panel { background: #fff; border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow-sm); display: flex; flex-direction: column; max-height: 68vh; overflow: hidden; }
+    .party-list-scroll { overflow-y: auto; padding: 8px; display: flex; flex-direction: column; gap: 6px; }
+    .party-item { border: 1px solid var(--border); border-radius: 10px; padding: 9px 11px; cursor: pointer; background: #f8faff; }
+    .party-item.active { border-color: var(--primary); background: #e9f0ff; box-shadow: 0 0 0 2px rgba(37,70,199,.14); }
+    .party-item.p-ready { border-left: 4px solid #059669; }
+    .party-item.p-partial { border-left: 4px solid #d97706; }
+    .party-item.p-packed { border-left: 4px solid #0284c7; }
+    .party-item.p-done { border-left: 4px solid #64748b; opacity: .8; }
+
+    .card { background: #fff; border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow-sm); padding: 14px; display: flex; flex-direction: column; gap: 10px; }
+    .card-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+    .card-title { font-size: 14px; font-weight: 700; }
+    .card-sub { font-size: 11.5px; color: var(--text-muted); }
+    .inner-box { background: #f4f7fc; border: 1px solid #dce5f2; border-radius: 9px; padding: 9px 11px; }
+
+    .btn { display: inline-flex; align-items: center; justify-content: center; gap: 5px; padding: 7px 11px; border-radius: 8px; font-size: 11.5px; font-weight: 700; border: 1px solid transparent; cursor: pointer; white-space: nowrap; }
+    .btn:disabled { opacity: .45; cursor: not-allowed; }
+    .btn-xs { padding: 4px 8px; font-size: 11px; border-radius: 6px; }
+    .btn-primary { background: var(--primary); color: #fff; }
+    .btn-emerald { background: #10b981; color: #fff; }
+    .btn-amber { background: #f59e0b; color: #1e293b; }
+    .btn-danger { background: #ef4444; color: #fff; }
+    .btn-soft { background: #eef3fa; color: var(--text-main); border-color: var(--border-strong); }
+    .btn-excel { background: #16a34a; color: #fff; }
+    .btn-pdf { background: #e11d48; color: #fff; }
+    .btn-hero-soft { background: rgba(255,255,255,.16); color: #fff; border-color: rgba(255,255,255,.28); }
+
+    .toolbar { background: #fff; border: 1px solid var(--border); border-radius: var(--radius); padding: 9px 11px; display: flex; align-items: center; justify-content: space-between; gap: 7px; flex-wrap: wrap; }
+    .toolbar-group { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+    .input, .select { background: #fff; border: 1px solid var(--border-strong); color: var(--text-main); border-radius: 8px; padding: 6px 8px; font-size: 12px; outline: none; }
+    .inline-qty { width: 58px; padding: 4px 5px; border: 1px solid var(--border-strong); border-radius: 6px; font-size: 12px; font-weight: 700; text-align: center; }
+
+    .table-wrap { background: #fff; border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; }
+    .table-scroll { overflow-x: auto; max-height: 54vh; -webkit-overflow-scrolling: touch; }
+    table { width: 100%; border-collapse: collapse; font-size: 12px; }
+    thead th { position: sticky; top: 0; background: var(--bg-head); color: #16284c; font-weight: 700; text-align: left; padding: 8px 9px; border-bottom: 1px solid var(--border-strong); white-space: nowrap; }
+    tbody td { padding: 7.5px 9px; border-bottom: 1px solid #e6edf7; vertical-align: middle; }
+    tbody tr:nth-child(even) { background: var(--bg-zebra); }
+    tbody tr.row-stock-full { background: #e9fbf2 !important; box-shadow: inset 4px 0 0 #059669; }
+    tbody tr.row-stock-partial { background: #fff8e6 !important; box-shadow: inset 4px 0 0 #d97706; }
+    .num { text-align: right; font-variant-numeric: tabular-nums; }
+    .chk-col { width: 32px; text-align: center; }
+
+    .badge { display: inline-flex; align-items: center; padding: 2px 7px; border-radius: 999px; font-size: 10.5px; font-weight: 700; white-space: nowrap; }
+    .badge-emerald { background: var(--emerald-tint); color: #065f46; }
+    .badge-amber { background: var(--amber-tint); color: #92400e; }
+    .badge-rose { background: var(--rose-tint); color: #991b1b; }
+    .badge-indigo { background: var(--indigo-tint); color: #3730a3; }
+    .badge-cyan { background: var(--cyan-tint); color: #075985; }
+    .badge-slate { background: #e2e8f0; color: #334155; }
+    .prog-wrap { width: 100%; min-width: 65px; background: #dce5f2; height: 6px; border-radius: 999px; overflow: hidden; }
+    .prog-fill { height: 100%; border-radius: 999px; background: linear-gradient(90deg, #2546c7, #10b981); }
+    .subtabs { display: inline-flex; background: #e1e8f3; padding: 3px; border-radius: 9px; gap: 3px; }
+    .subtab { border: none; background: transparent; padding: 5px 10px; border-radius: 7px; font-size: 11.5px; font-weight: 700; color: var(--text-muted); cursor: pointer; }
+    .subtab.active { background: #fff; color: var(--primary); }
+    .smart-banner { background: linear-gradient(125deg, #e7efff, #e7f8ef 55%, #fff7e6); border: 1px solid #bfd1f0; border-radius: var(--radius); padding: 11px 13px; display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+    .chip { padding: 3px 8px; border-radius: 999px; font-size: 11px; font-weight: 700; background: #fff; border: 1px solid #c3d5f3; color: #1b2f88; display: inline-block; margin: 3px 4px 0 0; }
+
+    .modal-backdrop { position: fixed; inset: 0; background: rgba(15, 29, 58, .48); display: none; align-items: center; justify-content: center; padding: 12px; z-index: 100; }
+    .modal-backdrop.open { display: flex; }
+    .modal { background: #f8faff; border: 1px solid var(--border-strong); border-radius: 14px; width: 100%; max-width: 580px; max-height: 90vh; display: flex; flex-direction: column; overflow: hidden; }
+    .modal-header { background: var(--hero-grad); color: #fff; padding: 11px 15px; display: flex; justify-content: space-between; align-items: center; }
+    .modal-close { background: rgba(255,255,255,.16); border: none; color: #fff; width: 26px; height: 26px; border-radius: 6px; cursor: pointer; }
+    .modal-body { padding: 13px 15px; overflow-y: auto; display: flex; flex-direction: column; gap: 9px; }
+    .modal-footer { padding: 10px 15px; border-top: 1px solid var(--border); background: #eef3fa; display: flex; justify-content: flex-end; gap: 8px; }
+    .form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; }
+    .field { display: flex; flex-direction: column; gap: 3px; }
+    .field.full { grid-column: 1 / -1; }
+    .field label { font-size: 11px; font-weight: 700; color: var(--text-muted); }
+
+    .toast-container { position: fixed; bottom: 14px; right: 14px; left: 14px; pointer-events: none; display: flex; flex-direction: column; align-items: flex-end; gap: 7px; z-index: 200; }
+    .toast { background: #1b2f88; color: #fff; padding: 9px 13px; border-radius: 9px; font-size: 12px; font-weight: 600; max-width: 400px; border-left: 4px solid #34d399; pointer-events: auto; }
+    .toast.error { background: #881337; border-left-color: #fb7185; }
+    .dot { width: 9px; height: 9px; border-radius: 3px; display: inline-block; margin-right: 4px; }
+
+    @media (max-width: 960px) { .flow-stepper, .kpi-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); } .grid-2, .split-workspace { grid-template-columns: 1fr; } }
+    @media (max-width: 560px) { .flow-stepper { grid-template-columns: 1fr; } .form-grid { grid-template-columns: 1fr; } }
+    @media print { .erp-header, .toolbar, button { display: none !important; } body { background: #fff; } }
+  </style>
+</head>
+<body>
+  <header class="erp-header">
+    <div class="header-top">
+      <div class="brand">
+        <div class="brand-icon">SO</div>
+        <div>
+          <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+            <span class="brand-title">SmartOrder Pro</span>
+            <span class="pill-tag pill-mint">Mobile Preview</span>
+          </div>
+          <div class="brand-sub">1. Add Stock &rarr; 2. Pack Customer Orders &rarr; 3. Dispatch</div>
+        </div>
+      </div>
+      <div class="header-actions">
+        <span class="pill-tag pill-amber">&#9203; 15-Day Demo</span>
+        <label class="mini-toggle">
+          <span>&#128274; Hide Real Names</span>
+          <span class="switch"><input type="checkbox" id="togglePrivacy" checked onchange="state.settings.privacy=this.checked;saveState();renderPage();toast('Hide Real Names '+(this.checked?'ON':'OFF'))" /><span class="slider"></span></span>
+        </label>
+        <label class="mini-toggle">
+          <span>&#9889; Smart Advisor</span>
+          <span class="switch"><input type="checkbox" id="toggleSmart" checked onchange="state.settings.smart=this.checked;saveState();renderPage();toast('Smart Advisor '+(this.checked?'ON':'OFF'))" /><span class="slider"></span></span>
+        </label>
+        <button class="btn btn-soft btn-xs" onclick="navigate('updates')">&#128640; Update</button>
+      </div>
+    </div>
+    <nav class="nav-bar" id="navBar">
+      <button class="nav-pill active" data-page="dashboard" onclick="navigate('dashboard')">&#127968; Overview</button>
+      <button class="nav-pill" data-page="stock" onclick="navigate('stock')">&#128230; 1. Stock &amp; Opening</button>
+      <button class="nav-pill" data-page="orders" onclick="navigate('orders')">&#128203; 2. Customer Orders</button>
+      <button class="nav-pill" data-page="dispatch" onclick="navigate('dispatch')">&#128666; 3. Dispatch</button>
+      <button class="nav-pill" data-page="reports" onclick="navigate('reports')">&#128202; 4. Reports</button>
+      <button class="nav-pill" data-page="setup" onclick="navigate('setup')">&#9881; Setup (Parties &amp; Depts)</button>
+    </nav>
+  </header>
+
+  <main class="page-shell" id="appContent"></main>
+  <div class="modal-backdrop" id="modalBackdrop"><div class="modal"><div class="modal-header"><h3 id="modalTitle">Modal</h3><button class="modal-close" onclick="closeModal()">&times;</button></div><div class="modal-body" id="modalBody"></div><div class="modal-footer" id="modalFooter"></div></div></div>
+  <div class="toast-container" id="toastContainer"></div>
+
+<script>
+const STORAGE_KEY = "smartorder_flow_mobile_v2";
+
+function defaultSeed() {
+  return {
+    settings: { privacy: true, smart: true },
+    departments: [
+      { id: 1, code: "AMPACK", name: "Ampack Paper Cups", head: "Suresh", desc: "130ML-300ML Cups" },
+      { id: 2, code: "AVENZO", name: "Avenzo Plates & Doona", head: "Vikram", desc: "Diamond Plates & Doona" },
+      { id: 3, code: "RIGID", name: "Rigid Cutlery", head: "Manoj", desc: "Spoons & Forks" }
+    ],
+    parties: [
+      { id: 1, code: "A.V", real: "Aman Ventures", city: "Chandigarh" },
+      { id: 2, code: "VEF", real: "Vardhman Enterprises", city: "Ludhiana" },
+      { id: 3, code: "ZOO.JAM", real: "Zooni Traders Jammu", city: "Jammu" },
+      { id: 4, code: "A.K.M", real: "AKM Distributors", city: "Patiala" },
+      { id: 5, code: "SPRK", real: "Spark Packaging", city: "Bathinda" },
+      { id: 6, code: "KRSHN.KAT", real: "Krishna Katra Corp", city: "Katra" }
+    ],
+    skus: [
+      { id: 1, item: "200ML SPECTRA 225GSM (NEW BROWN)", dept: "AMPACK", pack: 40, onHand: 100, openDate: "2026-12-22" },
+      { id: 2, item: "150ML SPECTRA 175GSM", dept: "AMPACK", pack: 45, onHand: 90, openDate: "2026-12-22" },
+      { id: 3, item: "200ML SPECTRA 225GSM", dept: "AMPACK", pack: 45, onHand: 66, openDate: "2026-12-22" },
+      { id: 4, item: "130ML SPECTRA 175GSM", dept: "AMPACK", pack: 45, onHand: 60, openDate: "2026-12-22" },
+      { id: 5, item: "11\" DIAMOND PLATE 100 GSM", dept: "AVENZO", pack: 16, onHand: 20, openDate: "2026-12-22" },
+      { id: 6, item: "DESSERT SPOON BIO", dept: "RIGID", pack: 45, onHand: 30, openDate: "2026-12-22" }
+    ],
+    orders: [
+      { id: 1, date: "2026-12-22", partyId: 1, skuId: 1, ordered: 100, assigned: 0, dispatched: 0 },
+      { id: 2, date: "2026-12-22", partyId: 2, skuId: 2, ordered: 40, assigned: 0, dispatched: 0 },
+      { id: 3, date: "2026-12-22", partyId: 2, skuId: 3, ordered: 80, assigned: 0, dispatched: 0 },
+      { id: 4, date: "2026-12-22", partyId: 3, skuId: 4, ordered: 40, assigned: 0, dispatched: 0 },
+      { id: 5, date: "2026-12-22", partyId: 3, skuId: 2, ordered: 30, assigned: 0, dispatched: 0 },
+      { id: 6, date: "2026-12-22", partyId: 4, skuId: 6, ordered: 20, assigned: 0, dispatched: 0 },
+      { id: 7, date: "2026-12-22", partyId: 5, skuId: 6, ordered: 20, assigned: 0, dispatched: 0 },
+      { id: 8, date: "2026-12-22", partyId: 6, skuId: 5, ordered: 50, assigned: 0, dispatched: 0 }
+    ],
+    dispatches: [],
+    logs: [
+      { id: 1, date: "2026-12-22", skuId: 1, type: "OPENING_ADD", change: 100, next: 100, note: "Morning batch ready for A.V" },
+      { id: 2, date: "2026-12-22", skuId: 6, type: "OPENING_ADD", change: 30, next: 30, note: "Test 30->20->20 lock between A.K.M & SPRK" }
+    ]
+  };
+}
+
+let db = (() => {
+  try { const r = localStorage.getItem(STORAGE_KEY); if (r) return JSON.parse(r); } catch (_) {}
+  return defaultSeed();
+})();
+function saveState() { db.settings = state.settings; try { localStorage.setItem(STORAGE_KEY, JSON.stringify(db)); } catch (_) {} }
+
+const state = {
+  page: "dashboard",
+  settings: db.settings || { privacy: true, smart: true },
+  stockSub: "sheet",
+  ordersSub: "by_customer",
+  partyFilter: "all",
+  activePartyId: null,
+  dispatchSub: "ready",
+  setupSub: "parties",
+  reportType: "party_completion",
+  selectedIds: new Set(),
+  filters: { search: "", dept: "", partyId: "" }
+};
+
+const esc = (s) => String(s ?? "").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");
+const fmt = (n) => Number(n || 0).toLocaleString("en-IN");
+function toast(m, err=false) { const d=document.createElement("div"); d.className="toast"+(err?" error":""); d.textContent=m; document.getElementById("toastContainer").appendChild(d); setTimeout(()=>d.remove(),4000); }
+function openModal(t, b, f) { document.getElementById("modalTitle").textContent=t; document.getElementById("modalBody").innerHTML=b; document.getElementById("modalFooter").innerHTML=f; document.getElementById("modalBackdrop").classList.add("open"); }
+function closeModal() { document.getElementById("modalBackdrop").classList.remove("open"); }
+
+function skuSnap(sid) {
+  const s = db.skus.find((x) => x.id === sid);
+  if (!s) return null;
+  const ords = db.orders.filter((o) => o.skuId === sid);
+  const assigned = ords.reduce((a, o) => a + o.assigned, 0);
+  const dispatched = ords.reduce((a, o) => a + o.dispatched, 0);
+  const ordered = ords.reduce((a, o) => a + o.ordered, 0);
+  const avail = Math.max(0, s.onHand - assigned);
+  const demand = Math.max(0, ordered - assigned - dispatched);
+  return { ...s, assigned, dispatched, ordered, avail, demand, shortfall: Math.max(0, demand - avail) };
+}
+
+function enrichedOrders() {
+  return db.orders.map((o) => {
+    const p = db.parties.find((x) => x.id === o.partyId) || { code: "?" };
+    const s = skuSnap(o.skuId) || { item: "?", dept: "?", pack: 1, avail: 0 };
+    const pend = Math.max(0, o.ordered - o.assigned - o.dispatched);
+    return { ...o, partyCode: p.code, item: s.item, dept: s.dept, pack: s.pack, avail: s.avail, pend, canPack: Math.min(pend, s.avail) };
+  });
+}
+
+function partyList() {
+  const ords = enrichedOrders();
+  return db.parties.map((p) => {
+    const lines = ords.filter((o) => o.partyId === p.id);
+    const ordered = lines.reduce((a, l) => a + l.ordered, 0);
+    const assigned = lines.reduce((a, l) => a + l.assigned, 0);
+    const dispatched = lines.reduce((a, l) => a + l.dispatched, 0);
+    const pending = lines.reduce((a, l) => a + l.pend, 0);
+    const needSku = {};
+    lines.forEach((l) => { if (l.pend > 0) needSku[l.skuId] = (needSku[l.skuId] || 0) + l.pend; });
+    let coverable = 0, fullReady = pending > 0;
+    Object.entries(needSku).forEach(([sid, need]) => {
+      const av = (skuSnap(Number(sid)) || { avail: 0 }).avail;
+      coverable += Math.min(need, av);
+      if (av < need) fullReady = false;
+    });
+    const pct = ordered ? Math.round(((assigned + dispatched) / ordered) * 1000) / 10 : 0;
+    let status = "No Orders";
+    if (ordered > 0) {
+      if (dispatched >= ordered) status = "Completed";
+      else if (assigned + dispatched >= ordered) status = "Ready to Dispatch";
+      else if (assigned + dispatched > 0) status = "In Progress";
+      else status = "Pending";
+    }
+    return { ...p, realDisplay: state.settings.privacy ? "•••• (Hidden)" : (p.real || "-"), ordered, assigned, dispatched, pending, coverable, fullReady, pct, status };
+  });
+}
+
+function donutSvg(segs, cTop, cSub) {
+  const tot = segs.reduce((a, s) => a + s.v, 0) || 1, r = 46, c = 2 * Math.PI * r;
+  let off = 0;
+  const arcs = segs.map((s) => { const len = (s.v / tot) * c; const el = `<circle cx="64" cy="64" r="${r}" fill="none" stroke="${s.c}" stroke-width="15" stroke-dasharray="${len} ${c-len}" stroke-dashoffset="${-off}" transform="rotate(-90 64 64)"></circle>`; off += len; return el; }).join("");
+  return `<div style="display:flex;align-items:center;gap:14px;flex-wrap:wrap;">
+    <svg width="128" height="128" viewBox="0 0 128 128"><circle cx="64" cy="64" r="${r}" fill="none" stroke="#e2e8f0" stroke-width="15"/>${arcs}<text x="64" y="61" text-anchor="middle" font-size="16" font-weight="800" fill="#152238">${esc(cTop)}</text><text x="64" y="77" text-anchor="middle" font-size="10" fill="#5a6c87">${esc(cSub)}</text></svg>
+    <div style="display:flex;flex-direction:column;gap:6px;flex:1;min-width:140px;">${segs.map(s=>`<div class="inner-box" style="padding:6px 9px;display:flex;justify-content:space-between;font-size:11.5px;"><span><span class="dot" style="background:${s.c}"></span><b>${esc(s.l)}</b></span><b>${fmt(s.v)}</b></div>`).join("")}</div>
+  </div>`;
+}
+
+function downloadCsv(fn, hdr, rows) {
+  const q = (v) => `"${String(v ?? "").replace(/"/g, '""')}"`;
+  const blob = new Blob([[hdr.map(q).join(","), ...rows.map(r => r.map(q).join(","))].join("\n")], { type: "text/csv" });
+  const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = fn; a.click();
+  toast(`Downloaded ${fn}`);
+}
+
+function navigate(p) {
+  state.page = p; state.selectedIds.clear(); state.filters.search = ""; state.filters.dept = "";
+  document.querySelectorAll(".nav-pill").forEach((b) => b.classList.toggle("active", b.dataset.page === p));
+  renderPage();
+}
+
+function renderPage() {
+  document.getElementById("togglePrivacy").checked = state.settings.privacy;
+  document.getElementById("toggleSmart").checked = state.settings.smart;
+  if (state.page === "dashboard") renderDash();
+  else if (state.page === "stock") renderStock();
+  else if (state.page === "orders") renderOrders();
+  else if (state.page === "dispatch") renderDispatch();
+  else if (state.page === "reports") renderReports();
+  else if (state.page === "setup") renderSetup();
+  else if (state.page === "updates") renderUpdates();
+}
+
+// 1. OVERVIEW
+function renderDash() {
+  const parties = partyList().filter((p) => p.ordered > 0);
+  const totOrd = db.orders.reduce((a, o) => a + o.ordered, 0);
+  const totAsg = db.orders.reduce((a, o) => a + o.assigned, 0);
+  const totDsp = db.orders.reduce((a, o) => a + o.dispatched, 0);
+  const totPend = Math.max(0, totOrd - totAsg - totDsp);
+  const totOnHand = db.skus.reduce((a, s) => a + s.onHand, 0);
+  const totFree = Math.max(0, totOnHand - totAsg);
+  const pct = totOrd ? Math.round(((totAsg + totDsp) / totOrd) * 1000) / 10 : 0;
+  const fullWins = parties.filter((p) => p.fullReady);
+  const readyCount = parties.filter((p) => p.coverable > 0).length;
+
+  const smartHtml = state.settings.smart && totOrd > 0 ? `
+    <div class="smart-banner">
+      <div>
+        <strong style="font-size:13px;color:#1b2a78;">&#9889; Smart Advisor: ${fullWins.length ? `${fullWins.length} customer(s) can be 100% finished &amp; dispatched today!` : `${readyCount} customer(s) have partial stock ready to pack`}</strong>
+        <div>${fullWins.map(p=>`<span class="chip">&#9989; ${esc(p.code)} (${p.pending} box)</span>`).join("") || parties.filter(p=>p.coverable>0).slice(0,4).map(p=>`<span class="chip">&#9889; ${esc(p.code)} (${p.coverable}/${p.pending})</span>`).join("")}</div>
+      </div>
+      ${fullWins[0] ? `<button class="btn btn-emerald btn-xs" onclick="state.activePartyId=${fullWins[0].id};navigate('orders')">Pack ${esc(fullWins[0].code)} Now</button>` : `<button class="btn btn-soft btn-xs" onclick="state.settings.smart=false;saveState();renderPage()">Hide Advisor</button>`}
+    </div>` : "";
+
+  document.getElementById("appContent").innerHTML = `
+    <div class="flow-stepper">
+      <div class="flow-step step-blue" onclick="navigate('stock')"><div class="flow-num">1</div><div><div class="flow-title">Add Today's Stock</div><div class="flow-desc"><b>${fmt(totFree)}</b> free boxes in godown</div></div></div>
+      <div class="flow-step step-emerald" onclick="navigate('orders')"><div class="flow-num">2</div><div><div class="flow-title">Pack Customer Orders</div><div class="flow-desc"><b>${readyCount}</b> customer(s) have stock ready</div></div></div>
+      <div class="flow-step step-amber" onclick="navigate('dispatch')"><div class="flow-num">3</div><div><div class="flow-title">Send Dispatch</div><div class="flow-desc"><b>${fmt(totAsg)}</b> packed &amp; waiting</div></div></div>
+      <div class="flow-step step-indigo" onclick="navigate('reports')"><div class="flow-num">4</div><div><div class="flow-title">Completed &amp; Reports</div><div class="flow-desc"><b>${fmt(totDsp)}</b> boxes sent out</div></div></div>
+    </div>
+    ${smartHtml}
+    <div class="kpi-strip">
+      <div class="kpi-box"><div class="kpi-title">Total Ordered</div><div class="kpi-val" style="color:#1d4ed8;">${fmt(totOrd)}</div><div class="kpi-sub">${parties.length} customers</div></div>
+      <div class="kpi-box"><div class="kpi-title">Free Stock</div><div class="kpi-val" style="color:#0284c7;">${fmt(totFree)}</div><div class="kpi-sub">Godown: ${fmt(totOnHand)}</div></div>
+      <div class="kpi-box"><div class="kpi-title">Packed &amp; Waiting</div><div class="kpi-val" style="color:#d97706;">${fmt(totAsg)}</div><div class="kpi-sub">Ready for dispatch</div></div>
+      <div class="kpi-box"><div class="kpi-title">Dispatched</div><div class="kpi-val" style="color:#059669;">${fmt(totDsp)}</div><div class="kpi-sub">${db.dispatches.length} dispatches</div></div>
+      <div class="kpi-box"><div class="kpi-title">Remaining</div><div class="kpi-val">${fmt(totPend)}</div><div class="kpi-sub">${pct}% packed/sent</div></div>
+    </div>
+    <div class="grid-2">
+      <div class="card"><div class="card-title">Order Progress</div>${donutSvg([{l:"Dispatched",v:totDsp,c:"#059669"},{l:"Packed",v:totAsg,c:"#2546c7"},{l:"Waiting Stock",v:totPend,c:"#f59e0b"}], pct+"%", "Done")}</div>
+      <div class="card"><div class="card-head"><div class="card-title">Customer Status Quick View</div><button class="btn btn-primary btn-xs" onclick="openNewOrderModal()">+ New Order</button></div>
+        <div class="table-scroll" style="max-height:220px;"><table><thead><tr><th>Party</th><th class="num">Ord</th><th class="num">Packed</th><th class="num">Left</th><th>Stock Ready</th><th></th></tr></thead>
+        <tbody>${parties.map(p=>`<tr class="${p.fullReady?'row-stock-full':p.coverable>0?'row-stock-partial':''}"><td><b>${esc(p.code)}</b></td><td class="num">${p.ordered}</td><td class="num" style="color:#2546c7">${p.assigned}</td><td class="num">${p.pending}</td><td>${p.fullReady?`<span class="badge badge-emerald">All Ready</span>`:p.coverable>0?`<span class="badge badge-amber">${p.coverable} Ready</span>`:`<span class="badge badge-rose">0 Ready</span>`}</td><td><button class="btn btn-primary btn-xs" onclick="state.activePartyId=${p.id};navigate('orders')">Open</button></td></tr>`).join("")}</tbody></table></div>
+      </div>
+    </div>`;
+}
+
+// 2. STEP 1: STOCK & OPENING
+function renderStock() {
+  const snaps = db.skus.map(skuSnap).filter(s => (!state.filters.dept || s.dept === state.filters.dept) && (!state.filters.search || s.item.toLowerCase().includes(state.filters.search.toLowerCase())));
+  const totFree = db.skus.reduce((a, s) => a + skuSnap(s.id).avail, 0);
+  document.getElementById("appContent").innerHTML = `
+    <div class="hero-bar">
+      <div><div class="hero-label">Step 1 &mdash; Warehouse Stock</div><div style="font-size:15px;font-weight:700;">Add Today's Opening Stock (${fmt(totFree)} Free Boxes)</div></div>
+      <div style="display:flex;gap:6px;"><button class="btn btn-emerald btn-xs" onclick="openSkuModal(null)">+ Add Item</button><button class="btn btn-hero-soft btn-xs" onclick="navigate('orders')">Next: Orders &rarr;</button></div>
+    </div>
+    <div class="toolbar">
+      <div class="toolbar-group">
+        <div class="subtabs"><button class="subtab ${state.stockSub==='sheet'?'active':''}" onclick="state.stockSub='sheet';renderStock()">Stock Sheet (${snaps.length})</button><button class="subtab ${state.stockSub==='logs'?'active':''}" onclick="state.stockSub='logs';renderStock()">Logs (${db.logs.length})</button></div>
+        <input class="input" placeholder="Search item..." value="${esc(state.filters.search)}" oninput="state.filters.search=this.value;renderStock()"/>
+      </div>
+      <div class="toolbar-group"><button class="btn btn-excel btn-xs" onclick="downloadCsv('stock.csv',['Item','Dept','Pack','InGodown','Packed','Free'],db.skus.map(s=>{const x=skuSnap(s.id);return [x.item,x.dept,x.pack,x.onHand,x.assigned,x.avail];}))">Excel</button><button class="btn btn-pdf btn-xs" onclick="window.print()">PDF</button></div>
+    </div>
+    <div class="table-wrap"><div class="table-scroll">
+      ${state.stockSub==='sheet'
+        ? `<table><thead><tr><th>Item Name</th><th>Dept</th><th class="num">Pack</th><th class="num">In Godown</th><th class="num">Packed</th><th class="num">Free</th><th>Add Today's Stock (+)</th><th></th></tr></thead>
+           <tbody>${snaps.map(s=>`<tr class="${s.avail>0?'row-stock-full':''}"><td><b>${esc(s.item)}</b></td><td><span class="badge badge-indigo">${s.dept}</span></td><td class="num">${s.pack}</td><td class="num"><b>${s.onHand}</b></td><td class="num" style="color:#2546c7">${s.assigned}</td><td class="num"><span class="badge ${s.avail>0?'badge-emerald':'badge-rose'}">${s.avail} Free</span></td><td style="white-space:nowrap;"><input type="number" class="inline-qty" id="addS_${s.id}" min="1" placeholder="+Qty"/> <button class="btn btn-emerald btn-xs" onclick="quickAddStock(${s.id})">+ Add</button></td><td><button class="btn btn-danger btn-xs" onclick="db.skus=db.skus.filter(x=>x.id!==${s.id});db.orders=db.orders.filter(x=>x.skuId!==${s.id});saveState();renderStock()">Del</button></td></tr>`).join("")}</tbody></table>`
+        : `<table><thead><tr><th>Date</th><th>Item</th><th>Type</th><th class="num">Change</th><th class="num">New Stock</th><th>Note</th></tr></thead><tbody>${db.logs.slice().reverse().map(l=>{const sk=db.skus.find(x=>x.id===l.skuId);return `<tr><td>${l.date}</td><td><b>${esc(sk?sk.item:'?')}</b></td><td>${l.type}</td><td class="num" style="color:${l.change>=0?'#059669':'#dc2626'}">${l.change>=0?'+':''}${l.change}</td><td class="num"><b>${l.next}</b></td><td>${esc(l.note)}</td></tr>`;}).join("")}</tbody></table>`}
+    </div></div>`;
+}
+function quickAddStock(sid) {
+  const q = Number(document.getElementById("addS_" + sid)?.value || 0);
+  if (q <= 0) return toast("Enter positive quantity", true);
+  const s = db.skus.find((x) => x.id === sid);
+  s.onHand += q;
+  db.logs.push({ id: Date.now(), date: "2026-12-22", skuId: sid, type: "OPENING_ADD", change: q, next: s.onHand, note: "Quick daily stock" });
+  saveState(); renderStock(); toast(`Added +${q} boxes!`);
+}
+
+// 3. STEP 2: CUSTOMER ORDERS (PARTY-FIRST WORKSPACE)
+function renderOrders() {
+  let parties = partyList().filter((p) => p.ordered > 0 && (!state.filters.search || p.code.toLowerCase().includes(state.filters.search.toLowerCase())));
+  if (state.partyFilter === "ready") parties = parties.filter((p) => p.coverable > 0);
+  else if (state.partyFilter === "packed") parties = parties.filter((p) => p.assigned > 0);
+  parties.sort((a, b) => (b.fullReady ? 1 : 0) - (a.fullReady ? 1 : 0) || b.coverable - a.coverable);
+  if (!state.activePartyId || !parties.some((p) => p.id === state.activePartyId)) state.activePartyId = parties[0] ? parties[0].id : null;
+  const sel = parties.find((p) => p.id === state.activePartyId);
+  const lines = sel ? enrichedOrders().filter((o) => o.partyId === sel.id) : [];
+
+  document.getElementById("appContent").innerHTML = `
+    <div class="hero-bar">
+      <div><div class="hero-label">Step 2 &mdash; Customer Orders</div><div style="font-size:15px;font-weight:700;">Select a Customer &amp; Pack Available Stock</div></div>
+      <div style="display:flex;gap:6px;"><button class="btn btn-emerald btn-xs" onclick="openNewOrderModal()">+ New Order</button><button class="btn btn-hero-soft btn-xs" onclick="navigate('dispatch')">Next: Dispatch &rarr;</button></div>
+    </div>
+    <div class="split-workspace">
+      <div class="party-list-panel">
+        <div style="padding:8px;border-bottom:1px solid var(--border);display:flex;flex-direction:column;gap:6px;">
+          <input class="input" placeholder="Search customer..." value="${esc(state.filters.search)}" oninput="state.filters.search=this.value;renderOrders()"/>
+          <div style="display:flex;gap:4px;"><button class="btn btn-xs ${state.partyFilter==='all'?'btn-primary':'btn-soft'}" onclick="state.partyFilter='all';renderOrders()">All</button><button class="btn btn-xs ${state.partyFilter==='ready'?'btn-emerald':'btn-soft'}" onclick="state.partyFilter='ready';renderOrders()">Stock Ready</button><button class="btn btn-xs ${state.partyFilter==='packed'?'btn-primary':'btn-soft'}" onclick="state.partyFilter='packed';renderOrders()">Packed</button></div>
+        </div>
+        <div class="party-list-scroll">${parties.map(p=>{
+          const cls = p.pending===0&&p.assigned===0?"p-done":p.fullReady?"p-ready":p.coverable>0?"p-partial":p.assigned>0?"p-packed":"";
+          const lbl = p.pending===0&&p.assigned===0?`<span class="badge badge-emerald">Done</span>`:p.fullReady?`<span class="badge badge-emerald">All Ready</span>`:p.coverable>0?`<span class="badge badge-amber">${p.coverable} Ready</span>`:p.assigned>0?`<span class="badge badge-cyan">${p.assigned} Packed</span>`:`<span class="badge badge-slate">Waiting</span>`;
+          return `<div class="party-item ${cls} ${p.id===state.activePartyId?'active':''}" onclick="state.activePartyId=${p.id};renderOrders()"><div style="display:flex;justify-content:space-between;"><b>${esc(p.code)}</b>${lbl}</div><div style="font-size:11px;color:#5a6c87;margin-top:3px;">Ord:${p.ordered} &bull; Packed:${p.assigned} &bull; Sent:${p.dispatched}</div></div>`;
+        }).join("")}</div>
+      </div>
+      <div>
+        ${sel ? `<div class="card">
+          <div class="card-head">
+            <div><div class="card-title">Customer: ${esc(sel.code)} (${esc(sel.realDisplay)})</div><div class="card-sub">Ordered: <b>${sel.ordered}</b> &bull; Packed: <b style="color:#2546c7">${sel.assigned}</b> &bull; Sent: <b style="color:#059669">${sel.dispatched}</b> &bull; Left: <b style="color:#d97706">${sel.pending}</b></div></div>
+            <div style="display:flex;gap:6px;flex-wrap:wrap;">
+              ${sel.coverable>0?`<button class="btn btn-primary btn-xs" onclick="packAllCustomer(${sel.id})">&#9889; Pack All Ready (${sel.coverable})</button>`:""}
+              ${sel.assigned>0?`<button class="btn btn-emerald btn-xs" onclick="openDispatchModal(${sel.id})">&#128666; Send to Dispatch (${sel.assigned})</button>`:""}
+            </div>
+          </div>
+          <div class="table-scroll"><table><thead><tr><th>Item</th><th class="num">Ord</th><th class="num">Packed</th><th class="num">Left</th><th class="num">Free Stock</th><th>Pack / Unpack</th></tr></thead>
+          <tbody>${lines.map(o=>`<tr class="${o.pend>0&&o.avail>=o.pend?'row-stock-full':o.canPack>0?'row-stock-partial':''}"><td><b>${esc(o.item)}</b><br><small>${o.dept} P:${o.pack}</small></td><td class="num"><b>${o.ordered}</b></td><td class="num" style="color:#2546c7">${o.assigned}</td><td class="num" style="color:#d97706">${o.pend}</td><td class="num"><span class="badge ${o.avail>0?'badge-emerald':'badge-rose'}">${o.avail} Free</span></td><td style="white-space:nowrap;">${o.pend>0?`<input type="number" class="inline-qty" id="pk_${o.id}" min="1" value="${o.canPack||o.pend}"/> <button class="btn btn-primary btn-xs" onclick="packLine(${o.id})">Pack</button>`:`<span class="badge badge-emerald">Ready</span>`} ${o.assigned>0?`<button class="btn btn-soft btn-xs" onclick="unpackLine(${o.id})">Unpack</button>`:""}</td></tr>`).join("")}</tbody></table></div>
+        </div>` : `<div class="card">No customers yet.</div>`}
+      </div>
+    </div>`;
+}
+function packLine(oid) {
+  const q = Number(document.getElementById("pk_" + oid)?.value || 0);
+  const o = db.orders.find((x) => x.id === oid);
+  if (!o || q <= 0) return toast("Enter valid qty", true);
+  const pend = o.ordered - o.assigned - o.dispatched;
+  if (q > pend) return toast(`Max left on order is ${pend}`, true);
+  const snap = skuSnap(o.skuId);
+  if (q > snap.avail) return toast(`Stock Lock Blocked! Only ${snap.avail} free box(es) in godown (${snap.assigned} already packed).`, true);
+  o.assigned += q; saveState(); renderOrders(); toast(`Packed ${q} box(es)! Free left: ${snap.avail - q}`);
+}
+function packAllCustomer(pid) {
+  let tot = 0;
+  enrichedOrders().filter(o=>o.partyId===pid&&o.pend>0).forEach(ln=>{
+    const o = db.orders.find(x=>x.id===ln.id);
+    const av = skuSnap(o.skuId).avail;
+    const add = Math.min(ln.pend, av);
+    if (add > 0) { o.assigned += add; tot += add; }
+  });
+  saveState(); renderOrders(); toast(`Packed ${tot} available box(es)!`);
+}
+function unpackLine(oid) { const o=db.orders.find(x=>x.id===oid); const rel=o.assigned; o.assigned=0; saveState(); renderOrders(); toast(`Released ${rel} box(es) back to free stock.`); }
+
+// 4. STEP 3: DISPATCH
+function renderDispatch() {
+  const ready = enrichedOrders().filter((o) => o.assigned > 0);
+  const byP = {};
+  ready.forEach((o) => { if (!byP[o.partyId]) byP[o.partyId] = { pid: o.partyId, code: o.partyCode, boxes: 0, lines: [] }; byP[o.partyId].boxes += o.assigned; byP[o.partyId].lines.push(o); });
+  const groups = Object.values(byP);
+  const isR = state.dispatchSub === "ready";
+  document.getElementById("appContent").innerHTML = `
+    <div class="hero-bar">
+      <div><div class="hero-label">Step 3 &mdash; Dispatch</div><div style="font-size:15px;font-weight:700;">Send Packed Orders &amp; View Dispatched History</div></div>
+      <button class="btn btn-emerald btn-xs" onclick="openDispatchModal(null)">+ Direct Dispatch</button>
+    </div>
+    <div class="toolbar">
+      <div class="subtabs"><button class="subtab ${isR?'active':''}" onclick="state.dispatchSub='ready';renderDispatch()">Ready to Send (${groups.length})</button><button class="subtab ${!isR?'active':''}" onclick="state.dispatchSub='hist';renderDispatch()">Dispatched History (${db.dispatches.length})</button></div>
+      <div class="toolbar-group"><button class="btn btn-excel btn-xs" onclick="downloadCsv('dispatches.csv',['Ref','Date','Party','Boxes','Items','Note'],db.dispatches.map(d=>[d.ref,d.date,d.partyCode,d.boxes,d.itemsTxt,d.note]))">Excel</button><button class="btn btn-pdf btn-xs" onclick="window.print()">PDF</button></div>
+    </div>
+    ${isR
+      ? (groups.length ? `<div class="grid-2">${groups.map(g=>`<div class="card" style="border-left:4px solid #059669;"><div class="card-head"><div><div class="card-title">${esc(g.code)}</div><div class="card-sub">${g.boxes} boxes packed &amp; ready</div></div><button class="btn btn-emerald" onclick="openDispatchModal(${g.pid})">&#128666; Dispatch Now</button></div>${g.lines.map(l=>`<div class="inner-box" style="display:flex;justify-content:space-between;font-size:12px;"><span>${esc(l.item)}</span><b>${l.assigned} box</b></div>`).join("")}</div>`).join("")}</div>` : `<div class="card" style="text-align:center;padding:30px;color:#64748b;">No packed items waiting. Go to <b>2. Customer Orders</b> to pack items first.</div>`)
+      : `<div class="table-wrap"><div class="table-scroll"><table><thead><tr><th>Ref</th><th>Date</th><th>Party</th><th class="num">Boxes</th><th>Items</th><th>Note</th><th></th></tr></thead><tbody>${db.dispatches.map(d=>`<tr><td><b>${d.ref}</b></td><td>${d.date}</td><td><b>${esc(d.partyCode)}</b></td><td class="num"><b>${d.boxes}</b></td><td>${esc(d.itemsTxt)}</td><td>${esc(d.note||'-')}</td><td><button class="btn btn-danger btn-xs" onclick="db.dispatches=db.dispatches.filter(x=>x.id!==${d.id});saveState();renderDispatch()">Del</button></td></tr>`).join("") || `<tr><td colspan="7" style="text-align:center;padding:20px;">No dispatches yet.</td></tr>`}</tbody></table></div></div>`
+    }`;
+}
+function openDispatchModal(prePid) {
+  const pid = prePid || (db.parties[0] ? db.parties[0].id : 1);
+  const lines = enrichedOrders().filter((o) => o.partyId === pid && o.ordered - o.dispatched > 0);
+  openModal("Confirm Dispatch", `<div class="form-grid"><div class="field"><label>Customer</label><select class="select" id="dP" onchange="openDispatchModal(Number(this.value))">${db.parties.map(p=>`<option value="${p.id}" ${p.id===pid?'selected':''}>${p.code}</option>`).join("")}</select></div><div class="field"><label>Vehicle / Note</label><input class="input" id="dN" placeholder="Optional"/></div></div><div class="table-scroll" style="max-height:35vh;"><table><thead><tr><th>Item</th><th class="num">Packed</th><th class="num">Free</th><th>Send</th></tr></thead><tbody>${lines.map(o=>`<tr><td><b>${esc(o.item)}</b></td><td class="num">${o.assigned}</td><td class="num">${o.avail}</td><td><input type="number" class="inline-qty dq" data-oid="${o.id}" min="0" max="${o.ordered-o.dispatched}" value="${o.assigned}"/></td></tr>`).join("")}</tbody></table></div>`, `<button class="btn btn-soft" onclick="closeModal()">Cancel</button><button class="btn btn-emerald" onclick="doDispatch()">Confirm Dispatch</button>`);
+}
+function doDispatch() {
+  const pid = Number(document.getElementById("dP").value), note = document.getElementById("dN").value;
+  const items = [];
+  document.querySelectorAll(".dq").forEach((inp) => { const q = Number(inp.value || 0); if (q > 0) items.push({ oid: Number(inp.dataset.oid), q }); });
+  if (!items.length) return toast("Enter qty to send", true);
+  for (const it of items) {
+    const o = db.orders.find(x=>x.id===it.oid), s = skuSnap(o.skuId);
+    const needFree = it.q - Math.min(o.assigned, it.q);
+    if (needFree > s.avail) return toast(`Stock Lock Blocked for ${s.item}! Only ${s.avail} free.`, true);
+  }
+  let tot = 0, txt = [];
+  items.forEach((it) => {
+    const o = db.orders.find(x=>x.id===it.oid), s = db.skus.find(x=>x.id===o.skuId);
+    o.assigned -= Math.min(o.assigned, it.q); o.dispatched += it.q; s.onHand -= it.q; tot += it.q;
+    db.logs.push({ id: Date.now()+Math.random(), date: "2026-12-22", skuId: s.id, type: "DISPATCH_OUT", change: -it.q, next: s.onHand, note: "Dispatched" });
+    txt.push(`${s.item} (${it.q})`);
+  });
+  const p = db.parties.find(x=>x.id===pid);
+  db.dispatches.unshift({ id: Date.now(), ref: "DSP-"+String(db.dispatches.length+1).padStart(3,"0"), date: "2026-12-22", partyCode: p?p.code:"?", boxes: tot, itemsTxt: txt.join(", "), note });
+  saveState(); closeModal(); state.dispatchSub = "hist"; renderDispatch(); toast(`Dispatched ${tot} boxes!`);
+}
+
+// 5. REPORTS, SETUP, UPDATES
+function renderReports() {
+  const parties = partyList().filter(p=>p.ordered>0);
+  const snaps = db.skus.map(skuSnap);
+  document.getElementById("appContent").innerHTML = `
+    <div class="toolbar"><select class="select" onchange="state.reportType=this.value;renderReports()"><option value="party_completion" ${state.reportType==='party_completion'?'selected':''}>Customer Summary</option><option value="shortage" ${state.reportType==='shortage'?'selected':''}>Stock &amp; Shortage</option></select><div class="toolbar-group"><button class="btn btn-excel btn-xs" onclick="downloadCsv('report.csv',['Party','Ordered','Packed','Sent','Left'],partyList().map(p=>[p.code,p.ordered,p.assigned,p.dispatched,p.pending]))">Excel</button><button class="btn btn-pdf btn-xs" onclick="window.print()">PDF</button></div></div>
+    <div class="table-wrap"><div class="table-scroll">${state.reportType==='party_completion'?`<table><thead><tr><th>Party</th><th class="num">Ordered</th><th class="num">Packed</th><th class="num">Sent</th><th class="num">Left</th><th>Done %</th></tr></thead><tbody>${parties.map(p=>`<tr><td><b>${esc(p.code)}</b></td><td class="num">${p.ordered}</td><td class="num">${p.assigned}</td><td class="num">${p.dispatched}</td><td class="num">${p.pending}</td><td><b>${p.pct}%</b></td></tr>`).join("")}</tbody></table>`:`<table><thead><tr><th>Item</th><th>Dept</th><th class="num">In Godown</th><th class="num">Free</th><th class="num">Ordered Left</th><th class="num">Shortfall</th></tr></thead><tbody>${snaps.map(s=>`<tr><td><b>${esc(s.item)}</b></td><td>${s.dept}</td><td class="num">${s.onHand}</td><td class="num">${s.avail}</td><td class="num">${s.demand}</td><td class="num" style="color:#dc2626">${s.shortfall}</td></tr>`).join("")}</tbody></table>`}</div></div>`;
+}
+
+function renderSetup() {
+  const isP = state.setupSub === "parties";
+  document.getElementById("appContent").innerHTML = `
+    <div class="toolbar"><div class="subtabs"><button class="subtab ${isP?'active':''}" onclick="state.setupSub='parties';renderSetup()">Party Codes (${db.parties.length})</button><button class="subtab ${!isP?'active':''}" onclick="state.setupSub='depts';renderSetup()">Departments (${db.departments.length})</button></div><button class="btn btn-primary btn-xs" onclick="${isP?'openPartyModal(null)':'openDeptModal(null)'}">${isP?'+ Add Party':'+ Add Dept'}</button></div>
+    <div class="table-wrap"><div class="table-scroll">${isP ? `<table><thead><tr><th>Code</th><th>Real Name</th><th>City</th><th></th></tr></thead><tbody>${partyList().map(p=>`<tr><td><b>${esc(p.code)}</b></td><td>${esc(p.realDisplay)}</td><td>${esc(p.city||'-')}</td><td><button class="btn btn-soft btn-xs" onclick="openPartyModal(${p.id})">Edit</button> <button class="btn btn-danger btn-xs" onclick="db.parties=db.parties.filter(x=>x.id!==${p.id});saveState();renderSetup()">Del</button></td></tr>`).join("")}</tbody></table>` : `<table><thead><tr><th>Code</th><th>Name</th><th>Head</th><th></th></tr></thead><tbody>${db.departments.map(d=>`<tr><td><span class="badge badge-indigo">${esc(d.code)}</span></td><td><b>${esc(d.name)}</b></td><td>${esc(d.head||'-')}</td><td><button class="btn btn-danger btn-xs" onclick="db.departments=db.departments.filter(x=>x.id!==${d.id});saveState();renderSetup()">Del</button></td></tr>`).join("")}</tbody></table>`}</div></div>`;
+}
+
+function renderUpdates() {
+  document.getElementById("appContent").innerHTML = `
+    <div class="card"><div class="card-head"><div><div class="card-title">&#128640; SmartOrder Pro — Mobile Demo Preview</div><div class="card-sub">Desktop Windows version includes automatic GitHub updates &amp; SQLite backups.</div></div><div style="display:flex;gap:6px;"><button class="btn btn-amber btn-xs" onclick="db={...db,skus:[],orders:[],dispatches:[],logs:[]};saveState();renderPage();toast('Cleared!')">Fresh Clean Start</button><button class="btn btn-primary btn-xs" onclick="db=defaultSeed();saveState();renderPage();toast('Demo Data Restored!')">Restore Demo</button></div></div></div>`;
+}
+
+// Modals
+function openNewOrderModal() {
+  openModal("Add Order", `<div class="form-grid"><div class="field"><label>Customer</label><select class="select" id="nP">${db.parties.map(p=>`<option value="${p.id}">${p.code}</option>`).join("")}</select></div><div class="field"><label>Item</label><select class="select" id="nS">${db.skus.map(s=>`<option value="${s.id}">${s.item}</option>`).join("")}</select></div><div class="field"><label>Qty</label><input type="number" class="input" id="nQ" value="20" min="1"/></div></div>`, `<button class="btn btn-soft" onclick="closeModal()">Cancel</button><button class="btn btn-primary" onclick="db.orders.push({id:Date.now(),date:'2026-12-22',partyId:Number(document.getElementById('nP').value),skuId:Number(document.getElementById('nS').value),ordered:Number(document.getElementById('nQ').value||1),assigned:0,dispatched:0});saveState();closeModal();renderPage();toast('Order added')">Save</button>`);
+}
+function openSkuModal() {
+  openModal("Add New Item", `<div class="form-grid"><div class="field full"><label>Item Name</label><input class="input" id="sN"/></div><div class="field"><label>Dept</label><select class="select" id="sD">${db.departments.map(d=>`<option value="${d.code}">${d.code}</option>`).join("")}</select></div><div class="field"><label>Pack</label><input type="number" class="input" id="sP" value="50"/></div></div>`, `<button class="btn btn-soft" onclick="closeModal()">Cancel</button><button class="btn btn-primary" onclick="db.skus.push({id:Date.now(),item:document.getElementById('sN').value,dept:document.getElementById('sD').value,pack:Number(document.getElementById('sP').value||1),onHand:0,openDate:'2026-12-22'});saveState();closeModal();renderPage();toast('Item added')">Save</button>`);
+}
+function openPartyModal(id) {
+  const p = id ? db.parties.find(x=>x.id===id) : null;
+  openModal(p?"Edit Party":"Add Party", `<div class="form-grid"><div class="field"><label>Code</label><input class="input" id="pC" value="${esc(p?p.code:'')}"/></div><div class="field"><label>Real Name</label><input class="input" id="pR" value="${esc(p&&!state.settings.privacy?p.real:'')}"/></div><div class="field"><label>City</label><input class="input" id="pCi" value="${esc(p?p.city:'')}"/></div></div>`, `<button class="btn btn-soft" onclick="closeModal()">Cancel</button><button class="btn btn-primary" onclick="const c=document.getElementById('pC').value.toUpperCase();if(${!!p}){const x=db.parties.find(y=>y.id===${id});x.code=c;if(document.getElementById('pR').value)x.real=document.getElementById('pR').value;x.city=document.getElementById('pCi').value;}else{db.parties.push({id:Date.now(),code:c,real:document.getElementById('pR').value,city:document.getElementById('pCi').value});}saveState();closeModal();renderPage();toast('Saved')">Save</button>`);
+}
+function openDeptModal() {
+  openModal("Add Department", `<div class="form-grid"><div class="field"><label>Code</label><input class="input" id="dpC"/></div><div class="field"><label>Name</label><input class="input" id="dpN"/></div></div>`, `<button class="btn btn-soft" onclick="closeModal()">Cancel</button><button class="btn btn-primary" onclick="db.departments.push({id:Date.now(),code:document.getElementById('dpC').value.toUpperCase(),name:document.getElementById('dpN').value,head:''});saveState();closeModal();renderPage();toast('Saved')">Save</button>`);
+}
+
+renderPage();
+</script>
+</body>
+</html>

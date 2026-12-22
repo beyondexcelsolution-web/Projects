@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>SmartOrder Pro — Inventory, Party Orders &amp; Dispatch ERP</title>
+  <title>SmartOrder Pro — Simple Order &amp; Stock Dispatch Flow</title>
   <link rel="icon" href="/static/favicon.ico" />
   <link rel="stylesheet" href="/static/styles.css" />
 </head>
@@ -15,34 +15,31 @@
         <div>
           <div class="brand-title-row">
             <span class="brand-title">SmartOrder Pro</span>
-            <span class="pill-tag pill-blue">ERP Suite</span>
             <span class="pill-tag pill-mint">Stock Locked</span>
           </div>
-          <div class="brand-sub">Party-Masked Orders &bull; Daily Opening Balance &bull; Smart Dispatch</div>
+          <div class="brand-sub">1. Add Stock &rarr; 2. Pack Customer Orders &rarr; 3. Dispatch</div>
         </div>
       </div>
 
       <div class="header-actions">
         <span class="pill-tag pill-amber" id="demoTrialBadge" style="padding:5px 10px;border:1px solid #fcd34d;">&#9203; 15-Day Demo</span>
-        <label class="mini-toggle" title="Keep real party names hidden from employees">
-          <span>&#128274; Privacy</span>
+        <label class="mini-toggle" title="Hide real customer names from staff (show only Party Codes)">
+          <span>&#128274; Hide Real Names</span>
           <span class="switch">
             <input type="checkbox" id="togglePrivacyMask" onchange="toggleSetting('privacy_mask_enabled', this.checked)" />
             <span class="slider"></span>
           </span>
         </label>
 
-        <label class="mini-toggle" title="Optional Smart Order Decider advisor">
-          <span>&#9889; Smart Decider</span>
+        <label class="mini-toggle" title="Optional Smart Advisor showing which customers can finish today">
+          <span>&#9889; Smart Advisor</span>
           <span class="switch">
             <input type="checkbox" id="toggleSmartDecider" onchange="toggleSetting('smart_decider_enabled', this.checked)" />
             <span class="slider"></span>
           </span>
         </label>
 
-        <button class="btn btn-emerald" onclick="openDailyOpeningModal()">+ Daily Opening</button>
-        <button class="btn btn-primary" onclick="openNewOrderModal()">+ New Order</button>
-        <button class="btn btn-soft" onclick="openImportExcelModal()">Import Excel</button>
+        <button class="btn btn-soft" onclick="openImportExcelModal()">&#128229; Import Excel</button>
         <button class="btn btn-soft" id="btnHeaderUpdate" onclick="navigate('updates')" title="Check for software updates">
           &#128640; <span>Update</span>
           <span class="badge badge-emerald" id="navUpdateBadge" style="display:none;margin-left:2px;">New</span>
@@ -52,34 +49,22 @@
 
     <nav class="nav-bar" id="navBar">
       <button class="nav-pill active" data-page="dashboard" onclick="navigate('dashboard')">
-        &#128202; Dashboard
+        &#127968; Overview
       </button>
-      <button class="nav-pill" data-page="opening" onclick="navigate('opening')">
-        &#127749; Daily Opening Balance
-      </button>
-      <button class="nav-pill" data-page="inventory" onclick="navigate('inventory')">
-        &#128230; Inventory Status <span class="nav-count" id="navSkuCount">0</span>
+      <button class="nav-pill" data-page="stock" onclick="navigate('stock')">
+        &#128230; 1. Stock &amp; Opening <span class="nav-count" id="navSkuCount">0</span>
       </button>
       <button class="nav-pill" data-page="orders" onclick="navigate('orders')">
-        &#128203; Orders &amp; Party Status <span class="nav-count" id="navOrdersCount">0</span>
-      </button>
-      <button class="nav-pill" data-page="parties" onclick="navigate('parties')">
-        &#128274; Party Codes Vault <span class="nav-count" id="navPartiesCount">0</span>
+        &#128203; 2. Customer Orders <span class="nav-count" id="navOrdersCount">0</span>
       </button>
       <button class="nav-pill" data-page="dispatch" onclick="navigate('dispatch')">
-        &#128666; Dispatch <span class="nav-count" id="navDispatchCount">0</span>
-      </button>
-      <button class="nav-pill" data-page="smart" onclick="navigate('smart')">
-        &#9889; Smart Decider <span class="nav-count" id="navSmartBadge">ON</span>
-      </button>
-      <button class="nav-pill" data-page="dept" onclick="navigate('dept')">
-        &#127981; Dept Master <span class="nav-count" id="navDeptCount">0</span>
+        &#128666; 3. Dispatch <span class="nav-count" id="navDispatchCount">0</span>
       </button>
       <button class="nav-pill" data-page="reports" onclick="navigate('reports')">
-        &#128209; Reports
+        &#128202; 4. Reports
       </button>
-      <button class="nav-pill" data-page="updates" onclick="navigate('updates')">
-        &#128640; Update
+      <button class="nav-pill" data-page="setup" onclick="navigate('setup')">
+        &#9881; Setup (Parties &amp; Depts) <span class="nav-count" id="navPartiesCount">0</span>
       </button>
     </nav>
   </header>
