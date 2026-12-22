@@ -1,3 +1,4 @@
+import json
 import os
 import sys
 import tempfile
@@ -10,8 +11,13 @@ from flask import (
     url_for,
     flash,
     send_file,
+    send_from_directory,
+    Response,
     jsonify,
+    session,
+    g,
 )
+from werkzeug.security import generate_password_hash, check_password_hash
 
 from version import APP_VERSION, APP_NAME
 from trial_manager import get_trial_status, activate_license_key
@@ -21,6 +27,8 @@ from updater import (
     get_download_status,
     trigger_installer_execution,
 )
+from share_tunnel import tunnel_manager
+from firebase_sync import relay_manager
 from database import (
     BACKUP_DIR,
     DB_PATH,
@@ -55,6 +63,82 @@ init_db()
 run_daily_auto_backup()
 
 
+ALL_PAGE_MODULES = [
+    ("dashboard", "Dashboard (मुख्य डैशबोर्ड)", "dashboard"),
+    ("plant", "1. VR Construction — ईंट प्लान्ट हिसाब", "plant_page"),
+    ("labour", "2. लेबर हिसाब (A/P, वेतन, एडवांस)", "labour_page"),
+    ("daily_expense", "3. डेली खर्चा हिसाब (JCB / Diesel)", "daily_expense_page"),
+    ("transport", "4. वाहन एवं गाडी ट्रांसपोर्ट हिसाब", "transport_page"),
+    ("reports", "Reports (PDF & Excel)", "reports_page"),
+    ("backup", "Local Backup & Settings", "backup_page"),
+    ("updates", "Software Update", "updates_page"),
+]
+
+
+def _user_pages_set(user_row):
+    if not user_row:
+        return set()
+    if user_row["role"] == "admin":
+        return {m[0] for m in ALL_PAGE_MODULES} | {"users"}
+    raw = (user_row["allowed_pages"] or "").split(",")
+    return {p.strip() for p in raw if p.strip()}
+
+
+def _has_module_access(module_key, user_row=None):
+    u = user_row if user_row is not None else getattr(g, "current_user", None)
+    if not u:
+        return False
+    if u["role"] == "admin":
+        return True
+    if module_key == "users":
+        return False
+    return module_key in _user_pages_set(u)
+
+
+def _first_allowed_url(user_row):
+    if not user_row:
+        return url_for("login_page")
+    pages = _user_pages_set(user_row)
+    for mod_key, _, endpoint in ALL_PAGE_MODULES:
+        if mod_key in pages:
+            return url_for(endpoint)
+    return url_for("login_page")
+
+
+def _required_module_for_request(path):
+    if path == "/" or path == "/load-demo":
+        return "dashboard"
+    if path.startswith("/plant"):
+        return "plant"
+    if path.startswith("/labour"):
+        return "labour"
+    if path.startswith("/daily-expense"):
+        return "daily_expense"
+    if path.startswith("/transport"):
+        return "transport"
+    if path.startswith("/reports"):
+        return "reports"
+    if path.startswith("/export/"):
+        parts = path.strip("/").split("/")
+        rtype = parts[1] if len(parts) > 1 else ""
+        if rtype == "plant":
+            return "plant"
+        if rtype in ("labour_day", "labour_summary"):
+            return "labour"
+        if rtype == "daily_expense":
+            return "daily_expense"
+        if rtype == "transport":
+            return "transport"
+        return "reports"
+    if path.startswith("/backup") or path.startswith("/settings"):
+        return "backup"
+    if path.startswith("/updates") or path.startswith("/api/updates/"):
+        return "updates"
+    if path.startswith("/users") or path.startswith("/api/share/") or path.startswith("/api/firebase/"):
+        return "users"
+    return "dashboard"
+
+
 # ---------------------------------------------------------------------------
 # Helpers & Template Filters
 # ---------------------------------------------------------------------------
@@ -63,32 +147,89 @@ def inject_globals():
     conn = get_db()
     settings = get_settings(conn)
     conn.close()
+    cu = getattr(g, "current_user", None)
     return {
         "biz": settings,
         "app_version": APP_VERSION,
         "app_name": APP_NAME,
         "trial": get_trial_status(),
+        "current_user": cu,
+        "can_access": _has_module_access,
+        "all_modules": ALL_PAGE_MODULES,
         "today_iso": date.today().isoformat(),
         "today_nice": date.today().strftime("%d %b %Y, %a"),
     }
 
 
 @app.before_request
-def enforce_15_day_demo():
+def enforce_demo_and_user_access():
     path = request.path or "/"
+
+    # Static assets & PWA shell files always allowed
     if (
         path.startswith("/static/")
-        or path == "/trial-expired"
+        or path in ("/manifest.webmanifest", "/sw.js", "/employee-app", "/api/pwa/rpc")
+        or path.startswith("/employee-app/")
+    ):
+        return None
+
+    # 1. Enforce 15-day demo period (except trial & update endpoints)
+    if not (
+        path == "/trial-expired"
         or path.startswith("/api/trial/")
         or path.startswith("/updates")
         or path.startswith("/api/updates/")
     ):
+        st = get_trial_status()
+        if not st.get("is_valid", True):
+            if path.startswith("/api/"):
+                return jsonify({"success": False, "trial_expired": True, "error": st.get("error")}), 403
+            return redirect(url_for("trial_expired_page"))
+
+    # 2. Public auth routes
+    if path in ("/login", "/logout", "/trial-expired") or path.startswith("/api/trial/"):
+        g.current_user = None
         return None
-    st = get_trial_status()
-    if not st.get("is_valid", True):
+
+    # 3. Require logged-in active user
+    uid = session.get("user_id")
+    user_row = None
+    if uid:
+        conn = get_db()
+        user_row = conn.execute(
+            "SELECT * FROM users WHERE id = ? AND is_active = 1", (uid,)
+        ).fetchone()
+        conn.close()
+
+    if not user_row:
+        session.clear()
         if path.startswith("/api/"):
-            return jsonify({"success": False, "trial_expired": True, "error": st.get("error")}), 403
-        return redirect(url_for("trial_expired_page"))
+            return jsonify({"success": False, "error": "Authentication required"}), 401
+        return redirect(url_for("login_page", next=path))
+
+    g.current_user = user_row
+
+    # 4. Enforce page-level access permissions
+    if path == "/change-password":
+        return None
+
+    req_mod = _required_module_for_request(path)
+    if not _has_module_access(req_mod, user_row):
+        if path.startswith("/api/"):
+            return jsonify({"success": False, "error": "Access denied for this section"}), 403
+        # If landing on '/' without dashboard permission, send cleanly to their first permitted page
+        if path == "/":
+            dest = _first_allowed_url(user_row)
+            if dest != url_for("login_page"):
+                return redirect(dest)
+        return (
+            render_template(
+                "access_denied.html",
+                required_module=req_mod,
+                fallback_url=_first_allowed_url(user_row),
+            ),
+            403,
+        )
     return None
 
 
@@ -99,6 +240,10 @@ def filter_inr(val):
         return f"₹{v:,.0f}" if v == int(v) else f"₹{v:,.2f}"
     except (TypeError, ValueError):
         return "₹0"
+
+
+def _fmt_inr(val):
+    return filter_inr(val)
 
 
 @app.template_filter("num")
@@ -473,6 +618,19 @@ def plant_delete(entry_id):
     return redirect(url_for("plant_page"))
 
 
+@app.route("/plant/bulk-delete", methods=["POST"])
+def plant_bulk_delete():
+    ids = [_i(x) for x in request.form.getlist("entry_ids") if _i(x) > 0]
+    if ids:
+        conn = get_db()
+        placeholders = ",".join("?" for _ in ids)
+        conn.execute(f"DELETE FROM plant_entries WHERE id IN ({placeholders})", ids)
+        conn.commit()
+        conn.close()
+        flash(f"{len(ids)} plant entries deleted & remaining stock recalculated.", "info")
+    return redirect(url_for("plant_page"))
+
+
 @app.route("/plant/opening-stock", methods=["POST"])
 def plant_opening_stock():
     val = _i(request.form.get("opening_brick_stock"), 0)
@@ -482,7 +640,7 @@ def plant_opening_stock():
     conn.execute("INSERT OR REPLACE INTO settings (key, value) VALUES ('default_making_rate_per_1000', ?)", (str(rate),))
     conn.commit()
     conn.close()
-    flash(f"Opening Brick Stock set to {val:,} & default making rate ₹{rate:,.0f}/1000.", "success")
+    flash(f"Opening Brick Stock set to {val:,} & default making rate {_fmt_inr(rate)}/1000.", "success")
     return redirect(url_for("plant_page"))
 
 
@@ -712,13 +870,88 @@ def labour_edit(labour_id):
             (request.form.get("post") or "Labour").strip(),
             (request.form.get("phone") or "").strip(),
             _f(request.form.get("daily_rate"), 450.0),
-            1 if request.form.get("is_active") == "1" else 0,
+            1 if request.form.get("is_active", "1") == "1" else 0,
             labour_id,
         ),
     )
     conn.commit()
     conn.close()
     flash("Worker details updated!", "success")
+    return redirect(request.form.get("next") or url_for("labour_detail", labour_id=labour_id))
+
+
+@app.route("/labour/<int:labour_id>/delete", methods=["POST"])
+def labour_delete(labour_id):
+    conn = get_db()
+    row = conn.execute("SELECT name FROM labours WHERE id = ?", (labour_id,)).fetchone()
+    if row:
+        conn.execute("DELETE FROM labours WHERE id = ?", (labour_id,))
+        conn.commit()
+        flash(f"Worker '{row['name']}' removed.", "info")
+    conn.close()
+    return redirect(request.form.get("next") or url_for("labour_page"))
+
+
+@app.route("/labour/bulk-delete", methods=["POST"])
+def labour_bulk_delete():
+    ids = [_i(x) for x in request.form.getlist("labour_ids") if _i(x) > 0]
+    if ids:
+        conn = get_db()
+        placeholders = ",".join("?" for _ in ids)
+        conn.execute(f"DELETE FROM labours WHERE id IN ({placeholders})", ids)
+        conn.commit()
+        conn.close()
+        flash(f"{len(ids)} workers removed.", "info")
+    return redirect(request.form.get("next") or url_for("labour_page"))
+
+
+@app.route("/labour/<int:labour_id>/attendance/edit", methods=["POST"])
+def labour_attendance_edit(labour_id):
+    att_id = _i(request.form.get("att_id"))
+    status = request.form.get("status", "P")
+    if status not in ("P", "H", "A"):
+        status = "P"
+    rate = _f(request.form.get("daily_rate"), 0.0)
+    adv = _f(request.form.get("advance_paid"), 0.0)
+    notes = (request.form.get("notes") or "").strip()
+    wage = round(rate if status == "P" else (rate / 2.0 if status == "H" else 0.0), 2)
+
+    conn = get_db()
+    conn.execute(
+        """
+        UPDATE labour_attendance
+        SET status=?, daily_rate=?, wage_earned=?, advance_paid=?, notes=?, updated_at=CURRENT_TIMESTAMP
+        WHERE id=? AND labour_id=?
+        """,
+        (status, rate, wage, adv, notes, att_id, labour_id),
+    )
+    conn.commit()
+    conn.close()
+    flash("Attendance entry updated!", "success")
+    return redirect(url_for("labour_detail", labour_id=labour_id))
+
+
+@app.route("/labour/<int:labour_id>/attendance/delete", methods=["POST"])
+def labour_attendance_delete(labour_id):
+    att_id = _i(request.form.get("att_id"))
+    conn = get_db()
+    conn.execute("DELETE FROM labour_attendance WHERE id=? AND labour_id=?", (att_id, labour_id))
+    conn.commit()
+    conn.close()
+    flash("Attendance entry deleted.", "info")
+    return redirect(url_for("labour_detail", labour_id=labour_id))
+
+
+@app.route("/labour/<int:labour_id>/attendance/bulk-delete", methods=["POST"])
+def labour_attendance_bulk_delete(labour_id):
+    ids = [_i(x) for x in request.form.getlist("att_ids") if _i(x) > 0]
+    if ids:
+        conn = get_db()
+        placeholders = ",".join("?" for _ in ids)
+        conn.execute(f"DELETE FROM labour_attendance WHERE labour_id=? AND id IN ({placeholders})", [labour_id] + ids)
+        conn.commit()
+        conn.close()
+        flash(f"{len(ids)} attendance entries deleted.", "info")
     return redirect(url_for("labour_detail", labour_id=labour_id))
 
 
@@ -745,8 +978,37 @@ def labour_settle(labour_id):
     )
     conn.commit()
     conn.close()
-    flash(f"Payment / Advance of ₹{amt:,.0f} recorded!", "success")
+    flash(f"Payment / Advance of {_fmt_inr(amt)} recorded!", "success")
     return redirect(request.form.get("next") or url_for("labour_detail", labour_id=labour_id))
+
+
+@app.route("/labour/settlement/<int:set_id>/edit", methods=["POST"])
+def labour_settlement_edit(set_id):
+    conn = get_db()
+    row = conn.execute("SELECT labour_id FROM labour_settlements WHERE id = ?", (set_id,)).fetchone()
+    if row:
+        lid = row["labour_id"]
+        conn.execute(
+            """
+            UPDATE labour_settlements
+            SET pay_date=?, amount=?, pay_type=?, payment_mode=?, notes=?
+            WHERE id=?
+            """,
+            (
+                request.form.get("pay_date") or date.today().isoformat(),
+                _f(request.form.get("amount"), 0.0),
+                request.form.get("pay_type") or "Advance",
+                request.form.get("payment_mode") or "Cash",
+                (request.form.get("notes") or "").strip(),
+                set_id,
+            ),
+        )
+        conn.commit()
+        conn.close()
+        flash("Payment entry updated!", "success")
+        return redirect(url_for("labour_detail", labour_id=lid))
+    conn.close()
+    return redirect(url_for("labour_page"))
 
 
 @app.route("/labour/settlement/<int:set_id>/delete", methods=["POST"])
@@ -762,6 +1024,19 @@ def labour_settlement_delete(set_id):
         return redirect(url_for("labour_detail", labour_id=lid))
     conn.close()
     return redirect(url_for("labour_page"))
+
+
+@app.route("/labour/<int:labour_id>/settlements/bulk-delete", methods=["POST"])
+def labour_settlements_bulk_delete(labour_id):
+    ids = [_i(x) for x in request.form.getlist("set_ids") if _i(x) > 0]
+    if ids:
+        conn = get_db()
+        placeholders = ",".join("?" for _ in ids)
+        conn.execute(f"DELETE FROM labour_settlements WHERE labour_id=? AND id IN ({placeholders})", [labour_id] + ids)
+        conn.commit()
+        conn.close()
+        flash(f"{len(ids)} payment entries deleted.", "info")
+    return redirect(url_for("labour_detail", labour_id=labour_id))
 
 
 @app.route("/labour/<int:labour_id>/slip.pdf")
@@ -818,15 +1093,31 @@ def labour_slip_pdf(labour_id):
 def daily_expense_page():
     conn = get_db()
     start_date, end_date, preset = _get_date_range(request.args, default_preset="all")
-    rows = conn.execute(
-        """
-        SELECT * FROM daily_expenses
-        WHERE exp_date BETWEEN ? AND ?
-        ORDER BY exp_date DESC, id DESC
-        """,
-        (start_date, end_date),
-    ).fetchall()
+    item_filter = (request.args.get("item") or "").strip()
+
+    if item_filter:
+        rows = conn.execute(
+            """
+            SELECT * FROM daily_expenses
+            WHERE exp_date BETWEEN ? AND ? AND LOWER(item_detail) LIKE ?
+            ORDER BY exp_date DESC, id DESC
+            """,
+            (start_date, end_date, f"%{item_filter.lower()}%"),
+        ).fetchall()
+    else:
+        rows = conn.execute(
+            """
+            SELECT * FROM daily_expenses
+            WHERE exp_date BETWEEN ? AND ?
+            ORDER BY exp_date DESC, id DESC
+            """,
+            (start_date, end_date),
+        ).fetchall()
+
     total_amount = round(sum(float(r["amount"]) for r in rows), 2)
+    jcb_amount = round(
+        sum(float(r["amount"]) for r in rows if "jcb" in (r["item_detail"] or "").lower()), 2
+    )
     today_amount = conn.execute(
         "SELECT COALESCE(SUM(amount), 0) FROM daily_expenses WHERE exp_date = ?",
         (date.today().isoformat(),),
@@ -837,10 +1128,12 @@ def daily_expense_page():
         active_page="daily_expense",
         rows=rows,
         total_amount=total_amount,
+        jcb_amount=jcb_amount,
         today_amount=today_amount,
         start_date=start_date,
         end_date=end_date,
         preset=preset,
+        item_filter=item_filter,
     )
 
 
@@ -863,7 +1156,29 @@ def daily_expense_add():
     )
     conn.commit()
     conn.close()
-    flash(f"Daily expense ₹{amount:,.0f} ({item_detail}) saved!", "success")
+    flash(f"Daily expense {_fmt_inr(amount)} ({item_detail}) saved!", "success")
+    return redirect(url_for("daily_expense_page"))
+
+
+@app.route("/daily-expense/<int:exp_id>/edit", methods=["POST"])
+def daily_expense_edit(exp_id):
+    exp_date = request.form.get("exp_date") or date.today().isoformat()
+    item_detail = (request.form.get("item_detail") or "").strip()
+    amount = _f(request.form.get("amount"), 0.0)
+    payment_mode = request.form.get("payment_mode") or "Cash"
+    notes = (request.form.get("notes") or "").strip()
+    if not item_detail or amount <= 0:
+        flash("Please enter valid expense detail and amount.", "error")
+        return redirect(url_for("daily_expense_page"))
+
+    conn = get_db()
+    conn.execute(
+        "UPDATE daily_expenses SET exp_date=?, item_detail=?, amount=?, payment_mode=?, notes=? WHERE id=?",
+        (exp_date, item_detail, amount, payment_mode, notes, exp_id),
+    )
+    conn.commit()
+    conn.close()
+    flash("Daily expense updated!", "success")
     return redirect(url_for("daily_expense_page"))
 
 
@@ -877,6 +1192,19 @@ def daily_expense_delete(exp_id):
     return redirect(url_for("daily_expense_page"))
 
 
+@app.route("/daily-expense/bulk-delete", methods=["POST"])
+def daily_expense_bulk_delete():
+    ids = [_i(x) for x in request.form.getlist("exp_ids") if _i(x) > 0]
+    if ids:
+        conn = get_db()
+        placeholders = ",".join("?" for _ in ids)
+        conn.execute(f"DELETE FROM daily_expenses WHERE id IN ({placeholders})", ids)
+        conn.commit()
+        conn.close()
+        flash(f"{len(ids)} daily expenses deleted.", "info")
+    return redirect(url_for("daily_expense_page"))
+
+
 # ---------------------------------------------------------------------------
 # PAGE 4: ④ वाहन एवं गाडी ट्रांसपोर्ट हिसाब (Vehicle & Transport Account)
 # ---------------------------------------------------------------------------
@@ -887,14 +1215,24 @@ def transport_page():
     veh_filter = (request.args.get("vehicle") or "").strip()
 
     if veh_filter:
-        rows = conn.execute(
-            """
-            SELECT * FROM transport_entries
-            WHERE trip_date BETWEEN ? AND ? AND vehicle_name = ?
-            ORDER BY trip_date DESC, id DESC
-            """,
-            (start_date, end_date, veh_filter),
-        ).fetchall()
+        if veh_filter.lower() == "jcb":
+            rows = conn.execute(
+                """
+                SELECT * FROM transport_entries
+                WHERE trip_date BETWEEN ? AND ? AND LOWER(vehicle_name) LIKE '%jcb%'
+                ORDER BY trip_date DESC, id DESC
+                """,
+                (start_date, end_date),
+            ).fetchall()
+        else:
+            rows = conn.execute(
+                """
+                SELECT * FROM transport_entries
+                WHERE trip_date BETWEEN ? AND ? AND vehicle_name = ?
+                ORDER BY trip_date DESC, id DESC
+                """,
+                (start_date, end_date, veh_filter),
+            ).fetchall()
     else:
         rows = conn.execute(
             """
@@ -964,7 +1302,35 @@ def transport_add():
     )
     conn.commit()
     conn.close()
-    flash(f"Transport entry saved for {vehicle_name} (Bhada ₹{bhada:,.0f} - Diesel ₹{diesel:,.0f} = ₹{net:,.0f})!", "success")
+    flash(f"Transport entry saved for {vehicle_name} (Bhada {_fmt_inr(bhada)} - Diesel {_fmt_inr(diesel)} = {_fmt_inr(net)})!", "success")
+    return redirect(url_for("transport_page"))
+
+
+@app.route("/transport/<int:trip_id>/edit", methods=["POST"])
+def transport_edit(trip_id):
+    trip_date = request.form.get("trip_date") or date.today().isoformat()
+    vehicle_name = (request.form.get("vehicle_name") or "").strip()
+    vehicle_no = (request.form.get("vehicle_no") or "").strip()
+    diesel = _f(request.form.get("diesel_expense"), 0.0)
+    bhada = _f(request.form.get("bhada_amount"), 0.0)
+    notes = (request.form.get("notes") or "").strip()
+    if not vehicle_name:
+        flash("Please enter Vehicle / Gadi name.", "error")
+        return redirect(url_for("transport_page"))
+
+    net = round(bhada - diesel, 2)
+    conn = get_db()
+    conn.execute(
+        """
+        UPDATE transport_entries
+        SET trip_date=?, vehicle_name=?, vehicle_no=?, diesel_expense=?, bhada_amount=?, net_saving=?, notes=?
+        WHERE id=?
+        """,
+        (trip_date, vehicle_name, vehicle_no, diesel, bhada, net, notes, trip_id),
+    )
+    conn.commit()
+    conn.close()
+    flash("Transport trip updated!", "success")
     return redirect(url_for("transport_page"))
 
 
@@ -975,6 +1341,19 @@ def transport_delete(trip_id):
     conn.commit()
     conn.close()
     flash("Transport entry deleted.", "info")
+    return redirect(url_for("transport_page"))
+
+
+@app.route("/transport/bulk-delete", methods=["POST"])
+def transport_bulk_delete():
+    ids = [_i(x) for x in request.form.getlist("trip_ids") if _i(x) > 0]
+    if ids:
+        conn = get_db()
+        placeholders = ",".join("?" for _ in ids)
+        conn.execute(f"DELETE FROM transport_entries WHERE id IN ({placeholders})", ids)
+        conn.commit()
+        conn.close()
+        flash(f"{len(ids)} transport entries deleted.", "info")
     return redirect(url_for("transport_page"))
 
 
@@ -1073,7 +1452,8 @@ def export_report(report_type, fmt):
     """
     conn = get_db()
     settings = get_settings(conn)
-    biz_name = settings.get("business_name", "Bricks Plant")
+    biz_name = settings.get("business_name", "RS Construction")
+    plant_biz_name = settings.get("plant_business_name") or "VR Construction"
 
     # Daily Attendance Sheet (Page 2 single day)
     if report_type == "labour_day":
@@ -1155,16 +1535,16 @@ def export_report(report_type, fmt):
         if fmt == "excel":
             buf = build_excel_single(
                 "Bricks Plant Hisab",
-                f"{biz_name} — Bricks Plant Hisab (ईंट प्लान्ट हिसाब)",
+                f"{plant_biz_name} — Bricks Plant Hisab (ईंट प्लान्ट हिसाब)",
                 f"{period_str} | Current Remaining Stock: {data['current_stock']:,}",
                 headers,
                 ex_rows,
                 totals_row=["TOTAL", pt["bricks_made"], pt["labour_charge"], pt["rakhad_cost"], pt["bricks_sold"], pt["sale_amount"], pt["cement_bags"], pt["cement_cost"], pt["other_expense"], data["current_stock"]],
             )
-            return send_file(buf, mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", as_attachment=True, download_name="Bricks_Plant_Hisab.xlsx")
+            return send_file(buf, mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", as_attachment=True, download_name="VR_Construction_Bricks_Plant_Hisab.xlsx")
 
         buf = build_pdf_report(
-            biz_name,
+            plant_biz_name,
             "Bricks Plant Hisab (ईंट प्लान्ट का हिसाब)",
             period_str,
             headers,
@@ -1178,7 +1558,7 @@ def export_report(report_type, fmt):
             ],
             is_landscape=True,
         )
-        return send_file(buf, mimetype="application/pdf", as_attachment=True, download_name="Bricks_Plant_Hisab.pdf")
+        return send_file(buf, mimetype="application/pdf", as_attachment=True, download_name="VR_Construction_Bricks_Plant_Hisab.pdf")
 
     # PAGE 2: Labour Summary Export
     if report_type == "labour_summary":
@@ -1423,6 +1803,21 @@ def backup_delete(filename):
     return redirect(url_for("backup_page"))
 
 
+@app.route("/backup/bulk-delete", methods=["POST"])
+def backup_bulk_delete():
+    names = request.form.getlist("backup_files")
+    deleted = 0
+    for name in names:
+        safe = os.path.basename(name)
+        fpath = os.path.join(BACKUP_DIR, safe)
+        if os.path.exists(fpath) and safe.endswith(".db"):
+            os.remove(fpath)
+            deleted += 1
+    if deleted:
+        flash(f"{deleted} backup files deleted.", "info")
+    return redirect(url_for("backup_page"))
+
+
 @app.route("/backup/clear-all", methods=["POST"])
 def backup_clear_all():
     create_backup(prefix="before_clear_safety")
@@ -1434,9 +1829,10 @@ def backup_clear_all():
 @app.route("/settings/save", methods=["POST"])
 def settings_save():
     conn = get_db()
-    for field in ("business_name", "owner_name", "phone", "address"):
+    for field in ("business_name", "plant_business_name", "owner_name", "phone", "address"):
         val = (request.form.get(field) or "").strip()
-        conn.execute("INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)", (field, val))
+        if val:
+            conn.execute("INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)", (field, val))
     conn.commit()
     conn.close()
     flash("Business settings saved!", "success")
@@ -1516,5 +1912,329 @@ def api_trial_activate():
     return redirect(url_for("dashboard" if ok else "trial_expired_page"))
 
 
+# ---------------------------------------------------------------------------
+# USER AUTHENTICATION & ACCESS CONTROL (Custom User ID, Password & Permissions)
+# ---------------------------------------------------------------------------
+@app.route("/login", methods=["GET", "POST"])
+def login_page():
+    conn = get_db()
+    settings = get_settings(conn)
+    show_default_hint = settings.get("admin_setup_done", "0") != "1"
+
+    if request.method == "POST":
+        username = (request.form.get("username") or "").strip()
+        password = request.form.get("password") or ""
+        user = conn.execute(
+            "SELECT * FROM users WHERE LOWER(username) = LOWER(?)", (username,)
+        ).fetchone()
+        conn.close()
+
+        if not user or not check_password_hash(user["password_hash"], password):
+            flash("Invalid User ID or Password. Please try again.", "error")
+            return render_template("login.html", show_default_hint=show_default_hint)
+
+        if not user["is_active"]:
+            flash("This user account has been disabled by Admin.", "error")
+            return render_template("login.html", show_default_hint=show_default_hint)
+
+        session.clear()
+        session["user_id"] = user["id"]
+        next_url = request.args.get("next") or ""
+        if next_url and next_url.startswith("/") and not next_url.startswith("/login"):
+            return redirect(next_url)
+        return redirect(_first_allowed_url(user))
+
+    conn.close()
+    return render_template("login.html", show_default_hint=show_default_hint)
+
+
+@app.route("/logout")
+def logout():
+    session.clear()
+    flash("Logged out successfully.", "info")
+    return redirect(url_for("login_page"))
+
+
+@app.route("/change-password", methods=["POST"])
+def change_my_password():
+    uid = session.get("user_id")
+    if not uid:
+        return redirect(url_for("login_page"))
+    new_username = (request.form.get("new_username") or "").strip()
+    new_pw = (request.form.get("new_password") or "").strip()
+    cur_pw = request.form.get("current_password") or ""
+
+    conn = get_db()
+    user = conn.execute("SELECT * FROM users WHERE id = ?", (uid,)).fetchone()
+    if not user or not check_password_hash(user["password_hash"], cur_pw):
+        conn.close()
+        flash("Current password is incorrect.", "error")
+        return redirect(request.referrer or url_for("dashboard"))
+
+    if new_username and user["role"] == "admin":
+        dup = conn.execute(
+            "SELECT id FROM users WHERE LOWER(username)=LOWER(?) AND id != ?", (new_username, uid)
+        ).fetchone()
+        if dup:
+            conn.close()
+            flash("User ID already exists.", "error")
+            return redirect(request.referrer or url_for("users_page"))
+        conn.execute("UPDATE users SET username = ? WHERE id = ?", (new_username, uid))
+
+    if new_pw:
+        conn.execute("UPDATE users SET password_hash = ? WHERE id = ?", (generate_password_hash(new_pw), uid))
+
+    if user["role"] == "admin":
+        conn.execute("INSERT OR REPLACE INTO settings (key, value) VALUES ('admin_setup_done', '1')")
+
+    conn.commit()
+    conn.close()
+    flash("Your login ID / password updated successfully!", "success")
+    return redirect(request.referrer or url_for("dashboard"))
+
+
+@app.route("/users")
+def users_page():
+    conn = get_db()
+    users = conn.execute("SELECT * FROM users ORDER BY role DESC, id ASC").fetchall()
+    conn.close()
+    mod_labels = {k: lbl for k, lbl, _ in ALL_PAGE_MODULES}
+    return render_template(
+        "users.html",
+        active_page="users",
+        users=users,
+        mod_labels=mod_labels,
+        fb_status=relay_manager.get_status(),
+        share_status=tunnel_manager.get_status(),
+    )
+
+
+@app.route("/users/add", methods=["POST"])
+def users_add():
+    username = (request.form.get("username") or "").strip()
+    password = (request.form.get("password") or "").strip()
+    full_name = (request.form.get("full_name") or "").strip()
+    role = request.form.get("role") if request.form.get("role") in ("admin", "user") else "user"
+    pages = [p.strip() for p in request.form.getlist("allowed_pages") if p.strip()]
+
+    if not username or not password:
+        flash("User ID and Password are required.", "error")
+        return redirect(url_for("users_page"))
+
+    if role == "admin":
+        allowed_str = ",".join([m[0] for m in ALL_PAGE_MODULES] + ["users"])
+    else:
+        if not pages:
+            flash("Please select at least one page access permission for this user.", "error")
+            return redirect(url_for("users_page"))
+        allowed_str = ",".join(pages)
+
+    conn = get_db()
+    try:
+        conn.execute(
+            """
+            INSERT INTO users (username, password_hash, full_name, role, allowed_pages, is_active)
+            VALUES (?, ?, ?, ?, ?, 1)
+            """,
+            (username, generate_password_hash(password), full_name or username, role, allowed_str),
+        )
+        conn.execute("INSERT OR REPLACE INTO settings (key, value) VALUES ('admin_setup_done', '1')")
+        conn.commit()
+        flash(f"User '{username}' created with assigned access!", "success")
+    except Exception:
+        flash(f"User ID '{username}' already exists. Choose a different ID.", "error")
+    finally:
+        conn.close()
+    return redirect(url_for("users_page"))
+
+
+@app.route("/users/<int:user_id>/edit", methods=["POST"])
+def users_edit(user_id):
+    username = (request.form.get("username") or "").strip()
+    full_name = (request.form.get("full_name") or "").strip()
+    new_password = (request.form.get("new_password") or "").strip()
+    role = request.form.get("role") if request.form.get("role") in ("admin", "user") else "user"
+    is_active = 1 if request.form.get("is_active") == "1" else 0
+    pages = [p.strip() for p in request.form.getlist("allowed_pages") if p.strip()]
+
+    if user_id == session.get("user_id") and is_active == 0:
+        flash("You cannot disable your own currently logged-in account.", "error")
+        return redirect(url_for("users_page"))
+
+    if role == "admin":
+        allowed_str = ",".join([m[0] for m in ALL_PAGE_MODULES] + ["users"])
+    else:
+        if not pages:
+            flash("Please select at least one page access for this user.", "error")
+            return redirect(url_for("users_page"))
+        allowed_str = ",".join(pages)
+
+    conn = get_db()
+    dup = conn.execute(
+        "SELECT id FROM users WHERE LOWER(username)=LOWER(?) AND id != ?", (username, user_id)
+    ).fetchone()
+    if dup:
+        conn.close()
+        flash("Another user already has this User ID.", "error")
+        return redirect(url_for("users_page"))
+
+    conn.execute(
+        "UPDATE users SET username=?, full_name=?, role=?, allowed_pages=?, is_active=? WHERE id=?",
+        (username, full_name or username, role, allowed_str, is_active, user_id),
+    )
+    if new_password:
+        conn.execute(
+            "UPDATE users SET password_hash=? WHERE id=?",
+            (generate_password_hash(new_password), user_id),
+        )
+    conn.execute("INSERT OR REPLACE INTO settings (key, value) VALUES ('admin_setup_done', '1')")
+    conn.commit()
+    conn.close()
+    flash(f"User '{username}' access & credentials updated!", "success")
+    return redirect(url_for("users_page"))
+
+
+@app.route("/users/<int:user_id>/delete", methods=["POST"])
+def users_delete(user_id):
+    if user_id == session.get("user_id"):
+        flash("You cannot delete your own logged-in account.", "error")
+        return redirect(url_for("users_page"))
+    conn = get_db()
+    row = conn.execute("SELECT username FROM users WHERE id = ?", (user_id,)).fetchone()
+    if row:
+        conn.execute("DELETE FROM users WHERE id = ?", (user_id,))
+        conn.commit()
+        flash(f"User '{row['username']}' deleted.", "info")
+    conn.close()
+    return redirect(url_for("users_page"))
+
+
+@app.route("/users/bulk-delete", methods=["POST"])
+def users_bulk_delete():
+    me_id = session.get("user_id")
+    ids = [_i(x) for x in request.form.getlist("user_ids") if _i(x) > 0 and _i(x) != me_id]
+    if ids:
+        conn = get_db()
+        placeholders = ",".join("?" for _ in ids)
+        conn.execute(f"DELETE FROM users WHERE id IN ({placeholders})", ids)
+        conn.commit()
+        conn.close()
+        flash(f"{len(ids)} user account(s) deleted.", "info")
+    return redirect(url_for("users_page"))
+
+
+# ---------------------------------------------------------------------------
+# PWA SHELL, EMPLOYEE PORTAL & FIREBASE RELAY APIs
+# ---------------------------------------------------------------------------
+_PWA_DIR = os.path.join(_BASE_BUNDLE_DIR, "employee_pwa")
+
+
+@app.route("/manifest.webmanifest")
+def pwa_manifest():
+    manifest = {
+        "name": "RS Construction — Bricks & Expense Manager",
+        "short_name": "RS Construction",
+        "start_url": "/",
+        "scope": "/",
+        "display": "standalone",
+        "background_color": "#FDFBF7",
+        "theme_color": "#C2410C",
+        "icons": [
+            {"src": "/static/icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any maskable"},
+            {"src": "/static/icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable"},
+        ],
+    }
+    return Response(json.dumps(manifest), mimetype="application/manifest+json")
+
+
+@app.route("/sw.js")
+def pwa_service_worker():
+    return send_from_directory(os.path.join(_BASE_BUNDLE_DIR, "static"), "sw.js", mimetype="application/javascript")
+
+
+@app.route("/employee-app")
+@app.route("/employee-app/")
+def employee_pwa_index():
+    return send_from_directory(_PWA_DIR, "index.html")
+
+
+@app.route("/employee-app/<path:filename>")
+def employee_pwa_assets(filename):
+    if filename == "firebase-config.js":
+        cfg = relay_manager.get_config()
+        js = (
+            "window.RS_FIREBASE_CONFIG = "
+            + json.dumps(
+                {
+                    "projectId": cfg.get("firebase_project_id", ""),
+                    "rtdbUrl": cfg.get("firebase_rtdb_url", ""),
+                }
+            )
+            + ";\n"
+        )
+        return Response(js, mimetype="application/javascript")
+    return send_from_directory(_PWA_DIR, filename)
+
+
+@app.route("/api/pwa/rpc", methods=["POST"])
+def api_pwa_rpc():
+    payload = request.get_json(silent=True) or {}
+    return jsonify(relay_manager.handle_rpc(payload))
+
+
+@app.route("/users/firebase", methods=["POST"])
+def users_firebase_save():
+    pid = (request.form.get("firebase_project_id") or "").strip()
+    rtdb = (request.form.get("firebase_rtdb_url") or "").strip()
+    pwa = (request.form.get("firebase_pwa_url") or "").strip()
+    cfg = relay_manager.save_config(project_id=pid, rtdb_url=rtdb, pwa_url=pwa)
+    # Keep local employee_pwa/firebase-config.js & .firebaserc in sync when running from workspace
+    try:
+        if os.path.isdir(_PWA_DIR):
+            cfg_js = (
+                "window.RS_FIREBASE_CONFIG = "
+                + json.dumps(
+                    {
+                        "projectId": cfg.get("firebase_project_id", ""),
+                        "rtdbUrl": cfg.get("firebase_rtdb_url", ""),
+                    },
+                    indent=2,
+                )
+                + ";\n"
+            )
+            with open(os.path.join(_PWA_DIR, "firebase-config.js"), "w", encoding="utf-8") as f:
+                f.write(cfg_js)
+            if cfg.get("firebase_project_id"):
+                with open(os.path.join(_PWA_DIR, ".firebaserc"), "w", encoding="utf-8") as f:
+                    json.dump({"projects": {"default": cfg["firebase_project_id"]}}, f, indent=2)
+    except Exception:
+        pass
+    relay_manager.start_background_sync(interval_seconds=2.5)
+    flash("Firebase Employee PWA connection settings saved!", "success")
+    return redirect(url_for("users_page"))
+
+
+@app.route("/api/firebase/test", methods=["POST"])
+def api_firebase_test():
+    data = request.get_json(silent=True) or {}
+    return jsonify(relay_manager.test_connection(data.get("rtdb_url", "")))
+
+
+@app.route("/api/share/status")
+def api_share_status():
+    return jsonify(tunnel_manager.get_status())
+
+
+@app.route("/api/share/start", methods=["POST"])
+def api_share_start():
+    return jsonify(tunnel_manager.start())
+
+
+@app.route("/api/share/stop", methods=["POST"])
+def api_share_stop():
+    return jsonify(tunnel_manager.stop())
+
+
 if __name__ == "__main__":
-    app.run(host="127.0.0.1", port=5000, debug=True)
+    relay_manager.start_background_sync(interval_seconds=2.5)
+    app.run(host="0.0.0.0", port=5000, debug=True)

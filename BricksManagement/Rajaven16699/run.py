@@ -26,12 +26,13 @@ _ensure_stdio()
 from PIL import Image  # noqa: E402
 from werkzeug.serving import make_server  # noqa: E402
 from app import app  # noqa: E402
+from firebase_sync import relay_manager  # noqa: E402
 from trial_manager import get_bundle_dir  # noqa: E402
 from version import APP_NAME, APP_VERSION  # noqa: E402
 
-HOST = "127.0.0.1"
+HOST = "0.0.0.0"
 PORT = 5000
-URL = f"http://{HOST}:{PORT}/"
+URL = f"http://127.0.0.1:{PORT}/"
 
 
 def _is_port_in_use(host, port):
@@ -87,7 +88,7 @@ def _load_tray_icon():
 if __name__ == "__main__":
     try:
         # If already running (e.g., user clicked desktop icon again), open app window & exit cleanly
-        if _is_port_in_use(HOST, PORT):
+        if _is_port_in_use("127.0.0.1", PORT):
             launch_desktop_window(URL)
             sys.exit(0)
 
@@ -96,6 +97,7 @@ if __name__ == "__main__":
         print(f"  Running at: {URL}")
         print("===========================================================\n")
 
+        relay_manager.start_background_sync(interval_seconds=2.5)
         server = make_server(HOST, PORT, app, threaded=True)
         srv_thread = threading.Thread(target=server.serve_forever, daemon=True)
         srv_thread.start()
@@ -110,7 +112,7 @@ if __name__ == "__main__":
                 launch_desktop_window(URL)
 
             def on_updates(icon, item):
-                launch_desktop_window(f"http://{HOST}:{PORT}/updates")
+                launch_desktop_window(f"http://127.0.0.1:{PORT}/updates")
 
             def on_exit(icon, item):
                 try:

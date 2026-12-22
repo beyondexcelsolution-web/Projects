@@ -27,34 +27,43 @@
 </div>
 {% endif %}
 <div class="quick-grid">
+  {% if can_access('plant') %}
   <a href="{{ url_for('plant_page') }}" class="quick-tile">
     <span class="quick-icon">🧱</span>
     <div>
       <div>1. ईंट प्लान्ट हिसाब</div>
-      <small class="text-muted">पथा, बिका, शेष स्टाक</small>
+      <small class="text-muted">{{ biz.plant_business_name or 'VR Construction' }}</small>
     </div>
   </a>
+  {% endif %}
+  {% if can_access('labour') %}
   <a href="{{ url_for('labour_page') }}" class="quick-tile">
     <span class="quick-icon">👷</span>
     <div>
       <div>2. लेबर हिसाब (A/P)</div>
-      <small class="text-muted">हाजरी, वेतन, एडवांस</small>
+      <small class="text-muted">हाजरी, वेतन, नाम जोड़ें/हटाएं</small>
     </div>
   </a>
+  {% endif %}
+  {% if can_access('daily_expense') %}
   <a href="{{ url_for('daily_expense_page') }}" class="quick-tile">
     <span class="quick-icon">💸</span>
     <div>
       <div>3. डेली खर्चा हिसाब</div>
-      <small class="text-muted">रोजाना डिजल व खर्च</small>
+      <small class="text-muted">JCB, डिजल व अन्य खर्च</small>
     </div>
   </a>
+  {% endif %}
+  {% if can_access('transport') %}
   <a href="{{ url_for('transport_page') }}" class="quick-tile">
     <span class="quick-icon">🚚</span>
     <div>
       <div>4. वाहन ट्रांसपोर्ट</div>
-      <small class="text-muted">गाडी, डिजल व भाडा</small>
+      <small class="text-muted">JCB, पिकअप, डिजल व भाडा</small>
     </div>
   </a>
+  {% endif %}
+  {% if can_access('reports') %}
   <a href="{{ url_for('reports_page') }}" class="quick-tile">
     <span class="quick-icon">📊</span>
     <div>
@@ -62,6 +71,17 @@
       <small class="text-muted">सभी हिसाब की रिपोर्ट</small>
     </div>
   </a>
+  {% endif %}
+  {% if can_access('users') %}
+  <a href="{{ url_for('users_page') }}" class="quick-tile">
+    <span class="quick-icon">🔐</span>
+    <div>
+      <div>User Access</div>
+      <small class="text-muted">ID, Password व Permission</small>
+    </div>
+  </a>
+  {% endif %}
+  {% if can_access('backup') %}
   <a href="{{ url_for('backup_page') }}" class="quick-tile">
     <span class="quick-icon">💾</span>
     <div>
@@ -69,6 +89,7 @@
       <small class="text-muted">SQLite बैकअप / रिस्टोर</small>
     </div>
   </a>
+  {% endif %}
 </div>
 
 <!-- Clickable KPI Cards for the 4 Client Modules -->
@@ -109,7 +130,7 @@
   <!-- Recent Plant Entries -->
   <div class="card">
     <div class="card-header">
-      <h3 class="card-title">① ईंट प्लान्ट — Recent Entries</h3>
+      <h3 class="card-title">① {{ biz.plant_business_name or 'VR Construction' }} — ईंट प्लान्ट Recent</h3>
       <div class="flex-gap">
         <a href="{{ url_for('export_report', report_type='plant', fmt='pdf') }}" class="btn btn-pdf btn-sm">PDF</a>
         <a href="{{ url_for('plant_page') }}" class="btn btn-outline btn-sm">View All</a>

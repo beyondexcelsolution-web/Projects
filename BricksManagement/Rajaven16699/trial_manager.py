@@ -5,7 +5,7 @@ import time
 from datetime import datetime
 
 TRIAL_FOLDER_NAME = "BricksPlantManager"
-APP_DISPLAY = "Bricks Plant Manager"
+APP_DISPLAY = "RS Construction"
 TRIAL_DAYS = 15
 DEMO_MODE = True
 

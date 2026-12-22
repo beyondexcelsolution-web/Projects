@@ -1,32 +1,39 @@
 {
-  "version": "1.0.0",
-  "version_code": 100,
-  "release_date": "15-Dec-2026",
-  "title": "v1.0.0 — Bricks Plant Manager (15-Day Demo Desktop Edition)",
-  "summary": "Professional Windows desktop installer with app logo, native app window, system tray icon, 15-day trial guard, %APPDATA% SQLite storage, PDF/Excel exports, and in-app auto-updater.",
+  "version": "1.0.1",
+  "version_code": 101,
+  "release_date": "22-Dec-2026",
+  "title": "v1.0.1 — RS Construction + Mobile/Laptop Employee PWA (Firebase)",
+  "summary": "Includes RS Construction & VR Construction (Plant) branding, exact unrounded amounts, Edit/Select All/Bulk Delete on every table, JCB in Daily Expense & Transport, User Access permissions, and Mobile/Laptop Employee PWA powered by Firebase RTDB Relay.",
   "highlights": [
     {
       "category": "feature",
       "badge": "New",
-      "title": "4 Core Plant Accounts (ईंट प्लान्ट, लेबर A/P, डेली खर्चा, वाहन ट्रांसपोर्ट)",
-      "detail": "Dedicated pages for Bricks Plant stock & costs, 40+ Labour attendance/daily pay/advances, Daily expenses, and Vehicle transport Bhada vs Diesel."
+      "title": "Mobile & Laptop Employee PWA (Firebase Cloud Relay)",
+      "detail": "Share https://rsconstruction-416b7.web.app with employees so they can log in from Mobile or Laptop and access ONLY the pages Admin allowed, while all data stays in your PC SQLite."
     },
     {
       "category": "feature",
       "badge": "New",
-      "title": "15-Day Demo Edition + Professional Desktop Setup EXE",
-      "detail": "Next-Next-Install Windows setup with desktop shortcut logo, native app window, system tray icon, and 15-day demo timer with license key activation."
+      "title": "User ID, Password & Page-Level Access Control",
+      "detail": "Admin can create custom User IDs and Passwords and assign exact permissions per page (Plant, Labour, Daily Expense, Transport, Reports, etc.)."
     },
     {
       "category": "improvement",
       "badge": "Improved",
-      "title": "AppData SQLite Persistence + In-App Software Updater",
-      "detail": "All business data and automatic daily backups stay safely in %APPDATA%\\BricksPlantManager across future updates."
+      "title": "RS Construction / VR Construction Branding, JCB Expense & Unrounded Amounts",
+      "detail": "Exact decimal amounts allowed everywhere, JCB (जेसीबी) added across Daily Expense and Vehicle Transport, plus Select All, Edit & Bulk Delete across all tables."
     }
   ],
-  "download_url": "https://raw.githubusercontent.com/beyondexcelsolution-web/Projects/main/BricksManagement/Rajaven16699/installer_output/BricksPlantManager_Setup_v1.0.0.exe",
-  "filesize_bytes": 13578566,
-  "filesize_mb": "12.9 MB",
+  "download_url": "https://raw.githubusercontent.com/beyondexcelsolution-web/Projects/main/BricksManagement/Rajaven16699/installer_output/BricksPlantManager_Setup_v1.0.1.exe",
+  "filesize_bytes": 14430796,
+  "filesize_mb": "13.8 MB",
   "mandatory": false,
-  "history": []
+  "history": [
+    {
+      "version": "1.0.0",
+      "release_date": "15-Dec-2026",
+      "title": "v1.0.0 — Bricks Plant Manager (15-Day Demo Desktop Edition)",
+      "summary": "Initial desktop setup with 4 core accounts, 15-day demo guard, PDF/Excel exports, and in-app updater."
+    }
+  ]
 }

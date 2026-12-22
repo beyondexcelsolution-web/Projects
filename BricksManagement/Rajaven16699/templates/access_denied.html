@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+{% block title %}Access Denied{% endblock %}
+{% block page_title %}🔒 Access Denied (अनुमति नहीं है){% endblock %}
+{% block page_subtitle %}Only pages assigned to your User ID can be opened{% endblock %}
+
+{% block content %}
+<div class="card" style="max-width:520px; margin:20px auto;">
+  <div class="card-header" style="background:var(--red-tint);">
+    <h3 class="card-title text-red">⛔ Access Restricted</h3>
+  </div>
+  <div class="card-body">
+    <p style="margin-top:0; font-size:14px;">
+      Logged in as: <strong>{{ current_user.username }}</strong><br>
+      Aapke account ko is page (<code>{{ required_module }}</code>) ka access nahi diya gaya hai.
+    </p>
+    <p class="text-muted" style="font-size:13px;">
+      Please ask the Admin to grant access in <strong>User Access</strong> if you need this section.
+    </p>
+    <div class="flex-gap mt-12">
+      <a href="{{ fallback_url }}" class="btn btn-primary">← Go to Allowed Page</a>
+      <a href="{{ url_for('logout') }}" class="btn btn-outline">🚪 Switch User / Logout</a>
+    </div>
+  </div>
+</div>
+{% endblock %}

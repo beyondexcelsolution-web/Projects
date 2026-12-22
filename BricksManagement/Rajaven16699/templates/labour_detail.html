@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% block title %}{{ labour.name }} — लेबर हिसाब{% endblock %}
 {% block page_title %}{{ labour.name }} ({{ labour.post }}){% endblock %}
-{% block page_subtitle %}Individual Worker Ledger — Attendance (A/P), Daily Pay, Advance &amp; Pay Slip PDF{% endblock %}
+{% block page_subtitle %}Individual Worker Ledger — Attendance (A/P), Edit/Delete, Daily Pay, Advance &amp; Pay Slip PDF{% endblock %}
 
 {% block content %}
 
@@ -13,7 +13,10 @@
       {% if labour.phone %}<span class="text-muted">📞 {{ labour.phone }}</span>{% endif %}
     </div>
     <div class="flex-gap">
-      <button type="button" class="btn btn-outline btn-sm" data-open-modal="editWorkerModal">✏ Edit</button>
+      <button type="button" class="btn btn-outline btn-sm" data-open-modal="editWorkerModal">✏ Edit Worker</button>
+      <form method="POST" action="{{ url_for('labour_delete', labour_id=labour.id) }}" onsubmit="return confirm('Remove worker {{ labour.name | e }} permanently?');">
+        <button type="submit" class="btn btn-danger-outline btn-sm">🗑 Remove Worker</button>
+      </form>
       <a href="{{ url_for('labour_slip_pdf', labour_id=labour.id, start=start_date, end=end_date) }}" class="btn btn-pdf btn-sm">⬇ Pay Slip PDF</a>
       <button type="button" class="btn btn-success btn-sm" data-open-modal="settleModal">+ Advance / Salary Pay</button>
     </div>
@@ -61,14 +64,29 @@
 </div>
 
 <div class="grid-2">
+  <!-- Daily Attendance Log with Select All, Edit & Bulk Delete -->
   <div class="card">
-    <div class="card-header"><h3 class="card-title">📅 Daily Attendance (A/P) &amp; Daily Advance</h3></div>
+    <div class="card-header">
+      <h3 class="card-title">📅 Daily Attendance (A/P) &amp; Daily Advance</h3>
+      <button type="button" id="attBulkDelBtn" class="btn btn-danger-outline btn-sm" disabled data-confirm="Delete selected attendance entries?">🗑 Delete Selected<span class="bulk-count"></span></button>
+    </div>
     <div class="table-wrap">
-      <table>
-        <thead><tr><th>Date</th><th>Status</th><th class="num-col">Rate</th><th class="num-col">Wage</th><th class="num-col">Advance</th></tr></thead>
+      <table id="attDetailTable" data-bulk-url="{{ url_for('labour_attendance_bulk_delete', labour_id=labour.id) }}" data-bulk-field="att_ids" data-bulk-btn="#attBulkDelBtn">
+        <thead>
+          <tr>
+            <th style="width:32px; text-align:center;"><input type="checkbox" data-select-all title="Select All"></th>
+            <th>Date</th>
+            <th>Status</th>
+            <th class="num-col">Rate</th>
+            <th class="num-col">Wage</th>
+            <th class="num-col">Advance</th>
+            <th>Action</th>
+          </tr>
+        </thead>
         <tbody>
           {% for a in att_rows %}
             <tr>
+              <td style="text-align:center;"><input type="checkbox" class="row-select-cb" value="{{ a.id }}"></td>
               <td><a href="{{ url_for('labour_page', date=a.att_date) }}">{{ a.att_date }}</a></td>
               <td>
                 {% if a.status == 'P' %}<span class="badge badge-green">Present (P)</span>
@@ -78,37 +96,64 @@
               <td class="num-col">{{ a.daily_rate | inr }}</td>
               <td class="num-col fw-bold">{{ a.wage_earned | inr }}</td>
               <td class="num-col text-green">{{ a.advance_paid | inr }}</td>
+              <td>
+                <div class="flex-gap" style="flex-wrap:nowrap;">
+                  <button type="button" class="btn btn-outline btn-sm"
+                    onclick="openEditAtt({{ a.id }}, '{{ a.att_date }}', '{{ a.status }}', {{ a.daily_rate }}, {{ a.advance_paid }}, '{{ a.notes | e }}')">✏</button>
+                  <form method="POST" action="{{ url_for('labour_attendance_delete', labour_id=labour.id) }}" onsubmit="return confirm('Delete attendance for {{ a.att_date }}?');">
+                    <input type="hidden" name="att_id" value="{{ a.id }}">
+                    <button type="submit" class="btn btn-danger-outline btn-sm">✕</button>
+                  </form>
+                </div>
+              </td>
             </tr>
           {% else %}
-            <tr><td colspan="5" class="empty-state">No attendance records in this period.</td></tr>
+            <tr><td colspan="7" class="empty-state">No attendance records in this period.</td></tr>
           {% endfor %}
         </tbody>
       </table>
     </div>
   </div>
 
+  <!-- Extra Advances & Salary Settlements with Select All, Edit & Bulk Delete -->
   <div class="card">
     <div class="card-header">
       <h3 class="card-title">💵 Extra Advances &amp; Salary Settlements</h3>
-      <button type="button" class="btn btn-success btn-sm" data-open-modal="settleModal">+ Add Payment</button>
+      <div class="flex-gap">
+        <button type="button" id="setBulkDelBtn" class="btn btn-danger-outline btn-sm" disabled data-confirm="Delete selected payment entries?">🗑 Delete Selected<span class="bulk-count"></span></button>
+        <button type="button" class="btn btn-success btn-sm" data-open-modal="settleModal">+ Add Payment</button>
+      </div>
     </div>
     <div class="table-wrap">
-      <table>
-        <thead><tr><th>Date</th><th>Type / Mode</th><th class="num-col">Amount</th><th></th></tr></thead>
+      <table id="settleDetailTable" data-bulk-url="{{ url_for('labour_settlements_bulk_delete', labour_id=labour.id) }}" data-bulk-field="set_ids" data-bulk-btn="#setBulkDelBtn">
+        <thead>
+          <tr>
+            <th style="width:32px; text-align:center;"><input type="checkbox" data-select-all title="Select All"></th>
+            <th>Date</th>
+            <th>Type / Mode</th>
+            <th class="num-col">Amount</th>
+            <th>Action</th>
+          </tr>
+        </thead>
         <tbody>
           {% for s in set_rows %}
             <tr>
+              <td style="text-align:center;"><input type="checkbox" class="row-select-cb" value="{{ s.id }}"></td>
               <td>{{ s.pay_date }}</td>
               <td><strong>{{ s.pay_type }}</strong> ({{ s.payment_mode }}){% if s.notes %}<br><small class="text-muted">{{ s.notes }}</small>{% endif %}</td>
               <td class="num-col fw-bold text-green">{{ s.amount | inr }}</td>
               <td>
-                <form method="POST" action="{{ url_for('labour_settlement_delete', set_id=s.id) }}" onsubmit="return confirm('Delete payment entry?');">
-                  <button type="submit" class="btn btn-danger-outline btn-sm">✕</button>
-                </form>
+                <div class="flex-gap" style="flex-wrap:nowrap;">
+                  <button type="button" class="btn btn-outline btn-sm"
+                    onclick="openEditSettle({{ s.id }}, '{{ s.pay_date }}', {{ s.amount }}, '{{ s.pay_type | e }}', '{{ s.payment_mode | e }}', '{{ s.notes | e }}')">✏</button>
+                  <form method="POST" action="{{ url_for('labour_settlement_delete', set_id=s.id) }}" onsubmit="return confirm('Delete payment entry?');">
+                    <button type="submit" class="btn btn-danger-outline btn-sm">✕</button>
+                  </form>
+                </div>
               </td>
             </tr>
           {% else %}
-            <tr><td colspan="4" class="empty-state">No extra settlements in this period.</td></tr>
+            <tr><td colspan="5" class="empty-state">No extra settlements in this period.</td></tr>
           {% endfor %}
         </tbody>
       </table>
@@ -126,7 +171,7 @@
     <form method="POST" action="{{ url_for('labour_settle', labour_id=labour.id) }}" class="modal-body">
       <div class="form-grid">
         <div class="form-group"><label>Date</label><input type="date" name="pay_date" value="{{ today_iso }}" required class="form-control"></div>
-        <div class="form-group"><label>Amount (₹) *</label><input type="number" name="amount" value="{{ all_bal.balance if all_bal.balance > 0 else '' }}" min="1" step="10" required class="form-control"></div>
+        <div class="form-group"><label>Amount (₹) *</label><input type="number" name="amount" value="{{ all_bal.balance if all_bal.balance > 0 else '' }}" min="0.01" step="any" required class="form-control"></div>
         <div class="form-group"><label>Type</label><select name="pay_type" class="form-control"><option>Salary Paid</option><option>Advance</option><option>Bonus</option></select></div>
         <div class="form-group"><label>Mode</label><select name="payment_mode" class="form-control"><option>Cash</option><option>UPI</option><option>Bank Transfer</option></select></div>
       </div>
@@ -134,6 +179,59 @@
       <div class="flex-between mt-18">
         <button type="button" class="btn btn-outline" data-close-modal>Cancel</button>
         <button type="submit" class="btn btn-success">✓ Save Payment</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- Edit Attendance Modal -->
+<div class="modal-backdrop" id="editAttModal">
+  <div class="modal-box">
+    <div class="modal-header">
+      <h3 id="eaTitle">✏ Edit Attendance</h3>
+      <button type="button" class="modal-close" data-close-modal>×</button>
+    </div>
+    <form method="POST" action="{{ url_for('labour_attendance_edit', labour_id=labour.id) }}" class="modal-body">
+      <input type="hidden" name="att_id" id="eaId">
+      <div class="form-grid">
+        <div class="form-group">
+          <label>Status (A / P / H)</label>
+          <select name="status" id="eaStatus" class="form-control">
+            <option value="P">Present (P)</option>
+            <option value="H">Half Day (H)</option>
+            <option value="A">Absent (A)</option>
+          </select>
+        </div>
+        <div class="form-group"><label>Daily Rate (₹)</label><input type="number" name="daily_rate" id="eaRate" min="0" step="any" required class="form-control"></div>
+        <div class="form-group"><label>Advance Given (₹)</label><input type="number" name="advance_paid" id="eaAdv" min="0" step="any" class="form-control"></div>
+        <div class="form-group"><label>Notes</label><input type="text" name="notes" id="eaNotes" class="form-control"></div>
+      </div>
+      <div class="flex-between mt-18">
+        <button type="button" class="btn btn-outline" data-close-modal>Cancel</button>
+        <button type="submit" class="btn btn-primary">Update Attendance</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- Edit Settlement Modal -->
+<div class="modal-backdrop" id="editSettleModal">
+  <div class="modal-box">
+    <div class="modal-header">
+      <h3>✏ Edit Payment / Advance</h3>
+      <button type="button" class="modal-close" data-close-modal>×</button>
+    </div>
+    <form method="POST" id="esForm" class="modal-body">
+      <div class="form-grid">
+        <div class="form-group"><label>Date</label><input type="date" name="pay_date" id="esDate" required class="form-control"></div>
+        <div class="form-group"><label>Amount (₹) *</label><input type="number" name="amount" id="esAmt" min="0.01" step="any" required class="form-control"></div>
+        <div class="form-group"><label>Type</label><select name="pay_type" id="esType" class="form-control"><option>Salary Paid</option><option>Advance</option><option>Bonus</option></select></div>
+        <div class="form-group"><label>Mode</label><select name="payment_mode" id="esMode" class="form-control"><option>Cash</option><option>UPI</option><option>Bank Transfer</option></select></div>
+      </div>
+      <div class="form-group mt-12"><label>Notes</label><input type="text" name="notes" id="esNotes" class="form-control"></div>
+      <div class="flex-between mt-18">
+        <button type="button" class="btn btn-outline" data-close-modal>Cancel</button>
+        <button type="submit" class="btn btn-primary">Update Payment</button>
       </div>
     </form>
   </div>
@@ -150,7 +248,7 @@
       <div class="form-grid">
         <div class="form-group"><label>नाम (Name) *</label><input type="text" name="name" value="{{ labour.name }}" required class="form-control"></div>
         <div class="form-group"><label>पद (Post) *</label><input type="text" name="post" value="{{ labour.post }}" required class="form-control"></div>
-        <div class="form-group"><label>दैनिक वेतन (Daily Rate ₹)</label><input type="number" name="daily_rate" value="{{ labour.daily_rate }}" step="10" required class="form-control"></div>
+        <div class="form-group"><label>दैनिक वेतन (Daily Rate ₹)</label><input type="number" name="daily_rate" value="{{ labour.daily_rate }}" min="0" step="any" required class="form-control"></div>
         <div class="form-group"><label>Phone</label><input type="text" name="phone" value="{{ labour.phone }}" class="form-control"></div>
         <div class="form-group">
           <label>Status</label>
@@ -167,4 +265,28 @@
     </form>
   </div>
 </div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+function openEditAtt(id, dt, status, rate, adv, notes) {
+  document.getElementById("eaTitle").textContent = "✏ Edit Attendance (" + dt + ")";
+  document.getElementById("eaId").value = id;
+  document.getElementById("eaStatus").value = status;
+  document.getElementById("eaRate").value = rate;
+  document.getElementById("eaAdv").value = adv;
+  document.getElementById("eaNotes").value = notes;
+  document.getElementById("editAttModal").classList.add("open");
+}
+
+function openEditSettle(id, dt, amt, ptype, mode, notes) {
+  document.getElementById("esForm").action = "/labour/settlement/" + id + "/edit";
+  document.getElementById("esDate").value = dt;
+  document.getElementById("esAmt").value = amt;
+  document.getElementById("esType").value = ptype;
+  document.getElementById("esMode").value = mode;
+  document.getElementById("esNotes").value = notes;
+  document.getElementById("editSettleModal").classList.add("open");
+}
+</script>
 {% endblock %}

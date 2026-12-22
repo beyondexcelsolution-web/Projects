@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% block title %}2. लेबर का हिसाब (A/P & Daily Pay){% endblock %}
 {% block page_title %}② लेबर का हिसाब (Labour Attendance A/P, Daily Pay &amp; Advance){% endblock %}
-{% block page_subtitle %}40+ लोगों की एक साथ एंट्री — नाम, पद, एडवांस, A/P हाजरी और दैनिक वेतन हिसाब{% endblock %}
+{% block page_subtitle %}नाम जोड़ें, बदलें या हटाएं — A/P हाजरी, दैनिक वेतन और एडवांस का पूरा हिसाब{% endblock %}
 
 {% block content %}
 
@@ -69,36 +69,39 @@
     <div class="card-header">
       <div class="flex-gap">
         <h3 class="card-title">👷 लेबर शीट — {{ nice_date }}</h3>
-        <input type="text" class="form-control form-control-sm" style="width:200px;" placeholder="🔍 नाम या पद खोजें..." data-search-table="labourAttTable">
+        <input type="text" class="form-control form-control-sm" style="width:185px;" placeholder="🔍 नाम या पद खोजें..." data-search-table="labourAttTable">
       </div>
       <div class="flex-gap">
         <button type="button" id="markAllPresent" class="btn btn-outline btn-sm">✓ All Present</button>
         <button type="button" id="markAllAbsent" class="btn btn-danger-outline btn-sm">✕ All Absent</button>
-        <button type="button" class="btn btn-soft btn-sm" data-open-modal="addWorkerModal">+ Add Worker</button>
+        <button type="button" class="btn btn-soft btn-sm" data-open-modal="addWorkerModal">+ नाम जोड़ें (Add)</button>
         <button type="button" class="btn btn-outline btn-sm" data-open-modal="bulkWorkerModal">+ Bulk Add (40+)</button>
+        <button type="button" id="labourBulkDelBtn" class="btn btn-danger-outline btn-sm" disabled data-confirm="Remove selected workers and their attendance history?">🗑 Delete Selected<span class="bulk-count"></span></button>
         <button type="submit" class="btn btn-primary btn-sm">💾 Save All</button>
       </div>
     </div>
 
     <div class="table-wrap" style="max-height: 62vh; overflow-y: auto;">
-      <table id="labourAttTable">
+      <table id="labourAttTable" data-bulk-url="{{ url_for('labour_bulk_delete') }}" data-bulk-field="labour_ids" data-bulk-btn="#labourBulkDelBtn">
         <thead style="position: sticky; top: 0; z-index: 5;">
           <tr>
-            <th style="width:42px;">Sr.</th>
+            <th style="width:34px; text-align:center;"><input type="checkbox" data-select-all title="Select All"></th>
+            <th style="width:38px;">Sr.</th>
             <th>नाम (Name)</th>
             <th>पद (Post)</th>
             <th>A / P (हाजरी)</th>
             <th>दैनिक वेतन (₹)</th>
             <th class="num-col">आज की कमाई</th>
             <th>एडवांस (Advance ₹)</th>
-            <th class="num-col">कुल बाकी (Balance)</th>
-            <th>लेजर</th>
+            <th class="num-col">कुल बाकी</th>
+            <th>Action (Edit / Remove)</th>
           </tr>
         </thead>
         <tbody>
           {% for r in rows %}
             {% set l = r.labour %}
             <tr data-labour-id="{{ l.id }}">
+              <td style="text-align:center;"><input type="checkbox" class="row-select-cb" value="{{ l.id }}"></td>
               <td class="fw-bold text-muted">{{ r.sr_no }}</td>
               <td>
                 <input type="hidden" name="labour_id" value="{{ l.id }}">
@@ -115,13 +118,13 @@
                 </div>
               </td>
               <td>
-                <input type="number" name="rate_{{ l.id }}" value="{{ r.rate }}" min="0" step="10" class="form-control form-control-sm att-rate-input" style="width:82px;">
+                <input type="number" name="rate_{{ l.id }}" value="{{ r.rate }}" min="0" step="any" class="form-control form-control-sm att-rate-input" style="width:82px;">
               </td>
               <td class="num-col">
                 <strong class="att-wage-display text-brand" data-val="{{ r.wage }}">{{ r.wage | inr }}</strong>
               </td>
               <td>
-                <input type="number" name="advance_{{ l.id }}" value="{{ r.advance }}" min="0" step="10" placeholder="0" class="form-control form-control-sm att-adv-input" style="width:88px;">
+                <input type="number" name="advance_{{ l.id }}" value="{{ r.advance }}" min="0" step="any" placeholder="0" class="form-control form-control-sm att-adv-input" style="width:86px;">
               </td>
               <td class="num-col">
                 {% if r.bal.balance > 0 %}
@@ -133,13 +136,19 @@
                 {% endif %}
               </td>
               <td>
-                <a href="{{ url_for('labour_detail', labour_id=l.id) }}" class="btn btn-outline btn-sm">Hisab →</a>
+                <div class="flex-gap" style="flex-wrap:nowrap;">
+                  <a href="{{ url_for('labour_detail', labour_id=l.id) }}" class="btn btn-outline btn-sm">Hisab</a>
+                  <button type="button" class="btn btn-soft btn-sm"
+                    onclick="openEditWorkerModal({{ l.id }}, '{{ l.name | e }}', '{{ l.post | e }}', {{ l.daily_rate }}, '{{ l.phone | e }}')">✏</button>
+                  <button type="button" class="btn btn-danger-outline btn-sm" title="Remove worker"
+                    onclick="deleteSingleWorker({{ l.id }}, '{{ l.name | e }}')">✕</button>
+                </div>
               </td>
             </tr>
           {% else %}
             <tr>
-              <td colspan="9" class="empty-state">
-                No workers added yet! Click <strong>"+ Add Worker"</strong> or <strong>"+ Bulk Add (40+)"</strong> to add your team.
+              <td colspan="10" class="empty-state">
+                No workers added yet! Click <strong>"+ नाम जोड़ें (Add)"</strong> or <strong>"+ Bulk Add (40+)"</strong> to add your team.
               </td>
             </tr>
           {% endfor %}
@@ -149,7 +158,7 @@
 
     {% if rows %}
     <div class="card-body flex-between" style="background:var(--bg-header); border-top:1px solid var(--border);">
-      <span class="text-muted" style="font-size:12.5px;">Tip: Click any worker's name or "Hisab →" to see full attendance history, give extra advance/salary, or print Pay Slip PDF.</span>
+      <span class="text-muted" style="font-size:12.5px;">Tip: Click any worker's name or "Hisab" for full ledger &amp; Pay Slip PDF. Use ✏ to edit or ✕ / Select All to remove workers.</span>
       <button type="submit" class="btn btn-primary">💾 सेव करें (Save Attendance &amp; Advance)</button>
     </div>
     {% endif %}
@@ -181,13 +190,14 @@
             <option value="Loader / Bharai">
             <option value="Pickup Driver">
             <option value="Tractor Driver">
+            <option value="JCB Operator">
             <option value="Helper">
             <option value="Stacking / Curing">
           </datalist>
         </div>
         <div class="form-group">
           <label>दैनिक वेतन (Daily Pay ₹) *</label>
-          <input type="number" name="daily_rate" required value="450" min="0" step="10" class="form-control">
+          <input type="number" name="daily_rate" required value="450" min="0" step="any" class="form-control">
         </div>
         <div class="form-group">
           <label>मोबाइल नंबर (Optional)</label>
@@ -202,7 +212,31 @@
   </div>
 </div>
 
-<!-- Bulk Add Workers Modal (For 40+ Workers in Seconds!) -->
+<!-- Edit Single Worker Modal (Direct from Labour Sheet) -->
+<div class="modal-backdrop" id="editWorkerRowModal">
+  <div class="modal-box">
+    <div class="modal-header">
+      <h3>✏ Edit Worker (नाम / पद / वेतन बदलें)</h3>
+      <button type="button" class="modal-close" data-close-modal>×</button>
+    </div>
+    <form method="POST" id="ewrForm" class="modal-body">
+      <input type="hidden" name="next" value="{{ url_for('labour_page', date=att_date) }}">
+      <input type="hidden" name="is_active" value="1">
+      <div class="form-grid">
+        <div class="form-group"><label>नाम (Name) *</label><input type="text" name="name" id="ewrName" required class="form-control"></div>
+        <div class="form-group"><label>पद (Post) *</label><input type="text" name="post" id="ewrPost" list="postPresets" required class="form-control"></div>
+        <div class="form-group"><label>दैनिक वेतन (Daily Pay ₹) *</label><input type="number" name="daily_rate" id="ewrRate" min="0" step="any" required class="form-control"></div>
+        <div class="form-group"><label>मोबाइल नंबर</label><input type="text" name="phone" id="ewrPhone" class="form-control"></div>
+      </div>
+      <div class="flex-between mt-18">
+        <button type="button" class="btn btn-outline" data-close-modal>Cancel</button>
+        <button type="submit" class="btn btn-primary">Update Worker</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- Bulk Add Workers Modal -->
 <div class="modal-backdrop" id="bulkWorkerModal">
   <div class="modal-box">
     <div class="modal-header">
@@ -217,7 +251,7 @@
         </div>
         <div class="form-group">
           <label>Default Daily Pay (₹)</label>
-          <input type="number" name="default_rate" value="450" step="10" class="form-control">
+          <input type="number" name="default_rate" value="450" min="0" step="any" class="form-control">
         </div>
       </div>
       <div class="form-group mt-12">
@@ -232,4 +266,26 @@
     </form>
   </div>
 </div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+function openEditWorkerModal(id, name, post, rate, phone) {
+  document.getElementById("ewrForm").action = "/labour/" + id + "/edit";
+  document.getElementById("ewrName").value = name;
+  document.getElementById("ewrPost").value = post;
+  document.getElementById("ewrRate").value = rate;
+  document.getElementById("ewrPhone").value = phone;
+  document.getElementById("editWorkerRowModal").classList.add("open");
+}
+
+function deleteSingleWorker(id, name) {
+  if (!confirm("Remove worker '" + name + "' and their attendance history?")) return;
+  const f = document.createElement("form");
+  f.method = "POST";
+  f.action = "/labour/" + id + "/delete";
+  document.body.appendChild(f);
+  f.submit();
+}
+</script>
 {% endblock %}

@@ -45,7 +45,7 @@
 <!-- Clickable Tabs for All 4 Client Accounts -->
 <div class="tab-bar">
   <a href="{{ url_for('reports_page', start=start_date, end=end_date, preset=preset, tab='summary') }}" class="tab-btn {% if tab == 'summary' %}active{% endif %}">📊 Overall Summary</a>
-  <a href="{{ url_for('reports_page', start=start_date, end=end_date, preset=preset, tab='plant') }}" class="tab-btn {% if tab == 'plant' %}active{% endif %}">① ईंट प्लान्ट ({{ data.plant_rows | length }})</a>
+  <a href="{{ url_for('reports_page', start=start_date, end=end_date, preset=preset, tab='plant') }}" class="tab-btn {% if tab == 'plant' %}active{% endif %}">① {{ biz.plant_business_name or 'VR Construction' }} — ईंट प्लान्ट ({{ data.plant_rows | length }})</a>
   <a href="{{ url_for('reports_page', start=start_date, end=end_date, preset=preset, tab='labour') }}" class="tab-btn {% if tab == 'labour' %}active{% endif %}">② लेबर हिसाब ({{ data.labour_report | length }})</a>
   <a href="{{ url_for('reports_page', start=start_date, end=end_date, preset=preset, tab='daily') }}" class="tab-btn {% if tab == 'daily' %}active{% endif %}">③ डेली खर्चा ({{ data.daily_rows | length }})</a>
   <a href="{{ url_for('reports_page', start=start_date, end=end_date, preset=preset, tab='transport') }}" class="tab-btn {% if tab == 'transport' %}active{% endif %}">④ वाहन ट्रांसपोर्ट ({{ data.tr_rows | length }})</a>
@@ -118,7 +118,7 @@
 {% elif tab == 'plant' %}
   <div class="card">
     <div class="card-header">
-      <h3 class="card-title">① ईंट प्लान्ट का हिसाब रिपोर्ट</h3>
+      <h3 class="card-title">① {{ biz.plant_business_name or 'VR Construction' }} — ईंट प्लान्ट का हिसाब रिपोर्ट</h3>
       <div class="flex-gap">
         <a href="{{ url_for('export_report', report_type='plant', fmt='pdf', start=start_date, end=end_date, preset=preset) }}" class="btn btn-pdf btn-sm">⬇ PDF</a>
         <a href="{{ url_for('export_report', report_type='plant', fmt='excel', start=start_date, end=end_date, preset=preset) }}" class="btn btn-excel btn-sm">⬇ Excel</a>

@@ -1,9 +1,18 @@
 {% extends "base.html" %}
-{% block title %}1. ईंट प्लान्ट का हिसाब{% endblock %}
-{% block page_title %}① ईंट प्लान्ट का हिसाब (Bricks Plant Account){% endblock %}
-{% block page_subtitle %}ईंट पथा, लेवर चार्ज, भस्सी/राखड़, ईंट बिका, सिमेंट बोरी, अन्य खर्चा और ईंट बिकने के बाद शेष स्टाक{% endblock %}
+{% block title %}{{ biz.plant_business_name or 'VR Construction' }} — ईंट प्लान्ट का हिसाब{% endblock %}
+{% block page_title %}🏢 {{ biz.plant_business_name or 'VR Construction' }} — ① ईंट प्लान्ट का हिसाब{% endblock %}
+{% block page_subtitle %}{{ biz.plant_business_name or 'VR Construction' }} | ईंट पथा, लेवर चार्ज, भस्सी/राखड़, ईंट बिका, सिमेंट बोरी, अन्य खर्चा और शेष स्टाक{% endblock %}
 
 {% block content %}
+
+<!-- VR Construction Dedicated Plant Banner -->
+<div class="flex-between mb-14" style="background:linear-gradient(90deg, #FFEDD5 0%, #FDFBF7 100%); border:1.5px solid var(--brand-border); border-radius:9px; padding:8px 14px;">
+  <div class="flex-gap">
+    <span class="badge badge-amber" style="font-size:12.5px; padding:4px 10px;">🏢 {{ biz.plant_business_name or 'VR Construction' }}</span>
+    <span style="font-size:12.5px; color:var(--text-main); font-weight:700;">ईंट प्लान्ट विभाग (Bricks Plant Division)</span>
+  </div>
+  <span class="text-muted" style="font-size:12px;">Enter exact amounts freely — no rounding restrictions</span>
+</div>
 
 <!-- Top Stock & Totals Strip -->
 <div class="kpi-grid">
@@ -34,10 +43,10 @@
   </div>
 </div>
 
-<!-- New Plant Entry Form (Exact 7 Client Fields) -->
+<!-- New Plant Entry Form -->
 <div class="card">
   <div class="card-header">
-    <h3 class="card-title">+ नई एंट्री जोड़ें (Add Bricks Plant Entry)</h3>
+    <h3 class="card-title">+ नई एंट्री जोड़ें ({{ biz.plant_business_name or 'VR Construction' }})</h3>
     <div class="flex-gap">
       <a href="{{ url_for('export_report', report_type='plant', fmt='pdf', start=start_date, end=end_date) }}" class="btn btn-pdf btn-sm">⬇ PDF बनाएं</a>
       <a href="{{ url_for('export_report', report_type='plant', fmt='excel', start=start_date, end=end_date) }}" class="btn btn-excel btn-sm">⬇ Excel Export</a>
@@ -51,35 +60,35 @@
       </div>
       <div class="form-group">
         <label>① ईंट पथा (Bricks Made)</label>
-        <input type="number" name="bricks_made" id="plBricksMade" data-default-rate="{{ default_rate }}" min="0" step="100" placeholder="उदा. 4000" class="form-control">
+        <input type="number" name="bricks_made" id="plBricksMade" data-default-rate="{{ default_rate }}" min="0" step="any" placeholder="उदा. 4000" class="form-control">
       </div>
       <div class="form-group">
         <label>② ईंट पाथने का लेवर चार्ज (₹)</label>
-        <input type="number" name="labour_charge" id="plLabourCharge" min="0" step="10" placeholder="उदा. 3200" class="form-control">
+        <input type="number" name="labour_charge" id="plLabourCharge" min="0" step="any" placeholder="उदा. 3200" class="form-control">
       </div>
       <div class="form-group">
         <label>③ भस्सी / राखड़ खर्च (₹)</label>
-        <input type="number" name="rakhad_cost" id="plRakhad" min="0" step="50" placeholder="उदा. 8000" class="form-control">
+        <input type="number" name="rakhad_cost" id="plRakhad" min="0" step="any" placeholder="उदा. 8000" class="form-control">
       </div>
       <div class="form-group">
         <label>④ ईंट बिका (Bricks Sold Qty)</label>
-        <input type="number" name="bricks_sold" id="plBricksSold" min="0" step="100" placeholder="उदा. 2000" class="form-control">
+        <input type="number" name="bricks_sold" id="plBricksSold" min="0" step="any" placeholder="उदा. 2000" class="form-control">
       </div>
       <div class="form-group">
         <label>ईंट बिक्री रकम (Sale Amount ₹)</label>
-        <input type="number" name="sale_amount" min="0" step="50" placeholder="Optional ₹" class="form-control">
+        <input type="number" name="sale_amount" min="0" step="any" placeholder="Optional ₹" class="form-control">
       </div>
       <div class="form-group">
         <label>⑤ सिमेंट बोरी उपयोग हुआ (Bags)</label>
-        <input type="number" name="cement_bags" min="0" step="0.5" placeholder="उदा. 18" class="form-control">
+        <input type="number" name="cement_bags" min="0" step="any" placeholder="उदा. 18" class="form-control">
       </div>
       <div class="form-group">
         <label>सिमेंट खर्च (Cement Cost ₹)</label>
-        <input type="number" name="cement_cost" id="plCementCost" min="0" step="50" placeholder="Optional ₹" class="form-control">
+        <input type="number" name="cement_cost" id="plCementCost" min="0" step="any" placeholder="Optional ₹" class="form-control">
       </div>
       <div class="form-group">
-        <label>⑥ अन्य खर्चा (Other Expense ₹)</label>
-        <input type="number" name="other_expense" id="plOther" min="0" step="10" placeholder="उदा. 500" class="form-control">
+        <label>⑥ अन्य खर्चा (JCB / Other Expense ₹)</label>
+        <input type="number" name="other_expense" id="plOther" min="0" step="any" placeholder="उदा. 500" class="form-control">
       </div>
       <div class="form-group">
         <label>विवरण / नोट (Notes)</label>
@@ -103,7 +112,7 @@
   </form>
 </div>
 
-<!-- Filter Bar + Ledger Table -->
+<!-- Filter Bar + Ledger Table with Select All & Bulk Delete -->
 <div class="card">
   <div class="card-header">
     <div class="chip-bar">
@@ -112,18 +121,23 @@
       <a href="{{ url_for('plant_page', preset='month') }}" class="chip {% if preset == 'month' %}active{% endif %}">This Month</a>
       <a href="{{ url_for('plant_page', preset='all') }}" class="chip {% if preset == 'all' %}active{% endif %}">All Time</a>
     </div>
-    <form method="GET" class="flex-gap">
-      <input type="date" name="start" value="{{ start_date if preset != 'all' else '' }}" class="form-control form-control-sm" style="width:140px;">
-      <span>to</span>
-      <input type="date" name="end" value="{{ end_date if preset != 'all' else '' }}" class="form-control form-control-sm" style="width:140px;">
-      <button type="submit" class="btn btn-outline btn-sm">Filter</button>
-    </form>
+    <div class="flex-gap">
+      <input type="text" class="form-control form-control-sm" style="width:165px;" placeholder="🔍 Search entries..." data-search-table="plantTable">
+      <form method="GET" class="flex-gap">
+        <input type="date" name="start" value="{{ start_date if preset != 'all' else '' }}" class="form-control form-control-sm" style="width:135px;">
+        <span>to</span>
+        <input type="date" name="end" value="{{ end_date if preset != 'all' else '' }}" class="form-control form-control-sm" style="width:135px;">
+        <button type="submit" class="btn btn-outline btn-sm">Filter</button>
+      </form>
+      <button type="button" id="plantBulkDelBtn" class="btn btn-danger-outline btn-sm" disabled data-confirm="Delete selected plant entries? Remaining stock will recalculate.">🗑 Delete Selected<span class="bulk-count"></span></button>
+    </div>
   </div>
 
   <div class="table-wrap">
-    <table>
+    <table id="plantTable" data-bulk-url="{{ url_for('plant_bulk_delete') }}" data-bulk-field="entry_ids" data-bulk-btn="#plantBulkDelBtn">
       <thead>
         <tr>
+          <th style="width:34px; text-align:center;"><input type="checkbox" data-select-all title="Select All"></th>
           <th>तारीख (Date)</th>
           <th class="num-col">① ईंट पथा</th>
           <th class="num-col">② लेवर चार्ज</th>
@@ -139,6 +153,7 @@
       <tbody>
         {% for r in rows %}
           <tr>
+            <td style="text-align:center;"><input type="checkbox" class="row-select-cb" value="{{ r.id }}"></td>
             <td>
               <strong>{{ r.entry_date }}</strong>
               {% if r.notes %}<br><small class="text-muted">{{ r.notes }}</small>{% endif %}
@@ -154,7 +169,7 @@
             <td>
               <div class="flex-gap" style="flex-wrap:nowrap;">
                 <button type="button" class="btn btn-outline btn-sm"
-                  onclick="openEditPlant({{ r.id }}, '{{ r.entry_date }}', {{ r.bricks_made }}, {{ r.labour_charge }}, {{ r.rakhad_cost }}, {{ r.bricks_sold }}, {{ r.sale_amount }}, {{ r.cement_bags }}, {{ r.cement_cost }}, {{ r.other_expense }}, '{{ r.notes | e }}')">✏</button>
+                  onclick="openEditPlant({{ r.id }}, '{{ r.entry_date }}', {{ r.bricks_made }}, {{ r.labour_charge }}, {{ r.rakhad_cost }}, {{ r.bricks_sold }}, {{ r.sale_amount }}, {{ r.cement_bags }}, {{ r.cement_cost }}, {{ r.other_expense }}, '{{ r.notes | e }}')">✏ Edit</button>
                 <form method="POST" action="{{ url_for('plant_delete', entry_id=r.id) }}" onsubmit="return confirm('Delete this entry? Remaining stock will recalculate automatically.');">
                   <button type="submit" class="btn btn-danger-outline btn-sm">✕</button>
                 </form>
@@ -162,12 +177,13 @@
             </td>
           </tr>
         {% else %}
-          <tr><td colspan="10" class="empty-state">No plant entries found. Add your first entry above!</td></tr>
+          <tr><td colspan="11" class="empty-state">No plant entries found. Add your first entry above!</td></tr>
         {% endfor %}
       </tbody>
       {% if rows %}
       <tfoot>
         <tr>
+          <td></td>
           <td>TOTAL ({{ rows | length }})</td>
           <td class="num-col text-green">{{ totals.bricks_made | num }}</td>
           <td class="num-col">{{ totals.labour_charge | inr }}</td>
@@ -195,11 +211,11 @@
     <form method="POST" action="{{ url_for('plant_opening_stock') }}" class="modal-body">
       <div class="form-group">
         <label>पुराना शेष स्टाक (Opening Brick Stock before entries)</label>
-        <input type="number" name="opening_brick_stock" value="{{ opening_stock }}" min="0" class="form-control">
+        <input type="number" name="opening_brick_stock" value="{{ opening_stock }}" min="0" step="any" class="form-control">
       </div>
       <div class="form-group mt-12">
         <label>डिफ़ॉल्ट ईंट पाथने का रेट (₹ प्रति 1,000 ईंट)</label>
-        <input type="number" name="default_making_rate_per_1000" value="{{ default_rate }}" min="0" step="10" class="form-control">
+        <input type="number" name="default_making_rate_per_1000" value="{{ default_rate }}" min="0" step="any" class="form-control">
         <small class="text-muted">उदा. 4000 ईंट × ₹800/1000 = ₹3,200 ऑटो-कैलकुलेट होगा।</small>
       </div>
       <div class="flex-between mt-18">
@@ -214,20 +230,20 @@
 <div class="modal-backdrop" id="editPlantModal">
   <div class="modal-box">
     <div class="modal-header">
-      <h3>Edit Plant Entry</h3>
+      <h3>✏ Edit Plant Entry ({{ biz.plant_business_name or 'VR Construction' }})</h3>
       <button type="button" class="modal-close" data-close-modal>×</button>
     </div>
     <form method="POST" id="epForm" class="modal-body">
       <div class="form-grid">
         <div class="form-group"><label>Date</label><input type="date" name="entry_date" id="epDate" required class="form-control"></div>
-        <div class="form-group"><label>① ईंट पथा</label><input type="number" name="bricks_made" id="epMade" class="form-control"></div>
-        <div class="form-group"><label>② लेवर चार्ज (₹)</label><input type="number" name="labour_charge" id="epLab" step="10" class="form-control"></div>
-        <div class="form-group"><label>③ भस्सी / राखड़ (₹)</label><input type="number" name="rakhad_cost" id="epRak" step="10" class="form-control"></div>
-        <div class="form-group"><label>④ ईंट बिका</label><input type="number" name="bricks_sold" id="epSold" class="form-control"></div>
-        <div class="form-group"><label>बिक्री रकम (₹)</label><input type="number" name="sale_amount" id="epSale" step="10" class="form-control"></div>
-        <div class="form-group"><label>⑤ सिमेंट बोरी</label><input type="number" name="cement_bags" id="epBags" step="0.5" class="form-control"></div>
-        <div class="form-group"><label>सिमेंट खर्च (₹)</label><input type="number" name="cement_cost" id="epCem" step="10" class="form-control"></div>
-        <div class="form-group"><label>⑥ अन्य खर्चा (₹)</label><input type="number" name="other_expense" id="epOth" step="10" class="form-control"></div>
+        <div class="form-group"><label>① ईंट पथा</label><input type="number" name="bricks_made" id="epMade" min="0" step="any" class="form-control"></div>
+        <div class="form-group"><label>② लेवर चार्ज (₹)</label><input type="number" name="labour_charge" id="epLab" min="0" step="any" class="form-control"></div>
+        <div class="form-group"><label>③ भस्सी / राखड़ (₹)</label><input type="number" name="rakhad_cost" id="epRak" min="0" step="any" class="form-control"></div>
+        <div class="form-group"><label>④ ईंट बिका</label><input type="number" name="bricks_sold" id="epSold" min="0" step="any" class="form-control"></div>
+        <div class="form-group"><label>बिक्री रकम (₹)</label><input type="number" name="sale_amount" id="epSale" min="0" step="any" class="form-control"></div>
+        <div class="form-group"><label>⑤ सिमेंट बोरी</label><input type="number" name="cement_bags" id="epBags" min="0" step="any" class="form-control"></div>
+        <div class="form-group"><label>सिमेंट खर्च (₹)</label><input type="number" name="cement_cost" id="epCem" min="0" step="any" class="form-control"></div>
+        <div class="form-group"><label>⑥ अन्य खर्चा (₹)</label><input type="number" name="other_expense" id="epOth" min="0" step="any" class="form-control"></div>
         <div class="form-group"><label>Notes</label><input type="text" name="notes" id="epNotes" class="form-control"></div>
       </div>
       <div class="flex-between mt-18">

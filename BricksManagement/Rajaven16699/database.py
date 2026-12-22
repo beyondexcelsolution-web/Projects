@@ -2,12 +2,16 @@ import os
 import shutil
 import sqlite3
 from datetime import date, datetime, timedelta
+from werkzeug.security import generate_password_hash
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 
 
 def _get_appdata_root():
     """Store all persistent SQLite data and backups in OS AppData, outside Program Files."""
+    override = os.environ.get("BRICKS_DATA_DIR")
+    if override:
+        return override
     appdata = os.environ.get("APPDATA") or os.path.expanduser("~")
     return os.path.join(appdata, "BricksPlantManager")
 
@@ -126,20 +130,63 @@ def init_db():
             notes TEXT DEFAULT '',
             created_at TEXT DEFAULT CURRENT_TIMESTAMP
         );
+
+        -- USER ACCESS & PERMISSIONS (Custom User IDs, Passwords & Page Access)
+        CREATE TABLE IF NOT EXISTS users (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            username TEXT NOT NULL UNIQUE,
+            password_hash TEXT NOT NULL,
+            full_name TEXT NOT NULL DEFAULT '',
+            role TEXT NOT NULL DEFAULT 'user',           -- 'admin' or 'user'
+            allowed_pages TEXT NOT NULL DEFAULT 'dashboard',
+            is_active INTEGER NOT NULL DEFAULT 1,
+            created_at TEXT DEFAULT CURRENT_TIMESTAMP
+        );
         """
     )
 
     defaults = {
-        "business_name": "Shree Ganesh Bricks Plant",
+        "business_name": "RS Construction",
+        "plant_business_name": "VR Construction",
         "owner_name": "Owner",
         "phone": "9000000000",
         "address": "Main Bricks Plant Road",
         "opening_brick_stock": "0",
         "default_making_rate_per_1000": "800",
         "auto_backup_last_date": "",
+        "admin_setup_done": "0",
+        "firebase_project_id": "rsconstruction-416b7",
+        "firebase_rtdb_url": "https://rsconstruction-416b7-default-rtdb.asia-southeast1.firebasedatabase.app",
+        "firebase_pwa_url": "https://rsconstruction-416b7.web.app",
     }
     for k, v in defaults.items():
         cur.execute("INSERT OR IGNORE INTO settings (key, value) VALUES (?, ?)", (k, v))
+
+    # Populate Firebase defaults automatically if blank on an upgraded DB
+    cur.execute(
+        "UPDATE settings SET value = 'rsconstruction-416b7' WHERE key = 'firebase_project_id' AND TRIM(value) = ''"
+    )
+    cur.execute(
+        "UPDATE settings SET value = 'https://rsconstruction-416b7-default-rtdb.asia-southeast1.firebasedatabase.app' WHERE key = 'firebase_rtdb_url' AND TRIM(value) = ''"
+    )
+    cur.execute(
+        "UPDATE settings SET value = 'https://rsconstruction-416b7.web.app' WHERE key = 'firebase_pwa_url' AND TRIM(value) = ''"
+    )
+
+    # Migrate old default brand name automatically if untouched
+    cur.execute(
+        "UPDATE settings SET value = 'RS Construction' WHERE key = 'business_name' AND value IN ('Shree Ganesh Bricks Plant', 'Bricks Plant Manager', '')"
+    )
+
+    # Seed default Admin user if no users exist yet
+    if cur.execute("SELECT COUNT(*) FROM users").fetchone()[0] == 0:
+        cur.execute(
+            """
+            INSERT INTO users (username, password_hash, full_name, role, allowed_pages, is_active)
+            VALUES (?, ?, ?, 'admin', 'dashboard,plant,labour,daily_expense,transport,reports,backup,updates,users', 1)
+            """,
+            ("admin", generate_password_hash("admin123"), "Administrator"),
+        )
 
     conn.commit()
     conn.close()
@@ -332,10 +379,10 @@ def seed_demo_data():
                 (l["id"], dt, status, l["daily_rate"], wage, adv),
             )
 
-    # 3. Daily Expenses (डेली खर्चा हिसाब)
+    # 3. Daily Expenses (डेली खर्चा हिसाब - includes Diesel & JCB)
     daily_exps = [
         (d(3), "Diesel (डिजल)", 400, "Cash", "Generator diesel"),
-        (d(2), "Chai & Nasta (चाय नाश्ता)", 250, "Cash", "Staff & customer tea"),
+        (d(2), "JCB (जेसीबी)", 1800, "Cash", "JCB soil / ash loading"),
         (d(1), "Grease & Oil (ग्रीस / ऑयल)", 650, "UPI", "Brick machine maintenance"),
         (d(0), "Diesel (डिजल)", 400, "Cash", "Daily plant diesel"),
     ]
@@ -344,11 +391,13 @@ def seed_demo_data():
         daily_exps,
     )
 
-    # 4. Vehicle & Transport Entries (वाहन एवं गाडी ट्रांसपोर्ट हिसाब)
+    # 4. Vehicle & Transport Entries (वाहन एवं गाडी ट्रांसपोर्ट हिसाब - Pickup, Tractor & JCB)
     trips = [
         (d(3), "Pickup (पिकअप)", "TR-01", 800, 2500, 1700, "Station Road delivery"),
+        (d(2), "JCB (जेसीबी)", "JCB-01", 1500, 4200, 2700, "Soil & ash loading work"),
         (d(2), "Tractor (ट्रैक्टर)", "TR-02", 600, 1800, 1200, "Rampur site trip"),
         (d(1), "Pickup (पिकअप)", "TR-01", 800, 2500, 1700, "Naya Bazar delivery"),
+        (d(0), "JCB (जेसीबी)", "JCB-01", 1200, 3500, 2300, "Plant site JCB work"),
         (d(0), "Pickup (पिकअप)", "TR-01", 800, 2500, 1700, "Main market trip"),
     ]
     cur.executemany(

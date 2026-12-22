@@ -988,3 +988,12 @@ tfoot td {
     padding: 9px 12px;
   }
 }
+
+@media (max-width: 768px) {
+  body { font-size: 13.5px; }
+  .btn, .form-control, select, input { min-height: 36px; }
+  .topbar-right { width: 100%; justify-content: flex-start; }
+  .kpi-grid { grid-template-columns: repeat(2, 1fr); }
+  table { font-size: 12px; }
+  th, td { padding: 6px 8px; }
+}

@@ -1,0 +1,10 @@
+{
+  "rules": {
+    ".read": false,
+    ".write": false,
+    "rs_relay": {
+      ".read": true,
+      ".write": true
+    }
+  }
+}

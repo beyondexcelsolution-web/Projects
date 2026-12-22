@@ -38,9 +38,15 @@
   <div class="card">
     <div class="card-header"><h3 class="card-title">🏢 Business Profile (Shown on PDF &amp; Excel Headers)</h3></div>
     <form method="POST" action="{{ url_for('settings_save') }}" class="card-body">
-      <div class="form-group">
-        <label>Plant / Business Name *</label>
-        <input type="text" name="business_name" value="{{ biz.business_name }}" required class="form-control">
+      <div class="form-grid">
+        <div class="form-group">
+          <label>Software / Main Business Name *</label>
+          <input type="text" name="business_name" value="{{ biz.business_name }}" required class="form-control">
+        </div>
+        <div class="form-group">
+          <label>Eent Plant Page Name *</label>
+          <input type="text" name="plant_business_name" value="{{ biz.plant_business_name or 'VR Construction' }}" required class="form-control">
+        </div>
       </div>
       <div class="form-grid mt-12">
         <div class="form-group">
@@ -53,7 +59,7 @@
         </div>
       </div>
       <div class="form-group mt-12">
-        <label>Plant Address</label>
+        <label>Address</label>
         <input type="text" name="address" value="{{ biz.address }}" class="form-control">
       </div>
       <div class="flex-between mt-18">
@@ -64,7 +70,7 @@
   </div>
 </div>
 
-<!-- Saved Local Backups -->
+<!-- Saved Local Backups with Select All & Bulk Delete -->
 <div class="card">
   <div class="card-header">
     <div>
@@ -72,6 +78,7 @@
       <small class="text-muted">Folder: {{ backup_dir }}</small>
     </div>
     <div class="flex-gap">
+      <button type="button" id="bkBulkDelBtn" class="btn btn-danger-outline btn-sm" disabled data-confirm="Delete selected backup files?">🗑 Delete Selected<span class="bulk-count"></span></button>
       <form method="POST" action="{{ url_for('load_demo') }}">
         <button type="submit" class="btn btn-soft btn-sm">✨ Load Sample Demo Data</button>
       </form>
@@ -81,11 +88,20 @@
     </div>
   </div>
   <div class="table-wrap">
-    <table>
-      <thead><tr><th>Backup Filename</th><th>Created On</th><th class="num-col">Size</th><th>Actions</th></tr></thead>
+    <table id="backupTable" data-bulk-url="{{ url_for('backup_bulk_delete') }}" data-bulk-field="backup_files" data-bulk-btn="#bkBulkDelBtn">
+      <thead>
+        <tr>
+          <th style="width:34px; text-align:center;"><input type="checkbox" data-select-all title="Select All"></th>
+          <th>Backup Filename</th>
+          <th>Created On</th>
+          <th class="num-col">Size</th>
+          <th>Actions</th>
+        </tr>
+      </thead>
       <tbody>
         {% for b in backups %}
           <tr>
+            <td style="text-align:center;"><input type="checkbox" class="row-select-cb" value="{{ b.filename }}"></td>
             <td class="fw-bold">{{ b.filename }}</td>
             <td>{{ b.created_at }}</td>
             <td class="num-col">{{ b.size_kb }} KB</td>
@@ -102,7 +118,7 @@
             </td>
           </tr>
         {% else %}
-          <tr><td colspan="4" class="empty-state">No backups yet. Click "Create Local Backup Now" above.</td></tr>
+          <tr><td colspan="5" class="empty-state">No backups yet. Click "Create Local Backup Now" above.</td></tr>
         {% endfor %}
       </tbody>
     </table>

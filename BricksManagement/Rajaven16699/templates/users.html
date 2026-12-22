@@ -1,0 +1,339 @@
+{% extends "base.html" %}
+{% block title %}User Access Management{% endblock %}
+{% block page_title %}🔐 User Access &amp; Permissions (यूजर आईडी, पासवर्ड व एक्सेस कंट्रोल){% endblock %}
+{% block page_subtitle %}Create custom User IDs &amp; Passwords and choose exact pages each user is allowed to access{% endblock %}
+
+{% block content %}
+
+<div class="grid-2">
+  <!-- Create New User + Page Access Permissions -->
+  <div class="card">
+    <div class="card-header">
+      <h3 class="card-title">+ नया यूजर बनाएं (Create User ID &amp; Access)</h3>
+    </div>
+    <form method="POST" action="{{ url_for('users_add') }}" class="card-body">
+      <div class="form-grid">
+        <div class="form-group">
+          <label>User ID (Login Username) *</label>
+          <input type="text" name="username" required class="form-control" placeholder="e.g. manager1 or pankaj">
+        </div>
+        <div class="form-group">
+          <label>Full Name</label>
+          <input type="text" name="full_name" class="form-control" placeholder="e.g. Pankaj Sharma">
+        </div>
+        <div class="form-group">
+          <label>Password *</label>
+          <input type="text" name="password" required class="form-control" placeholder="Set login password">
+        </div>
+        <div class="form-group">
+          <label>Account Type (Role)</label>
+          <select name="role" id="newUserRole" class="form-control" onchange="toggleNewPerms()">
+            <option value="user">Restricted User (Selected Pages Only)</option>
+            <option value="admin">Admin (Full Access + Manage Users)</option>
+          </select>
+        </div>
+      </div>
+
+      <div id="newUserPermsBox" style="margin-top:12px; background:var(--bg-header); border:1px solid var(--border); border-radius:8px; padding:10px 12px;">
+        <div class="flex-between" style="margin-bottom:8px;">
+          <strong style="font-size:12.5px;">Select Allowed Pages (कौन-कौन से पेज चला सकता है):</strong>
+          <label style="font-size:12px; font-weight:700; cursor:pointer;">
+            <input type="checkbox" onclick="document.querySelectorAll('.new-perm-cb').forEach(c=>c.checked=this.checked)"> Select All Pages
+          </label>
+        </div>
+        <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(210px, 1fr)); gap:6px;">
+          {% for mod_key, mod_label, _ in all_modules %}
+            <label style="display:flex; align-items:center; gap:7px; font-size:12.5px; cursor:pointer; background:#fff; padding:5px 8px; border-radius:6px; border:1px solid var(--border);">
+              <input type="checkbox" name="allowed_pages" value="{{ mod_key }}" class="new-perm-cb" {% if mod_key == 'dashboard' %}checked{% endif %}>
+              <span>{{ mod_label }}</span>
+            </label>
+          {% endfor %}
+        </div>
+      </div>
+
+      <div class="flex-between mt-12">
+        <span class="text-muted" style="font-size:12px;">User sirf unhi pages ko khol payega jo tick kiye hain.</span>
+        <button type="submit" class="btn btn-primary">+ Create User</button>
+      </div>
+    </form>
+  </div>
+
+  <!-- Change My Own Admin ID / Password -->
+  <div class="card">
+    <div class="card-header">
+      <h3 class="card-title">🔑 Change My Login ID &amp; Password ({{ current_user.username }})</h3>
+    </div>
+    <form method="POST" action="{{ url_for('change_my_password') }}" class="card-body">
+      <div class="form-group">
+        <label>Current Password *</label>
+        <input type="password" name="current_password" required class="form-control" placeholder="Default is admin123 if unchanged">
+      </div>
+      <div class="form-grid mt-12">
+        <div class="form-group">
+          <label>New User ID (Optional)</label>
+          <input type="text" name="new_username" value="{{ current_user.username }}" class="form-control" placeholder="Keep or change ID">
+        </div>
+        <div class="form-group">
+          <label>New Password (Optional)</label>
+          <input type="text" name="new_password" class="form-control" placeholder="Leave blank to keep same">
+        </div>
+      </div>
+      <div class="flex-between mt-18">
+        <span class="text-muted" style="font-size:12px;">Recommended: change default <code>admin / admin123</code> once.</span>
+        <button type="submit" class="btn btn-success">✓ Update My ID / Password</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- Mobile & Laptop Employee PWA Link (Firebase Cloud Relay & Same-WiFi) -->
+<div class="card">
+  <div class="card-header">
+    <h3 class="card-title">📱 Employee Mobile &amp; Laptop PWA Link (Firebase Cloud Relay — Zero Server Cost)</h3>
+    <div>
+      {% if fb_status.configured %}
+        <span class="badge b-green badge-green">✓ Firebase Relay Configured</span>
+      {% else %}
+        <span class="badge badge-amber">Firebase Not Set Yet</span>
+      {% endif %}
+    </div>
+  </div>
+  <div class="card-body">
+    <p style="margin-top:0; font-size:12.5px; color:var(--text-muted);">
+      Employee ko koi <code>.exe</code> nahi bhejna padega. Wo Mobile ya Laptop browser me PWA link kholkar apni <strong>User ID / Password</strong> se login karega aur <strong>sirf wahi pages dekh payega jo aapne upar tick kiye hain</strong>. Saara data aapke PC ke SQLite me hi save rahega.
+    </p>
+
+    <form method="POST" action="{{ url_for('users_firebase_save') }}" class="form-grid" style="margin-bottom:12px;">
+      <div class="form-group">
+        <label>Firebase Project ID</label>
+        <input type="text" name="firebase_project_id" value="{{ fb_status.firebase_project_id }}" class="form-control" placeholder="e.g. rs-construction-app">
+      </div>
+      <div class="form-group">
+        <label>Firebase RTDB URL *</label>
+        <input type="url" name="firebase_rtdb_url" id="fbRtdbInput" value="{{ fb_status.firebase_rtdb_url }}" class="form-control" placeholder="https://your-project-default-rtdb.asia-southeast1.firebasedatabase.app">
+      </div>
+      <div class="form-group">
+        <label>Employee PWA Link (Firebase Hosting URL)</label>
+        <input type="url" name="firebase_pwa_url" value="{{ fb_status.firebase_pwa_url }}" class="form-control" placeholder="https://your-project.web.app">
+      </div>
+      <div class="form-group" style="justify-content:flex-end; display:flex; flex-direction:row; gap:6px; align-items:flex-end;">
+        <button type="submit" class="btn btn-primary">✓ Save Firebase</button>
+        <button type="button" class="btn btn-outline" onclick="testFirebaseConn()">Test RTDB</button>
+      </div>
+    </form>
+
+    <div id="fbTestMsg" style="font-size:12px; margin-bottom:10px; display:none;"></div>
+
+    <div class="grid-2" style="gap:10px;">
+      <div style="background:var(--bg-header); border:1px solid var(--border); border-radius:8px; padding:10px 12px;">
+        <div style="font-size:12px; font-weight:700; margin-bottom:4px;">🌐 Anywhere Internet Link (Firebase PWA):</div>
+        {% if fb_status.share_link %}
+          <div class="flex-gap" style="align-items:center;">
+            <input type="text" readonly value="{{ fb_status.share_link }}" id="fbShareUrl" class="form-control form-control-sm" style="flex:1;">
+            <button type="button" class="btn btn-soft btn-sm" onclick="copyText('fbShareUrl')">📋 Copy Link</button>
+          </div>
+        {% else %}
+          <div class="text-muted" style="font-size:12px;">Save Firebase Project ID / RTDB URL above to generate Employee share link.</div>
+        {% endif %}
+      </div>
+
+      <div style="background:var(--bg-header); border:1px solid var(--border); border-radius:8px; padding:10px 12px;">
+        <div style="font-size:12px; font-weight:700; margin-bottom:4px;">📶 Same-WiFi / Office Hotspot Link (Direct PWA):</div>
+        <div class="flex-gap" style="align-items:center;">
+          <input type="text" readonly value="{{ share_status.lan_employee_url }}" id="lanShareUrl" class="form-control form-control-sm" style="flex:1;">
+          <button type="button" class="btn btn-soft btn-sm" onclick="copyText('lanShareUrl')">📋 Copy Wi-Fi Link</button>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Existing Users Table with Select All, Edit & Bulk Delete -->
+<div class="card">
+  <div class="card-header">
+    <h3 class="card-title">👥 All Users &amp; Assigned Access ({{ users | length }})</h3>
+    <div class="flex-gap">
+      <input type="text" class="form-control form-control-sm" style="width:180px;" placeholder="🔍 Search user..." data-search-table="usersTable">
+      <button type="button" id="usrBulkDelBtn" class="btn btn-danger-outline btn-sm" disabled data-confirm="Delete selected users?">🗑 Delete Selected<span class="bulk-count"></span></button>
+    </div>
+  </div>
+  <div class="table-wrap">
+    <table id="usersTable" data-bulk-url="{{ url_for('users_bulk_delete') }}" data-bulk-field="user_ids" data-bulk-btn="#usrBulkDelBtn">
+      <thead>
+        <tr>
+          <th style="width:34px; text-align:center;"><input type="checkbox" data-select-all title="Select All"></th>
+          <th>User ID</th>
+          <th>Full Name</th>
+          <th>Role</th>
+          <th>Allowed Pages (Access)</th>
+          <th>Status</th>
+          <th>Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for u in users %}
+          <tr>
+            <td style="text-align:center;">
+              {% if u.id != current_user.id %}
+                <input type="checkbox" class="row-select-cb" value="{{ u.id }}">
+              {% endif %}
+            </td>
+            <td class="fw-bold">{{ u.username }}{% if u.id == current_user.id %} <span class="badge badge-blue">You</span>{% endif %}</td>
+            <td>{{ u.full_name or '-' }}</td>
+            <td>
+              {% if u.role == 'admin' %}
+                <span class="badge badge-amber">Admin (Full)</span>
+              {% else %}
+                <span class="badge badge-gray">User</span>
+              {% endif %}
+            </td>
+            <td>
+              {% if u.role == 'admin' %}
+                <span class="badge badge-green">All Pages + User Management</span>
+              {% else %}
+                <div class="flex-gap" style="gap:4px;">
+                  {% for p in (u.allowed_pages or '').split(',') if p.strip() %}
+                    <span class="badge badge-blue">{{ mod_labels.get(p.strip(), p.strip()) }}</span>
+                  {% endfor %}
+                </div>
+              {% endif %}
+            </td>
+            <td>
+              {% if u.is_active %}
+                <span class="badge badge-green">Active</span>
+              {% else %}
+                <span class="badge badge-red">Disabled</span>
+              {% endif %}
+            </td>
+            <td>
+              <div class="flex-gap" style="flex-wrap:nowrap;">
+                <button type="button" class="btn btn-outline btn-sm"
+                  onclick="openEditUser({{ u.id }}, '{{ u.username | e }}', '{{ u.full_name | e }}', '{{ u.role }}', '{{ u.allowed_pages | e }}', {{ u.is_active }})">✏ Edit / Access</button>
+                {% if u.id != current_user.id %}
+                  <form method="POST" action="{{ url_for('users_delete', user_id=u.id) }}" onsubmit="return confirm('Delete user {{ u.username | e }}?');">
+                    <button type="submit" class="btn btn-danger-outline btn-sm">✕</button>
+                  </form>
+                {% endif %}
+              </div>
+            </td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<!-- Edit User Modal -->
+<div class="modal-backdrop" id="editUserModal">
+  <div class="modal-box">
+    <div class="modal-header">
+      <h3>✏ Edit User Credentials &amp; Page Access</h3>
+      <button type="button" class="modal-close" data-close-modal>×</button>
+    </div>
+    <form method="POST" id="euForm" class="modal-body">
+      <div class="form-grid">
+        <div class="form-group"><label>User ID *</label><input type="text" name="username" id="euUsername" required class="form-control"></div>
+        <div class="form-group"><label>Full Name</label><input type="text" name="full_name" id="euFull" class="form-control"></div>
+        <div class="form-group"><label>New Password (Optional)</label><input type="text" name="new_password" id="euPass" class="form-control" placeholder="Leave blank to keep old"></div>
+        <div class="form-group">
+          <label>Role</label>
+          <select name="role" id="euRole" class="form-control" onchange="toggleEditPerms()">
+            <option value="user">Restricted User</option>
+            <option value="admin">Admin</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label>Status</label>
+          <select name="is_active" id="euActive" class="form-control">
+            <option value="1">Active (Can Login)</option>
+            <option value="0">Disabled (Blocked)</option>
+          </select>
+        </div>
+      </div>
+
+      <div id="editPermsBox" style="margin-top:12px; background:var(--bg-header); border:1px solid var(--border); border-radius:8px; padding:10px 12px;">
+        <div class="flex-between" style="margin-bottom:8px;">
+          <strong style="font-size:12.5px;">Allowed Pages:</strong>
+          <label style="font-size:12px; font-weight:700; cursor:pointer;">
+            <input type="checkbox" onclick="document.querySelectorAll('.edit-perm-cb').forEach(c=>c.checked=this.checked)"> Select All
+          </label>
+        </div>
+        <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(210px, 1fr)); gap:6px;">
+          {% for mod_key, mod_label, _ in all_modules %}
+            <label style="display:flex; align-items:center; gap:7px; font-size:12.5px; cursor:pointer; background:#fff; padding:5px 8px; border-radius:6px; border:1px solid var(--border);">
+              <input type="checkbox" name="allowed_pages" value="{{ mod_key }}" class="edit-perm-cb">
+              <span>{{ mod_label }}</span>
+            </label>
+          {% endfor %}
+        </div>
+      </div>
+
+      <div class="flex-between mt-18">
+        <button type="button" class="btn btn-outline" data-close-modal>Cancel</button>
+        <button type="submit" class="btn btn-primary">Save Changes</button>
+      </div>
+    </form>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+function toggleNewPerms() {
+  const role = document.getElementById("newUserRole").value;
+  document.getElementById("newUserPermsBox").style.display = role === "admin" ? "none" : "block";
+}
+function toggleEditPerms() {
+  const role = document.getElementById("euRole").value;
+  document.getElementById("editPermsBox").style.display = role === "admin" ? "none" : "block";
+}
+function openEditUser(id, username, full, role, allowedStr, active) {
+  document.getElementById("euForm").action = "/users/" + id + "/edit";
+  document.getElementById("euUsername").value = username;
+  document.getElementById("euFull").value = full;
+  document.getElementById("euPass").value = "";
+  document.getElementById("euRole").value = role;
+  document.getElementById("euActive").value = String(active);
+  const allowed = (allowedStr || "").split(",").map(s => s.trim());
+  document.querySelectorAll(".edit-perm-cb").forEach(cb => {
+    cb.checked = allowed.includes(cb.value);
+  });
+  toggleEditPerms();
+  document.getElementById("editUserModal").classList.add("open");
+}
+function copyText(inputId) {
+  const el = document.getElementById(inputId);
+  if (!el) return;
+  el.select();
+  navigator.clipboard?.writeText(el.value).catch(() => {});
+  alert("Link copied: " + el.value);
+}
+function testFirebaseConn() {
+  const msg = document.getElementById("fbTestMsg");
+  const rtdb = document.getElementById("fbRtdbInput").value.trim();
+  msg.style.display = "block";
+  msg.style.color = "#B45309";
+  msg.textContent = "Testing Firebase RTDB connection...";
+  fetch("/api/firebase/test", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ rtdb_url: rtdb }),
+  })
+    .then(r => r.json())
+    .then(d => {
+      if (d.ok) {
+        msg.style.color = "#15803D";
+        msg.textContent = "✓ Firebase RTDB connected successfully! (" + d.rtdb_url + ")";
+      } else {
+        msg.style.color = "#B91C1C";
+        msg.textContent = "✕ Connection failed: " + (d.error || "Unknown error");
+      }
+    })
+    .catch(err => {
+      msg.style.color = "#B91C1C";
+      msg.textContent = "✕ Error: " + err;
+    });
+}
+toggleNewPerms();
+</script>
+{% endblock %}

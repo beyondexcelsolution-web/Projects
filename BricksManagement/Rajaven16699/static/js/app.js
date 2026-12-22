@@ -49,6 +49,7 @@ document.addEventListener("DOMContentLoaded", () => {
   initPlantCalculator();
   initLabourSheet();
   initTransportCalculator();
+  initSelectableTables();
 });
 
 function fmtINR(v) {
@@ -95,7 +96,8 @@ function initPlantCalculator() {
   madeEl.addEventListener("input", () => {
     if (!manualLabEdit && labEl) {
       const made = parseInt(madeEl.value, 10) || 0;
-      labEl.value = made > 0 ? Math.round((made / 1000) * defRate) : "";
+      const calc = (made / 1000) * defRate;
+      labEl.value = made > 0 ? Number(calc.toFixed(2)) : "";
     }
     updatePreview();
   });
@@ -197,4 +199,77 @@ function initTransportCalculator() {
   dieselEl.addEventListener("input", calc);
   bhadaEl.addEventListener("input", calc);
   calc();
+}
+
+// Reusable Select-All & Bulk Delete helper for all tables
+function initSelectableTables() {
+  document.querySelectorAll("table[data-bulk-url]").forEach((tbl) => {
+    const bulkUrl = tbl.dataset.bulkUrl;
+    const fieldName = tbl.dataset.bulkField || "ids";
+    const selectAllCb = tbl.querySelector("[data-select-all]");
+    const btnSelector = tbl.dataset.bulkBtn;
+    const bulkBtn = btnSelector ? document.querySelector(btnSelector) : null;
+
+    function getVisibleRowCbs() {
+      return Array.from(tbl.querySelectorAll("tbody tr")).filter(
+        (tr) => tr.style.display !== "none"
+      ).map((tr) => tr.querySelector(".row-select-cb")).filter(Boolean);
+    }
+
+    function getCheckedCbs() {
+      return Array.from(tbl.querySelectorAll(".row-select-cb:checked"));
+    }
+
+    function syncUI() {
+      const checked = getCheckedCbs();
+      const visible = getVisibleRowCbs();
+      if (selectAllCb) {
+        selectAllCb.checked = visible.length > 0 && visible.every((cb) => cb.checked);
+        selectAllCb.indeterminate = !selectAllCb.checked && checked.length > 0;
+      }
+      if (bulkBtn) {
+        bulkBtn.disabled = checked.length === 0;
+        const cntSpan = bulkBtn.querySelector(".bulk-count");
+        if (cntSpan) cntSpan.textContent = checked.length > 0 ? ` (${checked.length})` : "";
+      }
+    }
+
+    if (selectAllCb) {
+      selectAllCb.addEventListener("change", () => {
+        const checked = selectAllCb.checked;
+        getVisibleRowCbs().forEach((cb) => { cb.checked = checked; });
+        syncUI();
+      });
+    }
+
+    tbl.addEventListener("change", (e) => {
+      if (e.target.classList.contains("row-select-cb")) {
+        syncUI();
+      }
+    });
+
+    if (bulkBtn) {
+      bulkBtn.addEventListener("click", () => {
+        const checked = getCheckedCbs();
+        if (!checked.length) return;
+        const msg = bulkBtn.dataset.confirm || `Delete ${checked.length} selected record(s)?`;
+        if (!confirm(msg)) return;
+
+        const form = document.createElement("form");
+        form.method = "POST";
+        form.action = bulkUrl;
+        checked.forEach((cb) => {
+          const inp = document.createElement("input");
+          inp.type = "hidden";
+          inp.name = fieldName;
+          inp.value = cb.value;
+          form.appendChild(inp);
+        });
+        document.body.appendChild(form);
+        form.submit();
+      });
+    }
+
+    syncUI();
+  });
 }

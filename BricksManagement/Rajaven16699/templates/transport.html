@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% block title %}4. वाहन एवं गाडी ट्रांसपोर्ट हिसाब{% endblock %}
-{% block page_title %}④ वाहन एवं गाडी ट्रांसपोर्ट हिसाब (Vehicle &amp; Transport Account){% endblock %}
-{% block page_subtitle %}गाडी (पिकअप, ट्रैक्टर आदि), डिजल / खर्च, भाडा और शुद्ध बचत का हिसाब{% endblock %}
+{% block page_title %}④ वाहन एवं गाडी ट्रांसपोर्ट हिसाब (Pickup, Tractor, JCB आदि){% endblock %}
+{% block page_subtitle %}JCB, पिकअप, ट्रैक्टर, हाइवा, ट्रक — डिजल / खर्च, भाडा और शुद्ध बचत का हिसाब{% endblock %}
 
 {% block content %}
 
@@ -43,7 +43,7 @@
 </div>
 {% endif %}
 
-<!-- Add Vehicle / Transport Trip Form (Exact Image 4 Fields: गाडी, डिजल/खर्च, भाडा) -->
+<!-- Add Vehicle / Transport Trip Form -->
 <div class="card">
   <div class="card-header">
     <h3 class="card-title">+ नई गाडी / ट्रिप एंट्री जोड़ें (Add Vehicle Trip)</h3>
@@ -53,17 +53,26 @@
     </div>
   </div>
   <form method="POST" action="{{ url_for('transport_add') }}" class="card-body">
+    <div class="chip-bar mb-14">
+      <span class="text-muted" style="font-size:12px; font-weight:700;">Quick Select गाडी / वाहन:</span>
+      <button type="button" class="chip" onclick="setVehicleName('JCB (जेसीबी)')">🚜 JCB (जेसीबी)</button>
+      <button type="button" class="chip" onclick="setVehicleName('Pickup (पिकअप)')">🚚 Pickup (पिकअप)</button>
+      <button type="button" class="chip" onclick="setVehicleName('Tractor (ट्रैक्टर)')">🚜 Tractor (ट्रैक्टर)</button>
+      <button type="button" class="chip" onclick="setVehicleName('Hyva / Dumper (हाइवा)')">🚛 Hyva / Dumper</button>
+      <button type="button" class="chip" onclick="setVehicleName('Truck (ट्रक)')">🚛 Truck (ट्रक)</button>
+    </div>
     <div class="form-grid">
       <div class="form-group">
         <label>तारीख (Date) *</label>
         <input type="date" name="trip_date" value="{{ today_iso }}" required class="form-control">
       </div>
       <div class="form-group">
-        <label>गाडी (Vehicle Name) *</label>
-        <input type="text" name="vehicle_name" list="vehList" required placeholder="उदा. पिकअप (Pickup)" class="form-control">
+        <label>गाडी / वाहन (Vehicle / JCB) *</label>
+        <input type="text" name="vehicle_name" id="trVehicleInput" list="vehList" required placeholder="उदा. JCB / पिकअप / ट्रैक्टर" class="form-control">
         <datalist id="vehList">
           <option value="Pickup (पिकअप)">
           <option value="Tractor (ट्रैक्टर)">
+          <option value="JCB (जेसीबी)">
           <option value="Hyva / Dumper (हाइवा)">
           <option value="Truck (ट्रक)">
           <option value="Auto / Loader (ऑटो)">
@@ -75,11 +84,11 @@
       </div>
       <div class="form-group">
         <label>डिजल / खर्च (Diesel &amp; Expense ₹) *</label>
-        <input type="number" name="diesel_expense" id="trDiesel" required min="0" step="10" placeholder="उदा. 800" class="form-control">
+        <input type="number" name="diesel_expense" id="trDiesel" required min="0" step="any" placeholder="कोई भी रकम डालें" class="form-control">
       </div>
       <div class="form-group">
         <label>भाडा (Bhada / Freight ₹) *</label>
-        <input type="number" name="bhada_amount" id="trBhada" required min="0" step="50" placeholder="उदा. 2500" class="form-control">
+        <input type="number" name="bhada_amount" id="trBhada" required min="0" step="any" placeholder="कोई भी रकम डालें" class="form-control">
       </div>
       <div class="form-group">
         <label>रूट / पार्टी नोट (Notes)</label>
@@ -97,30 +106,36 @@
   </form>
 </div>
 
-<!-- Filter & Table -->
+<!-- Filter & Table with Select All, Edit & Bulk Delete -->
 <div class="card">
   <div class="card-header">
     <div class="chip-bar">
       <a href="{{ url_for('transport_page', preset='today') }}" class="chip {% if preset == 'today' %}active{% endif %}">Today</a>
       <a href="{{ url_for('transport_page', preset='week') }}" class="chip {% if preset == 'week' %}active{% endif %}">This Week</a>
       <a href="{{ url_for('transport_page', preset='month') }}" class="chip {% if preset == 'month' %}active{% endif %}">This Month</a>
-      <a href="{{ url_for('transport_page', preset='all') }}" class="chip {% if preset == 'all' %}active{% endif %}">All Time</a>
+      <a href="{{ url_for('transport_page', preset='all') }}" class="chip {% if preset == 'all' and not veh_filter %}active{% endif %}">All Time</a>
+      <a href="{{ url_for('transport_page', vehicle='JCB', preset=preset) }}" class="chip {% if veh_filter == 'JCB' %}active{% endif %}">🚜 JCB Only</a>
       {% if veh_filter %}
-        <a href="{{ url_for('transport_page', preset=preset) }}" class="chip active">✕ Filter: {{ veh_filter }}</a>
+        <a href="{{ url_for('transport_page', preset=preset) }}" class="chip active">✕ Clear: {{ veh_filter }}</a>
       {% endif %}
     </div>
-    <form method="GET" class="flex-gap">
-      <input type="date" name="start" value="{{ start_date if preset != 'all' else '' }}" class="form-control form-control-sm" style="width:135px;">
-      <span>to</span>
-      <input type="date" name="end" value="{{ end_date if preset != 'all' else '' }}" class="form-control form-control-sm" style="width:135px;">
-      <button type="submit" class="btn btn-outline btn-sm">Filter</button>
-    </form>
+    <div class="flex-gap">
+      <input type="text" class="form-control form-control-sm" style="width:155px;" placeholder="🔍 Search trip..." data-search-table="transportTable">
+      <form method="GET" class="flex-gap">
+        <input type="date" name="start" value="{{ start_date if preset != 'all' else '' }}" class="form-control form-control-sm" style="width:130px;">
+        <span>to</span>
+        <input type="date" name="end" value="{{ end_date if preset != 'all' else '' }}" class="form-control form-control-sm" style="width:130px;">
+        <button type="submit" class="btn btn-outline btn-sm">Filter</button>
+      </form>
+      <button type="button" id="trBulkDelBtn" class="btn btn-danger-outline btn-sm" disabled data-confirm="Delete selected transport trips?">🗑 Delete Selected<span class="bulk-count"></span></button>
+    </div>
   </div>
 
   <div class="table-wrap">
-    <table>
+    <table id="transportTable" data-bulk-url="{{ url_for('transport_bulk_delete') }}" data-bulk-field="trip_ids" data-bulk-btn="#trBulkDelBtn">
       <thead>
         <tr>
+          <th style="width:34px; text-align:center;"><input type="checkbox" data-select-all title="Select All"></th>
           <th>तारीख (Date)</th>
           <th>गाडी (Vehicle)</th>
           <th>Notes / Route</th>
@@ -133,6 +148,7 @@
       <tbody>
         {% for r in rows %}
           <tr>
+            <td style="text-align:center;"><input type="checkbox" class="row-select-cb" value="{{ r.id }}"></td>
             <td>{{ r.trip_date }}</td>
             <td>
               <strong>{{ r.vehicle_name }}</strong>
@@ -143,18 +159,23 @@
             <td class="num-col text-green fw-bold">{{ r.bhada_amount | inr }}</td>
             <td class="num-col fw-bold {% if r.net_saving >= 0 %}text-green{% else %}text-red{% endif %}">{{ r.net_saving | inr }}</td>
             <td>
-              <form method="POST" action="{{ url_for('transport_delete', trip_id=r.id) }}" onsubmit="return confirm('Delete this transport entry?');">
-                <button type="submit" class="btn btn-danger-outline btn-sm">✕</button>
-              </form>
+              <div class="flex-gap" style="flex-wrap:nowrap;">
+                <button type="button" class="btn btn-outline btn-sm"
+                  onclick="openEditTrip({{ r.id }}, '{{ r.trip_date }}', '{{ r.vehicle_name | e }}', '{{ r.vehicle_no | e }}', {{ r.diesel_expense }}, {{ r.bhada_amount }}, '{{ r.notes | e }}')">✏ Edit</button>
+                <form method="POST" action="{{ url_for('transport_delete', trip_id=r.id) }}" onsubmit="return confirm('Delete this transport entry?');">
+                  <button type="submit" class="btn btn-danger-outline btn-sm">✕</button>
+                </form>
+              </div>
             </td>
           </tr>
         {% else %}
-          <tr><td colspan="7" class="empty-state">No vehicle transport entries yet.</td></tr>
+          <tr><td colspan="8" class="empty-state">No vehicle transport entries yet.</td></tr>
         {% endfor %}
       </tbody>
       {% if rows %}
       <tfoot>
         <tr>
+          <td></td>
           <td colspan="3">TOTAL ({{ totals.trips }} Trips)</td>
           <td class="num-col text-red">{{ totals.diesel | inr }}</td>
           <td class="num-col text-green">{{ totals.bhada | inr }}</td>
@@ -166,4 +187,47 @@
     </table>
   </div>
 </div>
+
+<!-- Edit Transport Trip Modal -->
+<div class="modal-backdrop" id="editTripModal">
+  <div class="modal-box">
+    <div class="modal-header">
+      <h3>✏ Edit Vehicle / Transport Trip</h3>
+      <button type="button" class="modal-close" data-close-modal>×</button>
+    </div>
+    <form method="POST" id="etForm" class="modal-body">
+      <div class="form-grid">
+        <div class="form-group"><label>Date *</label><input type="date" name="trip_date" id="etDate" required class="form-control"></div>
+        <div class="form-group"><label>Vehicle (गाडी) *</label><input type="text" name="vehicle_name" id="etVeh" list="vehList" required class="form-control"></div>
+        <div class="form-group"><label>Vehicle No.</label><input type="text" name="vehicle_no" id="etNo" class="form-control"></div>
+        <div class="form-group"><label>Diesel / Expense (₹) *</label><input type="number" name="diesel_expense" id="etDiesel" min="0" step="any" required class="form-control"></div>
+        <div class="form-group"><label>Bhada (₹) *</label><input type="number" name="bhada_amount" id="etBhada" min="0" step="any" required class="form-control"></div>
+        <div class="form-group"><label>Notes / Route</label><input type="text" name="notes" id="etNotes" class="form-control"></div>
+      </div>
+      <div class="flex-between mt-18">
+        <button type="button" class="btn btn-outline" data-close-modal>Cancel</button>
+        <button type="submit" class="btn btn-primary">Update Trip</button>
+      </div>
+    </form>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+function setVehicleName(name) {
+  const inp = document.getElementById("trVehicleInput");
+  if (inp) { inp.value = name; inp.focus(); }
+}
+function openEditTrip(id, dt, veh, vno, diesel, bhada, notes) {
+  document.getElementById("etForm").action = "/transport/" + id + "/edit";
+  document.getElementById("etDate").value = dt;
+  document.getElementById("etVeh").value = veh;
+  document.getElementById("etNo").value = vno;
+  document.getElementById("etDiesel").value = diesel;
+  document.getElementById("etBhada").value = bhada;
+  document.getElementById("etNotes").value = notes;
+  document.getElementById("editTripModal").classList.add("open");
+}
+</script>
 {% endblock %}

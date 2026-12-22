@@ -39,13 +39,16 @@ def sync_to_projects_repo():
         "BricksPlantManager.spec",
         "create_icon.py",
         "database.py",
+        "deploy-firebase.ps1",
         "exports.py",
+        "firebase_sync.py",
         "installer.iss",
         "prepare_release.py",
         "README.md",
         "requirements.txt",
         "run.bat",
         "run.py",
+        "share_tunnel.py",
         "trial_manager.py",
         "updater.py",
         "version.json",
@@ -56,7 +59,7 @@ def sync_to_projects_repo():
         if os.path.exists(src):
             shutil.copy2(src, os.path.join(TARGET_DIR, fn))
 
-    for folder in ("static", "templates"):
+    for folder in ("static", "templates", "employee_pwa"):
         src_dir = os.path.join(SRC_DIR, folder)
         dst_dir = os.path.join(TARGET_DIR, folder)
         if os.path.exists(dst_dir):

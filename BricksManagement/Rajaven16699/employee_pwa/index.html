@@ -1,0 +1,250 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
+  <meta name="theme-color" content="#C2410C">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <title>RS Construction — Employee &amp; Mobile App</title>
+  <link rel="manifest" href="./manifest.json">
+  <link rel="apple-touch-icon" href="./icons/icon-192.png">
+  <link rel="stylesheet" href="./style.css">
+</head>
+<body>
+
+  <!-- LOGIN VIEW -->
+  <section id="loginView" class="login-wrap">
+    <div class="login-card">
+      <div class="login-head">
+        <img src="./icons/icon-192.png" alt="RS Construction">
+        <h1>RS Construction</h1>
+        <p>Employee Mobile &amp; Laptop Portal (Permitted Pages Only)</p>
+      </div>
+      <div class="login-body">
+        <div id="loginError" class="alert alert-err hidden"></div>
+        <div id="connBanner" class="alert alert-info hidden"></div>
+
+        <form id="loginForm">
+          <div class="fg">
+            <label>User ID (Username) *</label>
+            <input type="text" id="loginUser" required class="fc" placeholder="Enter ID given by Admin" autocomplete="username">
+          </div>
+          <div class="fg" style="margin-top:10px;">
+            <label>Password *</label>
+            <input type="password" id="loginPass" required class="fc" placeholder="Enter Password" autocomplete="current-password">
+          </div>
+          <button type="submit" id="loginBtn" class="btn btn-primary" style="width:100%; margin-top:14px; padding:10px;">
+            🔐 Login
+          </button>
+        </form>
+
+        <div style="margin-top:12px; display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
+          <button type="button" id="installBtnLogin" class="btn btn-soft btn-sm hidden">📲 Install App (PWA)</button>
+          <button type="button" class="btn btn-outline btn-sm" onclick="toggleRtdbConfig()">⚙ Firebase Connection</button>
+        </div>
+
+        <div id="rtdbConfigBox" class="hidden" style="margin-top:10px; padding:10px; background:var(--surface-alt); border:1px solid var(--border); border-radius:8px;">
+          <div class="fg">
+            <label>Firebase RTDB URL (Given by Admin)</label>
+            <input type="url" id="rtdbUrlInput" class="fc" placeholder="https://your-project-default-rtdb.firebaseio.com">
+          </div>
+          <button type="button" class="btn btn-primary btn-sm" style="margin-top:8px;" onclick="saveRtdbFromInput()">Save Link</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- APP SHELL -->
+  <section id="appView" class="hidden">
+    <header class="pwa-topbar">
+      <div class="pwa-brand">
+        <img src="./icons/icon-192.png" alt="Logo">
+        <div>
+          <h2 id="topBrandTitle">RS Construction</h2>
+          <small id="topUserInfo">User</small>
+        </div>
+      </div>
+      <div class="pwa-top-actions">
+        <span id="syncStatusBadge" class="badge b-amber">Checking...</span>
+        <button type="button" id="queueFlushBtn" class="btn btn-soft btn-sm hidden" onclick="flushOfflineQueue()">⟳ Sync (<span id="queueCount">0</span>)</button>
+        <button type="button" id="installBtnTop" class="btn btn-soft btn-sm hidden">📲 Install</button>
+        <button type="button" class="btn btn-outline btn-sm" onclick="refreshData()">↻ Refresh</button>
+        <button type="button" class="btn btn-red btn-sm" onclick="logoutUser()">Logout</button>
+      </div>
+    </header>
+
+    <nav id="tabBar" class="tab-bar"></nav>
+
+    <main class="container">
+      <!-- DASHBOARD TAB -->
+      <div id="pane-dashboard" class="pane hidden">
+        <div class="kpi-grid" id="dashKpis"></div>
+        <div class="card">
+          <div class="card-header"><h3 class="card-title">📋 Your Assigned Access</h3></div>
+          <div class="card-body" id="dashAccessInfo"></div>
+        </div>
+      </div>
+
+      <!-- PLANT TAB (VR Construction) -->
+      <div id="pane-plant" class="pane hidden">
+        <div class="kpi-grid" id="plantKpis"></div>
+        <div class="card">
+          <div class="card-header">
+            <h3 class="card-title" id="plantFormTitle">+ ईंट प्लान्ट एंट्री (VR Construction)</h3>
+            <button type="button" id="plantCancelEdit" class="btn btn-outline btn-sm hidden" onclick="resetPlantForm()">Cancel Edit</button>
+          </div>
+          <form id="plantForm" class="card-body">
+            <input type="hidden" id="pId">
+            <div class="form-grid">
+              <div class="fg"><label>तारीख (Date) *</label><input type="date" id="pDate" required class="fc"></div>
+              <div class="fg"><label>ईंट पथा (Bricks Made)</label><input type="number" step="1" min="0" id="pMade" value="0" class="fc"></div>
+              <div class="fg"><label>लेवर चार्ज (₹)</label><input type="number" step="any" min="0" id="pLabour" value="0" class="fc"></div>
+              <div class="fg"><label>भस्सी / राखड़ (₹)</label><input type="number" step="any" min="0" id="pRakhad" value="0" class="fc"></div>
+              <div class="fg"><label>ईंट बिका (Sold)</label><input type="number" step="1" min="0" id="pSold" value="0" class="fc"></div>
+              <div class="fg"><label>बिक्री रकम (₹)</label><input type="number" step="any" min="0" id="pSaleAmt" value="0" class="fc"></div>
+              <div class="fg"><label>सिमेंट बोरी (Bags)</label><input type="number" step="any" min="0" id="pBags" value="0" class="fc"></div>
+              <div class="fg"><label>सिमेंट खर्च (₹)</label><input type="number" step="any" min="0" id="pCementCost" value="0" class="fc"></div>
+              <div class="fg"><label>अन्य खर्चा (₹)</label><input type="number" step="any" min="0" id="pOther" value="0" class="fc"></div>
+              <div class="fg"><label>विवरण (Notes)</label><input type="text" id="pNotes" class="fc" placeholder="Party / remarks"></div>
+            </div>
+            <button type="submit" class="btn btn-primary" style="margin-top:10px;">✓ Save Plant Entry</button>
+          </form>
+        </div>
+
+        <div class="card">
+          <div class="card-header"><h3 class="card-title">Recent VR Construction Entries</h3></div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr><th>Date</th><th>पथा</th><th>बिका</th><th>बिक्री ₹</th><th>राखड़ ₹</th><th>सिमेंट बोरी</th><th>Action</th></tr>
+              </thead>
+              <tbody id="plantTbody"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <!-- LABOUR TAB -->
+      <div id="pane-labour" class="pane hidden">
+        <div class="card">
+          <div class="card-header">
+            <h3 class="card-title">👷 लेबर हाजरी (A / P / H &amp; एडवांस)</h3>
+            <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap;">
+              <input type="date" id="labDate" class="fc" style="width:auto;" onchange="refreshData()">
+              <input type="text" id="labSearch" class="fc" style="width:150px;" placeholder="🔍 Search..." oninput="renderLabour()">
+              <button type="button" class="btn btn-soft btn-sm" onclick="toggleAddLabour()">+ Add Labour</button>
+            </div>
+          </div>
+          <div id="addLabourBox" class="card-body hidden" style="border-bottom:1px solid var(--border); background:var(--surface-alt);">
+            <form id="labourMasterForm" class="form-grid">
+              <input type="hidden" id="lmId">
+              <div class="fg"><label>नाम (Name) *</label><input type="text" id="lmName" required class="fc" placeholder="Labour name"></div>
+              <div class="fg"><label>पद (Post)</label><input type="text" id="lmPost" value="Labour" class="fc"></div>
+              <div class="fg"><label>मोबाइल (Phone)</label><input type="text" id="lmPhone" class="fc" placeholder="9000000000"></div>
+              <div class="fg"><label>दैनिक वेतन (Daily Pay ₹) *</label><input type="number" step="any" min="0" id="lmRate" value="400" required class="fc"></div>
+              <div class="fg" style="justify-content:flex-end;">
+                <button type="submit" class="btn btn-primary">✓ Save Labour</button>
+              </div>
+            </form>
+          </div>
+          <div class="card-body" id="labourList"></div>
+        </div>
+      </div>
+
+      <!-- DAILY EXPENSE TAB -->
+      <div id="pane-daily_expense" class="pane hidden">
+        <div class="kpi-grid" id="expKpis"></div>
+        <div class="card">
+          <div class="card-header">
+            <h3 class="card-title" id="expFormTitle">+ डेली खर्चा (JCB, डिजल व अन्य)</h3>
+            <button type="button" id="expCancelEdit" class="btn btn-outline btn-sm hidden" onclick="resetExpForm()">Cancel Edit</button>
+          </div>
+          <form id="expForm" class="card-body">
+            <input type="hidden" id="eId">
+            <div class="chip-row">
+              <button type="button" class="chip-btn" onclick="setExpPreset('JCB (जेसीबी)')">🚜 JCB (जेसीबी)</button>
+              <button type="button" class="chip-btn" onclick="setExpPreset('डिजल (Diesel)')">⛽ डिजल</button>
+              <button type="button" class="chip-btn" onclick="setExpPreset('चाय / पानी')">☕ चाय / पानी</button>
+              <button type="button" class="chip-btn" onclick="setExpPreset('रिपेयरिंग / मेंटेनेंस')">🔧 रिपेयरिंग</button>
+            </div>
+            <div class="form-grid">
+              <div class="fg"><label>तारीख (Date) *</label><input type="date" id="eDate" required class="fc"></div>
+              <div class="fg"><label>विवरण (Item Detail) *</label><input type="text" id="eDetail" required class="fc" placeholder="उदाहरण: JCB (जेसीबी) / डिजल"></div>
+              <div class="fg"><label>रकम (₹) *</label><input type="number" step="any" min="0" id="eAmt" required class="fc" placeholder="Exact amount"></div>
+              <div class="fg">
+                <label>भुगतान (Mode)</label>
+                <select id="eMode" class="fc">
+                  <option value="Cash">Cash</option>
+                  <option value="UPI">UPI</option>
+                  <option value="Bank">Bank</option>
+                </select>
+              </div>
+              <div class="fg"><label>नोट (Notes)</label><input type="text" id="eNotes" class="fc"></div>
+            </div>
+            <button type="submit" class="btn btn-primary" style="margin-top:10px;">✓ Save Expense</button>
+          </form>
+        </div>
+
+        <div class="card">
+          <div class="card-header"><h3 class="card-title">Recent Daily Expenses</h3></div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr><th>Date</th><th>विवरण</th><th>रकम ₹</th><th>Mode</th><th>Action</th></tr>
+              </thead>
+              <tbody id="expTbody"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <!-- TRANSPORT TAB -->
+      <div id="pane-transport" class="pane hidden">
+        <div class="kpi-grid" id="trKpis"></div>
+        <div class="card">
+          <div class="card-header">
+            <h3 class="card-title" id="trFormTitle">+ वाहन एवं गाडी ट्रांसपोर्ट (JCB / Pickup / Tractor)</h3>
+            <button type="button" id="trCancelEdit" class="btn btn-outline btn-sm hidden" onclick="resetTrForm()">Cancel Edit</button>
+          </div>
+          <form id="trForm" class="card-body">
+            <input type="hidden" id="tId">
+            <div class="chip-row">
+              <button type="button" class="chip-btn" onclick="setTrVehicle('Pickup (पिकअप)')">🛻 Pickup</button>
+              <button type="button" class="chip-btn" onclick="setTrVehicle('Tractor (ट्रैक्टर)')">🚜 Tractor</button>
+              <button type="button" class="chip-btn" onclick="setTrVehicle('JCB (जेसीबी)')">🏗 JCB (जेसीबी)</button>
+              <button type="button" class="chip-btn" onclick="setTrVehicle('Truck / Hyva')">🚚 Truck / Hyva</button>
+            </div>
+            <div class="form-grid">
+              <div class="fg"><label>तारीख (Date) *</label><input type="date" id="tDate" required class="fc"></div>
+              <div class="fg"><label>गाडी (Vehicle) *</label><input type="text" id="tVehicle" required class="fc" placeholder="Pickup / Tractor / JCB"></div>
+              <div class="fg"><label>गाडी नं.</label><input type="text" id="tNo" class="fc" placeholder="MP09 AB 1234"></div>
+              <div class="fg"><label>डिजल / खर्च (₹)</label><input type="number" step="any" min="0" id="tDiesel" value="0" class="fc" oninput="calcTrNet()"></div>
+              <div class="fg"><label>भाडा (₹)</label><input type="number" step="any" min="0" id="tBhada" value="0" class="fc" oninput="calcTrNet()"></div>
+              <div class="fg"><label>शुद्ध बचत (₹)</label><input type="text" id="tNet" readonly class="fc" value="₹0"></div>
+              <div class="fg"><label>विवरण (Notes)</label><input type="text" id="tNotes" class="fc"></div>
+            </div>
+            <button type="submit" class="btn btn-primary" style="margin-top:10px;">✓ Save Transport Entry</button>
+          </form>
+        </div>
+
+        <div class="card">
+          <div class="card-header"><h3 class="card-title">Recent Vehicle Entries</h3></div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr><th>Date</th><th>गाडी</th><th>भाडा ₹</th><th>डिजल ₹</th><th>बचत ₹</th><th>Action</th></tr>
+              </thead>
+              <tbody id="trTbody"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </main>
+  </section>
+
+  <div id="toast" class="toast"></div>
+
+  <script src="./firebase-config.js"></script>
+  <script src="./app.js"></script>
+</body>
+</html>
