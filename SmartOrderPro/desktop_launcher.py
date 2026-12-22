@@ -11,6 +11,7 @@ from PIL import Image
 
 from app import backup_manager, trial_manager, updater
 from app.database import DB_PATH
+from app.version import APP_VERSION
 
 
 def _setup_logging():
@@ -98,7 +99,7 @@ def _load_tray_icon_image():
 def main():
     _startup_auto_backup()
     port = find_free_port(8120)
-    url = f"http://127.0.0.1:{port}/"
+    url = f"http://127.0.0.1:{port}/?v={APP_VERSION}"
 
     config = uvicorn.Config(app, host="127.0.0.1", port=port, log_level="warning")
     server = uvicorn.Server(config)

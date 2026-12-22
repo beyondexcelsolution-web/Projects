@@ -1,10 +1,16 @@
 {
-  "version": "1.0.2",
-  "version_code": 102,
+  "version": "1.0.3",
+  "version_code": 103,
   "release_date": "22-Dec-2026",
-  "title": "v1.0.2 \u2014 Simple 4-Step Daily Flow & Customer-First Split Workspace",
-  "summary": "Complete UX overhaul for effortless daily operations: follow 1. Stock & Opening -> 2. Customer Orders (split party-first packing view) -> 3. Dispatch -> 4. Reports, with zero confusing jargon and 1-click inline Pack & Add Stock actions.",
+  "title": "v1.0.3 \u2014 Simple 4-Step Daily Flow & Instant Cache-Free UI Refresh",
+  "summary": "Ensures Edge/Chrome always loads the redesigned 4-step workflow UI immediately after updating (zero stale browser cache), featuring Overview, 1. Stock & Opening, 2. Customer Orders split workspace, 3. Dispatch, and 4. Reports.",
   "highlights": [
+    {
+      "category": "fix",
+      "badge": "Bug Fix",
+      "title": "Instant Browser Cache-Busting Across App Updates",
+      "detail": "Added strict Cache-Control: no-store headers, versioned static asset URLs (?v=1.0.3), and a version-stamped launch URL so Microsoft Edge never displays stale UI screens after an update."
+    },
     {
       "category": "feature",
       "badge": "New",
@@ -22,19 +28,19 @@
       "badge": "Improvement",
       "title": "Unified Stock & Daily Opening Screen with Inline +Add",
       "detail": "Combined Opening Balance and Live Stock into one clean screen with Department Donut, Top Stocked bars, and instant +Qty inputs right on every item row."
-    },
-    {
-      "category": "improvement",
-      "badge": "Improvement",
-      "title": "Updated Mobile Preview HTML Matching Exact Daily Flow",
-      "detail": "SmartOrderPro_Mobile_Preview.html updated so clients on mobile phones experience the exact same clean 4-step workflow offline."
     }
   ],
   "download_url": "https://raw.githubusercontent.com/beyondexcelsolution-web/Projects/main/SmartOrderPro/installer_output/SmartOrderPro_15Day_Demo_Setup.exe",
-  "filesize_bytes": 23867739,
+  "filesize_bytes": 23865173,
   "filesize_mb": "22.8 MB",
   "mandatory": false,
   "history": [
+    {
+      "version": "1.0.2",
+      "release_date": "22-Dec-2026",
+      "title": "v1.0.2 \u2014 Simple 4-Step Daily Flow & Customer-First Split Workspace",
+      "summary": "Complete UX overhaul for effortless daily operations: Overview, 1. Stock & Opening, 2. Customer Orders split workspace, 3. Dispatch, 4. Reports, plus updated Mobile Preview HTML."
+    },
     {
       "version": "1.0.1",
       "release_date": "05-Dec-2026",

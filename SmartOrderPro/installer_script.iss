@@ -1,7 +1,7 @@
 ; Inno Setup 6 Script - SmartOrderPro (15-Day Demo Edition)
 #define MyAppName "SmartOrderPro"
 #define MyAppDisplayName "SmartOrder Pro ERP"
-#define MyAppVersion "1.0.2 (15-Day Demo)"
+#define MyAppVersion "1.0.3 (15-Day Demo)"
 #define MyAppPublisher "Beyond Excel Solution"
 #define MyAppExeName "SmartOrderPro.exe"
 

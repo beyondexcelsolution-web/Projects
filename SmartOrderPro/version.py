@@ -1,7 +1,7 @@
 """Installed version. The update page compares this with the published release."""
 
-APP_VERSION = "1.0.2"
-VERSION_CODE = 102
+APP_VERSION = "1.0.3"
+VERSION_CODE = 103
 APP_NAME = "SmartOrder Pro"
 APP_DISPLAY_NAME = "SmartOrder Pro"
 DEFAULT_GITHUB_REPO = "beyondexcelsolution-web/Projects"
