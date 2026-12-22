@@ -1,13 +1,12 @@
 {
-  "versionCode": 10,
-  "versionName": "2.2.1",
-  "releaseDate": "2026-12-19",
+  "versionCode": 11,
+  "versionName": "2.3.0",
+  "releaseDate": "2026-12-22",
   "apkUrl": "https://cdn.jsdelivr.net/gh/beyondexcelsolution-web/Projects@main/ohcservice/releases/OHC-Services-latest.apk",
   "changes": [
-    "Clean Admin-only production setup (all dummy data removed)",
-    "Added App Updates page with automatic database backup before updating",
-    "Fast India CDN update delivery (works smoothly on Jio/Airtel/Wi-Fi)",
-    "Instant Employee login via Employee ID, Email, or Phone",
-    "1-tap WhatsApp sharing for new employee credentials"
+    "WhatsApp Share now sends the Employee PWA Link (https://virendermobileapp.web.app) directly",
+    "Employees on both iPhone (Safari) and Android (Chrome) can login & install without APK",
+    "Zero APK install errors for staff — real-time sync with Admin Android App",
+    "Updated staff creation popup for 1-tap WhatsApp sharing"
   ]
 }

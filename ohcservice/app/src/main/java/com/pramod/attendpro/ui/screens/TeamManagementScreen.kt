@@ -354,7 +354,7 @@ fun TeamManagementScreen(
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
-                        text = "Share login details directly with ${newUser.fullName} on WhatsApp:",
+                        text = "Share login & Employee App Link (iPhone + Android) with ${newUser.fullName} on WhatsApp:",
                         fontSize = 13.sp,
                         color = BrandColors.TextSecondary
                     )

@@ -364,6 +364,7 @@ fun AttendProApp() {
 
     fun shareEmployeeCredentialsOnWhatsApp(emp: User) {
         val company = repository.getOfficeConfig().companyName
+        val pwaUrl = "https://virendermobileapp.web.app"
         val message = buildString {
             appendLine("*Welcome to $company Attendance App!*")
             appendLine()
@@ -376,10 +377,14 @@ fun AttendProApp() {
             appendLine("• *Password:* ${emp.password}")
             appendLine("• *Shift:* ${emp.shiftStart} - ${emp.shiftEnd}")
             appendLine()
+            appendLine("*Open Employee App (Works on iPhone & Android — No APK needed):*")
+            appendLine(pwaUrl)
+            appendLine()
             appendLine("*How to start:*")
-            appendLine("1. Install the $company APK shared with you")
-            appendLine("2. Sign in with your Login Email & Password above")
-            appendLine("3. Allow GPS Location & Fingerprint for daily Check-In")
+            appendLine("1. Open the link above in Chrome (Android) or Safari (iPhone)")
+            appendLine("2. Sign in with your Employee ID / Email & Password above")
+            appendLine("3. Tap \"Install App\" / \"Add to Home Screen\" to use it like an app")
+            appendLine("4. Allow GPS Location & Face ID / Fingerprint for daily Check-In")
         }
 
         val digitsOnly = emp.phone.filter { it.isDigit() }
