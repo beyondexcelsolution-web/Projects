@@ -271,8 +271,8 @@ class BluetoothPrinterService {
       widthMm: w.clamp(20.0, 120.0).toDouble(),
       heightMm: h.clamp(12.0, 120.0).toDouble(),
       gapMm: g.clamp(0.0, 10.0).toDouble(),
-      offsetXMm: ox.clamp(-8.0, 8.0).toDouble(),
-      offsetYMm: oy.clamp(-8.0, 8.0).toDouble(),
+      offsetXMm: ox.clamp(-9.0, 9.0).toDouble(),
+      offsetYMm: oy.clamp(-9.0, 9.0).toDouble(),
     );
   }
 
@@ -298,10 +298,10 @@ class BluetoothPrinterService {
       await db.setSetting(keyBarcodeGapMm, _fmtMm(spec.gapMm));
     }
     if (offsetXMm != null) {
-      await db.setSetting(keyBarcodeOffsetXMm, _fmtMm(offsetXMm.clamp(-8.0, 8.0).toDouble()));
+      await db.setSetting(keyBarcodeOffsetXMm, _fmtMm(offsetXMm.clamp(-9.0, 9.0).toDouble()));
     }
     if (offsetYMm != null) {
-      await db.setSetting(keyBarcodeOffsetYMm, _fmtMm(offsetYMm.clamp(-8.0, 8.0).toDouble()));
+      await db.setSetting(keyBarcodeOffsetYMm, _fmtMm(offsetYMm.clamp(-9.0, 9.0).toDouble()));
     }
   }
 
@@ -739,21 +739,19 @@ class BluetoothPrinterService {
       return Uint8List.fromList(out);
     }
 
-    // Dynamic TSPL layout @ 203 DPI (8 dots/mm) with balanced top/bottom safe padding + medium centered barcode
+    // Tight dynamic TSPL layout @ 203 DPI (8 dots/mm) with larger text, compact barcode & hardware SHIFT
     final wMm = spec.widthMm;
     final hMm = spec.heightMm;
     final gMm = spec.gapMm;
     final dotsW = (wMm * 8.0).round();
     final dotsH = (hMm * 8.0).round();
-    final shiftX = (offsetXMm * 8.0).round().clamp(-64, 64);
-    final shiftY = (offsetYMm * 8.0).round().clamp(-64, 64);
-    final padX = (dotsW * 0.04).round().clamp(12, 26);
+    final shiftX = (offsetXMm * 8.0).round().clamp(-72, 72);
+    final shiftYDots = (offsetYMm * 8.0).round().clamp(-80, 80);
+    final padX = (dotsW * 0.035).round().clamp(10, 24);
     final availW = (dotsW - (padX * 2)).clamp(80, dotsW);
-    final padTop = (dotsH * 0.075).round().clamp(10, 24);
-    final padBot = (dotsH * 0.08).round().clamp(12, 26);
+    final padTop = (dotsH * 0.02).round().clamp(3, 10);
 
     int clampX(int x) => (x + shiftX).clamp(2, dotsW - 12);
-    int clampY(int y) => (y + shiftY).clamp(2, dotsH - 12);
 
     ({String font, int charW, int charH, String text, int x}) fitCenteredLine(
       String raw, {
@@ -762,7 +760,7 @@ class BluetoothPrinterService {
       String font = '1';
       int charW = 8;
       int charH = 12;
-      if (dotsH >= 320 && dotsW >= 520 && preferLarge) {
+      if (dotsH >= 280 && dotsW >= 480 && preferLarge) {
         if (raw.length * 16 <= availW) {
           font = '3';
           charW = 16;
@@ -772,7 +770,7 @@ class BluetoothPrinterService {
           charW = 12;
           charH = 20;
         }
-      } else if (preferLarge && dotsH >= 180) {
+      } else if (preferLarge && dotsH >= 150) {
         if (raw.length * 12 <= availW) {
           font = '2';
           charW = 12;
@@ -786,31 +784,23 @@ class BluetoothPrinterService {
       return (font: font, charW: charW, charH: charH, text: txt, x: x);
     }
 
-    // 1) Top Row: Store Name safely buffered inside top edge
-    final storeLine = fitCenteredLine(safeStore, preferLarge: dotsH >= 235);
-    final storeY = clampY(padTop);
+    // 1) Top Row: Larger Store Name tight at top
+    final storeLine = fitCenteredLine(safeStore, preferLarge: true);
+    final storeY = padTop;
 
-    // 2) Second Row: Product Name balanced below Store Name
-    final nameLine = fitCenteredLine(safeName, preferLarge: dotsH >= 180);
-    final nameY = clampY(padTop + storeLine.charH + (dotsH >= 220 ? 5 : 4));
-    final topContentEnd = padTop + storeLine.charH + (dotsH >= 220 ? 5 : 4) + nameLine.charH;
+    // 2) Second Row: Product Name tight below Store Name
+    final nameLine = fitCenteredLine(safeName, preferLarge: true);
+    final nameY = storeY + storeLine.charH + 3;
 
-    // 3) Bottom Row: MRP & SKS safely buffered inside bottom edge
+    // 3) Compact medium Code 128 Barcode + HRI digits tightly below Name
+    final barY = nameY + nameLine.charH + 4;
+    final barH = (dotsH * 0.19).round().clamp(24, 64);
+    final hriH = dotsH >= 170 ? 20 : 14;
+
+    // 4) Bottom Row: Larger Price tight below Barcode digits
     final fullPrice = '$mrpText  $sksText';
-    final priceLine = fitCenteredLine(fullPrice, preferLarge: dotsH >= 180);
-    final rawPriceY = (dotsH - padBot - priceLine.charH).clamp(topContentEnd + 46, dotsH - padBot - priceLine.charH);
-    final priceY = clampY(rawPriceY);
-
-    // 4) Medium-size Code 128 Barcode + HRI centered symmetrically between Name and Price
-    final zoneTop = topContentEnd + 4;
-    final zoneBot = rawPriceY - 4;
-    final zoneH = (zoneBot - zoneTop).clamp(32, dotsH);
-    final hriH = dotsH >= 170 ? 22 : 16;
-    final maxMediumBarH = (dotsH * 0.27).round().clamp(34, 96);
-    final barH = (zoneH - hriH - 6).clamp(24, maxMediumBarH);
-    final totalBarBlockH = barH + hriH;
-    final rawBarY = zoneTop + (((zoneH - totalBarBlockH) ~/ 2).clamp(0, 32));
-    final barY = clampY(rawBarY);
+    final priceLine = fitCenteredLine(fullPrice, preferLarge: true);
+    final priceY = (barY + barH + hriH + 4).clamp(barY + barH + hriH + 2, dotsH - priceLine.charH - 3);
 
     final allDigits = RegExp(r'^\d+$').hasMatch(safeBarcode);
     final estModules = allDigits
@@ -819,7 +809,7 @@ class BluetoothPrinterService {
     int narrow = 1;
     if (estModules * 3 <= availW * 0.80 && dotsW >= 580) {
       narrow = 3;
-    } else if (estModules * 2 <= availW * 0.86) {
+    } else if (estModules * 2 <= availW * 0.88) {
       narrow = 2;
     }
     final estBarW = estModules * narrow;
@@ -832,6 +822,11 @@ class BluetoothPrinterService {
       ..write('DENSITY 10\r\n')
       ..write('DIRECTION 1\r\n')
       ..write('REFERENCE 0,0\r\n')
+      ..write('SET CUTTER OFF\r\n')
+      ..write('SET PEEL OFF\r\n')
+      ..write('SET TEAR ON\r\n')
+      ..write('OFFSET 0 mm\r\n')
+      ..write('SHIFT $shiftYDots\r\n')
       ..write('CLS\r\n')
       ..write('TEXT ${storeLine.x},$storeY,"${storeLine.font}",0,1,1,"${storeLine.text}"\r\n')
       ..write('TEXT ${nameLine.x},$nameY,"${nameLine.font}",0,1,1,"${nameLine.text}"\r\n')

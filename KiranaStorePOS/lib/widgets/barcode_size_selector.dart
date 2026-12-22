@@ -136,8 +136,8 @@ class _BarcodeSizeSelectorState extends State<BarcodeSizeSelector> {
 
   Future<void> _nudgeOffset(double dx, double dy) async {
     setState(() {
-      _ox = (_ox + dx).clamp(-8.0, 8.0);
-      _oy = (_oy + dy).clamp(-8.0, 8.0);
+      _ox = (_ox + dx).clamp(-9.0, 9.0);
+      _oy = (_oy + dy).clamp(-9.0, 9.0);
     });
     await _applyCustom(saveAsCustomMode: false);
   }

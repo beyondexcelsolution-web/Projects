@@ -405,12 +405,12 @@ def _fmt_mm(v: float) -> str:
 
 
 def build_tspl_for_label(label_info: dict) -> bytes:
-    """Builds exact 203-DPI responsive TSPL commands with balanced margins and medium centered barcode."""
+    """Builds tight 203-DPI responsive TSPL commands with larger text, compact barcode & hardware SHIFT."""
     w_mm = _safe_float(label_info.get("width_mm"), 50.0, 20.0, 120.0)
     h_mm = _safe_float(label_info.get("height_mm"), 25.0, 12.0, 120.0)
     g_mm = _safe_float(label_info.get("gap_mm"), 2.0, 0.0, 10.0)
-    ox_mm = _safe_float(label_info.get("offset_x_mm"), 0.0, -8.0, 8.0)
-    oy_mm = _safe_float(label_info.get("offset_y_mm"), 0.0, -8.0, 8.0)
+    ox_mm = _safe_float(label_info.get("offset_x_mm"), 0.0, -9.0, 9.0)
+    oy_mm = _safe_float(label_info.get("offset_y_mm"), 0.0, -9.0, 9.0)
     copies = max(1, min(200, int(label_info.get("copies") or 1)))
 
     store = (label_info.get("store") or "KIRANA STORE").strip().upper().replace('"', "'")
@@ -422,27 +422,23 @@ def build_tspl_for_label(label_info: dict) -> bytes:
 
     dots_w = int(round(w_mm * 8.0))
     dots_h = int(round(h_mm * 8.0))
-    shift_x = max(-64, min(64, int(round(ox_mm * 8.0))))
-    shift_y = max(-64, min(64, int(round(oy_mm * 8.0))))
-    pad_x = max(12, min(26, int(round(dots_w * 0.04))))
+    shift_x = max(-72, min(72, int(round(ox_mm * 8.0))))
+    shift_y_dots = max(-80, min(80, int(round(oy_mm * 8.0))))
+    pad_x = max(10, min(24, int(round(dots_w * 0.035))))
     avail_w = max(80, dots_w - pad_x * 2)
-    pad_top = max(10, min(24, int(round(dots_h * 0.075))))
-    pad_bot = max(12, min(26, int(round(dots_h * 0.08))))
+    pad_top = max(3, min(10, int(round(dots_h * 0.02))))
 
     def clamp_x(v: int) -> int:
         return max(2, min(dots_w - 12, v + shift_x))
 
-    def clamp_y(v: int) -> int:
-        return max(2, min(dots_h - 12, v + shift_y))
-
     def fit_line(txt: str, prefer_large: bool):
         font, cw, ch = "1", 8, 12
-        if dots_h >= 320 and dots_w >= 520 and prefer_large:
+        if dots_h >= 280 and dots_w >= 480 and prefer_large:
             if len(txt) * 16 <= avail_w:
                 font, cw, ch = "3", 16, 24
             elif len(txt) * 12 <= avail_w:
                 font, cw, ch = "2", 12, 20
-        elif prefer_large and dots_h >= 180:
+        elif prefer_large and dots_h >= 150:
             if len(txt) * 12 <= avail_w:
                 font, cw, ch = "2", 12, 20
         max_c = max(8, min(64, avail_w // cw))
@@ -451,25 +447,18 @@ def build_tspl_for_label(label_info: dict) -> bytes:
         x = clamp_x(max(pad_x, min(dots_w - pad_x, (dots_w - len(txt) * cw) // 2)))
         return font, cw, ch, txt, x
 
-    s_font, _, s_ch, s_txt, s_x = fit_line(store, dots_h >= 235)
-    store_y = clamp_y(pad_top)
+    s_font, _, s_ch, s_txt, s_x = fit_line(store, True)
+    store_y = pad_top
 
-    n_font, _, n_ch, n_txt, n_x = fit_line(name, dots_h >= 180)
-    raw_name_y = pad_top + s_ch + (5 if dots_h >= 220 else 4)
-    name_y = clamp_y(raw_name_y)
-    top_end = raw_name_y + n_ch
+    n_font, _, n_ch, n_txt, n_x = fit_line(name, True)
+    name_y = store_y + s_ch + 3
 
-    p_font, _, p_ch, p_txt, p_x = fit_line(full_price, dots_h >= 180)
-    raw_price_y = max(top_end + 46, dots_h - pad_bot - p_ch)
-    price_y = clamp_y(raw_price_y)
+    bar_y = name_y + n_ch + 4
+    bar_h = max(24, min(64, int(round(dots_h * 0.19))))
+    hri_h = 20 if dots_h >= 170 else 14
 
-    zone_top = top_end + 4
-    zone_bot = raw_price_y - 4
-    zone_h = max(32, zone_bot - zone_top)
-    hri_h = 22 if dots_h >= 170 else 16
-    max_bar_h = max(34, min(96, int(round(dots_h * 0.27))))
-    bar_h = max(24, min(max_bar_h, zone_h - hri_h - 6))
-    bar_y = clamp_y(zone_top + max(0, min(32, (zone_h - (bar_h + hri_h)) // 2)))
+    p_font, _, p_ch, p_txt, p_x = fit_line(full_price, True)
+    price_y = min(dots_h - p_ch - 3, bar_y + bar_h + hri_h + 4)
 
     if barcode_val.isdigit():
         est_mods = 11 * ((len(barcode_val) + 1) // 2) + 46
@@ -478,7 +467,7 @@ def build_tspl_for_label(label_info: dict) -> bytes:
     narrow = 1
     if est_mods * 3 <= avail_w * 0.80 and dots_w >= 580:
         narrow = 3
-    elif est_mods * 2 <= avail_w * 0.86:
+    elif est_mods * 2 <= avail_w * 0.88:
         narrow = 2
     bar_x = clamp_x(max(pad_x, min(max(pad_x, dots_w - pad_x - 40), (dots_w - est_mods * narrow) // 2)))
 
@@ -489,6 +478,11 @@ def build_tspl_for_label(label_info: dict) -> bytes:
         "DENSITY 10\r\n"
         "DIRECTION 1\r\n"
         "REFERENCE 0,0\r\n"
+        "SET CUTTER OFF\r\n"
+        "SET PEEL OFF\r\n"
+        "SET TEAR ON\r\n"
+        "OFFSET 0 mm\r\n"
+        f"SHIFT {shift_y_dots}\r\n"
         "CLS\r\n"
         f'TEXT {s_x},{store_y},"{s_font}",0,1,1,"{s_txt}"\r\n'
         f'TEXT {n_x},{name_y},"{n_font}",0,1,1,"{n_txt}"\r\n'
@@ -499,17 +493,19 @@ def build_tspl_for_label(label_info: dict) -> bytes:
     return tspl.encode("ascii", "replace")
 
 
-def render_barcode_label_image(label_info: dict, width_px: int = 400, height_px: int = 200) -> Image.Image:
-    """Renders a jet-black monochrome barcode sticker with sleek TrueType font, balanced margins & medium barcode."""
+def render_barcode_label_image(
+    label_info: dict,
+    width_px: int = 400,
+    height_px: int = 200,
+    crop_to_content: bool = False,
+) -> Image.Image:
+    """Renders tight, large-font monochrome barcode sticker with compact Code-128 & zero wasted vertical gaps."""
     w = max(160, int(width_px))
     h = max(96, int(height_px))
     w_mm = _safe_float(label_info.get("width_mm"), 50.0, 20.0, 120.0)
-    h_mm = _safe_float(label_info.get("height_mm"), 25.0, 12.0, 120.0)
-    ox_mm = _safe_float(label_info.get("offset_x_mm"), 0.0, -8.0, 8.0)
-    oy_mm = _safe_float(label_info.get("offset_y_mm"), 0.0, -8.0, 8.0)
+    ox_mm = _safe_float(label_info.get("offset_x_mm"), 0.0, -9.0, 9.0)
     font_style = (label_info.get("font_style") or "MODERN").strip().upper()
     shift_x = int(round((ox_mm / w_mm) * w))
-    shift_y = int(round((oy_mm / h_mm) * h))
 
     img = Image.new("RGB", (w, h), "white")
     draw = ImageDraw.Draw(img)
@@ -524,10 +520,9 @@ def render_barcode_label_image(label_info: dict, width_px: int = 400, height_px:
     mrp_text = (label_info.get("mrp_text") or "").strip()
     sks_text = (label_info.get("sks_text") or "").strip()
 
-    pad_x = max(10, int(w * 0.04))
+    pad_x = max(8, int(w * 0.03))
     avail_w = max(60, w - pad_x * 2)
-    pad_top = max(10, int(h * 0.07))
-    pad_bot = max(10, int(h * 0.07))
+    pad_top = max(3, int(h * 0.02))
     cx = (w // 2) + shift_x
 
     def _fit_font_and_text(txt: str, start_sz: int, min_sz: int, bold: bool = True):
@@ -535,7 +530,7 @@ def render_barcode_label_image(label_info: dict, width_px: int = 400, height_px:
             f = _load_gdi_font(sz, bold=bold, style=font_style)
             bbox = draw.textbbox((0, 0), txt, font=f)
             if (bbox[2] - bbox[0]) <= avail_w:
-                return f, txt, max(8, bbox[3] - bbox[1])
+                return f, txt, bbox
         f = _load_gdi_font(min_sz, bold=bold, style=font_style)
         cur = txt
         while len(cur) > 6:
@@ -545,67 +540,80 @@ def render_barcode_label_image(label_info: dict, width_px: int = 400, height_px:
                 break
             cur = cur[:-1]
         bbox = draw.textbbox((0, 0), cur, font=f)
-        return f, cur, max(8, bbox[3] - bbox[1])
+        return f, cur, bbox
 
-    f_store, s_txt, s_h = _fit_font_and_text(store, max(13, int(h * 0.082)), 10, bold=True)
-    f_name, n_txt, n_h = _fit_font_and_text(name, max(14, int(h * 0.090)), 11, bold=True)
-    f_code, c_txt, c_h = _fit_font_and_text(barcode_val or " ", max(12, int(h * 0.075)), 9, bold=True)
+    def _draw_tight_line(cx_pos: int, top_y: int, txt: str, font, bbox) -> int:
+        # Anchor top of actual glyph ink cleanly at top_y (removes font internal ascender blank padding!)
+        w_txt = bbox[2] - bbox[0]
+        h_txt = max(8, bbox[3] - bbox[1])
+        tx = cx_pos - (w_txt // 2) - bbox[0]
+        ty = top_y - bbox[1]
+        draw.text((tx, ty), txt, fill="black", font=font)
+        return top_y + h_txt
+
+    f_store, s_txt, s_bb = _fit_font_and_text(store, max(17, int(h * 0.112)), 12, bold=True)
+    f_name, n_txt, n_bb = _fit_font_and_text(name, max(17, int(h * 0.112)), 12, bold=True)
+    f_code, c_txt, c_bb = _fit_font_and_text(barcode_val or " ", max(13, int(h * 0.078)), 10, bold=True)
     price_line = f"{mrp_text}   {sks_text}".strip()
-    f_price, p_txt, p_h = _fit_font_and_text(price_line or " ", max(14, int(h * 0.092)), 10, bold=True)
+    f_price, p_txt, p_bb = _fit_font_and_text(price_line or " ", max(17, int(h * 0.114)), 12, bold=True)
 
-    y = pad_top + shift_y
-    draw.text((cx, y), s_txt, fill="black", font=f_store, anchor="ma")
-    y += s_h + max(4, int(h * 0.025))
-    draw.text((cx, y), n_txt, fill="black", font=f_name, anchor="ma")
-    top_end = y + n_h
+    y = pad_top
+    y = _draw_tight_line(cx, y, s_txt, f_store, s_bb)
+    y += max(3, int(h * 0.018))
+    y = _draw_tight_line(cx, y, n_txt, f_name, n_bb)
 
-    price_top = (h - pad_bot - p_h) + shift_y
-    price_anchor_y = (h - pad_bot) + shift_y
-
-    # Medium centered Code 128 barcode bars + digits placed cleanly between top & bottom text
+    # Compact medium Code-128 barcode tightly spaced below Product Name
     if barcode_val:
+        y += max(4, int(h * 0.025))
         modules = _encode_code128b_modules(barcode_val)
         total_modules = sum(modules)
-        zone_top = top_end + max(4, int(h * 0.02))
-        zone_bot = (price_top - max(4, int(h * 0.02))) if price_line else (h - pad_bot + shift_y)
-        zone_h = max(28, zone_bot - zone_top)
-        code_gap = max(3, int(h * 0.015))
-        bar_h = max(24, min(int(h * 0.27), zone_h - c_h - code_gap - 2))
-        quiet_w = max(10, int(avail_w * 0.06))
+        c_h = max(8, c_bb[3] - c_bb[1])
+        p_h = max(10, p_bb[3] - p_bb[1]) if price_line else 0
+        code_gap = max(2, int(h * 0.012))
+        price_gap = max(4, int(h * 0.025)) if price_line else 0
+        remaining_for_bar = (h - 4) - y - code_gap - c_h - price_gap - p_h
+        bar_h = max(24, min(max(36, int(h * 0.19)), remaining_for_bar))
+        quiet_w = max(8, int(avail_w * 0.04))
         bars_max_w = max(72, avail_w - quiet_w * 2)
         mod_w = max(1, bars_max_w // max(1, total_modules))
         actual_bars_w = total_modules * mod_w
-        total_block = bar_h + code_gap + c_h
-        bar_y = zone_top + max(0, (zone_h - total_block) // 2)
         x = ((w - actual_bars_w) // 2) + shift_x
         is_bar = True
         for m in modules:
             seg_w = m * mod_w
             if is_bar and seg_w > 0:
-                draw.rectangle([x, bar_y, x + seg_w - 1, bar_y + bar_h], fill="black")
+                draw.rectangle([x, y, x + seg_w - 1, y + bar_h], fill="black")
             x += seg_w
             is_bar = not is_bar
-        draw.text((cx, bar_y + bar_h + code_gap), c_txt, fill="black", font=f_code, anchor="ma")
+        y += bar_h + code_gap
+        y = _draw_tight_line(cx, y, c_txt, f_code, c_bb)
 
     if price_line:
-        draw.text((cx, price_anchor_y), p_txt, fill="black", font=f_price, anchor="ms")
+        y += max(4, int(h * 0.025))
+        y = _draw_tight_line(cx, y, p_txt, f_price, p_bb)
 
+    content_bottom = min(h, y + max(3, int(h * 0.02)))
+    if crop_to_content and content_bottom < h:
+        return img.crop((0, 0, w, max(48, content_bottom)))
     return img
 
 
 def build_tspl_bitmap_for_label(label_info: dict) -> bytes:
-    """Renders sleek TrueType label as 1-bit TSPL BITMAP command for TSC TE244 / TSPL2 printers."""
+    """Renders tight large-font label as cropped 1-bit TSPL BITMAP with SHIFT alignment."""
     w_mm = _safe_float(label_info.get("width_mm"), 50.0, 20.0, 120.0)
     h_mm = _safe_float(label_info.get("height_mm"), 25.0, 12.0, 120.0)
     g_mm = _safe_float(label_info.get("gap_mm"), 2.0, 0.0, 10.0)
+    oy_mm = _safe_float(label_info.get("offset_y_mm"), 0.0, -9.0, 9.0)
     copies = max(1, min(200, int(label_info.get("copies") or 1)))
 
     dots_w = max(160, int(round(w_mm * 8.0)))
     dots_h = max(96, int(round(h_mm * 8.0)))
+    shift_y_dots = max(-80, min(80, int(round(oy_mm * 8.0))))
     width_bytes = (dots_w + 7) // 8
     padded_w = width_bytes * 8
 
-    img = render_barcode_label_image(label_info, width_px=padded_w, height_px=dots_h)
+    img = render_barcode_label_image(label_info, width_px=padded_w, height_px=dots_h, crop_to_content=True)
+    bmp_h = img.height
     bw = img.convert("1", dither=Image.Dither.NONE)
     raw_bitmap = bw.tobytes()
 
@@ -616,8 +624,13 @@ def build_tspl_bitmap_for_label(label_info: dict) -> bytes:
         "DENSITY 10\r\n"
         "DIRECTION 1\r\n"
         "REFERENCE 0,0\r\n"
+        "SET CUTTER OFF\r\n"
+        "SET PEEL OFF\r\n"
+        "SET TEAR ON\r\n"
+        "OFFSET 0 mm\r\n"
+        f"SHIFT {shift_y_dots}\r\n"
         "CLS\r\n"
-        f"BITMAP 0,0,{width_bytes},{dots_h},0,"
+        f"BITMAP 0,0,{width_bytes},{bmp_h},0,"
     ).encode("ascii")
     footer = f"\r\nPRINT {copies},1\r\n".encode("ascii")
     return header + raw_bitmap + footer

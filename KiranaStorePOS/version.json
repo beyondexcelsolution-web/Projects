@@ -1,14 +1,14 @@
 {
   "app_name": "Kirana Store POS",
-  "version": "1.4.12",
-  "version_code": 19,
-  "release_date": "21-Dec-2026",
+  "version": "1.4.13",
+  "version_code": 20,
+  "release_date": "22-Dec-2026",
   "changes": [
-    "New Barcode Sticker Fonts (Modern Clean, Stylish Bold, Classic Serif): Replaced boxy monospace printer font with crisp TrueType BITMAP TSPL rendering on TSC TE244 & GDI printers.",
-    "SP'S Rate Branding: Updated visible 'SKS Rate' labels to 'SP'S Rate' across barcode stickers, product screens, billing, and PDF labels.",
-    "Code-128 Auto B/C Optimizer: Packs long alphanumeric barcodes (like KIR2612011017913) cleanly with 2-dot bold bars for instant phone & scanner reads."
+    "Larger Bold Label Fonts & Tight Zero-Waste Spacing: Bigger Shop Name, Product Name, and MRP/SP'S Rate packed cleanly (~15.4mm total height) inside 50x25mm stickers with compact easy-scan barcode.",
+    "No Gap Spill / Skipped Stickers: Cropped TSPL BITMAP removes wasted white margins so the entire label prints cleanly on a single sticker without pushing MRP onto the next label.",
+    "Hardware TSPL SHIFT Calibration: Tapping Up/Down (-9 to +9 mm) physically shifts TSC TE244 print head alignment relative to the label gap sensor."
   ],
   "download_url": "https://raw.githubusercontent.com/beyondexcelsolution-web/Projects/main/KiranaStorePOS/installer_output/KiranaStore_Demo.apk",
-  "filesize_bytes": 34108481,
+  "filesize_bytes": 34107769,
   "filesize_mb": "32.53"
 }
