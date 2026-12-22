@@ -1,5 +1,6 @@
 {
   "hosting": {
+    "site": "ohcservices",
     "public": "web",
     "ignore": [
       "firebase.json",

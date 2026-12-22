@@ -12,8 +12,8 @@ android {
         applicationId = "com.pramod.attendpro"
         minSdk = 24
         targetSdk = 35
-        versionCode = 11
-        versionName = "2.3.0"
+        versionCode = 12
+        versionName = "2.3.1"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {
@@ -28,7 +28,7 @@ android {
             resValue("string", "app_name", "OHC Services")
             buildConfigField("boolean", "IS_TEST_ENV", "false")
             buildConfigField("String", "COL_PREFIX", "\"\"")
-            buildConfigField("String", "PWA_URL", "\"https://virendermobileapp.web.app\"")
+            buildConfigField("String", "PWA_URL", "\"https://ohcservices.web.app\"")
         }
         create("sandbox") {
             dimension = "env"
@@ -37,7 +37,7 @@ android {
             resValue("string", "app_name", "OHC Test")
             buildConfigField("boolean", "IS_TEST_ENV", "true")
             buildConfigField("String", "COL_PREFIX", "\"test_\"")
-            buildConfigField("String", "PWA_URL", "\"https://virendermobileapp.web.app/test/\"")
+            buildConfigField("String", "PWA_URL", "\"https://ohcservices.web.app/test/\"")
         }
     }
 

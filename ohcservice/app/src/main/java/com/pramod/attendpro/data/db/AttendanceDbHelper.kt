@@ -250,7 +250,7 @@ class AttendanceDbHelper(context: Context) :
                     put("api_key", DefaultFirebaseConfig.API_KEY)
                     put("app_id", DefaultFirebaseConfig.APP_ID)
                     put("auto_sync", 1)
-                    put("last_sync_summary", "Connected to virendermobileapp • Ready to sync")
+                    put("last_sync_summary", "Connected to OHC Services Cloud • Ready to sync")
                 }
                 db.update(TABLE_FIREBASE_CONFIG, fbCv, "id = 1 AND (project_id IS NULL OR project_id = '')", null)
             } catch (_: Exception) {}
@@ -292,7 +292,7 @@ class AttendanceDbHelper(context: Context) :
             put("app_id", DefaultFirebaseConfig.APP_ID)
             put("auto_sync", 1)
             put("last_synced_at", 0L)
-            put("last_sync_summary", if (BuildConfig.IS_TEST_ENV) "Connected to TEST Sandbox (Isolated from Client)" else "Connected to ${DefaultFirebaseConfig.PROJECT_ID} • Live Sync Active")
+            put("last_sync_summary", if (BuildConfig.IS_TEST_ENV) "Connected to OHC Test Sandbox (Isolated)" else "Connected to OHC Services Cloud • Live Sync Active")
         }
         db.insertWithOnConflict(TABLE_FIREBASE_CONFIG, null, fbValues, SQLiteDatabase.CONFLICT_REPLACE)
 
@@ -351,7 +351,7 @@ class AttendanceDbHelper(context: Context) :
             put("app_id", DefaultFirebaseConfig.APP_ID)
             put("auto_sync", 1)
             put("last_synced_at", 0L)
-            put("last_sync_summary", "Connected to ${DefaultFirebaseConfig.PROJECT_ID} • Live Sync Active")
+            put("last_sync_summary", "Connected to OHC Services Cloud • Live Sync Active")
         }
         db.insertWithOnConflict(TABLE_FIREBASE_CONFIG, null, fbValues, SQLiteDatabase.CONFLICT_REPLACE)
 

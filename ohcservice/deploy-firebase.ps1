@@ -5,7 +5,7 @@ Set-Location $scriptDir
 Write-Host ""
 Write-Host "====================================================" -ForegroundColor Cyan
 Write-Host "  OHC SERVICES PWA -> Firebase Hosting Deployer" -ForegroundColor Cyan
-Write-Host "  Target: https://virendermobileapp.web.app" -ForegroundColor Green
+Write-Host "  Target: https://ohcservices.web.app" -ForegroundColor Green
 Write-Host "====================================================" -ForegroundColor Cyan
 Write-Host ""
 
@@ -54,13 +54,13 @@ if ($loginOut -match "No authorized accounts") {
 
 # 4. Deploy PWA (web/ folder) to Firebase Hosting
 Write-Host ""
-Write-Host "Deploying OHC Services PWA to https://virendermobileapp.web.app ..." -ForegroundColor Green
-Run-Firebase @("deploy", "--only", "hosting", "--project", "virendermobileapp")
+Write-Host "Deploying OHC Services PWA to https://ohcservices.web.app ..." -ForegroundColor Green
+Run-Firebase @("deploy", "--only", "hosting:ohcservices", "--project", "virendermobileapp")
 
 if ($LASTEXITCODE -eq 0) {
   Write-Host ""
   Write-Host "SUCCESS! Your OHC Services PWA is LIVE at:" -ForegroundColor Green
-  Write-Host "  https://virendermobileapp.web.app" -ForegroundColor Cyan
+  Write-Host "  https://ohcservices.web.app" -ForegroundColor Cyan
   Write-Host ""
 } else {
   Write-Host ""

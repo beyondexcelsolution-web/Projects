@@ -1185,7 +1185,7 @@ class AttendanceRepository(private val context: Context) {
             appId = DefaultFirebaseConfig.APP_ID,
             autoSync = true,
             lastSyncedAt = 0L,
-            lastSyncSummary = "Connected to ${DefaultFirebaseConfig.PROJECT_ID} • Live Sync Active"
+            lastSyncSummary = "Connected to OHC Services Cloud • Live Sync Active"
         )
     }
 

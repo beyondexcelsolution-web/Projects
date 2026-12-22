@@ -1,12 +1,12 @@
 {
-  "versionCode": 11,
-  "versionName": "2.3.0",
+  "versionCode": 12,
+  "versionName": "2.3.1",
   "releaseDate": "2026-12-22",
   "apkUrl": "https://cdn.jsdelivr.net/gh/beyondexcelsolution-web/Projects@main/ohcservice/releases/OHC-Services-latest.apk",
   "changes": [
-    "WhatsApp Share now sends the Employee PWA Link (https://virendermobileapp.web.app) directly",
-    "Employees on both iPhone (Safari) and Android (Chrome) can login & install without APK",
-    "Zero APK install errors for staff — real-time sync with Admin Android App",
-    "Updated staff creation popup for 1-tap WhatsApp sharing"
+    "Branded Employee App URL updated to https://ohcservices.web.app",
+    "WhatsApp Share sends https://ohcservices.web.app directly for iPhone & Android staff",
+    "Clean OHC Services Cloud branding across Sync & Settings",
+    "Zero APK install errors for employees — instant real-time sync with Admin App"
   ]
 }
