@@ -34,14 +34,20 @@ enableIndexedDbPersistence(db).catch(() => {
   // Multi-tab or private browsing fallback — Firestore still works online seamlessly
 });
 
+export const IS_TEST_MODE =
+  typeof window !== "undefined" &&
+  (window.__OHC_TEST_MODE__ === true || window.location.pathname.startsWith("/test"));
+
+const COL_PREFIX = IS_TEST_MODE ? "test_" : "";
+
 export const COLS = {
-  OFFICE: "office_config",
-  USERS: "users",
-  ATTENDANCE: "attendance_records",
-  HOLIDAYS: "holidays",
-  LEAVES: "leave_requests",
-  ADVANCES: "salary_advances",
-  MISSED: "missed_punch_requests"
+  OFFICE: `${COL_PREFIX}office_config`,
+  USERS: `${COL_PREFIX}users`,
+  ATTENDANCE: `${COL_PREFIX}attendance_records`,
+  HOLIDAYS: `${COL_PREFIX}holidays`,
+  LEAVES: `${COL_PREFIX}leave_requests`,
+  ADVANCES: `${COL_PREFIX}salary_advances`,
+  MISSED: `${COL_PREFIX}missed_punch_requests`
 };
 
 export const DEFAULT_OFFICE = {
@@ -66,8 +72,43 @@ export async function fetchUsersAndOfficeFresh() {
     getDoc(doc(db, COLS.OFFICE, "main")),
     getDocs(collection(db, COLS.USERS))
   ]);
-  const office = officeSnap.exists() ? { ...DEFAULT_OFFICE, ...officeSnap.data() } : { ...DEFAULT_OFFICE };
-  const users = usersSnap.docs.map((d) => ({ id: d.id, ...d.data() }));
+  let office = officeSnap.exists() ? { ...DEFAULT_OFFICE, ...officeSnap.data() } : { ...DEFAULT_OFFICE };
+  let users = usersSnap.docs.map((d) => ({ id: d.id, ...d.data() }));
+
+  // In TEST SANDBOX ONLY: if isolated test_users is empty, seed a clean Test Admin so developer can log in immediately
+  if (IS_TEST_MODE && users.length === 0) {
+    const testOffice = {
+      ...DEFAULT_OFFICE,
+      companyName: "OHC SERVICES (TEST)",
+      officeName: "Test Office - Sandbox",
+      officeAddress: "Developer Test Location",
+      updatedAt: Date.now()
+    };
+    const testAdmin = {
+      id: "test_admin_001",
+      employeeCode: "TEST-001",
+      fullName: "Test Admin",
+      email: "admin@test.com",
+      password: "admin123",
+      role: "ADMIN",
+      department: "Management",
+      designation: "System Admin",
+      phone: "",
+      shiftStart: "09:30",
+      shiftEnd: "18:30",
+      isActive: true,
+      joinedDate: new Date().toISOString().slice(0, 10),
+      registeredDeviceId: null,
+      updatedAt: Date.now()
+    };
+    await Promise.all([
+      setDoc(doc(db, COLS.OFFICE, "main"), testOffice, { merge: true }),
+      setDoc(doc(db, COLS.USERS, testAdmin.id), testAdmin, { merge: true })
+    ]);
+    office = testOffice;
+    users = [testAdmin];
+  }
+
   return { office, users };
 }
 

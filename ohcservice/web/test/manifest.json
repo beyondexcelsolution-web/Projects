@@ -1,0 +1,25 @@
+{
+  "name": "OHC Services - TEST Sandbox",
+  "short_name": "OHC Test",
+  "description": "Isolated Developer Test Environment for OHC Services (Separate from Client Live Data)",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#F1F6FA",
+  "theme_color": "#D97706",
+  "icons": [
+    {
+      "src": "../icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "../icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}

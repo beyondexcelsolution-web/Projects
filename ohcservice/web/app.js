@@ -1,4 +1,5 @@
 import {
+  IS_TEST_MODE,
   DEFAULT_OFFICE,
   fetchUsersAndOfficeFresh,
   subscribeAllCollections,
@@ -25,9 +26,11 @@ import {
 } from "./exporters.js";
 
 // ─── Constants & State ──────────────────────────────────────────────────────
-const APP_VERSION = "2.3.0-PWA";
+const APP_VERSION = "2.3.1-PWA";
 const TRIAL_DAYS = 30;
 const VALID_KEYS = new Set(["ATTENDPRO-FULL-2026", "ATTENDPRO-PRO-UNLIMITED", "AP-2026-LICENSE-MASTER"]);
+const LS_PREFIX = IS_TEST_MODE ? "ohc_test_" : "ohc_";
+const ASSET_BASE = IS_TEST_MODE ? "../" : "./";
 
 const state = {
   office: { ...DEFAULT_OFFICE },
@@ -38,7 +41,7 @@ const state = {
   advances: [],
   missed: [],
 
-  currentUserId: localStorage.getItem("ohc_logged_user_id") || null,
+  currentUserId: localStorage.getItem(`${LS_PREFIX}logged_user_id`) || null,
   activeScreen: "dashboard",
   inspectUserId: null,
   drawerOpen: false,
@@ -126,26 +129,26 @@ function haversineMeters(lat1, lon1, lat2, lon2) {
   return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
 }
 function getDeviceId() {
-  let id = localStorage.getItem("ohc_pwa_device_id");
+  let id = localStorage.getItem(`${LS_PREFIX}pwa_device_id`);
   if (!id) {
-    id = "PWA-" + (crypto.randomUUID ? crypto.randomUUID().slice(0, 10) : Math.random().toString(36).slice(2, 12)).toUpperCase();
-    localStorage.setItem("ohc_pwa_device_id", id);
+    id = (IS_TEST_MODE ? "TEST-" : "PWA-") + (crypto.randomUUID ? crypto.randomUUID().slice(0, 10) : Math.random().toString(36).slice(2, 12)).toUpperCase();
+    localStorage.setItem(`${LS_PREFIX}pwa_device_id`, id);
   }
   return id;
 }
 
 // ─── 30-Day Demo Trial License Engine ───────────────────────────────────────
 function getTrialStatus() {
-  const isLicensed = localStorage.getItem("ohc_full_licensed") === "1" || state.office.isFullLicensed === true;
+  const isLicensed = IS_TEST_MODE || localStorage.getItem(`${LS_PREFIX}full_licensed`) === "1" || state.office.isFullLicensed === true;
   const now = Date.now();
-  let startMs = Number(localStorage.getItem("ohc_trial_start_ms") || state.office.trialStartMs || 0);
+  let startMs = Number(localStorage.getItem(`${LS_PREFIX}trial_start_ms`) || state.office.trialStartMs || 0);
   if (!startMs) {
     startMs = now;
-    localStorage.setItem("ohc_trial_start_ms", String(startMs));
+    localStorage.setItem(`${LS_PREFIX}trial_start_ms`, String(startMs));
   }
-  const prevMax = Number(localStorage.getItem("ohc_trial_max_ms") || 0);
+  const prevMax = Number(localStorage.getItem(`${LS_PREFIX}trial_max_ms`) || 0);
   const effectiveNow = Math.max(now, prevMax, startMs);
-  localStorage.setItem("ohc_trial_max_ms", String(effectiveNow));
+  localStorage.setItem(`${LS_PREFIX}trial_max_ms`, String(effectiveNow));
 
   const expiryMs = startMs + TRIAL_DAYS * 86400000;
   const remainingMs = Math.max(0, expiryMs - effectiveNow);
@@ -165,7 +168,7 @@ function getTrialStatus() {
 function activateLicenseKey(rawKey) {
   const k = String(rawKey || "").trim().toUpperCase();
   if (VALID_KEYS.has(k)) {
-    localStorage.setItem("ohc_full_licensed", "1");
+    localStorage.setItem(`${LS_PREFIX}full_licensed`, "1");
     saveOfficeConfig({ ...state.office, isFullLicensed: true }).catch(() => {});
     showToast("Full Licensed Version activated permanently!");
     render();
@@ -204,7 +207,7 @@ async function verifyDeviceBiometric(user) {
     throw new Error("No Fingerprint / Face ID set up on this device. Enable Phone Lock / Face ID in Settings, or ask Admin to disable Fingerprint requirement.");
   }
 
-  const credKey = `ohc_webauthn_cred_${user.id}`;
+  const credKey = `${LS_PREFIX}webauthn_cred_${user.id}`;
   const storedCredB64 = localStorage.getItem(credKey);
   const challenge = crypto.getRandomValues(new Uint8Array(32));
 
@@ -552,7 +555,7 @@ async function handleLogin(identifier, password) {
     }
 
     state.currentUserId = matched.id;
-    localStorage.setItem("ohc_logged_user_id", matched.id);
+    localStorage.setItem(`${LS_PREFIX}logged_user_id`, matched.id);
     state.activeScreen = matched.role === "ADMIN" ? "dashboard" : "checkin";
     state.inspectUserId = null;
     state.loginLoading = false;
@@ -568,7 +571,7 @@ async function handleLogin(identifier, password) {
 }
 
 function handleLogout() {
-  localStorage.removeItem("ohc_logged_user_id");
+  localStorage.removeItem(`${LS_PREFIX}logged_user_id`);
   state.currentUserId = null;
   state.inspectUserId = null;
   state.drawerOpen = false;
@@ -633,13 +636,13 @@ function renderLogin(trial) {
     <div class="app-shell" style="padding-bottom:24px">
       <div class="login-hero">
         <div class="row" style="gap:12px">
-          <img src="./icon-192.png" alt="OHC" style="width:48px;height:48px;border-radius:12px;border:2px solid rgba(255,255,255,0.35)" />
+          <img src="${ASSET_BASE}icon-192.png" alt="OHC" style="width:48px;height:48px;border-radius:12px;border:2px solid rgba(255,255,255,0.35)" />
           <div>
             <div style="font-size:22px;font-weight:800">${esc((state.office.companyName || "OHC SERVICES").toUpperCase())}</div>
-            <div style="font-size:12px;opacity:0.92">Smart Attendance Portal (iPhone & Android)</div>
+            <div style="font-size:12px;opacity:0.92">${IS_TEST_MODE ? "🧪 ISOLATED TEST SANDBOX (Client Data Separate)" : "Smart Attendance Portal (iPhone & Android)"}</div>
           </div>
         </div>
-        <div style="margin-top:12px;font-size:12px;opacity:0.92">GPS Office Attendance, Face ID / Fingerprint Check-In & WFH Portal</div>
+        <div style="margin-top:12px;font-size:12px;opacity:0.92">${IS_TEST_MODE ? "Test Login: admin@test.com / admin123 • Safe to test anything!" : "GPS Office Attendance, Face ID / Fingerprint Check-In & WFH Portal"}</div>
         <div style="margin-top:10px">
           <span class="pill" style="background:rgba(255,255,255,0.2);color:#FFF;border:1px solid rgba(255,255,255,0.35)">
             ${trial.isLicensed ? "Full Licensed Edition • Active" : `30-Day Demo Edition • ${trial.daysRemaining} days left`}
@@ -1781,6 +1784,7 @@ function render() {
         <div class="menu-strip">
           <button id="btn-open-drawer" class="btn-menu">☰ MENU</button>
           <div class="top-user-chip">
+            ${IS_TEST_MODE ? `<span class="pill pill-amber">🧪 TEST</span>` : ""}
             <span>${esc(user.fullName)}</span>
           </div>
         </div>
