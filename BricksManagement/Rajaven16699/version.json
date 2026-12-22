@@ -1,34 +1,34 @@
 {
-  "version": "1.0.1",
-  "version_code": 101,
+  "version": "1.0.2",
+  "version_code": 102,
   "release_date": "22-Dec-2026",
-  "title": "v1.0.1 — RS Construction + Mobile/Laptop Employee PWA (Firebase)",
-  "summary": "Includes RS Construction & VR Construction (Plant) branding, exact unrounded amounts, Edit/Select All/Bulk Delete on every table, JCB in Daily Expense & Transport, User Access permissions, and Mobile/Laptop Employee PWA powered by Firebase RTDB Relay.",
+  "title": "v1.0.2 — RS Construction (Staff Access + 1-Click WhatsApp Share + Clean PWA Link)",
+  "summary": "Admin can create Staff IDs & Passwords, set allowed pages, and share the clean https://rsconstruction.web.app link + login credentials directly to Staff on WhatsApp.",
   "highlights": [
     {
       "category": "feature",
       "badge": "New",
-      "title": "Mobile & Laptop Employee PWA (Firebase Cloud Relay)",
-      "detail": "Share https://rsconstruction.web.app with employees so they can log in from Mobile or Laptop and access ONLY the pages Admin allowed, while all data stays in your PC SQLite."
-    },
-    {
-      "category": "feature",
-      "badge": "New",
-      "title": "User ID, Password & Page-Level Access Control",
-      "detail": "Admin can create custom User IDs and Passwords and assign exact permissions per page (Plant, Labour, Daily Expense, Transport, Reports, etc.)."
+      "title": "Staff Access & 1-Click WhatsApp Share",
+      "detail": "Create Staff ID, Password, WhatsApp number & page permissions, then share App Link + Staff ID + Password directly on WhatsApp in 1 click."
     },
     {
       "category": "improvement",
       "badge": "Improved",
-      "title": "RS Construction / VR Construction Branding, JCB Expense & Unrounded Amounts",
-      "detail": "Exact decimal amounts allowed everywhere, JCB (जेसीबी) added across Daily Expense and Vehicle Transport, plus Select All, Edit & Bulk Delete across all tables."
+      "title": "Clean Staff PWA Link (https://rsconstruction.web.app)",
+      "detail": "Mobile & Laptop Staff Portal hosted live on clean rsconstruction.web.app URL connected directly to your PC SQLite database."
     }
   ],
-  "download_url": "https://raw.githubusercontent.com/beyondexcelsolution-web/Projects/main/BricksManagement/Rajaven16699/installer_output/BricksPlantManager_Setup_v1.0.1.exe",
-  "filesize_bytes": 14432697,
+  "download_url": "https://raw.githubusercontent.com/beyondexcelsolution-web/Projects/main/BricksManagement/Rajaven16699/installer_output/BricksPlantManager_Setup_v1.0.2.exe",
+  "filesize_bytes": 14433475,
   "filesize_mb": "13.8 MB",
   "mandatory": false,
   "history": [
+    {
+      "version": "1.0.1",
+      "release_date": "22-Dec-2026",
+      "title": "v1.0.1 — RS Construction + Mobile/Laptop PWA + JCB + Access Control",
+      "summary": "Added RS Construction & VR Construction branding, unrounded amounts, Edit/Select All/Bulk Delete, JCB entries, and Firebase Relay."
+    },
     {
       "version": "1.0.0",
       "release_date": "15-Dec-2026",

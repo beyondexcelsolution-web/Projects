@@ -17,7 +17,7 @@
     <div>
       <div style="font-size:28px; line-height:1;">🧱</div>
       <h2 style="margin:6px 0 2px; font-size:18px; color:var(--brand); font-weight:800;">{{ biz.business_name }}</h2>
-      <div class="text-muted" style="font-size:12px;">Login with your User ID &amp; Password</div>
+      <div class="text-muted" style="font-size:12px;">Login with your Admin / Staff ID &amp; Password</div>
     </div>
   </div>
 
@@ -38,15 +38,15 @@
     {% if show_default_hint %}
       <div style="background:var(--blue-tint); border:1px solid var(--blue-border); border-radius:8px; padding:9px 12px; font-size:12px; margin-bottom:13px; color:var(--blue);">
         <strong>First Time Admin Login:</strong><br>
-        User ID: <code>admin</code> &nbsp;|&nbsp; Password: <code>admin123</code><br>
-        <small>Login ke baad <strong>User Access</strong> page me apna khud ka ID aur Password bana sakte hain.</small>
+        Admin ID: <code>admin</code> &nbsp;|&nbsp; Password: <code>admin123</code><br>
+        <small>Login ke baad <strong>Staff Access</strong> page me apna Admin password badlein aur Staff ka ID/Password banayein.</small>
       </div>
     {% endif %}
 
     <form method="POST" action="{{ url_for('login_page', next=request.args.get('next', '')) }}">
       <div class="form-group">
-        <label>User ID (Username) *</label>
-        <input type="text" name="username" required autofocus class="form-control" placeholder="Enter your User ID">
+        <label>Staff / Admin ID (Username) *</label>
+        <input type="text" name="username" required autofocus class="form-control" placeholder="Enter your Staff / Admin ID">
       </div>
       <div class="form-group mt-12">
         <label>Password *</label>

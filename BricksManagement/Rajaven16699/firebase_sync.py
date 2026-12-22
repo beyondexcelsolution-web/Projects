@@ -24,6 +24,7 @@ from version import APP_VERSION
 
 VALID_MODULES = ("dashboard", "plant", "labour", "daily_expense", "transport")
 DEFAULT_RELAY_PREFIX = "rs_relay"
+DEFAULT_RTDB_URL = "https://rsconstruction-416b7-default-rtdb.asia-southeast1.firebasedatabase.app"
 
 
 def _rtdb_request(base_url: str, path: str, method: str = "GET", payload: Any = None, timeout: int = 8) -> Any:
@@ -147,7 +148,7 @@ class FirebaseRelayManager:
             last_ts = self._last_sync_ts
             total = self._processed_total
         share_link = cfg["firebase_pwa_url"]
-        if share_link and rtdb:
+        if share_link and rtdb and rtdb != DEFAULT_RTDB_URL:
             share_link = f"{share_link}/#rtdb={rtdb}"
         return {
             **cfg,
@@ -300,12 +301,12 @@ class FirebaseRelayManager:
                 username = str(data.get("username") or "").strip()
                 password = str(data.get("password") or "")
                 if not username or not password:
-                    return {"ok": False, "error": "User ID aur Password dono zaroori hain."}
+                    return {"ok": False, "error": "Staff ID aur Password dono zaroori hain."}
                 row = conn.execute("SELECT * FROM users WHERE username = ?", (username,)).fetchone()
                 if not row or not check_password_hash(row["password_hash"], password):
-                    return {"ok": False, "error": "Galat User ID ya Password."}
+                    return {"ok": False, "error": "Galat Staff ID ya Password."}
                 if row["is_active"] != 1:
-                    return {"ok": False, "error": "Aapka User ID Admin ne disable kiya hai."}
+                    return {"ok": False, "error": "Aapka Staff ID Admin ne disable kiya hai."}
                 target_date = str(data.get("date") or date.today().isoformat())
                 return self._build_bundle(conn, row, target_date=target_date, include_token=True)
 

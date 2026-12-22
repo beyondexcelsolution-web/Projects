@@ -1,25 +1,59 @@
 {% extends "base.html" %}
-{% block title %}User Access Management{% endblock %}
-{% block page_title %}🔐 User Access &amp; Permissions (यूजर आईडी, पासवर्ड व एक्सेस कंट्रोल){% endblock %}
-{% block page_subtitle %}Create custom User IDs &amp; Passwords and choose exact pages each user is allowed to access{% endblock %}
+{% block title %}Staff Access &amp; Permissions{% endblock %}
+{% block page_title %}🔐 Staff Access &amp; WhatsApp Share (स्टाफ आईडी, पासवर्ड व एक्सेस कंट्रोल){% endblock %}
+{% block page_subtitle %}Admin creates Staff ID &amp; Password, chooses allowed pages, and shares App Link + credentials directly on WhatsApp{% endblock %}
 
 {% block content %}
 
+{% if last_staff %}
+<!-- Instant WhatsApp Share Card right after creating/updating a Staff member -->
+<div class="card" style="border:2px solid #16A34A; background:linear-gradient(135deg, #F0FDF4 0%, #FFFFFF 100%);">
+  <div class="card-header" style="background:#DCFCE7;">
+    <h3 class="card-title" style="color:#15803D;">✅ Staff Ready to Share: {{ last_staff.full_name or last_staff.username }} (@{{ last_staff.username }})</h3>
+    <span class="badge badge-green">1-Click WhatsApp Share</span>
+  </div>
+  <div class="card-body">
+    <div style="display:flex; flex-wrap:wrap; gap:12px; align-items:center; justify-content:space-between;">
+      <div style="font-size:13px; line-height:1.6;">
+        <strong>App Link:</strong> <code>{{ fb_status.share_link or share_status.lan_employee_url }}</code><br>
+        <strong>Staff ID:</strong> <code>{{ last_staff.username }}</code> &nbsp;|&nbsp;
+        <strong>Password:</strong> <code>{{ last_staff.plain_pass or 'Set Password' }}</code>
+        {% if last_staff.phone %} &nbsp;|&nbsp; <strong>WhatsApp:</strong> <code>{{ last_staff.phone }}</code>{% endif %}
+      </div>
+      <div class="flex-gap">
+        <button type="button" class="btn btn-success"
+          onclick="shareStaffWhatsApp('{{ last_staff.username | e }}', '{{ last_staff.full_name | e }}', '{{ last_staff.phone | e }}', '{{ last_staff.plain_pass | e }}', '{{ last_staff.allowed_pages | e }}')">
+          💬 Share Link &amp; ID on WhatsApp
+        </button>
+        <button type="button" class="btn btn-outline"
+          onclick="copyStaffMessage('{{ last_staff.username | e }}', '{{ last_staff.full_name | e }}', '{{ last_staff.plain_pass | e }}', '{{ last_staff.allowed_pages | e }}')">
+          📋 Copy Message
+        </button>
+      </div>
+    </div>
+  </div>
+</div>
+{% endif %}
+
 <div class="grid-2">
-  <!-- Create New User + Page Access Permissions -->
+  <!-- Create New Staff + Page Access Permissions -->
   <div class="card">
     <div class="card-header">
-      <h3 class="card-title">+ नया यूजर बनाएं (Create User ID &amp; Access)</h3>
+      <h3 class="card-title">+ नया स्टाफ बनाएं (Create Staff ID &amp; Access)</h3>
     </div>
     <form method="POST" action="{{ url_for('users_add') }}" class="card-body">
       <div class="form-grid">
         <div class="form-group">
-          <label>User ID (Login Username) *</label>
+          <label>Staff ID (Login Username) *</label>
           <input type="text" name="username" required class="form-control" placeholder="e.g. manager1 or pankaj">
         </div>
         <div class="form-group">
-          <label>Full Name</label>
+          <label>Staff Full Name</label>
           <input type="text" name="full_name" class="form-control" placeholder="e.g. Pankaj Sharma">
+        </div>
+        <div class="form-group">
+          <label>Staff WhatsApp No. (Optional)</label>
+          <input type="text" name="phone" class="form-control" placeholder="e.g. 9876543210">
         </div>
         <div class="form-group">
           <label>Password *</label>
@@ -28,15 +62,15 @@
         <div class="form-group">
           <label>Account Type (Role)</label>
           <select name="role" id="newUserRole" class="form-control" onchange="toggleNewPerms()">
-            <option value="user">Restricted User (Selected Pages Only)</option>
-            <option value="admin">Admin (Full Access + Manage Users)</option>
+            <option value="user">Staff Member (Selected Pages Only)</option>
+            <option value="admin">Admin (Full Access + Manage Staff)</option>
           </select>
         </div>
       </div>
 
       <div id="newUserPermsBox" style="margin-top:12px; background:var(--bg-header); border:1px solid var(--border); border-radius:8px; padding:10px 12px;">
         <div class="flex-between" style="margin-bottom:8px;">
-          <strong style="font-size:12.5px;">Select Allowed Pages (कौन-कौन से पेज चला सकता है):</strong>
+          <strong style="font-size:12.5px;">Select Allowed Pages (स्टाफ कौन-कौन से पेज चला सकता है):</strong>
           <label style="font-size:12px; font-weight:700; cursor:pointer;">
             <input type="checkbox" onclick="document.querySelectorAll('.new-perm-cb').forEach(c=>c.checked=this.checked)"> Select All Pages
           </label>
@@ -52,8 +86,8 @@
       </div>
 
       <div class="flex-between mt-12">
-        <span class="text-muted" style="font-size:12px;">User sirf unhi pages ko khol payega jo tick kiye hain.</span>
-        <button type="submit" class="btn btn-primary">+ Create User</button>
+        <span class="text-muted" style="font-size:12px;">Staff sirf unhi pages ko khol payega jo tick kiye hain.</span>
+        <button type="submit" class="btn btn-primary">+ Create Staff &amp; Share</button>
       </div>
     </form>
   </div>
@@ -61,7 +95,7 @@
   <!-- Change My Own Admin ID / Password -->
   <div class="card">
     <div class="card-header">
-      <h3 class="card-title">🔑 Change My Login ID &amp; Password ({{ current_user.username }})</h3>
+      <h3 class="card-title">🔑 Change Admin Login ID &amp; Password ({{ current_user.username }})</h3>
     </div>
     <form method="POST" action="{{ url_for('change_my_password') }}" class="card-body">
       <div class="form-group">
@@ -70,7 +104,7 @@
       </div>
       <div class="form-grid mt-12">
         <div class="form-group">
-          <label>New User ID (Optional)</label>
+          <label>New Admin ID (Optional)</label>
           <input type="text" name="new_username" value="{{ current_user.username }}" class="form-control" placeholder="Keep or change ID">
         </div>
         <div class="form-group">
@@ -80,19 +114,19 @@
       </div>
       <div class="flex-between mt-18">
         <span class="text-muted" style="font-size:12px;">Recommended: change default <code>admin / admin123</code> once.</span>
-        <button type="submit" class="btn btn-success">✓ Update My ID / Password</button>
+        <button type="submit" class="btn btn-success">✓ Update Admin ID / Password</button>
       </div>
     </form>
   </div>
 </div>
 
-<!-- Mobile & Laptop Employee PWA Link (Firebase Cloud Relay & Same-WiFi) -->
+<!-- Mobile & Laptop Staff PWA Link (Firebase Cloud Relay & Same-WiFi) -->
 <div class="card">
   <div class="card-header">
-    <h3 class="card-title">📱 Employee Mobile &amp; Laptop PWA Link (Firebase Cloud Relay — Zero Server Cost)</h3>
+    <h3 class="card-title">📱 Staff Mobile &amp; Laptop App Link (Firebase Cloud Relay — Zero Server Cost)</h3>
     <div>
       {% if fb_status.configured %}
-        <span class="badge b-green badge-green">✓ Firebase Relay Configured</span>
+        <span class="badge badge-green">✓ Live Cloud Relay Ready</span>
       {% else %}
         <span class="badge badge-amber">Firebase Not Set Yet</span>
       {% endif %}
@@ -100,40 +134,19 @@
   </div>
   <div class="card-body">
     <p style="margin-top:0; font-size:12.5px; color:var(--text-muted);">
-      Employee ko koi <code>.exe</code> nahi bhejna padega. Wo Mobile ya Laptop browser me PWA link kholkar apni <strong>User ID / Password</strong> se login karega aur <strong>sirf wahi pages dekh payega jo aapne upar tick kiye hain</strong>. Saara data aapke PC ke SQLite me hi save rahega.
+      Staff ko koi <code>.exe</code> nahi bhejna padega. Wo Mobile ya Laptop browser me App link kholkar apni <strong>Staff ID / Password</strong> se login karega aur <strong>sirf wahi pages dekh payega jo aapne upar tick kiye hain</strong>. Saara data aapke PC ke SQLite me hi save rahega.
     </p>
 
-    <form method="POST" action="{{ url_for('users_firebase_save') }}" class="form-grid" style="margin-bottom:12px;">
-      <div class="form-group">
-        <label>Firebase Project ID</label>
-        <input type="text" name="firebase_project_id" value="{{ fb_status.firebase_project_id }}" class="form-control" placeholder="e.g. rs-construction-app">
-      </div>
-      <div class="form-group">
-        <label>Firebase RTDB URL *</label>
-        <input type="url" name="firebase_rtdb_url" id="fbRtdbInput" value="{{ fb_status.firebase_rtdb_url }}" class="form-control" placeholder="https://your-project-default-rtdb.asia-southeast1.firebasedatabase.app">
-      </div>
-      <div class="form-group">
-        <label>Employee PWA Link (Firebase Hosting URL)</label>
-        <input type="url" name="firebase_pwa_url" value="{{ fb_status.firebase_pwa_url }}" class="form-control" placeholder="https://your-project.web.app">
-      </div>
-      <div class="form-group" style="justify-content:flex-end; display:flex; flex-direction:row; gap:6px; align-items:flex-end;">
-        <button type="submit" class="btn btn-primary">✓ Save Firebase</button>
-        <button type="button" class="btn btn-outline" onclick="testFirebaseConn()">Test RTDB</button>
-      </div>
-    </form>
-
-    <div id="fbTestMsg" style="font-size:12px; margin-bottom:10px; display:none;"></div>
-
-    <div class="grid-2" style="gap:10px;">
+    <div class="grid-2" style="gap:10px; margin-bottom:12px;">
       <div style="background:var(--bg-header); border:1px solid var(--border); border-radius:8px; padding:10px 12px;">
-        <div style="font-size:12px; font-weight:700; margin-bottom:4px;">🌐 Anywhere Internet Link (Firebase PWA):</div>
+        <div style="font-size:12px; font-weight:700; margin-bottom:4px;">🌐 Anywhere Internet Link (Staff Mobile / Laptop App):</div>
         {% if fb_status.share_link %}
           <div class="flex-gap" style="align-items:center;">
-            <input type="text" readonly value="{{ fb_status.share_link }}" id="fbShareUrl" class="form-control form-control-sm" style="flex:1;">
+            <input type="text" readonly value="{{ fb_status.share_link }}" id="fbShareUrl" class="form-control form-control-sm" style="flex:1; font-weight:700;">
             <button type="button" class="btn btn-soft btn-sm" onclick="copyText('fbShareUrl')">📋 Copy Link</button>
           </div>
         {% else %}
-          <div class="text-muted" style="font-size:12px;">Save Firebase Project ID / RTDB URL above to generate Employee share link.</div>
+          <div class="text-muted" style="font-size:12px;">Save Firebase settings below to generate Staff share link.</div>
         {% endif %}
       </div>
 
@@ -145,16 +158,39 @@
         </div>
       </div>
     </div>
+
+    <details>
+      <summary style="cursor:pointer; font-size:12px; font-weight:700; color:var(--text-muted);">⚙ Firebase Settings (Pre-Configured — Change Only If Needed)</summary>
+      <form method="POST" action="{{ url_for('users_firebase_save') }}" class="form-grid" style="margin-top:10px;">
+        <div class="form-group">
+          <label>Firebase Project ID</label>
+          <input type="text" name="firebase_project_id" value="{{ fb_status.firebase_project_id }}" class="form-control">
+        </div>
+        <div class="form-group">
+          <label>Firebase RTDB URL *</label>
+          <input type="url" name="firebase_rtdb_url" id="fbRtdbInput" value="{{ fb_status.firebase_rtdb_url }}" class="form-control">
+        </div>
+        <div class="form-group">
+          <label>Staff App Link (Hosting URL)</label>
+          <input type="url" name="firebase_pwa_url" value="{{ fb_status.firebase_pwa_url }}" class="form-control">
+        </div>
+        <div class="form-group" style="justify-content:flex-end; display:flex; flex-direction:row; gap:6px; align-items:flex-end;">
+          <button type="submit" class="btn btn-primary btn-sm">✓ Save Firebase</button>
+          <button type="button" class="btn btn-outline btn-sm" onclick="testFirebaseConn()">Test RTDB</button>
+        </div>
+      </form>
+      <div id="fbTestMsg" style="font-size:12px; margin-top:8px; display:none;"></div>
+    </details>
   </div>
 </div>
 
-<!-- Existing Users Table with Select All, Edit & Bulk Delete -->
+<!-- Existing Staff Table with WhatsApp Share, Select All, Edit & Bulk Delete -->
 <div class="card">
   <div class="card-header">
-    <h3 class="card-title">👥 All Users &amp; Assigned Access ({{ users | length }})</h3>
+    <h3 class="card-title">👷 All Staff &amp; Assigned Access ({{ users | length }})</h3>
     <div class="flex-gap">
-      <input type="text" class="form-control form-control-sm" style="width:180px;" placeholder="🔍 Search user..." data-search-table="usersTable">
-      <button type="button" id="usrBulkDelBtn" class="btn btn-danger-outline btn-sm" disabled data-confirm="Delete selected users?">🗑 Delete Selected<span class="bulk-count"></span></button>
+      <input type="text" class="form-control form-control-sm" style="width:180px;" placeholder="🔍 Search staff..." data-search-table="usersTable">
+      <button type="button" id="usrBulkDelBtn" class="btn btn-danger-outline btn-sm" disabled data-confirm="Delete selected staff accounts?">🗑 Delete Selected<span class="bulk-count"></span></button>
     </div>
   </div>
   <div class="table-wrap">
@@ -162,12 +198,13 @@
       <thead>
         <tr>
           <th style="width:34px; text-align:center;"><input type="checkbox" data-select-all title="Select All"></th>
-          <th>User ID</th>
-          <th>Full Name</th>
+          <th>Staff ID</th>
+          <th>Staff Name</th>
+          <th>WhatsApp No.</th>
           <th>Role</th>
           <th>Allowed Pages (Access)</th>
           <th>Status</th>
-          <th>Actions</th>
+          <th>Share &amp; Actions</th>
         </tr>
       </thead>
       <tbody>
@@ -178,18 +215,19 @@
                 <input type="checkbox" class="row-select-cb" value="{{ u.id }}">
               {% endif %}
             </td>
-            <td class="fw-bold">{{ u.username }}{% if u.id == current_user.id %} <span class="badge badge-blue">You</span>{% endif %}</td>
+            <td class="fw-bold">{{ u.username }}{% if u.id == current_user.id %} <span class="badge badge-blue">Admin (You)</span>{% endif %}</td>
             <td>{{ u.full_name or '-' }}</td>
+            <td>{{ u.phone or '-' }}</td>
             <td>
               {% if u.role == 'admin' %}
                 <span class="badge badge-amber">Admin (Full)</span>
               {% else %}
-                <span class="badge badge-gray">User</span>
+                <span class="badge badge-gray">Staff</span>
               {% endif %}
             </td>
             <td>
               {% if u.role == 'admin' %}
-                <span class="badge badge-green">All Pages + User Management</span>
+                <span class="badge badge-green">All Pages + Manage Staff</span>
               {% else %}
                 <div class="flex-gap" style="gap:4px;">
                   {% for p in (u.allowed_pages or '').split(',') if p.strip() %}
@@ -207,10 +245,22 @@
             </td>
             <td>
               <div class="flex-gap" style="flex-wrap:nowrap;">
+                <button type="button" class="btn btn-success btn-sm"
+                  onclick="shareStaffWhatsApp('{{ u.username | e }}', '{{ u.full_name | e }}', '{{ u.phone | e }}', '{{ u.plain_pass | e }}', '{{ u.allowed_pages | e }}')"
+                  title="Send App Link, Staff ID & Password on WhatsApp">
+                  💬 WhatsApp
+                </button>
+                <button type="button" class="btn btn-soft btn-sm"
+                  onclick="copyStaffMessage('{{ u.username | e }}', '{{ u.full_name | e }}', '{{ u.plain_pass | e }}', '{{ u.allowed_pages | e }}')"
+                  title="Copy Login Message">
+                  📋
+                </button>
                 <button type="button" class="btn btn-outline btn-sm"
-                  onclick="openEditUser({{ u.id }}, '{{ u.username | e }}', '{{ u.full_name | e }}', '{{ u.role }}', '{{ u.allowed_pages | e }}', {{ u.is_active }})">✏ Edit / Access</button>
+                  onclick="openEditUser({{ u.id }}, '{{ u.username | e }}', '{{ u.full_name | e }}', '{{ u.phone | e }}', '{{ u.role }}', '{{ u.allowed_pages | e }}', {{ u.is_active }})">
+                  ✏ Edit
+                </button>
                 {% if u.id != current_user.id %}
-                  <form method="POST" action="{{ url_for('users_delete', user_id=u.id) }}" onsubmit="return confirm('Delete user {{ u.username | e }}?');">
+                  <form method="POST" action="{{ url_for('users_delete', user_id=u.id) }}" onsubmit="return confirm('Delete staff {{ u.username | e }}?');">
                     <button type="submit" class="btn btn-danger-outline btn-sm">✕</button>
                   </form>
                 {% endif %}
@@ -223,22 +273,23 @@
   </div>
 </div>
 
-<!-- Edit User Modal -->
+<!-- Edit Staff Modal -->
 <div class="modal-backdrop" id="editUserModal">
   <div class="modal-box">
     <div class="modal-header">
-      <h3>✏ Edit User Credentials &amp; Page Access</h3>
+      <h3>✏ Edit Staff Credentials &amp; Page Access</h3>
       <button type="button" class="modal-close" data-close-modal>×</button>
     </div>
     <form method="POST" id="euForm" class="modal-body">
       <div class="form-grid">
-        <div class="form-group"><label>User ID *</label><input type="text" name="username" id="euUsername" required class="form-control"></div>
-        <div class="form-group"><label>Full Name</label><input type="text" name="full_name" id="euFull" class="form-control"></div>
+        <div class="form-group"><label>Staff ID *</label><input type="text" name="username" id="euUsername" required class="form-control"></div>
+        <div class="form-group"><label>Staff Full Name</label><input type="text" name="full_name" id="euFull" class="form-control"></div>
+        <div class="form-group"><label>WhatsApp No.</label><input type="text" name="phone" id="euPhone" class="form-control" placeholder="10-digit mobile"></div>
         <div class="form-group"><label>New Password (Optional)</label><input type="text" name="new_password" id="euPass" class="form-control" placeholder="Leave blank to keep old"></div>
         <div class="form-group">
           <label>Role</label>
           <select name="role" id="euRole" class="form-control" onchange="toggleEditPerms()">
-            <option value="user">Restricted User</option>
+            <option value="user">Staff Member (Selected Pages)</option>
             <option value="admin">Admin</option>
           </select>
         </div>
@@ -279,6 +330,9 @@
 
 {% block scripts %}
 <script>
+const APP_PUBLIC_LINK = {{ (fb_status.share_link or share_status.lan_employee_url) | tojson }};
+const MOD_LABEL_MAP = {{ mod_labels | tojson }};
+
 function toggleNewPerms() {
   const role = document.getElementById("newUserRole").value;
   document.getElementById("newUserPermsBox").style.display = role === "admin" ? "none" : "block";
@@ -287,10 +341,11 @@ function toggleEditPerms() {
   const role = document.getElementById("euRole").value;
   document.getElementById("editPermsBox").style.display = role === "admin" ? "none" : "block";
 }
-function openEditUser(id, username, full, role, allowedStr, active) {
+function openEditUser(id, username, full, phone, role, allowedStr, active) {
   document.getElementById("euForm").action = "/users/" + id + "/edit";
   document.getElementById("euUsername").value = username;
   document.getElementById("euFull").value = full;
+  document.getElementById("euPhone").value = phone || "";
   document.getElementById("euPass").value = "";
   document.getElementById("euRole").value = role;
   document.getElementById("euActive").value = String(active);
@@ -301,6 +356,46 @@ function openEditUser(id, username, full, role, allowedStr, active) {
   toggleEditPerms();
   document.getElementById("editUserModal").classList.add("open");
 }
+
+function buildStaffShareMessage(username, fullName, password, allowedStr) {
+  const appUrl = (document.getElementById("fbShareUrl") && document.getElementById("fbShareUrl").value) || APP_PUBLIC_LINK;
+  const pages = (allowedStr || "").split(",").map(s => s.trim()).filter(Boolean).map(k => MOD_LABEL_MAP[k] || k).join(", ");
+  const pwText = password ? password : "(Please reset password in Edit if needed)";
+  return [
+    "🧱 *RS Construction — Staff App Login*",
+    "",
+    `Namaste ${fullName || username},`,
+    "Aapka Staff App access ready hai:",
+    "",
+    `🔗 *App Link (Mobile / Laptop):*`,
+    appUrl,
+    "",
+    `👤 *Staff ID:* ${username}`,
+    `🔑 *Password:* ${pwText}`,
+    pages ? `📋 *Allowed Pages:* ${pages}` : "",
+    "",
+    "Mobile me link khol kar login karein aur 'Install App' button dabayein."
+  ].filter(line => line !== null && line !== undefined).join("\n");
+}
+
+function shareStaffWhatsApp(username, fullName, phone, password, allowedStr) {
+  const msg = buildStaffShareMessage(username, fullName, password, allowedStr);
+  const digits = (phone || "").replace(/\D/g, "");
+  let target = "";
+  if (digits.length === 10) target = "91" + digits;
+  else if (digits.length > 10) target = digits;
+  const waUrl = target
+    ? `https://wa.me/${target}?text=${encodeURIComponent(msg)}`
+    : `https://wa.me/?text=${encodeURIComponent(msg)}`;
+  window.open(waUrl, "_blank");
+}
+
+function copyStaffMessage(username, fullName, password, allowedStr) {
+  const msg = buildStaffShareMessage(username, fullName, password, allowedStr);
+  navigator.clipboard?.writeText(msg).catch(() => {});
+  alert("WhatsApp Login Message Copied!\n\n" + msg);
+}
+
 function copyText(inputId) {
   const el = document.getElementById(inputId);
   if (!el) return;
@@ -308,6 +403,7 @@ function copyText(inputId) {
   navigator.clipboard?.writeText(el.value).catch(() => {});
   alert("Link copied: " + el.value);
 }
+
 function testFirebaseConn() {
   const msg = document.getElementById("fbTestMsg");
   const rtdb = document.getElementById("fbRtdbInput").value.trim();

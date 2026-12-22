@@ -131,12 +131,14 @@ def init_db():
             created_at TEXT DEFAULT CURRENT_TIMESTAMP
         );
 
-        -- USER ACCESS & PERMISSIONS (Custom User IDs, Passwords & Page Access)
+        -- STAFF ACCESS & PERMISSIONS (Custom Staff IDs, Passwords, Phone & Page Access)
         CREATE TABLE IF NOT EXISTS users (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             username TEXT NOT NULL UNIQUE,
             password_hash TEXT NOT NULL,
             full_name TEXT NOT NULL DEFAULT '',
+            phone TEXT NOT NULL DEFAULT '',
+            plain_pass TEXT NOT NULL DEFAULT '',
             role TEXT NOT NULL DEFAULT 'user',           -- 'admin' or 'user'
             allowed_pages TEXT NOT NULL DEFAULT 'dashboard',
             is_active INTEGER NOT NULL DEFAULT 1,
@@ -144,6 +146,13 @@ def init_db():
         );
         """
     )
+
+    # Safe schema migration for existing DBs
+    existing_user_cols = {r["name"] for r in cur.execute("PRAGMA table_info(users)").fetchall()}
+    if "phone" not in existing_user_cols:
+        cur.execute("ALTER TABLE users ADD COLUMN phone TEXT NOT NULL DEFAULT ''")
+    if "plain_pass" not in existing_user_cols:
+        cur.execute("ALTER TABLE users ADD COLUMN plain_pass TEXT NOT NULL DEFAULT ''")
 
     defaults = {
         "business_name": "RS Construction",

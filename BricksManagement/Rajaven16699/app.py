@@ -1930,11 +1930,11 @@ def login_page():
         conn.close()
 
         if not user or not check_password_hash(user["password_hash"], password):
-            flash("Invalid User ID or Password. Please try again.", "error")
+            flash("Invalid Staff / Admin ID or Password. Please try again.", "error")
             return render_template("login.html", show_default_hint=show_default_hint)
 
         if not user["is_active"]:
-            flash("This user account has been disabled by Admin.", "error")
+            flash("This Staff account has been disabled by Admin.", "error")
             return render_template("login.html", show_default_hint=show_default_hint)
 
         session.clear()
@@ -1982,7 +1982,10 @@ def change_my_password():
         conn.execute("UPDATE users SET username = ? WHERE id = ?", (new_username, uid))
 
     if new_pw:
-        conn.execute("UPDATE users SET password_hash = ? WHERE id = ?", (generate_password_hash(new_pw), uid))
+        conn.execute(
+            "UPDATE users SET password_hash = ?, plain_pass = ? WHERE id = ?",
+            (generate_password_hash(new_pw), new_pw, uid),
+        )
 
     if user["role"] == "admin":
         conn.execute("INSERT OR REPLACE INTO settings (key, value) VALUES ('admin_setup_done', '1')")
@@ -1997,12 +2000,17 @@ def change_my_password():
 def users_page():
     conn = get_db()
     users = conn.execute("SELECT * FROM users ORDER BY role DESC, id ASC").fetchall()
+    last_id = session.pop("last_shared_staff_id", None)
+    last_staff = None
+    if last_id:
+        last_staff = conn.execute("SELECT * FROM users WHERE id = ?", (last_id,)).fetchone()
     conn.close()
     mod_labels = {k: lbl for k, lbl, _ in ALL_PAGE_MODULES}
     return render_template(
         "users.html",
         active_page="users",
         users=users,
+        last_staff=last_staff,
         mod_labels=mod_labels,
         fb_status=relay_manager.get_status(),
         share_status=tunnel_manager.get_status(),
@@ -2014,35 +2022,38 @@ def users_add():
     username = (request.form.get("username") or "").strip()
     password = (request.form.get("password") or "").strip()
     full_name = (request.form.get("full_name") or "").strip()
+    phone = (request.form.get("phone") or "").strip()
     role = request.form.get("role") if request.form.get("role") in ("admin", "user") else "user"
     pages = [p.strip() for p in request.form.getlist("allowed_pages") if p.strip()]
 
     if not username or not password:
-        flash("User ID and Password are required.", "error")
+        flash("Staff ID and Password are required.", "error")
         return redirect(url_for("users_page"))
 
     if role == "admin":
         allowed_str = ",".join([m[0] for m in ALL_PAGE_MODULES] + ["users"])
     else:
         if not pages:
-            flash("Please select at least one page access permission for this user.", "error")
+            flash("Please select at least one page access permission for this staff.", "error")
             return redirect(url_for("users_page"))
         allowed_str = ",".join(pages)
 
     conn = get_db()
     try:
-        conn.execute(
+        cur = conn.execute(
             """
-            INSERT INTO users (username, password_hash, full_name, role, allowed_pages, is_active)
-            VALUES (?, ?, ?, ?, ?, 1)
+            INSERT INTO users (username, password_hash, full_name, phone, plain_pass, role, allowed_pages, is_active)
+            VALUES (?, ?, ?, ?, ?, ?, ?, 1)
             """,
-            (username, generate_password_hash(password), full_name or username, role, allowed_str),
+            (username, generate_password_hash(password), full_name or username, phone, password, role, allowed_str),
         )
+        new_id = cur.lastrowid
         conn.execute("INSERT OR REPLACE INTO settings (key, value) VALUES ('admin_setup_done', '1')")
         conn.commit()
-        flash(f"User '{username}' created with assigned access!", "success")
+        session["last_shared_staff_id"] = new_id
+        flash(f"Staff '{username}' created! Neeche WhatsApp button se App Link, ID & Password share karein.", "success")
     except Exception:
-        flash(f"User ID '{username}' already exists. Choose a different ID.", "error")
+        flash(f"Staff ID '{username}' already exists. Choose a different ID.", "error")
     finally:
         conn.close()
     return redirect(url_for("users_page"))
@@ -2052,6 +2063,7 @@ def users_add():
 def users_edit(user_id):
     username = (request.form.get("username") or "").strip()
     full_name = (request.form.get("full_name") or "").strip()
+    phone = (request.form.get("phone") or "").strip()
     new_password = (request.form.get("new_password") or "").strip()
     role = request.form.get("role") if request.form.get("role") in ("admin", "user") else "user"
     is_active = 1 if request.form.get("is_active") == "1" else 0
@@ -2065,7 +2077,7 @@ def users_edit(user_id):
         allowed_str = ",".join([m[0] for m in ALL_PAGE_MODULES] + ["users"])
     else:
         if not pages:
-            flash("Please select at least one page access for this user.", "error")
+            flash("Please select at least one page access for this staff.", "error")
             return redirect(url_for("users_page"))
         allowed_str = ",".join(pages)
 
@@ -2075,22 +2087,23 @@ def users_edit(user_id):
     ).fetchone()
     if dup:
         conn.close()
-        flash("Another user already has this User ID.", "error")
+        flash("Another staff member already has this Staff ID.", "error")
         return redirect(url_for("users_page"))
 
     conn.execute(
-        "UPDATE users SET username=?, full_name=?, role=?, allowed_pages=?, is_active=? WHERE id=?",
-        (username, full_name or username, role, allowed_str, is_active, user_id),
+        "UPDATE users SET username=?, full_name=?, phone=?, role=?, allowed_pages=?, is_active=? WHERE id=?",
+        (username, full_name or username, phone, role, allowed_str, is_active, user_id),
     )
     if new_password:
         conn.execute(
-            "UPDATE users SET password_hash=? WHERE id=?",
-            (generate_password_hash(new_password), user_id),
+            "UPDATE users SET password_hash=?, plain_pass=? WHERE id=?",
+            (generate_password_hash(new_password), new_password, user_id),
         )
     conn.execute("INSERT OR REPLACE INTO settings (key, value) VALUES ('admin_setup_done', '1')")
     conn.commit()
     conn.close()
-    flash(f"User '{username}' access & credentials updated!", "success")
+    session["last_shared_staff_id"] = user_id
+    flash(f"Staff '{username}' access & credentials updated!", "success")
     return redirect(url_for("users_page"))
 
 
@@ -2104,7 +2117,7 @@ def users_delete(user_id):
     if row:
         conn.execute("DELETE FROM users WHERE id = ?", (user_id,))
         conn.commit()
-        flash(f"User '{row['username']}' deleted.", "info")
+        flash(f"Staff '{row['username']}' deleted.", "info")
     conn.close()
     return redirect(url_for("users_page"))
 
@@ -2119,7 +2132,7 @@ def users_bulk_delete():
         conn.execute(f"DELETE FROM users WHERE id IN ({placeholders})", ids)
         conn.commit()
         conn.close()
-        flash(f"{len(ids)} user account(s) deleted.", "info")
+        flash(f"{len(ids)} staff account(s) deleted.", "info")
     return redirect(url_for("users_page"))
 
 

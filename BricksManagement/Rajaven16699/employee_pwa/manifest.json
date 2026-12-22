@@ -1,7 +1,7 @@
 {
-  "name": "RS Construction — Employee & Manager App",
+  "name": "RS Construction — Staff Mobile & Laptop App",
   "short_name": "RS Construction",
-  "description": "Mobile & Laptop PWA for RS Construction (VR Construction Bricks Plant, Labour A/P, JCB & Daily Expense, Transport).",
+  "description": "Mobile & Laptop PWA for RS Construction Staff (VR Construction Bricks Plant, Labour A/P, JCB & Daily Expense, Transport).",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
