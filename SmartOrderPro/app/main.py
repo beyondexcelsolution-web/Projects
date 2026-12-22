@@ -2,7 +2,7 @@ import os
 import tempfile
 from contextlib import asynccontextmanager
 from datetime import datetime
-from typing import List, Optional, Literal
+from typing import Any, List, Optional, Literal
 
 from fastapi import FastAPI, HTTPException, Query, Request, UploadFile, File, Form
 from fastapi.responses import FileResponse, Response, JSONResponse
@@ -15,11 +15,16 @@ from app.database import (
     get_connection,
     db_transaction,
     get_sku_stock_snapshot,
+    apply_opening_stock_entry,
     now_str,
     today_str,
 )
-from app.excel_importer import import_order_excel
-from app.smart_decider import compute_smart_order_decisions
+from app.excel_importer import (
+    import_order_excel,
+    import_opening_stock_excel,
+    build_opening_stock_template_bytes,
+)
+from app.smart_decider import compute_smart_order_decisions, simulate_daily_plan
 from app.exports import build_excel_bytes, build_pdf_bytes, build_challan_pdf
 from app import backup_manager, updater, trial_manager
 from app.version import APP_VERSION
@@ -1068,57 +1073,64 @@ def api_opening_balance(payload: OpeningBalanceBatchIn):
 
     with db_transaction() as conn:
         for entry in payload.entries:
-            snap = get_sku_stock_snapshot(conn, entry.sku_id)
-            if not snap:
-                raise HTTPException(status_code=404, detail=f"SKU ID {entry.sku_id} not found.")
-            prev = int(snap["stock_on_hand"])
-            assigned = int(snap["total_assigned"])
-
-            if entry.mode == "add":
-                if entry.qty == 0:
-                    continue
-                new_stock = prev + entry.qty
-                e_type = "OPENING_ADD"
-                q_change = entry.qty
-            else:
-                if entry.qty < assigned:
-                    raise HTTPException(
-                        status_code=400,
-                        detail=(
-                            f"Cannot set {snap['item_name']} (Pack {snap['packing']}) to {entry.qty} boxes "
-                            f"because {assigned} boxes are already assigned to orders!"
-                        ),
-                    )
-                new_stock = entry.qty
-                e_type = "OPENING_SET"
-                q_change = new_stock - prev
-
-            conn.execute(
-                """
-                UPDATE skus
-                SET stock_on_hand = ?, last_opening_balance = ?, last_opening_date = ?, updated_at = ?
-                WHERE id = ?
-                """,
-                (new_stock, new_stock, l_date, ts, entry.sku_id),
-            )
-            conn.execute(
-                """
-                INSERT INTO inventory_logs (sku_id, log_date, entry_type, qty_change, previous_stock, resulting_stock, note, created_at)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-                """,
-                (
-                    entry.sku_id,
-                    l_date,
-                    e_type,
-                    q_change,
-                    prev,
-                    new_stock,
-                    entry.note.strip() or ("Daily stock added" if entry.mode == "add" else "Daily opening stock set"),
-                    ts,
-                ),
-            )
-            updated += 1
+            try:
+                did_update = apply_opening_stock_entry(
+                    conn,
+                    sku_id=entry.sku_id,
+                    mode=entry.mode,
+                    qty=entry.qty,
+                    log_date=l_date,
+                    note=entry.note,
+                    ts=ts,
+                )
+            except LookupError as exc:
+                raise HTTPException(status_code=404, detail=str(exc)) from exc
+            except ValueError as exc:
+                raise HTTPException(status_code=400, detail=str(exc)) from exc
+            if did_update:
+                updated += 1
     return {"updated": updated, "log_date": l_date}
+
+
+@app.get("/api/inventory/opening-template")
+def api_opening_stock_template():
+    conn = get_connection()
+    try:
+        data = build_opening_stock_template_bytes(conn)
+    finally:
+        conn.close()
+    return Response(
+        content=data,
+        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        headers={
+            "Content-Disposition": 'attachment; filename="SmartOrderPro_Opening_Stock_Template.xlsx"',
+            "Cache-Control": "no-store, no-cache, must-revalidate, max-age=0",
+        },
+    )
+
+
+@app.post("/api/inventory/import-opening-excel")
+async def api_import_opening_excel(
+    file: UploadFile = File(...),
+    log_date: Optional[str] = Form(None),
+    mode: str = Form("add"),
+):
+    if not file.filename.lower().endswith((".xlsx", ".xlsm")):
+        raise HTTPException(status_code=400, detail="Please upload a valid .xlsx Excel file.")
+    content = await file.read()
+    with tempfile.NamedTemporaryFile(delete=False, suffix=".xlsx") as tmp:
+        tmp.write(content)
+        tmp_path = tmp.name
+    try:
+        stats = import_opening_stock_excel(tmp_path, log_date=log_date, mode=mode)
+        return {"ok": True, "stats": stats}
+    except LookupError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    finally:
+        if os.path.exists(tmp_path):
+            os.remove(tmp_path)
 
 
 @app.get("/api/opening-balance/summary")
@@ -1455,6 +1467,33 @@ def api_smart_decider(strategy: Optional[str] = None):
         conn.close()
 
 
+def _assign_coverable_for_party(conn, party_id: int, ts: str) -> int:
+    """Assign all currently free physical stock toward pending order lines of a party."""
+    orders = conn.execute(
+        """
+        SELECT o.*
+        FROM orders o
+        WHERE o.party_id = ?
+        ORDER BY o.id ASC
+        """,
+        (party_id,),
+    ).fetchall()
+    newly_assigned = 0
+    for o in orders:
+        pending = int(o["ordered_qty"]) - int(o["assigned_qty"]) - int(o["dispatched_qty"])
+        if pending <= 0:
+            continue
+        snap = get_sku_stock_snapshot(conn, o["sku_id"])
+        alloc = min(pending, snap["available_stock"])
+        if alloc > 0:
+            conn.execute(
+                "UPDATE orders SET assigned_qty = assigned_qty + ?, updated_at = ? WHERE id = ?",
+                (alloc, ts, o["id"]),
+            )
+            newly_assigned += alloc
+    return newly_assigned
+
+
 @app.post("/api/smart-decider/apply")
 def api_smart_decider_apply(payload: SmartApplyIn):
     """
@@ -1468,37 +1507,11 @@ def api_smart_decider_apply(payload: SmartApplyIn):
         if not party:
             raise HTTPException(status_code=404, detail="Party not found.")
 
-        orders = conn.execute(
-            """
-            SELECT o.*, s.item_name, s.dept, s.packing
-            FROM orders o
-            JOIN skus s ON s.id = o.sku_id
-            WHERE o.party_id = ?
-            ORDER BY o.id ASC
-            """,
-            (payload.party_id,),
-        ).fetchall()
-
-        assigned_lines = []
-        for o in orders:
-            pending = int(o["ordered_qty"]) - int(o["assigned_qty"]) - int(o["dispatched_qty"])
-            if pending <= 0:
-                continue
-            snap = get_sku_stock_snapshot(conn, o["sku_id"])
-            alloc = min(pending, snap["available_stock"])
-            if alloc > 0:
-                conn.execute(
-                    "UPDATE orders SET assigned_qty = assigned_qty + ?, updated_at = ? WHERE id = ?",
-                    (alloc, ts, o["id"]),
-                )
-                assigned_lines.append({"order_id": o["id"], "sku_id": o["sku_id"], "qty": alloc})
-
-        total_newly_assigned = sum(x["qty"] for x in assigned_lines)
+        total_newly_assigned = _assign_coverable_for_party(conn, payload.party_id, ts)
 
         challan_no = None
         dispatch_id = None
         if payload.auto_dispatch:
-            # Dispatch ALL currently assigned items for this party
             ready_orders = conn.execute(
                 "SELECT * FROM orders WHERE party_id = ? AND assigned_qty > 0",
                 (payload.party_id,),
@@ -1528,6 +1541,153 @@ def api_smart_decider_apply(payload: SmartApplyIn):
             "dispatch_id": dispatch_id,
             "challan_no": challan_no,
         }
+
+
+class PlannerSimulateIn(BaseModel):
+    selected_party_ids: List[int] = Field(default_factory=list)
+    small_threshold: int = Field(default=15, ge=1, le=500)
+
+
+@app.post("/api/planner/simulate")
+def api_planner_simulate(payload: PlannerSimulateIn):
+    conn = get_connection()
+    try:
+        settings = _get_settings_dict(conn)
+        privacy = settings["privacy_mask_enabled"]
+        data = simulate_daily_plan(
+            conn,
+            selected_party_ids=payload.selected_party_ids,
+            small_threshold=payload.small_threshold,
+        )
+        for p in data["parties"]:
+            p["actual_name_display"] = _mask_name(p.get("actual_name", ""), privacy)
+            if privacy:
+                p["actual_name"] = ""
+        for sku in data["sku_ledger"]:
+            for wp in sku["waiting_parties"]:
+                wp["actual_name_display"] = _mask_name(wp.get("actual_name", ""), privacy)
+                if privacy:
+                    wp["actual_name"] = ""
+        return data
+    finally:
+        conn.close()
+
+
+@app.post("/api/planner/lock-selected")
+def api_planner_lock_selected(payload: PlannerSimulateIn):
+    if not payload.selected_party_ids:
+        raise HTTPException(status_code=400, detail="Select at least one party first.")
+    ts = now_str()
+    total_locked = 0
+    locked_parties = 0
+    with db_transaction() as conn:
+        seen = set()
+        for pid in payload.selected_party_ids:
+            if pid in seen:
+                continue
+            seen.add(pid)
+            party = conn.execute("SELECT id FROM parties WHERE id = ?", (pid,)).fetchone()
+            if not party:
+                continue
+            qty = _assign_coverable_for_party(conn, pid, ts)
+            if qty > 0:
+                total_locked += qty
+                locked_parties += 1
+    if total_locked == 0:
+        raise HTTPException(status_code=400, detail="No free physical stock available to lock for selected parties.")
+    return {
+        "ok": True,
+        "locked_parties": locked_parties,
+        "total_newly_locked": total_locked,
+    }
+
+
+@app.get("/api/planner/worker-sheet")
+def api_planner_worker_sheet(
+    party_ids: str = "",
+    fmt: Literal["xlsx", "pdf"] = "pdf",
+    small_threshold: int = Query(15, ge=1, le=500),
+):
+    selected_ids: List[int] = []
+    for tok in party_ids.split(","):
+        tok = tok.strip()
+        if tok.isdigit():
+            selected_ids.append(int(tok))
+
+    conn = get_connection()
+    try:
+        data = simulate_daily_plan(conn, selected_party_ids=selected_ids, small_threshold=small_threshold)
+    finally:
+        conn.close()
+
+    if selected_ids:
+        target_parties = [p for p in data["parties"] if p["selected"]]
+    else:
+        target_parties = [
+            p for p in data["parties"] if p["state_key"] in ("ready", "packed") and (p["total_assigned"] + p["coverable_after_plan"]) > 0
+        ]
+
+    headers = [
+        "#",
+        "Party Code",
+        "Size",
+        "Item Name",
+        "Dept",
+        "Pack",
+        "Already Packed",
+        "Pick & Pack Now",
+        "Total Ready",
+        "Still Short",
+        "Status",
+    ]
+    rows: List[List[Any]] = []
+    total_pick = 0
+    total_already = 0
+    for rank, p in enumerate(target_parties, start=1):
+        for ln in p["lines"]:
+            pick_qty = ln["planned_pack"]
+            already_qty = ln["assigned_qty"]
+            short_qty = ln["line_short"]
+            if pick_qty <= 0 and already_qty <= 0 and short_qty <= 0:
+                continue
+            total_pick += pick_qty
+            total_already += already_qty
+            rows.append(
+                [
+                    rank,
+                    p["party_code"],
+                    p["size_tier"],
+                    ln["item_name"],
+                    ln["dept"],
+                    ln["packing"],
+                    already_qty,
+                    pick_qty,
+                    already_qty + pick_qty,
+                    short_qty if short_qty > 0 else "-",
+                    "READY" if short_qty == 0 else f"SHORT -{short_qty}",
+                ]
+            )
+
+    stamp = today_str()
+    title = f"Today's Worker Packing & Dispatch Sheet ({stamp})"
+    subtitle = (
+        f"Parties: {len(target_parties)} | Pick & Pack Now: {total_pick} boxes | "
+        f"Already Packed: {total_already} boxes | Total to Dispatch: {total_pick + total_already} boxes (Party Codes Only)"
+    )
+
+    if fmt == "xlsx":
+        out = build_excel_bytes(title, headers, rows, subtitle=subtitle)
+        return Response(
+            content=out,
+            media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            headers={"Content-Disposition": f'attachment; filename="Worker_Action_Sheet_{stamp}.xlsx"'},
+        )
+    out = build_pdf_bytes(title, headers, rows, subtitle=subtitle, landscape_mode=True)
+    return Response(
+        content=out,
+        media_type="application/pdf",
+        headers={"Content-Disposition": f'attachment; filename="Worker_Action_Sheet_{stamp}.pdf"'},
+    )
 
 
 # -------------------- Dispatch Center --------------------

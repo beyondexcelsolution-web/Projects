@@ -9,6 +9,13 @@ const state = {
   departments: [],
   today: "",
   selectedIds: new Set(),
+  boardMode: "party", // 'party' | 'sku'
+  boardFilter: "all", // 'all' | 'ready' | 'small' | 'large' | 'impacted' | 'selected'
+  boardSkuFilter: "all", // 'all' | 'short' | 'surplus' | 'in_stock'
+  boardSmallLimit: 15,
+  boardSelectedPartyIds: [],
+  boardActivePartyId: null,
+  boardActiveSkuId: null,
   stockSubTab: "sheet", // 'sheet' | 'logs'
   ordersSubTab: "by_customer", // 'by_customer' | 'all_lines'
   ordersPartyFilter: "all", // 'all' | 'ready' | 'packed' | 'done'
@@ -36,6 +43,7 @@ const state = {
     parties: [],
     depts: [],
     reportRows: [],
+    planner: null,
   },
 };
 
@@ -400,271 +408,566 @@ function buildDonutSvg(segments, centerTop, centerBottom) {
 
 // -------------------- 1. OVERVIEW (DAILY WORKFLOW DASHBOARD) --------------------
 
+function _boardStatusBadge(p) {
+  if (p.state_key === "selected_ready") return `<span class="badge badge-emerald">&#10003; Selected Ready</span>`;
+  if (p.state_key === "selected_partial" || p.state_key === "selected_short") return `<span class="badge badge-amber">${esc(p.status_tag)}</span>`;
+  if (p.state_key === "packed") return `<span class="badge badge-cyan">&#128230; ${esc(p.status_tag)}</span>`;
+  if (p.state_key === "ready") return `<span class="badge badge-emerald">&#10003; Ready Now</span>`;
+  if (p.state_key === "impacted_short") return `<span class="badge badge-amber" style="border:1px solid #f59e0b;font-weight:800;">&#9888; ${esc(p.status_tag)}</span>`;
+  if (p.state_key === "partial") return `<span class="badge badge-amber">${esc(p.status_tag)}</span>`;
+  if (p.state_key === "done") return `<span class="badge badge-slate">Completed</span>`;
+  return `<span class="badge badge-rose">${esc(p.status_tag)}</span>`;
+}
+
 async function renderDashboard() {
-  const [data, pRes] = await Promise.all([api("/api/dashboard"), api("/api/parties")]);
-  state.cache.dashboard = data;
-  state.cache.parties = pRes.parties;
-  const k = data.kpis;
-  const sd = data.smart_decider;
-  const activeParties = pRes.parties.filter((p) => p.total_ordered > 0);
-  const readyCoverCount = activeParties.filter((p) => p.total_pending > 0 && p.coverable_now > 0).length;
+  const leftBody = document.getElementById("cmdLeftScroll");
+  const rightBody = document.getElementById("cmdRightScroll");
+  const prevLeftScroll = leftBody ? leftBody.scrollTop : 0;
+  const prevRightScroll = rightBody ? rightBody.scrollTop : 0;
 
-  const isCleanEmpty = k.order_lines_count === 0 && k.sku_count === 0;
+  const plan = await api("/api/planner/simulate", {
+    method: "POST",
+    body: JSON.stringify({
+      selected_party_ids: state.boardSelectedPartyIds,
+      small_threshold: state.boardSmallLimit,
+    }),
+  });
+  state.cache.planner = plan;
+  state.boardSelectedPartyIds = plan.selected_party_ids || [];
 
-  const onboardingCard = isCleanEmpty
-    ? `
-    <div class="card" style="background:linear-gradient(135deg,#eef4ff 0%,#ecfdf5 100%);border:1px solid #93c5fd;padding:24px;">
-      <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:16px;">
-        <div>
-          <h3 style="font-size:17px;font-weight:800;color:#1b2a78;">Welcome to SmartOrder Pro — Clean Start Ready!</h3>
-          <p style="font-size:13px;color:#334155;margin-top:4px;">
-            Start in 2 simple steps: upload your Excel Order Sheet (or add items &amp; orders manually), then enter Today's Stock to start packing &amp; dispatching.
-          </p>
-        </div>
-        <div style="display:flex;gap:9px;flex-wrap:wrap;">
-          <button class="btn btn-primary" onclick="openImportExcelModal()">&#128229; Import Order Sheet (.xlsx)</button>
-          <button class="btn btn-emerald" onclick="navigate('stock')">+ Add Stock / Items</button>
-          <button class="btn btn-soft" onclick="openNewOrderModal()">+ Add First Order</button>
-        </div>
-      </div>
-    </div>`
-    : "";
+  const s = plan.summary;
+  const isCleanEmpty = plan.sku_ledger.length === 0 && plan.parties.length === 0;
 
-  let smartCard = "";
-  if (state.settings.smart_decider_enabled && sd && !isCleanEmpty) {
-    const quickWins = sd.recommended_today && sd.recommended_today.length ? sd.recommended_today : sd.quick_unlock || [];
-    const isFullWins = sd.recommended_today && sd.recommended_today.length > 0;
-    smartCard = `
-      <div class="smart-banner">
-        <div style="flex:1;min-width:260px;">
-          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
-            <strong style="font-size:13.5px;color:#1b2a78;">
-              &#9889; Smart Advisor (Optional):
-              ${
-                isFullWins
-                  ? `${sd.recommended_today.length} customer(s) can be 100% finished &amp; dispatched today!`
-                  : quickWins.length
-                  ? `${quickWins.length} customer(s) are Almost Ready (just a few boxes short)`
-                  : `${fmtNum(sd.summary.total_available_boxes)} free boxes in godown ready to pack`
-              }
-            </strong>
+  if (isCleanEmpty) {
+    document.getElementById("appContent").innerHTML = `
+      <div class="card" style="background:linear-gradient(135deg,#eef4ff 0%,#ecfdf5 100%);border:1px solid #93c5fd;padding:28px;">
+        <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:16px;">
+          <div>
+            <h2 style="font-size:19px;font-weight:800;color:#1b2a78;">Welcome to SmartOrder Pro — Live Control Board</h2>
+            <p style="font-size:13.5px;color:#334155;margin-top:6px;">
+              1. Upload your Excel Order Sheet &rarr; 2. Upload or Enter Today's Physical Stock &rarr; 3. Tick which orders to finish today &amp; print Worker Sheet.
+            </p>
           </div>
-          <div class="smart-chips">
+          <div style="display:flex;gap:9px;flex-wrap:wrap;">
+            <button class="btn btn-primary" onclick="openImportExcelModal()">&#128229; Import Order Sheet (.xlsx)</button>
+            <button class="btn btn-emerald" onclick="openImportOpeningExcelModal()">&#128230; Import Stock Excel (.xlsx)</button>
+            <button class="btn btn-soft" onclick="openNewOrderModal()">+ Add First Order</button>
+          </div>
+        </div>
+      </div>`;
+    return;
+  }
+
+  // Prune/default active Party & SKU
+  const allParties = plan.parties;
+  if (!state.boardActivePartyId || !allParties.some((p) => p.party_id === state.boardActivePartyId)) {
+    state.boardActivePartyId = allParties[0] ? allParties[0].party_id : null;
+  }
+  const allSkus = plan.sku_ledger;
+  if (!state.boardActiveSkuId || !allSkus.some((x) => x.id === state.boardActiveSkuId)) {
+    state.boardActiveSkuId = allSkus[0] ? allSkus[0].id : null;
+  }
+
+  // Top aligned slim summary bar
+  const topBarHtml = `
+    <div class="cmd-summary-bar">
+      <div class="cmd-metrics">
+        <div class="cmd-metric m-blue">
+          <div class="cmd-m-label">Physical Free</div>
+          <div class="cmd-m-val" style="color:#0284c7;">${fmtNum(s.physical_free)}</div>
+          <div class="cmd-m-sub">Godown: ${fmtNum(s.physical_total)} &bull; Packed: ${fmtNum(s.already_packed)}</div>
+        </div>
+        <div class="cmd-metric m-amber">
+          <div class="cmd-m-label">Order Book Left</div>
+          <div class="cmd-m-val" style="color:#d97706;">${fmtNum(s.book_pending)}</div>
+          <div class="cmd-m-sub">Net SKU Short: <b style="color:#dc2626;">${fmtNum(s.total_shortage_boxes)}</b></div>
+        </div>
+        <div class="cmd-metric m-green">
+          <div class="cmd-m-label">Selected for Today</div>
+          <div class="cmd-m-val" style="color:#059669;">${s.selected_parties_count} <small style="font-size:12px;font-weight:700;">parties</small></div>
+          <div class="cmd-m-sub">${fmtNum(s.selected_boxes)} boxes reserved in plan</div>
+        </div>
+        <div class="cmd-metric m-indigo">
+          <div class="cmd-m-label">Remaining After Plan</div>
+          <div class="cmd-m-val">${fmtNum(s.remaining_free_after_plan)}</div>
+          <div class="cmd-m-sub">
             ${
-              quickWins.length
-                ? quickWins
-                    .slice(0, 5)
-                    .map(
-                      (p) => `
-                  <span class="chip" style="${isFullWins ? "border-color:#059669;color:#065f46;" : "border-color:#f59e0b;color:#92400e;"}">
-                    ${isFullWins ? "&#9989;" : "&#9889;"} ${esc(p.party_code)} (${fmtNum(p.coverable_now)}/${fmtNum(p.total_pending)} box)
-                  </span>`
-                    )
-                    .join("")
-                : `<span class="chip">Add Today's Stock in Step 1 to see instant finish suggestions</span>`
+              s.impacted_parties_count > 0
+                ? `<b style="color:#b45309;">&#9888; ${s.impacted_parties_count} party(ies) turned short</b>`
+                : `${s.ready_after_plan_count} other party(ies) still 100% ready`
             }
           </div>
         </div>
-        <div style="display:flex;gap:7px;flex-wrap:wrap;">
-          ${isFullWins ? `<button class="btn btn-emerald btn-xs" onclick="openCustomerAndJump(${sd.recommended_today[0].party_id})">Pack ${esc(sd.recommended_today[0].party_code)} Now</button>` : ""}
-          <button class="btn btn-soft btn-xs" onclick="toggleSetting('smart_decider_enabled', false)">Hide Advisor</button>
+      </div>
+
+      <div class="cmd-actions">
+        <button class="btn btn-soft" onclick="openImportOpeningExcelModal()">&#128229; Import Stock Excel</button>
+        <button class="btn btn-primary" ${s.selected_boxes > 0 ? "" : "disabled"} onclick="lockSelectedBoardParties()">
+          &#128274; Lock Selected (${fmtNum(s.selected_boxes)})
+        </button>
+        <button class="btn btn-emerald" onclick="downloadWorkerSheet('pdf')">&#128196; Worker PDF</button>
+        <button class="btn btn-excel" onclick="downloadWorkerSheet('xlsx')">&#128202; Worker Excel</button>
+      </div>
+    </div>`;
+
+  // Sub-view 1: Party Plan & Live Impact
+  let splitHtml = "";
+  if (state.boardMode === "party") {
+    let filtParties = allParties;
+    const q = (state.filters.search || "").trim().toLowerCase();
+    if (q) {
+      filtParties = filtParties.filter(
+        (p) => p.party_code.toLowerCase().includes(q) || (p.actual_name_display || "").toLowerCase().includes(q)
+      );
+    }
+    if (state.boardFilter === "ready") filtParties = filtParties.filter((p) => p.state_key === "ready" || p.state_key === "selected_ready");
+    else if (state.boardFilter === "small") filtParties = filtParties.filter((p) => p.size_tier === "Small");
+    else if (state.boardFilter === "large") filtParties = filtParties.filter((p) => p.size_tier === "Large");
+    else if (state.boardFilter === "impacted") filtParties = filtParties.filter((p) => p.impacted_by_selection || p.shortfall_after_plan > 0);
+    else if (state.boardFilter === "selected") filtParties = filtParties.filter((p) => p.selected);
+
+    const activeP = allParties.find((p) => p.party_id === state.boardActivePartyId) || filtParties[0] || null;
+
+    const leftRowsHtml = filtParties.length
+      ? filtParties
+          .map((p) => {
+            const isAct = activeP && p.party_id === activeP.party_id;
+            const rowCls = [
+              "cmd-row",
+              isAct ? "cmd-row-active" : "",
+              p.selected ? "cmd-row-selected" : p.impacted_by_selection ? "cmd-row-impacted" : "",
+            ]
+              .filter(Boolean)
+              .join(" ");
+            const tierCls = p.size_tier === "Small" ? "tier-small" : p.size_tier === "Large" ? "tier-large" : "";
+            const tierHtml = tierCls ? `<span class="tier-pill ${tierCls}">${p.size_tier}</span>` : "";
+            const rankHtml = p.selection_rank ? `<span class="badge badge-indigo" style="margin-left:3px;">#${p.selection_rank}</span>` : "";
+            return `
+              <tr class="${rowCls}" onclick="state.boardActivePartyId=${p.party_id};renderDashboard()">
+                <td class="chk-col" onclick="event.stopPropagation()">
+                  <input type="checkbox" ${p.selected ? "checked" : ""} ${p.total_pending === 0 && p.total_assigned === 0 ? "disabled" : ""}
+                    onchange="toggleBoardParty(${p.party_id})" title="Tick to allocate physical stock to this party first" />
+                </td>
+                <td><b>${esc(p.party_code)}</b>${tierHtml}${rankHtml}</td>
+                <td class="num">${fmtNum(p.total_ordered)}</td>
+                <td class="num" style="color:#059669;">${fmtNum(p.total_dispatched)}</td>
+                <td class="num" style="color:#2546c7;font-weight:700;">${fmtNum(p.total_assigned)}</td>
+                <td class="num" style="color:#d97706;font-weight:800;">${fmtNum(p.total_pending)}</td>
+                <td>${_boardStatusBadge(p)}</td>
+              </tr>`;
+          })
+          .join("")
+      : `<tr><td colspan="7" style="text-align:center;padding:24px;color:#64748b;">No parties match this filter.</td></tr>`;
+
+    const rightPanelContent = activeP
+      ? `
+        <div class="cmd-panel-head">
+          <div>
+            <div style="font-size:15px;font-weight:800;color:#1b2a78;">
+              ${esc(activeP.party_code)}
+              <span style="font-size:12px;font-weight:500;color:#64748b;">(${esc(activeP.actual_name_display)})</span>
+              ${activeP.size_tier !== "Done" ? `<span class="tier-pill ${activeP.size_tier === "Small" ? "tier-small" : "tier-large"}">${activeP.size_tier} Order</span>` : ""}
+            </div>
+            <div style="font-size:11.5px;color:#475569;margin-top:2px;">
+              Ord: <b>${activeP.total_ordered}</b> &bull;
+              Sent: <b style="color:#059669">${activeP.total_dispatched}</b> &bull;
+              Packed: <b style="color:#2546c7">${activeP.total_assigned}</b> &bull;
+              Left: <b style="color:#d97706">${activeP.total_pending}</b>
+              ${activeP.shortfall_after_plan > 0 ? ` &bull; <b style="color:#dc2626">Short: -${activeP.shortfall_after_plan} box</b>` : ""}
+            </div>
+          </div>
+          <div style="display:flex;gap:6px;flex-wrap:wrap;">
+            <button class="btn ${activeP.selected ? "btn-amber" : "btn-soft"} btn-xs" onclick="toggleBoardParty(${activeP.party_id})">
+              ${activeP.selected ? "&#10003; Selected (Unselect)" : "+ Select for Today"}
+            </button>
+            ${activeP.baseline_coverable > 0 ? `<button class="btn btn-primary btn-xs" onclick="boardPackAllParty(${activeP.party_id})">&#9889; Pack Available (${activeP.baseline_coverable})</button>` : ""}
+            ${activeP.total_assigned > 0 ? `<button class="btn btn-emerald btn-xs" onclick="openCreateDispatchModal(${activeP.party_id})">&#128666; Dispatch (${activeP.total_assigned})</button>` : ""}
+          </div>
         </div>
+        ${
+          activeP.impacted_by_selection
+            ? `<div class="impact-alert-box">
+                 <b>&#9888; Stock Consumed by Earlier Selection:</b> This party lost <b>${activeP.lost_to_selection} box(es)</b> to the higher-priority order(s) you selected, and is now short by <b>${activeP.shortfall_after_plan} box(es)</b>. Add stock inline below or unselect an earlier order.
+               </div>`
+            : ""
+        }
+        <div class="cmd-panel-body" id="cmdRightScroll">
+          <table>
+            <thead>
+              <tr>
+                <th>Item Name</th>
+                <th class="num">Left</th>
+                <th class="num">Godown Free</th>
+                <th class="num">After Plan</th>
+                <th class="num">Short</th>
+                <th>+ Stock</th>
+                <th>Pack / Unpack</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${activeP.lines
+                .map((ln) => {
+                  const rowCls = ln.pending_qty > 0 && ln.line_short === 0 ? "row-stock-full" : ln.planned_pack > 0 && ln.line_short > 0 ? "row-stock-partial" : "";
+                  return `
+                  <tr class="${rowCls}">
+                    <td><b>${esc(ln.item_name)}</b><br><small style="color:#64748b;">${esc(ln.dept)} &bull; P:${ln.packing}</small></td>
+                    <td class="num" style="color:#d97706;font-weight:800;">${ln.pending_qty}</td>
+                    <td class="num"><span class="badge ${ln.free_godown > 0 ? "badge-emerald" : "badge-rose"}">${ln.free_godown}</span></td>
+                    <td class="num" style="font-weight:700;color:#2546c7;">${ln.free_after_plan}</td>
+                    <td class="num">${ln.line_short > 0 ? `<b style="color:#dc2626;">-${ln.line_short}</b>` : `<span style="color:#059669;font-weight:700;">OK</span>`}</td>
+                    <td style="white-space:nowrap;">
+                      <div class="inline-qty-group">
+                        <input type="number" class="inline-qty-input" id="bpStk_${ln.sku_id}" style="width:52px;" min="1" placeholder="${ln.line_short > 0 ? ln.line_short : "+Qty"}" />
+                        <button class="btn btn-emerald btn-xs" onclick="addSkuStockQty(${ln.sku_id}, 'bpStk_${ln.sku_id}', renderDashboard)" title="Add physical stock">+</button>
+                      </div>
+                    </td>
+                    <td style="white-space:nowrap;">
+                      ${
+                        ln.pending_qty > 0
+                          ? `<div class="inline-qty-group">
+                               <input type="number" class="inline-qty-input" id="bpPack_${ln.order_id}" style="width:52px;" min="1" max="${ln.ordered_qty}" value="${ln.free_godown > 0 ? Math.min(ln.pending_qty, ln.free_godown) : ln.pending_qty}" />
+                               <button class="btn btn-primary btn-xs" onclick="boardInlinePack(${ln.order_id})">Pack</button>
+                             </div>`
+                          : `<span class="badge badge-emerald">Done</span>`
+                      }
+                      ${ln.assigned_qty > 0 ? `<button class="btn btn-soft btn-xs" style="margin-left:3px;" onclick="boardUnpack(${ln.order_id}, ${ln.assigned_qty})" title="Unpack ${ln.assigned_qty} back to godown">-${ln.assigned_qty}</button>` : ""}
+                    </td>
+                  </tr>`;
+                })
+                .join("")}
+            </tbody>
+          </table>
+        </div>`
+      : `<div style="padding:32px;text-align:center;color:#64748b;">Select any party on the left to inspect its items, shortage, and packing controls.</div>`;
+
+    splitHtml = `
+      <div class="toolbar">
+        <div class="toolbar-group">
+          <div class="subtabs">
+            <button class="subtab active" onclick="state.boardMode='party';renderDashboard()">&#128101; Party Planner (${allParties.length})</button>
+            <button class="subtab" onclick="state.boardMode='sku';renderDashboard()">&#128230; All SKUs: Book vs Physical (${allSkus.length})</button>
+          </div>
+          <input class="input" placeholder="Search party code..." value="${esc(state.filters.search)}" oninput="debouncedSearch(this.value, renderDashboard)" />
+          <select class="select" onchange="state.boardSmallLimit=Number(this.value);renderDashboard()" title="Define Small vs Large order threshold">
+            ${[10, 15, 20, 30, 50].map((v) => `<option value="${v}" ${state.boardSmallLimit === v ? "selected" : ""}>Small &le; ${v} box</option>`).join("")}
+          </select>
+        </div>
+        <div class="toolbar-group">
+          <button class="btn btn-xs ${state.boardFilter === "all" ? "btn-primary" : "btn-soft"}" onclick="state.boardFilter='all';renderDashboard()">All (${allParties.length})</button>
+          <button class="btn btn-xs ${state.boardFilter === "ready" ? "btn-emerald" : "btn-soft"}" onclick="state.boardFilter='ready';renderDashboard()">Ready (${s.ready_after_plan_count})</button>
+          <button class="btn btn-xs ${state.boardFilter === "small" ? "btn-primary" : "btn-soft"}" onclick="state.boardFilter='small';renderDashboard()">Small</button>
+          <button class="btn btn-xs ${state.boardFilter === "large" ? "btn-primary" : "btn-soft"}" onclick="state.boardFilter='large';renderDashboard()">Large</button>
+          <button class="btn btn-xs ${state.boardFilter === "impacted" ? "btn-amber" : "btn-soft"}" onclick="state.boardFilter='impacted';renderDashboard()">Short / Impacted</button>
+          <button class="btn btn-xs ${state.boardFilter === "selected" ? "btn-emerald" : "btn-soft"}" onclick="state.boardFilter='selected';renderDashboard()">Selected (${s.selected_parties_count})</button>
+          <button class="btn btn-soft btn-xs" onclick="autoPickSmallReady()" title="Pick smallest 100% ready orders first">&#9889; Pick Small Ready</button>
+          ${s.selected_parties_count > 0 ? `<button class="btn btn-danger btn-xs" onclick="state.boardSelectedPartyIds=[];renderDashboard()">Clear &#10003;</button>` : ""}
+        </div>
+      </div>
+
+      <div class="cmd-split">
+        <div class="cmd-panel">
+          <div class="cmd-panel-head">
+            <div>
+              <b style="font-size:13.5px;color:#1b2a78;">All Running Parties (Tick &#10003; in Your Priority Order)</b>
+              <div style="font-size:11px;color:#64748b;">Tick an urgent Large or Small order &rarr; remaining parties recalculate live below!</div>
+            </div>
+          </div>
+          <div class="cmd-panel-body" id="cmdLeftScroll">
+            <table>
+              <thead>
+                <tr>
+                  <th class="chk-col">&#10003;</th>
+                  <th>Party Code</th>
+                  <th class="num">Ord</th>
+                  <th class="num">Sent</th>
+                  <th class="num">Pack</th>
+                  <th class="num">Left</th>
+                  <th>Live Today Status</th>
+                </tr>
+              </thead>
+              <tbody>${leftRowsHtml}</tbody>
+            </table>
+          </div>
+        </div>
+        <div class="cmd-panel">${rightPanelContent}</div>
+      </div>`;
+  } else {
+    // Sub-view 2: All SKUs: Physical vs Book Demand (Aligned Side-by-Side)
+    let filtSkus = allSkus;
+    const q = (state.filters.search || "").trim().toLowerCase();
+    if (q) filtSkus = filtSkus.filter((x) => x.item_name.toLowerCase().includes(q) || x.dept.toLowerCase().includes(q));
+    if (state.filters.dept) filtSkus = filtSkus.filter((x) => x.dept === state.filters.dept);
+    if (state.boardSkuFilter === "short") filtSkus = filtSkus.filter((x) => x.net_gap < 0);
+    else if (state.boardSkuFilter === "surplus") filtSkus = filtSkus.filter((x) => x.net_gap >= 0 && x.book_pending > 0);
+    else if (state.boardSkuFilter === "in_stock") filtSkus = filtSkus.filter((x) => x.physical_free > 0);
+
+    const activeS = allSkus.find((x) => x.id === state.boardActiveSkuId) || filtSkus[0] || null;
+
+    const skuRowsHtml = filtSkus.length
+      ? filtSkus
+          .map((x) => {
+            const isAct = activeS && x.id === activeS.id;
+            const gapBadge =
+              x.book_pending === 0
+                ? `<span class="badge badge-slate">No Pending Book</span>`
+                : x.net_gap >= 0
+                ? `<span class="badge badge-emerald">&#10003; Covers Book (+${fmtNum(x.net_gap)})</span>`
+                : `<span class="badge badge-rose">Need ${fmtNum(Math.abs(x.net_gap))} Box</span>`;
+            const resNote = x.selected_reserved > 0 ? `<br><small style="color:#2546c7;font-weight:700;">-${x.selected_reserved} in plan (${x.remaining_free} left)</small>` : "";
+            return `
+              <tr class="cmd-row ${isAct ? "cmd-row-active" : ""}" onclick="state.boardActiveSkuId=${x.id};renderDashboard()">
+                <td><b>${esc(x.item_name)}</b><br><small style="color:#64748b;">${esc(x.dept)} &bull; P:${x.packing}</small></td>
+                <td class="num"><b>${fmtNum(x.physical_free)}</b> free<br><small style="color:#64748b;">Tot ${x.physical_total} | Pack ${x.already_packed}</small>${resNote}</td>
+                <td class="num" style="color:#d97706;font-weight:800;">${fmtNum(x.book_pending)}<br><small style="color:#64748b;">${x.small_orders_count}S / ${x.large_orders_count}L</small></td>
+                <td>${gapBadge}</td>
+                <td style="white-space:nowrap;" onclick="event.stopPropagation()">
+                  <div class="inline-qty-group">
+                    <input type="number" class="inline-qty-input" id="bsStk_${x.id}" style="width:52px;" min="1" placeholder="${x.shortfall > 0 ? x.shortfall : "+Qty"}" />
+                    <button class="btn btn-emerald btn-xs" onclick="addSkuStockQty(${x.id}, 'bsStk_${x.id}', renderDashboard)">+</button>
+                  </div>
+                </td>
+              </tr>`;
+          })
+          .join("")
+      : `<tr><td colspan="5" style="text-align:center;padding:24px;color:#64748b;">No SKUs match this filter.</td></tr>`;
+
+    const skuRightHtml = activeS
+      ? `
+        <div class="cmd-panel-head">
+          <div>
+            <div style="font-size:15px;font-weight:800;color:#1b2a78;">${esc(activeS.item_name)}</div>
+            <div style="font-size:11.5px;color:#475569;margin-top:2px;">
+              ${esc(activeS.dept)} &bull; P:${activeS.packing} &bull;
+              Physical Free: <b style="color:#0284c7">${activeS.physical_free}</b> &bull;
+              Book Left: <b style="color:#d97706">${activeS.book_pending}</b> &bull;
+              ${activeS.net_gap < 0 ? `<b style="color:#dc2626">Short: ${Math.abs(activeS.net_gap)}</b>` : `<b style="color:#059669">Surplus: +${activeS.net_gap}</b>`}
+            </div>
+          </div>
+          <div class="inline-qty-group">
+            <input type="number" class="inline-qty-input" id="bsTopStk_${activeS.id}" style="width:60px;" min="1" placeholder="+Stock" />
+            <button class="btn btn-emerald btn-xs" onclick="addSkuStockQty(${activeS.id}, 'bsTopStk_${activeS.id}', renderDashboard)">+ Add Stock</button>
+          </div>
+        </div>
+        <div class="cmd-panel-body" id="cmdRightScroll">
+          <table>
+            <thead>
+              <tr>
+                <th class="chk-col">&#10003;</th>
+                <th>Waiting Party</th>
+                <th class="num">Left</th>
+                <th class="num">Packed</th>
+                <th>Quick Pack</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${
+                activeS.waiting_parties.length
+                  ? activeS.waiting_parties
+                      .map((wp) => `
+                    <tr class="${wp.selected ? "cmd-row-selected" : ""}">
+                      <td class="chk-col">
+                        <input type="checkbox" ${wp.selected ? "checked" : ""} onchange="toggleBoardParty(${wp.party_id})" />
+                      </td>
+                      <td>
+                        <b>${esc(wp.party_code)}</b>
+                        <span class="tier-pill ${wp.size_tier === "Small" ? "tier-small" : "tier-large"}">${wp.size_tier}</span>
+                      </td>
+                      <td class="num" style="color:#d97706;font-weight:800;">${wp.pending_qty}</td>
+                      <td class="num" style="color:#2546c7;font-weight:700;">${wp.assigned_qty}</td>
+                      <td style="white-space:nowrap;">
+                        ${
+                          wp.pending_qty > 0
+                            ? `<div class="inline-qty-group">
+                                 <input type="number" class="inline-qty-input" id="bsPack_${wp.order_id}" style="width:52px;" min="1" max="${wp.ordered_qty}" value="${activeS.physical_free > 0 ? Math.min(wp.pending_qty, activeS.physical_free) : wp.pending_qty}" />
+                                 <button class="btn btn-primary btn-xs" onclick="boardInlinePackSkuView(${wp.order_id})">Pack</button>
+                               </div>`
+                            : `<span class="badge badge-emerald">Packed</span>`
+                        }
+                      </td>
+                    </tr>`)
+                      .join("")
+                  : `<tr><td colspan="5" style="text-align:center;padding:24px;color:#64748b;">No parties waiting for this item.</td></tr>`
+              }
+            </tbody>
+          </table>
+        </div>`
+      : `<div style="padding:32px;text-align:center;color:#64748b;">Click any SKU on the left to view all waiting customer orders.</div>`;
+
+    splitHtml = `
+      <div class="toolbar">
+        <div class="toolbar-group">
+          <div class="subtabs">
+            <button class="subtab" onclick="state.boardMode='party';renderDashboard()">&#128101; Party Planner (${allParties.length})</button>
+            <button class="subtab active" onclick="state.boardMode='sku';renderDashboard()">&#128230; All SKUs: Book vs Physical (${allSkus.length})</button>
+          </div>
+          <input class="input" placeholder="Search item or dept..." value="${esc(state.filters.search)}" oninput="debouncedSearch(this.value, renderDashboard)" />
+          ${renderComboHtml("boardDeptCombo", "All Depts...")}
+        </div>
+        <div class="toolbar-group">
+          <button class="btn btn-xs ${state.boardSkuFilter === "all" ? "btn-primary" : "btn-soft"}" onclick="state.boardSkuFilter='all';renderDashboard()">All (${allSkus.length})</button>
+          <button class="btn btn-xs ${state.boardSkuFilter === "short" ? "btn-danger" : "btn-soft"}" onclick="state.boardSkuFilter='short';renderDashboard()">Short vs Book</button>
+          <button class="btn btn-xs ${state.boardSkuFilter === "surplus" ? "btn-emerald" : "btn-soft"}" onclick="state.boardSkuFilter='surplus';renderDashboard()">Covers Book</button>
+          <button class="btn btn-xs ${state.boardSkuFilter === "in_stock" ? "btn-primary" : "btn-soft"}" onclick="state.boardSkuFilter='in_stock';renderDashboard()">Has Free Stock</button>
+        </div>
+      </div>
+
+      <div class="cmd-split">
+        <div class="cmd-panel">
+          <div class="cmd-panel-head">
+            <div>
+              <b style="font-size:13.5px;color:#1b2a78;">All SKUs — Physical Stock vs Order Book</b>
+              <div style="font-size:11px;color:#64748b;">Every item side-by-side: Physical Free vs Book Pending vs Shortage + instant +Stock</div>
+            </div>
+          </div>
+          <div class="cmd-panel-body" id="cmdLeftScroll">
+            <table>
+              <thead>
+                <tr>
+                  <th>Item Name</th>
+                  <th class="num">Physical</th>
+                  <th class="num">Book Left</th>
+                  <th>Book Status</th>
+                  <th>+ Stock</th>
+                </tr>
+              </thead>
+              <tbody>${skuRowsHtml}</tbody>
+            </table>
+          </div>
+        </div>
+        <div class="cmd-panel">${skuRightHtml}</div>
       </div>`;
   }
 
-  const maxDeptOrd = Math.max(...data.dept_breakdown.map((d) => Math.max(d.ordered, d.stock_on_hand)), 1);
+  document.getElementById("appContent").innerHTML = `${topBarHtml}${splitHtml}`;
 
-  document.getElementById("appContent").innerHTML = `
-    <div class="flow-stepper">
-      <div class="flow-step step-blue" onclick="navigate('stock')">
-        <div class="flow-num">1</div>
-        <div>
-          <div class="flow-title">Add Today's Stock</div>
-          <div class="flow-desc"><b>${fmtNum(k.total_available)}</b> free boxes in godown</div>
-        </div>
-      </div>
-      <div class="flow-step step-emerald" onclick="navigate('orders')">
-        <div class="flow-num">2</div>
-        <div>
-          <div class="flow-title">Pack Customer Orders</div>
-          <div class="flow-desc"><b>${readyCoverCount}</b> customer(s) have stock ready</div>
-        </div>
-      </div>
-      <div class="flow-step step-amber" onclick="navigate('dispatch')">
-        <div class="flow-num">3</div>
-        <div>
-          <div class="flow-title">Send Dispatch</div>
-          <div class="flow-desc"><b>${fmtNum(k.total_assigned)}</b> boxes packed &amp; waiting</div>
-        </div>
-      </div>
-      <div class="flow-step step-indigo" onclick="navigate('reports')">
-        <div class="flow-num">4</div>
-        <div>
-          <div class="flow-title">Completed &amp; Reports</div>
-          <div class="flow-desc"><b>${fmtNum(k.total_dispatched)}</b> boxes dispatched (${k.dispatched_pct}%)</div>
-        </div>
-      </div>
-    </div>
+  if (state.boardMode === "sku") {
+    initCombo(
+      "boardDeptCombo",
+      [{ value: "", label: "All Depts" }].concat(state.departments.map((d) => ({ value: d, label: d }))),
+      state.filters.dept,
+      (v) => {
+        state.filters.dept = v;
+        renderDashboard();
+      }
+    );
+  }
 
-    ${onboardingCard}
-    ${smartCard}
+  const newLeft = document.getElementById("cmdLeftScroll");
+  const newRight = document.getElementById("cmdRightScroll");
+  if (newLeft && prevLeftScroll) newLeft.scrollTop = prevLeftScroll;
+  if (newRight && prevRightScroll) newRight.scrollTop = prevRightScroll;
+}
 
-    <div class="kpi-strip">
-      <div class="kpi-box accent-blue">
-        <div class="kpi-head"><span class="kpi-title">Total Ordered</span><span class="kpi-badge-sm">${k.party_count} parties</span></div>
-        <div class="kpi-val">${fmtNum(k.total_ordered)}</div>
-        <div class="kpi-sub">${k.order_lines_count} order items total</div>
-      </div>
-      <div class="kpi-box">
-        <div class="kpi-head"><span class="kpi-title">Free Stock (Godown)</span><span class="kpi-badge-sm">Step 1</span></div>
-        <div class="kpi-val" style="color:#0284c7;">${fmtNum(k.total_available)}</div>
-        <div class="kpi-sub">Total In: ${fmtNum(k.total_on_hand)} &bull; Packed: ${fmtNum(k.total_assigned)}</div>
-      </div>
-      <div class="kpi-box accent-amber">
-        <div class="kpi-head"><span class="kpi-title">Packed &amp; Waiting</span><span class="kpi-badge-sm">Step 2</span></div>
-        <div class="kpi-val" style="color:#d97706;">${fmtNum(k.total_assigned)}</div>
-        <div class="kpi-sub">Ready to go to Dispatch</div>
-      </div>
-      <div class="kpi-box accent-green">
-        <div class="kpi-head"><span class="kpi-title">Dispatched</span><span class="kpi-badge-sm">Step 3</span></div>
-        <div class="kpi-val">${fmtNum(k.total_dispatched)}</div>
-        <div class="kpi-sub">${k.dispatch_count} dispatch entry(s)</div>
-      </div>
-      <div class="kpi-box">
-        <div class="kpi-head"><span class="kpi-title">Remaining Pending</span><span class="kpi-badge-sm">${k.fulfillment_pct}% done</span></div>
-        <div class="kpi-val">${fmtNum(k.total_pending)}</div>
-        <div class="kpi-sub">${k.completed_parties} of ${k.party_count} parties finished</div>
-      </div>
-    </div>
+function toggleBoardParty(partyId) {
+  const idx = state.boardSelectedPartyIds.indexOf(partyId);
+  if (idx >= 0) state.boardSelectedPartyIds.splice(idx, 1);
+  else state.boardSelectedPartyIds.push(partyId);
+  state.boardActivePartyId = partyId;
+  renderDashboard();
+}
 
-    <div class="grid-2">
-      <div class="card">
-        <div class="card-head">
-          <div>
-            <div class="card-title">Order Progress Overview</div>
-            <div class="card-sub">Sent vs Packed vs Remaining</div>
-          </div>
-          <span class="badge badge-emerald">${k.fulfillment_pct}% Packed/Sent</span>
-        </div>
-        ${buildDonutSvg(
-          [
-            { label: "Dispatched (Sent)", value: k.total_dispatched, color: "#059669" },
-            { label: "Packed (Reserved)", value: k.total_assigned, color: "#2546c7" },
-            { label: "Waiting Stock", value: k.total_pending, color: "#f59e0b" },
-          ],
-          `${k.fulfillment_pct}%`,
-          "Done"
-        )}
-      </div>
+function autoPickSmallReady() {
+  const plan = state.cache.planner;
+  if (!plan) return;
+  const smallReady = plan.parties
+    .filter((p) => p.size_tier === "Small" && (p.state_key === "ready" || p.state_key === "selected_ready"))
+    .sort((a, b) => a.total_pending - b.total_pending)
+    .map((p) => p.party_id);
+  const merged = [...state.boardSelectedPartyIds];
+  smallReady.forEach((pid) => {
+    if (!merged.includes(pid)) merged.push(pid);
+  });
+  state.boardSelectedPartyIds = merged;
+  renderDashboard();
+}
 
-      <div class="card">
-        <div class="card-head">
-          <div>
-            <div class="card-title">Department Breakdown</div>
-            <div class="card-sub">Orders vs Free Stock per Department</div>
-          </div>
-          <button class="btn btn-soft btn-xs" onclick="state.setupSubTab='depts';navigate('setup')">Manage Depts</button>
-        </div>
-        <div style="display:flex;flex-direction:column;gap:10px;">
-          ${
-            data.dept_breakdown.length
-              ? data.dept_breakdown
-                  .map(
-                    (d) => `
-              <div class="inner-box">
-                <div style="display:flex;justify-content:space-between;font-size:12px;margin-bottom:5px;">
-                  <b>${esc(d.dept)} <small style="color:#64748b;">(${d.sku_count} items)</small></b>
-                  <span>Ordered: <b>${fmtNum(d.ordered)}</b> &bull; Free Stock: <b style="color:#059669">${fmtNum(d.available)}</b></span>
-                </div>
-                <div style="height:12px;background:#dde6f3;border-radius:8px;overflow:hidden;display:flex;">
-                  <div style="width:${(d.dispatched / maxDeptOrd) * 100}%;background:#059669;" title="Dispatched: ${d.dispatched}"></div>
-                  <div style="width:${(d.assigned / maxDeptOrd) * 100}%;background:#2546c7;" title="Packed: ${d.assigned}"></div>
-                  <div style="width:${(d.pending / maxDeptOrd) * 100}%;background:#f59e0b;" title="Waiting: ${d.pending}"></div>
-                </div>
-              </div>`
-                  )
-                  .join("")
-              : `<div class="inner-box" style="color:#64748b;text-align:center;">No items added yet.</div>`
-          }
-        </div>
-      </div>
-    </div>
+async function lockSelectedBoardParties() {
+  if (!state.boardSelectedPartyIds.length) return toast("Tick at least one party first.", true);
+  try {
+    const res = await api("/api/planner/lock-selected", {
+      method: "POST",
+      body: JSON.stringify({
+        selected_party_ids: state.boardSelectedPartyIds,
+        small_threshold: state.boardSmallLimit,
+      }),
+    });
+    toast(`Locked ${res.total_newly_locked} boxes across ${res.locked_parties} party(ies)!`);
+    await renderPage();
+  } catch (e) {
+    toast(e.message, true);
+  }
+}
 
-    <div class="toolbar">
-      <div class="toolbar-group">
-        <strong>Customer Order Status (${activeParties.length})</strong>
-        <span class="badge badge-indigo" id="selectedCountLabel">0 selected</span>
-        <button class="btn btn-danger btn-xs" id="bulkDeleteBtn" disabled onclick="bulkDeleteParties()">Delete Selected</button>
-      </div>
-      <div class="toolbar-group">
-        <button class="btn btn-primary btn-xs" onclick="openNewOrderModal()">+ New Order</button>
-        <button class="btn btn-excel" onclick="exportEntity('party_summary', 'xlsx')">Excel</button>
-        <button class="btn btn-pdf" onclick="exportEntity('party_summary', 'pdf')">PDF</button>
-      </div>
-    </div>
+function downloadWorkerSheet(fmt) {
+  const ids = state.boardSelectedPartyIds.join(",");
+  window.open(`/api/planner/worker-sheet?party_ids=${encodeURIComponent(ids)}&fmt=${fmt}&small_threshold=${state.boardSmallLimit}`, "_blank");
+}
 
-    <div class="table-wrap">
-      <div class="table-scroll">
-        <table>
-          <thead>
-            <tr>
-              <th class="chk-col"><input type="checkbox" onclick="toggleSelectAll(this, [${activeParties.map((p) => p.party_id).join(",")}])" /></th>
-              <th>Party Code</th>
-              <th>Identity</th>
-              <th class="num">Ordered</th>
-              <th class="num">Packed</th>
-              <th class="num">Sent</th>
-              <th class="num">Left</th>
-              <th>Stock Ready Now</th>
-              <th>Status</th>
-              <th>Action</th>
-            </tr>
-          </thead>
-          <tbody>
-            ${
-              activeParties.length
-                ? activeParties
-                    .map((p) => {
-                      const cls =
-                        p.total_pending > 0 && p.coverable_now >= p.total_pending
-                          ? "row-stock-full"
-                          : p.coverable_now > 0
-                          ? "row-stock-partial"
-                          : "";
-                      const stockPill =
-                        p.total_pending === 0
-                          ? `<span class="badge badge-slate">Done</span>`
-                          : p.coverable_now >= p.total_pending
-                          ? `<span class="badge badge-emerald">&#10003; All ${fmtNum(p.total_pending)} Ready</span>`
-                          : p.coverable_now > 0
-                          ? `<span class="badge badge-amber">${fmtNum(p.coverable_now)} of ${fmtNum(p.total_pending)} Ready</span>`
-                          : `<span class="badge badge-rose">0 Ready</span>`;
-                      return `
-                <tr class="${cls}">
-                  <td class="chk-col"><input type="checkbox" class="row-chk" onchange="toggleRowSelect(${p.party_id}, this.checked)" /></td>
-                  <td><b>${esc(p.party_code)}</b></td>
-                  <td>${esc(p.actual_name_display)}</td>
-                  <td class="num"><b>${fmtNum(p.total_ordered)}</b></td>
-                  <td class="num" style="color:#2546c7;font-weight:700;">${fmtNum(p.total_assigned)}</td>
-                  <td class="num" style="color:#059669;font-weight:700;">${fmtNum(p.total_dispatched)}</td>
-                  <td class="num" style="color:#d97706;font-weight:700;">${fmtNum(p.total_pending)}</td>
-                  <td>${stockPill}</td>
-                  <td>${statusBadge(p.status)}</td>
-                  <td style="white-space:nowrap;">
-                    <button class="btn btn-primary btn-xs" onclick="openCustomerAndJump(${p.party_id})">Open &amp; Pack</button>
-                    <button class="btn btn-soft btn-xs" onclick="openPartyModal(${p.party_id})">Edit</button>
-                    <button class="btn btn-danger btn-xs" onclick="deleteParty(${p.party_id})">Del</button>
-                  </td>
-                </tr>`;
-                    })
-                    .join("")
-                : `<tr><td colspan="10" style="text-align:center;padding:24px;color:#64748b;">No orders yet. Click "Import Excel" or "+ New Order" above to begin!</td></tr>`
-            }
-          </tbody>
-        </table>
-      </div>
-    </div>
-  `;
+async function addSkuStockQty(skuId, inputId, refreshFn) {
+  const inp = document.getElementById(inputId);
+  const qty = Number(inp ? inp.value : 0);
+  if (!qty || qty <= 0) {
+    toast("Enter a positive box quantity first.", true);
+    return;
+  }
+  try {
+    await api("/api/inventory/opening-balance", {
+      method: "POST",
+      body: JSON.stringify({
+        log_date: state.today,
+        entries: [{ sku_id: skuId, mode: "add", qty, note: "Quick daily stock added" }],
+      }),
+    });
+    toast(`Added +${qty} boxes to stock!`);
+    await refreshFn();
+    updateNavBadges();
+  } catch (e) {
+    toast(e.message, true);
+  }
+}
+
+async function boardPackAllParty(partyId) {
+  try {
+    const res = await api("/api/smart-decider/apply", {
+      method: "POST",
+      body: JSON.stringify({ party_id: partyId, auto_dispatch: false }),
+    });
+    toast(`Packed ${res.newly_assigned_boxes} box(es) for ${res.party_code}!`);
+    await renderDashboard();
+    updateNavBadges();
+  } catch (e) {
+    toast(e.message, true);
+  }
+}
+
+async function _boardPackFromInput(orderId, inputId) {
+  const inp = document.getElementById(inputId);
+  const qty = Number(inp ? inp.value : 0);
+  if (!qty || qty <= 0) return toast("Enter a valid quantity to pack.", true);
+  try {
+    const res = await api("/api/orders/assign", {
+      method: "POST",
+      body: JSON.stringify({ order_id: orderId, qty }),
+    });
+    toast(`Packed ${qty} box(es)! Remaining free stock: ${res.new_available_stock}`);
+    await renderDashboard();
+    updateNavBadges();
+  } catch (e) {
+    toast(e.message, true);
+  }
+}
+const boardInlinePack = (orderId) => _boardPackFromInput(orderId, `bpPack_${orderId}`);
+const boardInlinePackSkuView = (orderId) => _boardPackFromInput(orderId, `bsPack_${orderId}`);
+
+async function boardUnpack(orderId, qty) {
+  try {
+    await api("/api/orders/unassign", { method: "POST", body: JSON.stringify({ order_id: orderId, qty }) });
+    toast(`Unpacked ${qty} box(es) back to free stock.`);
+    await renderDashboard();
+    updateNavBadges();
+  } catch (e) {
+    toast(e.message, true);
+  }
 }
 
 function openCustomerAndJump(partyId) {
@@ -795,6 +1098,7 @@ async function renderStock() {
       </div>
       <div class="hero-right">
         <button class="btn btn-emerald" onclick="openDailyOpeningModal()">+ Bulk Opening Entry</button>
+        <button class="btn btn-hero-soft" onclick="openImportOpeningExcelModal()">&#128229; Import Stock Excel</button>
         <button class="btn btn-hero-soft" onclick="openSkuModal(null)">+ Add New Item</button>
         <button class="btn btn-hero-soft" onclick="navigate('orders')">Next: Pack Orders &rarr;</button>
       </div>
@@ -886,27 +1190,7 @@ async function renderStock() {
   }
 }
 
-async function quickAddSkuStock(skuId) {
-  const inp = document.getElementById(`addStk_${skuId}`);
-  const qty = Number(inp ? inp.value : 0);
-  if (!qty || qty <= 0) {
-    toast("Enter a positive box quantity first.", true);
-    return;
-  }
-  try {
-    await api("/api/inventory/opening-balance", {
-      method: "POST",
-      body: JSON.stringify({
-        log_date: state.today,
-        entries: [{ sku_id: skuId, mode: "add", qty, note: "Quick daily stock added" }],
-      }),
-    });
-    toast(`Added +${qty} boxes to stock!`);
-    renderStock();
-  } catch (e) {
-    toast(e.message, true);
-  }
-}
+const quickAddSkuStock = (skuId) => addSkuStockQty(skuId, `addStk_${skuId}`, renderStock);
 
 // -------------------- 3. STEP 2: CUSTOMER ORDERS (PARTY-FIRST WORKSPACE) --------------------
 
@@ -2224,6 +2508,41 @@ async function bulkDeleteBackups() {
   const names = Array.from(state.selectedIds).map((idx) => (window._backupNamesByIdx || [])[idx - 1]).filter(Boolean);
   if (!names.length || !confirm(`Delete ${names.length} selected backup(s)?`)) return;
   try { await api("/api/backups/bulk-delete", { method: "POST", body: JSON.stringify({ filenames: names }) }); toast("Backups deleted."); clearSelection(); renderUpdates(); } catch (e) { toast(e.message, true); }
+}
+
+function openImportOpeningExcelModal() {
+  openModal(
+    "Import Opening Stock from Excel (.xlsx)",
+    `<p style="font-size:13px;color:var(--text-muted);">
+       Upload an Excel sheet with columns <b>ITEM NAME</b>, <b>DEPT</b>, <b>PACKING</b>, and <b>OPENING STOCK</b>. New items are auto-created and existing items are updated safely.
+     </p>
+     <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;" class="inner-box">
+       <span style="font-size:12.5px;color:#334155;">Need a ready-to-fill Excel format of your items?</span>
+       <a href="/api/inventory/opening-template" class="btn btn-soft btn-xs" download="SmartOrderPro_Opening_Stock_Template.xlsx">&#128196; Download Excel Template</a>
+     </div>
+     <div class="form-grid">
+       <div class="field"><label>Stock Date</label><input type="date" class="input" id="impStockDate" value="${state.today}" /></div>
+       <div class="field"><label>Update Mode</label><select class="select" id="impStockMode"><option value="add">Add Today's Stock (+)</option><option value="set">Set Total In Godown (=)</option></select></div>
+     </div>
+     <div class="field"><label>Choose Opening Stock Excel (.xlsx)</label><input type="file" class="input" id="impStockExcelFile" accept=".xlsx,.xlsm" /></div>`,
+    `<button class="btn btn-soft" onclick="closeModal()">Cancel</button><button class="btn btn-emerald" onclick="submitImportOpeningExcel()">Upload &amp; Update Stock</button>`
+  );
+}
+async function submitImportOpeningExcel() {
+  const f = document.getElementById("impStockExcelFile");
+  if (!f.files.length) return toast("Select an .xlsx Opening Stock file first.", true);
+  const fd = new FormData();
+  fd.append("file", f.files[0]);
+  fd.append("log_date", document.getElementById("impStockDate").value);
+  fd.append("mode", document.getElementById("impStockMode").value);
+  try {
+    const res = await api("/api/inventory/import-opening-excel", { method: "POST", body: fd });
+    const st = res.stats;
+    toast(`Updated ${st.updated} item(s) (+${fmtNum(st.total_qty_entered)} boxes)!`);
+    closeModal();
+    await bootstrap();
+    renderPage();
+  } catch (e) { toast(e.message, true); }
 }
 
 function openImportExcelModal() {

@@ -1,40 +1,46 @@
 {
-  "version": "1.0.3",
-  "version_code": 103,
+  "version": "1.0.5",
+  "version_code": 105,
   "release_date": "22-Dec-2026",
-  "title": "v1.0.3 \u2014 Simple 4-Step Daily Flow & Instant Cache-Free UI Refresh",
-  "summary": "Ensures Edge/Chrome always loads the redesigned 4-step workflow UI immediately after updating (zero stale browser cache), featuring Overview, 1. Stock & Opening, 2. Customer Orders split workspace, 3. Dispatch, and 4. Reports.",
+  "title": "v1.0.5 \u2014 Aligned Control Board, Live Big/Small Impact & Worker Sheet",
+  "summary": "New single-glance Control Board: compare Book vs Physical across all SKUs, tick Urgent Large or Small orders in any order with instant live shortfall recalculation, add stock inline, and print 1-click Worker Action Sheets.",
   "highlights": [
     {
-      "category": "fix",
-      "badge": "Bug Fix",
-      "title": "Instant Browser Cache-Busting Across App Updates",
-      "detail": "Added strict Cache-Control: no-store headers, versioned static asset URLs (?v=1.0.3), and a version-stamped launch URL so Microsoft Edge never displays stale UI screens after an update."
+      "category": "feature",
+      "badge": "New",
+      "title": "User-Controlled Live Dispatch Planner (Big vs Small Impact)",
+      "detail": "Tick any Urgent Large or Small party in your priority order and immediately see how remaining stock affects other ready parties (e.g. Now Short -10 box with exact missing SKUs)."
     },
     {
       "category": "feature",
       "badge": "New",
-      "title": "Guided 4-Step Daily Workflow & Simplified 6-Tab Navigation",
-      "detail": "Replaced scattered tabs with a crystal-clear flow: Overview (4-step daily pipeline) -> 1. Stock & Opening -> 2. Customer Orders -> 3. Dispatch -> 4. Reports -> Setup (Parties & Depts)."
+      "title": "All SKUs Side-by-Side Book vs Physical Ledger",
+      "detail": "See Physical Free, Already Packed, Order Book Pending, and Net Shortage/Surplus for every SKU in one aligned panel with instant inline +Stock inputs."
     },
     {
       "category": "feature",
       "badge": "New",
-      "title": "Customer-First Split Workspace with 1-Click Inline Packing",
-      "detail": "Select any customer on the left (sorted with All Stock Ready customers on top) and pack individual items or click Pack All Ready on the right \u2014 with strict stock-lock protection."
-    },
-    {
-      "category": "improvement",
-      "badge": "Improvement",
-      "title": "Unified Stock & Daily Opening Screen with Inline +Add",
-      "detail": "Combined Opening Balance and Live Stock into one clean screen with Department Donut, Top Stocked bars, and instant +Qty inputs right on every item row."
+      "title": "1-Click Lock Selected & Worker Action Sheet (PDF / Excel)",
+      "detail": "Atomically lock selected parties' boxes without double-allocation and generate clean Worker Packing & Dispatch Sheets using Party Codes only."
     }
   ],
   "download_url": "https://raw.githubusercontent.com/beyondexcelsolution-web/Projects/main/SmartOrderPro/installer_output/SmartOrderPro_15Day_Demo_Setup.exe",
-  "filesize_bytes": 23865173,
+  "filesize_bytes": 23876095,
   "filesize_mb": "22.8 MB",
   "mandatory": false,
   "history": [
+    {
+      "version": "1.0.4",
+      "release_date": "22-Dec-2026",
+      "title": "v1.0.4 \u2014 Opening Stock Excel Upload & Ready-to-Fill Template",
+      "summary": "Added Import Stock Excel and 1-click Excel Template download in 1. Stock & Opening."
+    },
+    {
+      "version": "1.0.3",
+      "release_date": "22-Dec-2026",
+      "title": "v1.0.3 \u2014 Simple 4-Step Daily Flow & Instant Cache-Free UI Refresh",
+      "summary": "Added strict Cache-Control headers, ?v=1.0.3 asset URLs, and version-stamped launch URL so Edge never loads stale cached UI."
+    },
     {
       "version": "1.0.2",
       "release_date": "22-Dec-2026",

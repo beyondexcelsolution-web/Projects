@@ -296,3 +296,101 @@ def test_15_day_demo_expiry_and_activation(client, tmp_path, monkeypatch):
     act = client.post("/api/trial/activate", json={"license_key": "SMRT-PRO-FULL-2026"})
     assert act.status_code == 200
     assert client.get("/api/dashboard").status_code == 200
+
+
+def test_opening_stock_excel_template_and_import(client):
+    import io
+    import openpyxl
+
+    # 1. Download template endpoint returns valid xlsx containing existing SKUs
+    tpl_res = client.get("/api/inventory/opening-template")
+    assert tpl_res.status_code == 200
+    wb = openpyxl.load_workbook(io.BytesIO(tpl_res.content), data_only=True)
+    ws = wb.active
+    assert ws.cell(1, 1).value == "ITEM NAME"
+    assert ws.cell(1, 6).value == "OPENING STOCK"
+    assert ws.max_row >= 10
+
+    # Fill 15 boxes on Row 2 and add a brand-new item row at the bottom
+    item_row2 = ws.cell(2, 1).value
+    dept_row2 = ws.cell(2, 2).value
+    pack_row2 = ws.cell(2, 3).value
+    ws.cell(2, 6, 15)
+    new_r = ws.max_row + 1
+    ws.cell(new_r, 1, "TEST CUPS 999ML")
+    ws.cell(new_r, 2, "AMPACK")
+    ws.cell(new_r, 3, 60)
+    ws.cell(new_r, 6, 40)
+    buf = io.BytesIO()
+    wb.save(buf)
+
+    # 2. Import Opening Stock Excel in 'add' mode
+    imp_res = client.post(
+        "/api/inventory/import-opening-excel",
+        files={"file": ("opening.xlsx", buf.getvalue(), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")},
+        data={"log_date": "2026-12-22", "mode": "add"},
+    )
+    assert imp_res.status_code == 200
+    st = imp_res.json()["stats"]
+    assert st["updated"] == 2
+    assert st["skus_created"] == 1
+    assert st["total_qty_entered"] == 55
+
+    # Verify DB reflects newly added stock on both existing and created SKU
+    inv = client.get("/api/inventory").json()["items"]
+    row2_sku = next(x for x in inv if x["item_name"] == item_row2 and x["dept"] == dept_row2 and x["packing"] == pack_row2)
+    created_sku = next(x for x in inv if x["item_name"] == "TEST CUPS 999ML" and x["packing"] == 60)
+    assert row2_sku["stock_on_hand"] == 15
+    assert created_sku["stock_on_hand"] == 40
+
+
+def test_user_controlled_live_planner_and_worker_sheet(empty_client):
+    c = empty_client
+    # Create 1 SKU with 30 boxes physical stock
+    s = c.post(
+        "/api/inventory/sku",
+        json={"item_name": "PLANNER CUP", "dept": "AMPACK", "packing": 50, "stock_on_hand": 30},
+    ).json()
+    sid = s["id"]
+
+    # Create 2 Small parties (15 & 10) and 1 Urgent Large party (25) all wanting same SKU
+    p_small1 = c.post("/api/parties", json={"party_code": "SML_1", "actual_name": "Small 1"}).json()["id"]
+    p_small2 = c.post("/api/parties", json={"party_code": "SML_2", "actual_name": "Small 2"}).json()["id"]
+    p_big = c.post("/api/parties", json={"party_code": "BIG_URG", "actual_name": "Big Urgent"}).json()["id"]
+
+    c.post("/api/orders", json={"party_id": p_small1, "sku_id": sid, "ordered_qty": 15})
+    c.post("/api/orders", json={"party_id": p_small2, "sku_id": sid, "ordered_qty": 10})
+    c.post("/api/orders", json={"party_id": p_big, "sku_id": sid, "ordered_qty": 25})
+
+    # Baseline (nothing selected yet): all 3 standalone ready, Small <= 15
+    base = c.post("/api/planner/simulate", json={"selected_party_ids": [], "small_threshold": 15}).json()
+    assert base["summary"]["ready_baseline_count"] == 3
+    by_id_base = {p["party_id"]: p for p in base["parties"]}
+    assert by_id_base[p_small1]["size_tier"] == "Small"
+    assert by_id_base[p_big]["size_tier"] == "Large"
+    sku_entry = next(x for x in base["sku_ledger"] if x["id"] == sid)
+    assert sku_entry["physical_free"] == 30
+    assert sku_entry["book_pending"] == 50
+    assert sku_entry["net_gap"] == -20
+
+    # User selects Urgent Large party first! Small parties must show exact live shortfall impact!
+    sim = c.post("/api/planner/simulate", json={"selected_party_ids": [p_big], "small_threshold": 15}).json()
+    assert sim["summary"]["selected_boxes"] == 25
+    assert sim["summary"]["remaining_free_after_plan"] == 5
+    assert sim["summary"]["impacted_parties_count"] == 2
+    by_id = {p["party_id"]: p for p in sim["parties"]}
+    assert by_id[p_big]["state_key"] == "selected_ready"
+    assert by_id[p_small1]["impacted_by_selection"] is True
+    assert by_id[p_small1]["state_key"] == "impacted_short"
+    assert by_id[p_small1]["shortfall_after_plan"] == 10
+    assert by_id[p_small2]["shortfall_after_plan"] == 5
+
+    # Lock selected Large party + download Worker Sheet PDF & Excel
+    lck = c.post("/api/planner/lock-selected", json={"selected_party_ids": [p_big], "small_threshold": 15})
+    assert lck.status_code == 200
+    assert lck.json()["total_newly_locked"] == 25
+
+    pdf_ws = c.get(f"/api/planner/worker-sheet?party_ids={p_big}&fmt=pdf")
+    assert pdf_ws.status_code == 200 and len(pdf_ws.content) > 500
+    xlsx_ws = c.get(f"/api/planner/worker-sheet?party_ids={p_big}&fmt=xlsx")
+    assert xlsx_ws.status_code == 200 and len(xlsx_ws.content) > 1000

@@ -2,6 +2,7 @@ import os
 import sqlite3
 from contextlib import contextmanager
 from datetime import datetime
+from typing import Optional
 
 from app.trial_manager import get_data_dir, get_bundle_dir
 
@@ -206,3 +207,66 @@ def get_sku_stock_snapshot(conn: sqlite3.Connection, sku_id: int) -> dict:
     d["available_stock"] = max(0, d["stock_on_hand"] - d["total_assigned"])
     d["total_pending"] = max(0, d["total_ordered"] - d["total_assigned"] - d["total_dispatched"])
     return d
+
+
+def apply_opening_stock_entry(
+    conn: sqlite3.Connection,
+    sku_id: int,
+    mode: str,
+    qty: int,
+    log_date: str,
+    note: str = "",
+    ts: Optional[str] = None,
+) -> bool:
+    """Apply a single opening-balance add/set update and record its inventory log."""
+    snap = get_sku_stock_snapshot(conn, sku_id)
+    if not snap:
+        raise LookupError(f"SKU ID {sku_id} not found.")
+    if qty < 0:
+        raise ValueError(f"Quantity cannot be negative for {snap['item_name']}.")
+
+    prev = int(snap["stock_on_hand"])
+    assigned = int(snap["total_assigned"])
+    stamp = ts or now_str()
+
+    if mode == "add":
+        if qty == 0:
+            return False
+        new_stock = prev + qty
+        e_type = "OPENING_ADD"
+        q_change = qty
+    else:
+        if qty < assigned:
+            raise ValueError(
+                f"Cannot set {snap['item_name']} (Pack {snap['packing']}) to {qty} boxes "
+                f"because {assigned} boxes are already assigned to orders!"
+            )
+        new_stock = qty
+        e_type = "OPENING_SET"
+        q_change = new_stock - prev
+
+    conn.execute(
+        """
+        UPDATE skus
+        SET stock_on_hand = ?, last_opening_balance = ?, last_opening_date = ?, updated_at = ?
+        WHERE id = ?
+        """,
+        (new_stock, new_stock, log_date, stamp, sku_id),
+    )
+    conn.execute(
+        """
+        INSERT INTO inventory_logs (sku_id, log_date, entry_type, qty_change, previous_stock, resulting_stock, note, created_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+        """,
+        (
+            sku_id,
+            log_date,
+            e_type,
+            q_change,
+            prev,
+            new_stock,
+            note.strip() or ("Daily stock added" if mode == "add" else "Daily opening stock set"),
+            stamp,
+        ),
+    )
+    return True
