@@ -29,6 +29,7 @@ from updater import (
 )
 from share_tunnel import tunnel_manager
 from firebase_sync import relay_manager
+from folder_sync import pick_folder_dialog, sync_manager
 from database import (
     BACKUP_DIR,
     DB_PATH,
@@ -130,7 +131,7 @@ def _required_module_for_request(path):
         if rtype == "transport":
             return "transport"
         return "reports"
-    if path.startswith("/backup") or path.startswith("/settings"):
+    if path.startswith("/backup") or path.startswith("/settings") or path.startswith("/api/backup/"):
         return "backup"
     if path.startswith("/updates") or path.startswith("/api/updates/"):
         return "updates"
@@ -1632,6 +1633,16 @@ def export_report(report_type, fmt):
         return send_file(buf, mimetype="application/pdf", as_attachment=True, download_name="Vehicle_Transport_Hisab.pdf")
 
     # FULL ALL-IN-ONE REPORT (5-Sheet Excel or Combined PDF)
+    if fmt == "excel":
+        buf = _build_full_all_in_one_buffer(biz_name, period_str, data, "excel")
+        return send_file(buf, mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", as_attachment=True, download_name="Complete_Bricks_Plant_Report.xlsx")
+
+    buf = _build_full_all_in_one_buffer(biz_name, period_str, data, "pdf")
+    return send_file(buf, mimetype="application/pdf", as_attachment=True, download_name="Complete_Bricks_Plant_Summary.pdf")
+
+
+def _build_full_all_in_one_buffer(biz_name, period_str, data, fmt):
+    """Build complete 5-sheet Excel workbook or summary PDF buffer for export & folder auto-sync."""
     pt, lt, tt, ov = data["plant_tot"], data["lab_tot"], data["tr_tot"], data["overall"]
     summary_ex = [
         ["1. Bricks Plant — Bricks Made (ईंट पथा)", pt["bricks_made"]],
@@ -1697,11 +1708,10 @@ def export_report(report_type, fmt):
                 "totals_row": ["TOTAL", f"{tt['trips']} Trips", "", tt["diesel"], tt["bhada"], tt["net"], ""],
             },
         ]
-        buf = build_excel_multi(sheets)
-        return send_file(buf, mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", as_attachment=True, download_name="Complete_Bricks_Plant_Report.xlsx")
+        return build_excel_multi(sheets)
 
     pdf_sum_rows = [[m, fmt_int(v) if ("Bricks" in m or "Stock" in m or "Bags" in m) else fmt_rs(v)] for m, v in summary_ex]
-    buf = build_pdf_report(
+    return build_pdf_report(
         biz_name,
         "Complete Business Summary Report (All 4 Accounts)",
         period_str,
@@ -1715,7 +1725,31 @@ def export_report(report_type, fmt):
         ],
         col_weights=[3.2, 1.4],
     )
-    return send_file(buf, mimetype="application/pdf", as_attachment=True, download_name="Complete_Bricks_Plant_Summary.pdf")
+
+
+def _provide_sync_export_bytes():
+    conn = get_db()
+    try:
+        settings = get_settings(conn)
+        biz_name = settings.get("business_name", "RS Construction")
+        data = _gather_all_reports(conn, "2000-01-01", "2099-12-31")
+        ex_buf = _build_full_all_in_one_buffer(biz_name, "All Records (Auto-Synced Backup)", data, "excel")
+        pdf_buf = _build_full_all_in_one_buffer(biz_name, "All Records (Auto-Synced Backup)", data, "pdf")
+        return ex_buf.getvalue(), pdf_buf.getvalue()
+    finally:
+        conn.close()
+
+
+sync_manager.set_export_provider(_provide_sync_export_bytes)
+
+
+@app.after_request
+def _schedule_folder_sync_on_write(response):
+    if request.method == "POST":
+        path = request.path or ""
+        if any(path.startswith(p) for p in ("/plant", "/labour", "/daily-expense", "/transport", "/settings", "/load-demo", "/backup/restore")):
+            sync_manager.trigger_debounced_sync()
+    return response
 
 
 # ---------------------------------------------------------------------------
@@ -1732,7 +1766,43 @@ def backup_page():
         db_path=DB_PATH,
         backup_dir=BACKUP_DIR,
         db_size_kb=db_size_kb,
+        sync_cfg=sync_manager.get_config(),
     )
+
+
+@app.route("/backup/sync-settings", methods=["POST"])
+def backup_sync_settings():
+    local_dir = (request.form.get("local_sync_dir") or "").strip()
+    gdrive_dir = (request.form.get("gdrive_sync_dir") or "").strip()
+    auto_enabled = request.form.get("auto_sync_enabled") == "1"
+    sync_manager.save_config(local_sync_dir=local_dir, gdrive_sync_dir=gdrive_dir, auto_sync_enabled=auto_enabled)
+    res = sync_manager.sync_now(include_dated=True)
+    if res["ok"]:
+        flash(f"Sync folders saved & complete backup synced! ({', '.join(res['synced'])})", "success")
+    elif res["errors"]:
+        flash(f"Sync settings saved. Note: {'; '.join(res['errors'])}", "info")
+    else:
+        flash("Auto-Sync settings saved!", "success")
+    return redirect(url_for("backup_page"))
+
+
+@app.route("/backup/sync-now", methods=["POST"])
+def backup_sync_now():
+    res = sync_manager.sync_now(include_dated=True)
+    if res["ok"]:
+        flash(f"All business data (DB + Excel + PDF) synced to: {', '.join(res['synced'])}", "success")
+    else:
+        flash("Sync failed: " + ("; ".join(res["errors"]) or "Configure Local or Google Drive folder first."), "error")
+    return redirect(url_for("backup_page"))
+
+
+@app.route("/api/backup/pick-folder", methods=["POST"])
+def api_backup_pick_folder():
+    data = request.get_json(silent=True) or {}
+    init_dir = (data.get("initial_dir") or "").strip()
+    title = (data.get("title") or "Select Auto-Sync Folder").strip()
+    selected = pick_folder_dialog(initial_dir=init_dir, title=title)
+    return jsonify({"ok": bool(selected), "path": selected})
 
 
 @app.route("/backup/create", methods=["POST"])

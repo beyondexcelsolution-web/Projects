@@ -563,6 +563,13 @@ class FirebaseRelayManager:
         if include_token:
             user_info["token"] = make_user_token(user_row)
 
+        if message:
+            try:
+                from folder_sync import sync_manager
+                sync_manager.trigger_debounced_sync()
+            except Exception:
+                pass
+
         out: Dict[str, Any] = {
             "ok": True,
             "message": message,

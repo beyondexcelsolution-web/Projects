@@ -1,33 +1,39 @@
 {
-  "version": "1.0.2",
-  "version_code": 102,
-  "release_date": "22-Dec-2026",
-  "title": "v1.0.2 — RS Construction (Staff Access + 1-Click WhatsApp Share + Clean PWA Link)",
-  "summary": "Admin can create Staff IDs & Passwords, set allowed pages, and share the clean https://rsconstruction.web.app link + login credentials directly to Staff on WhatsApp.",
+  "version": "1.0.3",
+  "version_code": 103,
+  "release_date": "23-Dec-2026",
+  "title": "v1.0.3 — Google Drive & Local Folder Auto-Sync Backup (DB + Excel + PDF)",
+  "summary": "Zero-Auth Google Drive Desktop auto-detect & 1-time Local Sync folder picker: automatically saves SQLite .db backups, daily snapshot, 5-sheet Excel, and Summary PDF inside one chosen folder.",
   "highlights": [
     {
       "category": "feature",
       "badge": "New",
-      "title": "Staff Access & 1-Click WhatsApp Share",
-      "detail": "Create Staff ID, Password, WhatsApp number & page permissions, then share App Link + Staff ID + Password directly on WhatsApp in 1 click."
+      "title": "1-Time Local Folder Auto-Sync (Saara Data Ek Hi Folder Me)",
+      "detail": "Pick any local folder once via Browse button — automatically keeps latest SQLite DB, daily backup, 5-sheet Excel workbook, and Summary PDF synced inside it."
     },
     {
-      "category": "improvement",
-      "badge": "Improved",
-      "title": "Clean Staff PWA Link (https://rsconstruction.web.app)",
-      "detail": "Mobile & Laptop Staff Portal hosted live on clean rsconstruction.web.app URL connected directly to your PC SQLite database."
+      "category": "feature",
+      "badge": "New",
+      "title": "Google Drive Desktop Auto-Detect & Daily Backup (Zero Auth ID)",
+      "detail": "Auto-detects Google Drive for Desktop (G:\\My Drive) and syncs daily backups + reports automatically so client can view them on Mobile Google Drive app too."
     }
   ],
-  "download_url": "https://raw.githubusercontent.com/beyondexcelsolution-web/Projects/main/BricksManagement/Rajaven16699/installer_output/BricksPlantManager_Setup_v1.0.2.exe",
-  "filesize_bytes": 14433475,
+  "download_url": "https://raw.githubusercontent.com/beyondexcelsolution-web/Projects/main/BricksManagement/Rajaven16699/installer_output/BricksPlantManager_Setup_v1.0.3.exe",
+  "filesize_bytes": 14440679,
   "filesize_mb": "13.8 MB",
   "mandatory": false,
   "history": [
     {
+      "version": "1.0.2",
+      "release_date": "22-Dec-2026",
+      "title": "v1.0.2 — RS Construction (Staff Access + 1-Click WhatsApp Share + Clean PWA Link)",
+      "summary": "Staff ID/Password management, page access permissions, clean https://rsconstruction.web.app link, and 1-click WhatsApp credential sharing."
+    },
+    {
       "version": "1.0.1",
       "release_date": "22-Dec-2026",
       "title": "v1.0.1 — RS Construction + Mobile/Laptop PWA + JCB + Access Control",
-      "summary": "Added RS Construction & VR Construction branding, unrounded amounts, Edit/Select All/Bulk Delete, JCB entries, and Firebase Relay."
+      "summary": "RS/VR Construction branding, exact unrounded amounts, Edit/Select All/Bulk Delete, JCB entries, and Firebase Relay."
     },
     {
       "version": "1.0.0",

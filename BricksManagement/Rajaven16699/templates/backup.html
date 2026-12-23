@@ -5,6 +5,88 @@
 
 {% block content %}
 
+<!-- AUTO-SYNC BACKUP: GOOGLE DRIVE (DESKTOP) + 1-TIME LOCAL FOLDER -->
+<div class="card" style="border:1.5px solid var(--brand-border);">
+  <div class="card-header" style="background:linear-gradient(135deg, #FFF7ED 0%, #FAF6F0 100%);">
+    <div>
+      <h3 class="card-title">☁ Auto-Sync Backup — Google Drive &amp; Local Folder (Ek Baar Folder Select Karein)</h3>
+      <small class="text-muted">Bina kisi Auth ID ke roz automatic backup + har entry par latest DB, Complete Excel aur Summary PDF ek hi folder me save honge</small>
+    </div>
+    <div class="flex-gap">
+      {% if sync_cfg.gdrive_installed %}
+        <span class="badge badge-green">✓ Google Drive Detected</span>
+      {% else %}
+        <span class="badge badge-amber">Google Drive Desktop Not Found</span>
+      {% endif %}
+      {% if sync_cfg.last_sync_at %}
+        <span class="badge badge-blue">Last Sync: {{ sync_cfg.last_sync_at }}</span>
+      {% endif %}
+    </div>
+  </div>
+  <div class="card-body">
+    <form method="POST" action="{{ url_for('backup_sync_settings') }}">
+      <div class="grid-2" style="gap:12px;">
+        <!-- Local Sync Folder -->
+        <div style="background:var(--bg-header); border:1px solid var(--border); border-radius:8px; padding:11px 13px;">
+          <label style="font-size:12.5px; font-weight:800; display:block; margin-bottom:5px;">
+            📁 1. Local Auto-Sync Folder (1-Time Select — Saara Data Yahan Save Hoga)
+          </label>
+          <div class="flex-gap" style="align-items:center;">
+            <input type="text" name="local_sync_dir" id="localSyncInput" value="{{ sync_cfg.local_sync_dir }}" class="form-control" style="flex:1;" placeholder="e.g. D:\RS_Construction_Data">
+            <button type="button" class="btn btn-soft btn-sm" onclick="pickSyncFolder('localSyncInput', 'Select Local Auto-Sync Folder')">📂 Browse</button>
+            <button type="button" class="btn btn-outline btn-sm" onclick="document.getElementById('localSyncInput').value=''" title="Clear">✕</button>
+          </div>
+          <small class="text-muted" style="display:block; margin-top:5px;">
+            Is folder me aapka live <code>.db</code> backup, dated daily <code>.db</code>, complete 5-sheet <code>Excel</code> aur <code>PDF</code> sab auto-save hoga.
+          </small>
+        </div>
+
+        <!-- Google Drive Desktop Auto-Sync -->
+        <div style="background:var(--bg-header); border:1px solid var(--border); border-radius:8px; padding:11px 13px;">
+          <label style="font-size:12.5px; font-weight:800; display:block; margin-bottom:5px;">
+            ☁ 2. Google Drive Folder Auto-Sync (Zero Auth ID — Daily Cloud Backup)
+          </label>
+          <div class="flex-gap" style="align-items:center;">
+            <input type="text" name="gdrive_sync_dir" id="gdriveSyncInput" value="{{ sync_cfg.gdrive_sync_dir or sync_cfg.detected_gdrive_dir }}" class="form-control" style="flex:1;" placeholder="Auto-detects G:\My Drive\RS_Construction_Backups">
+            <button type="button" class="btn btn-soft btn-sm" onclick="pickSyncFolder('gdriveSyncInput', 'Select Google Drive Sync Folder')">📂 Browse</button>
+            <button type="button" class="btn btn-outline btn-sm" onclick="document.getElementById('gdriveSyncInput').value=''" title="Clear">✕</button>
+          </div>
+          {% if sync_cfg.detected_gdrive_dir %}
+            <small style="color:var(--green); display:block; margin-top:5px; font-weight:600;">
+              ✓ Auto-detected Google Drive: <code>{{ sync_cfg.detected_gdrive_dir }}</code>
+            </small>
+          {% else %}
+            <small class="text-muted" style="display:block; margin-top:5px;">
+              Client ke laptop par sirf <a href="https://www.google.com/drive/download/" target="_blank" style="color:var(--brand); font-weight:700;">Google Drive for Desktop</a> install karke Gmail login kar dein — folder apne aap sync ho jayega!
+            </small>
+          {% endif %}
+        </div>
+      </div>
+
+      <div class="flex-between mt-12" style="padding-top:10px; border-top:1px solid var(--border);">
+        <label style="display:flex; align-items:center; gap:7px; font-size:13px; font-weight:700; cursor:pointer;">
+          <input type="checkbox" name="auto_sync_enabled" value="1" {% if sync_cfg.auto_sync_enabled %}checked{% endif %}>
+          Auto-Sync on Every Entry + Daily Automatic Backup (Roz 1 Baar)
+        </label>
+        <div class="flex-gap">
+          <button type="submit" class="btn btn-primary">✓ Save Sync Folders &amp; Sync Now</button>
+        </div>
+      </div>
+    </form>
+
+    <div class="flex-between mt-12" style="font-size:12px; color:var(--text-muted);">
+      <div>
+        <strong>Files saved inside your folder:</strong>
+        <code>RS_Construction_Latest.db</code> • <code>RS_Construction_Backup_YYYYMMDD.db</code> • <code>RS_Construction_All_Data_Latest.xlsx</code> • <code>RS_Construction_Summary_Latest.pdf</code>
+        {% if sync_cfg.last_sync_status %}<br><span>Status: {{ sync_cfg.last_sync_status }}</span>{% endif %}
+      </div>
+      <form method="POST" action="{{ url_for('backup_sync_now') }}">
+        <button type="submit" class="btn btn-success btn-sm">⟳ Sync All Data Now</button>
+      </form>
+    </div>
+  </div>
+</div>
+
 <div class="grid-2">
   <div class="card">
     <div class="card-header">
@@ -124,4 +206,25 @@
     </table>
   </div>
 </div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+function pickSyncFolder(inputId, title) {
+  const input = document.getElementById(inputId);
+  const initDir = (input && input.value.trim()) || "";
+  fetch("/api/backup/pick-folder", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ initial_dir: initDir, title: title }),
+  })
+    .then(r => r.json())
+    .then(d => {
+      if (d && d.ok && d.path && input) {
+        input.value = d.path;
+      }
+    })
+    .catch(() => {});
+}
+</script>
 {% endblock %}

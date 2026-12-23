@@ -36,6 +36,7 @@ a = Analysis(
         'database',
         'exports',
         'firebase_sync',
+        'folder_sync',
         'share_tunnel',
     ],
     hookspath=[],

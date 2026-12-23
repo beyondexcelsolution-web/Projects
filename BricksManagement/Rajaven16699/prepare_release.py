@@ -43,6 +43,7 @@ def sync_to_projects_repo():
         "deploy-firebase.ps1",
         "exports.py",
         "firebase_sync.py",
+        "folder_sync.py",
         "installer.iss",
         "prepare_release.py",
         "README.md",

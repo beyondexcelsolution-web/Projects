@@ -27,6 +27,7 @@ from PIL import Image  # noqa: E402
 from werkzeug.serving import make_server  # noqa: E402
 from app import app  # noqa: E402
 from firebase_sync import relay_manager  # noqa: E402
+from folder_sync import sync_manager  # noqa: E402
 from trial_manager import get_bundle_dir  # noqa: E402
 from version import APP_NAME, APP_VERSION  # noqa: E402
 
@@ -98,6 +99,7 @@ if __name__ == "__main__":
         print("===========================================================\n")
 
         relay_manager.start_background_sync(interval_seconds=2.5)
+        sync_manager.start_daily_scheduler()
         server = make_server(HOST, PORT, app, threaded=True)
         srv_thread = threading.Thread(target=server.serve_forever, daemon=True)
         srv_thread.start()
