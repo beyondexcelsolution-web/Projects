@@ -1121,6 +1121,10 @@ def sale_invoice(sale_id):
             "SELECT * FROM customer_payments WHERE sale_id = ? ORDER BY payment_date ASC, id ASC", (sale_id,)
         ).fetchall()
         cust_fin = get_customer_financials(conn, bundle["sale"]["customer_id"])
+        recent_bills = conn.execute(
+            "SELECT id, invoice_no FROM sales WHERE id != ? ORDER BY id DESC LIMIT 25",
+            (sale_id,),
+        ).fetchall()
         return render_template(
             "invoice_print.html",
             sale=bundle["sale"],
@@ -1129,6 +1133,7 @@ def sale_invoice(sale_id):
             cust_fin=cust_fin,
             gst_summary=bundle["gst_summary"],
             words=bundle["words"],
+            recent_bills=[dict(r) for r in recent_bills],
         )
     finally:
         conn.close()
@@ -1239,6 +1244,7 @@ def api_customer_update_phone(customer_id):
 def sales_print_two():
     ids_raw = request.args.get("ids", "")
     single_id = request.args.get("sale_id", "")
+    pair_id = request.args.get("pair_id", "")
     copy_mode = request.args.get("copy", "") == "1"
 
     req_items = []
@@ -1249,7 +1255,9 @@ def sales_print_two():
     elif single_id.isdigit():
         sid = int(single_id)
         req_items.append((sid, "ORIGINAL"))
-        if copy_mode:
+        if pair_id.isdigit():
+            req_items.append((int(pair_id), "ORIGINAL"))
+        elif copy_mode:
             req_items.append((sid, "DUPLICATE"))
 
     if not req_items:

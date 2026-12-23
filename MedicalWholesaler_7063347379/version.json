@@ -1,34 +1,40 @@
 {
-  "version": "1.0.5",
-  "version_code": 105,
+  "version": "1.0.6",
+  "version_code": 106,
   "release_date": "23-Dec-2026",
-  "title": "v1.0.5 \u2014 Product Purchase Cost [F4] on Sales Rate + Customer Rate [F1]",
-  "summary": "Press F4 while billing to see exact Product Purchase Cost, Supplier Bill History, Net Cost/Unit after Discount & Free Qty, and live Profit Margin alongside Customer Sale Rate [F1].",
+  "title": "v1.0.6 \u2014 Fixed Compact Half-A4 Print & 2-Bills-Per-A4 Pairing",
+  "summary": "Restores clean compact Half-A4 printing on single GST & Purchase invoices, fixes table wrap and scroll wrapper clipping during print, and adds Pair-with-Bill dropdown directly on the Print Invoice screen.",
   "highlights": [
     {
-      "category": "feature",
-      "badge": "New",
-      "title": "Purchase Cost History [F4] on Sales Bill Entry",
-      "detail": "Press F4 on Rate (or any Sales row) to view batch purchase cost, net unit cost after discount/free qty, supplier bill history, and live margin before setting sale rate."
+      "category": "fix",
+      "badge": "Fixed",
+      "title": "Compact Half-A4 GST Invoice Print Restored",
+      "detail": "Fixes print margins, table header wrapping, and overflow clipping so single GST & Purchase bills fit cleanly in the top half of A4 without cut columns or extra pages."
     },
     {
       "category": "improvement",
       "badge": "Improved",
-      "title": "Keep Customer Rate History [F1] & Clearer Rate Header [F1/F4]",
-      "detail": "F1 continues showing the last rates sold to the selected retail shop customer; Rate column header now clearly displays [F1/F4]."
+      "title": "2 Bills / 1 A4 Pairing Dropdown & Zero Bottom Cutoff",
+      "detail": "Pair Current Bill with Duplicate OR any other saved invoice directly from Print Invoice, with overflow clipping removed on multi-item bills."
     },
     {
       "category": "feature",
       "badge": "New",
-      "title": "Sales Multi-Batch Qty & MRP Selector [Alt+B]",
-      "detail": "Pick from multiple stock batches with differing MRPs, Expiry & Qty using keyboard or mouse directly on Sales Bill Entry."
+      "title": "Purchase Cost [F4] & Customer Rate [F1] on Sales Entry",
+      "detail": "Press F4 on Rate to see purchase rate, supplier bill history, and live profit margin alongside F1 customer past sale rates."
     }
   ],
   "download_url": "https://raw.githubusercontent.com/beyondexcelsolution-web/Projects/main/MedicalWholesaler_7063347379/installer_output/MedicalWholesalerManagement_Setup.exe",
-  "filesize_bytes": 17938425,
+  "filesize_bytes": 17933853,
   "filesize_mb": "17.1 MB",
   "mandatory": false,
   "history": [
+    {
+      "version": "1.0.5",
+      "release_date": "23-Dec-2026",
+      "title": "v1.0.5 \u2014 Product Purchase Cost [F4] on Sales Rate + Customer Rate [F1]",
+      "summary": "Added F4 Purchase Cost History modal alongside F1 Customer Rate History on Sales Bill Entry."
+    },
     {
       "version": "1.0.4",
       "release_date": "14-Dec-2026",

@@ -6,18 +6,6 @@
 
 {% block head_extra %}
 {{ pharma_bill_styles() }}
-<style>
-  @media print {
-    @page { margin: 5mm; }
-    .pharma-bill { width: 100% !important; max-width: 100% !important; border: 1.5px solid #000; font-size: 9.5px !important; page-break-inside: avoid; }
-    .pb-items-table { width: 100% !important; font-size: 8.8px !important; table-layout: auto !important; }
-    .pb-items-table th, .pb-items-table td { padding: 2px 3px !important; }
-    .pb-bottom-grid { grid-template-columns: 1.55fr 0.8fr !important; }
-    .pb-gst-table { font-size: 9px !important; }
-    .pb-tot-row { font-size: 9.5px !important; padding: 2px 6px !important; }
-    .pb-tot-row.net { font-size: 12px !important; }
-  }
-</style>
 {% endblock %}
 
 {% block topbar_buttons %}
@@ -27,7 +15,7 @@
 {% endblock %}
 
 {% block content %}
-<div style="flex:1; min-height:0; overflow-y:auto;">
+<div class="print-scroll-wrap">
   {{ render_pharma_bill(pur, items, gst_summary, words, company, "ORIGINAL", is_purchase=True) }}
 
   <div class="card no-print" style="max-width:960px; margin:14px auto 0; border-color:var(--primary-border);">

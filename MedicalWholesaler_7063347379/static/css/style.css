@@ -953,13 +953,25 @@ table.data-table tfoot td {
 .legend-dot { width: 9px; height: 9px; border-radius: 2px; display: inline-block; margin-right: 4px; }
 
 /* Print Mode Restores Normal Document Flow */
+.print-scroll-wrap {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+}
 @media print {
-  html, body, .app-shell, .main-area, .content-container {
+  html, body, .app-shell, .main-area, .content-container, .print-scroll-wrap {
     height: auto !important;
+    min-height: 0 !important;
+    max-height: none !important;
     overflow: visible !important;
     display: block !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    background: #FFFFFF !important;
   }
-  .kbd-footer { display: none !important; }
+  .sidebar, .topbar, .kbd-footer, .no-print, .toast-stack {
+    display: none !important;
+  }
 }
 
 /* ==========================================================================

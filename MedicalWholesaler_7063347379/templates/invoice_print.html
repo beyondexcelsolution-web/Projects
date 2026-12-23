@@ -2,27 +2,21 @@
 {% from "_pharma_bill.html" import pharma_bill_styles, render_pharma_bill %}
 {% block title %}GST Invoice {{ sale.invoice_no }}{% endblock %}
 {% block page_title %}GST Invoice · {{ sale.invoice_no }}{% endblock %}
-{% block page_subtitle %}Wholesale bill for {{ sale.shop_name }} ({{ sale.sale_date | dmy }}){% endblock %}
+{% block page_subtitle %}Wholesale bill for {{ sale.shop_name }} ({{ sale.sale_date | dmy }}) · Prints compact in Half-A4{% endblock %}
 
 {% block head_extra %}
 {{ pharma_bill_styles() }}
-<style>
-  @media print {
-    @page { margin: 5mm; }
-    .pharma-bill { width: 100% !important; max-width: 100% !important; border: 1.5px solid #000; font-size: 9.5px !important; page-break-inside: avoid; }
-    .pb-items-table { width: 100% !important; font-size: 8.8px !important; table-layout: auto !important; }
-    .pb-items-table th, .pb-items-table td { padding: 2px 3px !important; }
-    .pb-bottom-grid { grid-template-columns: 1.55fr 0.8fr !important; }
-    .pb-gst-table { font-size: 9px !important; }
-    .pb-tot-row { font-size: 9.5px !important; padding: 2px 6px !important; }
-    .pb-tot-row.net { font-size: 12px !important; }
-  }
-</style>
 {% endblock %}
 
 {% block topbar_buttons %}
 <a href="{{ url_for('sale_edit', sale_id=sale.id) }}" class="btn btn-soft-primary btn-sm no-print">Edit Bill</a>
-<a href="{{ url_for('sales_print_two', sale_id=sale.id, copy=1) }}" class="btn btn-soft-primary btn-sm no-print">2 Bills / 1 A4</a>
+<select id="pairTwoSel" class="form-select sm no-print" style="width:auto; max-width:170px;" title="Choose second bill for 2 Bills / 1 A4 print">
+  <option value="DUP">Orig + Duplicate</option>
+  {% for rb in recent_bills or [] %}
+    <option value="{{ rb.id }}">Pair w/ {{ rb.invoice_no }}</option>
+  {% endfor %}
+</select>
+<button type="button" class="btn btn-soft-primary btn-sm no-print" onclick="openPairedA4Print()">2 Bills / 1 A4</button>
 <a href="{{ url_for('customer_ledger', customer_id=sale.customer_id) }}" class="btn btn-secondary btn-sm no-print">Shop Khata</a>
 <a href="{{ url_for('sale_new') }}" class="btn btn-soft-primary btn-sm no-print">+ New Bill</a>
 <a href="{{ url_for('sale_invoice_pdf', sale_id=sale.id) }}" target="_blank" class="btn btn-secondary btn-sm no-print">PDF</a>
@@ -34,7 +28,7 @@
 {% endblock %}
 
 {% block content %}
-<div style="flex:1; min-height:0; overflow-y:auto;">
+<div class="print-scroll-wrap">
 {{ render_pharma_bill(sale, items, gst_summary, words, company, "ORIGINAL") }}
 
 <div class="card no-print" style="max-width:960px; margin:16px auto 0; border-color:var(--primary-border);">
@@ -63,4 +57,17 @@
   </div>
 </div>
 </div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+function openPairedA4Print() {
+  const v = document.getElementById("pairTwoSel")?.value || "DUP";
+  if (v === "DUP") {
+    window.location.href = "{{ url_for('sales_print_two', sale_id=sale.id, copy=1) }}";
+  } else {
+    window.location.href = "{{ url_for('sales_print_two', sale_id=sale.id) }}&pair_id=" + encodeURIComponent(v);
+  }
+}
+</script>
 {% endblock %}

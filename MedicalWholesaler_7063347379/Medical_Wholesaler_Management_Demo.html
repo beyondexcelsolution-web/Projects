@@ -277,7 +277,7 @@ table.data-table tfoot td { padding: 7px 10px; background: #F8FAFC; border-top: 
 .a4-cut-line span { background: #FFFFFF; padding: 0 8px; position: relative; top: -6px; }
 
 @media print {
-  @page { margin: 5mm; }
+  @page { size: A4 portrait; margin: 5mm; }
   @page a4two { size: A4 portrait; margin: 5mm; }
   html, body, .app-shell, .main-area, .content {
     height: auto !important;
@@ -318,23 +318,27 @@ table.data-table tfoot td { padding: 7px 10px; background: #F8FAFC; border-top: 
     width: 100% !important;
     max-width: 100% !important;
     box-sizing: border-box !important;
-    font-size: 10px !important;
+    font-size: 8.8px !important;
+    line-height: 1.2 !important;
     page-break-inside: avoid;
+    break-inside: avoid;
   }
-  .pb-top-strip { padding: 4px 8px !important; font-size: 11.5px !important; }
-  .pb-party-left, .pb-party-right { padding: 5px 8px !important; font-size: 10px !important; }
-  .pb-firm-name { font-size: 13px !important; }
-  .pb-items-table { width: 100% !important; font-size: 8.8px !important; table-layout: auto !important; }
-  .pb-items-table th, .pb-items-table td { padding: 2.5px 3px !important; white-space: normal !important; word-break: break-word; }
+  .pb-top-strip { padding: 2.5px 7px !important; font-size: 10.5px !important; }
+  .pb-party-left, .pb-party-right { padding: 3.5px 7px !important; font-size: 8.8px !important; }
+  .pb-firm-name { font-size: 11.5px !important; }
+  .pb-items-table { width: 100% !important; font-size: 8px !important; table-layout: auto !important; }
+  .pb-items-table th, .pb-items-table td { padding: 1.8px 2.5px !important; white-space: normal !important; word-break: break-word; }
   .pb-items-table th.r, .pb-items-table td.r { white-space: nowrap !important; }
   .pb-bottom-grid { grid-template-columns: 1.55fr 0.8fr !important; }
-  .pb-gst-table { font-size: 9px !important; }
-  .pb-gst-table th, .pb-gst-table td { padding: 2px 3.5px !important; }
-  .pb-bank-box { font-size: 9.5px !important; padding: 4px 6px !important; }
-  .pb-words-bar { font-size: 9.5px !important; padding: 4px 8px !important; }
-  .pb-tot-row { font-size: 10px !important; padding: 2px 6px !important; }
-  .pb-tot-row.net { font-size: 12px !important; padding: 4px 6px !important; }
-  .pb-footer { font-size: 9px !important; padding: 5px 8px !important; }
+  .pb-gst-table { font-size: 8px !important; }
+  .pb-gst-table th, .pb-gst-table td { padding: 1.5px 3px !important; }
+  .pb-qr-box { padding: 3px 5px !important; font-size: 8.2px !important; }
+  .pb-qr-img { width: 44px !important; height: 44px !important; }
+  .pb-bank-box { font-size: 8.2px !important; padding: 3px 5px !important; }
+  .pb-words-bar { font-size: 8.5px !important; padding: 3px 6px !important; }
+  .pb-tot-row { font-size: 8.5px !important; padding: 1.5px 6px !important; }
+  .pb-tot-row.net { font-size: 10.5px !important; padding: 2.5px 6px !important; }
+  .pb-footer { font-size: 8px !important; padding: 3.5px 7px !important; }
   .inv-sheet { border: none !important; padding: 0 !important; box-shadow: none !important; }
   .a4-sheet-pair {
     page: a4two;
@@ -346,17 +350,7 @@ table.data-table tfoot td { padding: 7px 10px; background: #F8FAFC; border-top: 
     break-after: page;
   }
   .a4-sheet-pair:last-child { page-break-after: auto; break-after: auto; }
-  .a4-half-slot { max-height: 136mm; overflow: hidden; }
-  .a4-sheet-pair .pharma-bill { font-size: 8.8px !important; line-height: 1.2 !important; }
-  .a4-sheet-pair .pb-top-strip { padding: 2.5px 7px !important; font-size: 10.5px !important; }
-  .a4-sheet-pair .pb-party-left, .a4-sheet-pair .pb-party-right { padding: 3.5px 7px !important; font-size: 8.8px !important; }
-  .a4-sheet-pair .pb-firm-name { font-size: 11.5px !important; }
-  .a4-sheet-pair .pb-items-table { font-size: 8px !important; }
-  .a4-sheet-pair .pb-items-table th, .a4-sheet-pair .pb-items-table td { padding: 1.5px 2.5px !important; }
-  .a4-sheet-pair .pb-gst-table { font-size: 8px !important; }
-  .a4-sheet-pair .pb-tot-row { font-size: 8.5px !important; padding: 1.5px 5px !important; }
-  .a4-sheet-pair .pb-tot-row.net { font-size: 10.5px !important; padding: 2.5px 5px !important; }
-  .a4-sheet-pair .pb-footer { font-size: 8px !important; padding: 3px 7px !important; }
+  .a4-half-slot { max-height: none !important; overflow: visible !important; page-break-inside: avoid; break-inside: avoid; }
 }
 </style>
 </head>
