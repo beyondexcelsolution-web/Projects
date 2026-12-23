@@ -217,6 +217,23 @@ class _PcPrinterSetupSheetState extends State<_PcPrinterSetupSheet> {
     });
   }
 
+  Future<void> _calibrateBarcode() async {
+    setState(() {
+      _isTesting = true;
+      _statusMsg = 'TSC Barcode Roll calibrate ho raha hai...';
+      _statusIsError = false;
+    });
+    final res = await PcPrintBridgeService.calibrateBarcodeOnPc();
+    if (!mounted) return;
+    await _loadCurrent(syncLive: false);
+    if (!mounted) return;
+    setState(() {
+      _isTesting = false;
+      _statusMsg = res.message;
+      _statusIsError = !res.success;
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
     final cfg = _config;
@@ -449,9 +466,24 @@ class _PcPrinterSetupSheetState extends State<_PcPrinterSetupSheet> {
                       Row(
                         children: [
                           Expanded(
-                            child: Text(
-                              'Connected PC: ${cfg.ip}:${cfg.port}',
-                              style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12.5, color: Colors.teal.shade900),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  'Connected PC: ${cfg.ip}:${cfg.port}',
+                                  style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12.5, color: Colors.teal.shade900),
+                                ),
+                                Text(
+                                  cfg.bridgeVersion.isNotEmpty
+                                      ? 'PC Bridge v${cfg.bridgeVersion}'
+                                      : 'PC Bridge: Purana version (v1.4.14 chalu karein)',
+                                  style: TextStyle(
+                                    fontSize: 10.5,
+                                    fontWeight: FontWeight.w700,
+                                    color: cfg.isBridgeOutdated ? Colors.red.shade800 : Colors.teal.shade700,
+                                  ),
+                                ),
+                              ],
                             ),
                           ),
                           InkWell(
@@ -474,6 +506,21 @@ class _PcPrinterSetupSheetState extends State<_PcPrinterSetupSheet> {
                           ),
                         ],
                       ),
+                      if (cfg.isBridgeOutdated) ...[
+                        Container(
+                          margin: const EdgeInsets.only(top: 6, bottom: 2),
+                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+                          decoration: BoxDecoration(
+                            color: Colors.red.shade50,
+                            borderRadius: BorderRadius.circular(8),
+                            border: Border.all(color: Colors.red.shade300),
+                          ),
+                          child: Text(
+                            '⚠️ PC par purana KiranaPrintBridge.exe chalu hai! Naya v1.4.14 EXE ek baar run karein (uske baad PC khud auto-update hoga).',
+                            style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w600, color: Colors.red.shade900),
+                          ),
+                        ),
+                      ],
                       const SizedBox(height: 6),
                       if (cfg.printers.isNotEmpty) ...[
                         DropdownButtonFormField<String>(
@@ -602,6 +649,19 @@ class _PcPrinterSetupSheetState extends State<_PcPrinterSetupSheet> {
                             ),
                           ),
                         ],
+                      ),
+                      const SizedBox(height: 6),
+                      SizedBox(
+                        width: double.infinity,
+                        child: OutlinedButton.icon(
+                          icon: const Icon(Icons.tune, size: 16),
+                          label: const Text('Calibrate Barcode Roll (Fix Cut / Blank Skip)', style: TextStyle(fontSize: 11.5)),
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: Colors.indigo.shade800,
+                            side: BorderSide(color: Colors.indigo.shade200),
+                          ),
+                          onPressed: _isTesting ? null : _calibrateBarcode,
+                        ),
                       ),
                     ],
                   ),

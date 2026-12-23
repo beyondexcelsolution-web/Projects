@@ -12,6 +12,7 @@ class PcBridgeConfig {
   final int port;
   final String billPrinter;
   final String barcodePrinter;
+  final String bridgeVersion;
   final List<String> printers;
   final String paperMm;
   final String barcodeMode;
@@ -29,12 +30,13 @@ class PcBridgeConfig {
     required this.port,
     required this.billPrinter,
     required this.barcodePrinter,
+    this.bridgeVersion = '',
     this.printers = const <String>[],
     required this.paperMm,
     required this.barcodeMode,
     this.barcodeWidthMm = 50.0,
     this.barcodeHeightMm = 25.0,
-    this.barcodeGapMm = 2.0,
+    this.barcodeGapMm = 3.0,
     this.barcodeOffsetXMm = 0.0,
     this.barcodeOffsetYMm = 0.0,
     this.barcodeFontStyle = 'MODERN',
@@ -43,6 +45,19 @@ class PcBridgeConfig {
   });
 
   bool get isConfigured => ip.isNotEmpty;
+
+  bool get isBridgeOutdated {
+    if (!isConfigured) return false;
+    final parts = RegExp(r'\d+').allMatches(bridgeVersion).map((m) => int.parse(m.group(0)!)).toList();
+    if (parts.isEmpty) return true;
+    const minVer = [1, 4, 14];
+    for (int i = 0; i < minVer.length; i++) {
+      final v = i < parts.length ? parts[i] : 0;
+      if (v < minVer[i]) return true;
+      if (v > minVer[i]) return false;
+    }
+    return false;
+  }
 
   String get barcodeSizeSummary {
     if (barcodeMode == 'ESCPOS_58') return '58mm Bill Paper';
@@ -82,6 +97,7 @@ class PcPrintBridgeService {
   static const String keyPcPort = 'pc_bridge_port';
   static const String keyPcBillPrinter = 'pc_bridge_bill_printer';
   static const String keyPcBarcodePrinter = 'pc_bridge_barcode_printer';
+  static const String keyPcBridgeVersion = 'pc_bridge_version';
   static const String keyPcPrinters = 'pc_bridge_printers';
   static const String keyPcBillPaperMm = 'pc_bridge_bill_paper_mm';
   static const String keyPcBarcodeMode = 'pc_bridge_barcode_mode';
@@ -109,6 +125,7 @@ class PcPrintBridgeService {
     final portStr = (await db.getSetting(keyPcPort, defaultValue: '$defaultPort')).trim();
     final billPrinter = (await db.getSetting(keyPcBillPrinter)).trim();
     final barcodePrinter = (await db.getSetting(keyPcBarcodePrinter)).trim();
+    final bridgeVersion = (await db.getSetting(keyPcBridgeVersion)).trim();
     final printersRaw = (await db.getSetting(keyPcPrinters)).trim();
     final paperMm = (await db.getSetting(keyPcBillPaperMm, defaultValue: '58')).trim();
     final rawBarcodeMode = (await db.getSetting(keyPcBarcodeMode, defaultValue: 'TSPL_50X25')).trim();
@@ -141,6 +158,7 @@ class PcPrintBridgeService {
       port: int.tryParse(portStr) ?? defaultPort,
       billPrinter: billPrinter,
       barcodePrinter: barcodePrinter,
+      bridgeVersion: bridgeVersion,
       printers: printers,
       paperMm: paperMm == '80' ? '80' : '58',
       barcodeMode: barcodeMode,
@@ -200,6 +218,7 @@ class PcPrintBridgeService {
     await db.setSetting(keyPcIp, '');
     await db.setSetting(keyPcBillPrinter, '');
     await db.setSetting(keyPcBarcodePrinter, '');
+    await db.setSetting(keyPcBridgeVersion, '');
     await db.setSetting(keyPcPrinters, '');
     await db.setSetting(keyBillPrintMode, 'BLUETOOTH');
     await db.setSetting(keyBarcodePrintMode, 'BLUETOOTH');
@@ -261,7 +280,7 @@ class PcPrintBridgeService {
     return (ip: parsed.ips.first, port: parsed.port);
   }
 
-  static Future<({bool ok, String ip, List<String> allIps, int port, String billPrinter, String barcodePrinter, List<String> printers, String error})>
+  static Future<({bool ok, String ip, List<String> allIps, int port, String billPrinter, String barcodePrinter, String bridgeVersion, List<String> printers, String error})>
       _probeSingleHost(String ip, int port, {Duration timeout = const Duration(seconds: 4)}) async {
     HttpClient? client;
     try {
@@ -278,6 +297,7 @@ class PcPrintBridgeService {
           port: port,
           billPrinter: '',
           barcodePrinter: '',
+          bridgeVersion: '',
           printers: const <String>[],
           error: 'HTTP ${resp.statusCode}',
         );
@@ -293,6 +313,7 @@ class PcPrintBridgeService {
           port: port,
           billPrinter: '',
           barcodePrinter: '',
+          bridgeVersion: '',
           printers: const <String>[],
           error: 'Not Kirana Print Bridge',
         );
@@ -317,6 +338,7 @@ class PcPrintBridgeService {
         port: port,
         billPrinter: (decoded['billPrinter']?.toString() ?? '').trim(),
         barcodePrinter: (decoded['barcodePrinter']?.toString() ?? '').trim(),
+        bridgeVersion: (decoded['bridgeVersion']?.toString() ?? '').trim(),
         printers: (decoded['printers'] is List)
             ? (decoded['printers'] as List).map((e) => e.toString()).toList()
             : <String>[],
@@ -330,6 +352,7 @@ class PcPrintBridgeService {
         port: port,
         billPrinter: '',
         barcodePrinter: '',
+        bridgeVersion: '',
         printers: const <String>[],
         error: e.toString(),
       );
@@ -339,7 +362,7 @@ class PcPrintBridgeService {
   }
 
   static Future<PcPingResult> _saveProbeSuccess(
-    ({bool ok, String ip, List<String> allIps, int port, String billPrinter, String barcodePrinter, List<String> printers, String error}) hit, {
+    ({bool ok, String ip, List<String> allIps, int port, String billPrinter, String barcodePrinter, String bridgeVersion, List<String> printers, String error}) hit, {
     required bool activateBill,
     required bool activateBarcode,
     bool preserveModes = false,
@@ -350,6 +373,7 @@ class PcPrintBridgeService {
     await db.setSetting(keyPcPort, '${hit.port}');
     await db.setSetting(keyPcBillPrinter, hit.billPrinter);
     await db.setSetting(keyPcBarcodePrinter, hit.barcodePrinter);
+    await db.setSetting(keyPcBridgeVersion, hit.bridgeVersion);
     await db.setSetting(keyPcPrinters, jsonEncode(hit.printers));
     if (!preserveModes) {
       if (activateBill) {
@@ -726,12 +750,14 @@ class PcPrintBridgeService {
       if (decoded is Map<String, dynamic>) {
         final remoteBill = (decoded['billPrinter']?.toString() ?? '').trim();
         final remoteBar = (decoded['barcodePrinter']?.toString() ?? '').trim();
+        final remoteVer = (decoded['bridgeVersion']?.toString() ?? '').trim();
         if (remoteBill.isNotEmpty) {
           await DatabaseHelper.instance.setSetting(keyPcBillPrinter, remoteBill);
         }
         if (remoteBar.isNotEmpty) {
           await DatabaseHelper.instance.setSetting(keyPcBarcodePrinter, remoteBar);
         }
+        await DatabaseHelper.instance.setSetting(keyPcBridgeVersion, remoteVer);
       }
 
       if (resp.statusCode == HttpStatus.ok && decoded is Map<String, dynamic> && decoded['ok'] == true) {
@@ -977,5 +1003,83 @@ class PcPrintBridgeService {
       unit: '1kg',
     );
     return await sendBarcodeToPc(product: sample, storeName: storeName, copies: 1);
+  }
+
+  /// Sends TSPL GAPDETECT + HOME roll-sensor calibration to the selected PC barcode printer.
+  static Future<BtPrintResult> calibrateBarcodeOnPc() async {
+    final cfg = await getSavedConfig();
+    if (!cfg.isConfigured) {
+      return const BtPrintResult(success: false, printerNotConfigured: true, message: 'Pehle PC connect karein.');
+    }
+    final spec = BluetoothPrinterService.parseLabelDimensions(
+      mode: cfg.barcodeMode,
+      widthMm: cfg.barcodeWidthMm,
+      heightMm: cfg.barcodeHeightMm,
+      gapMm: cfg.barcodeGapMm,
+    );
+    if (spec.isEscPos58) {
+      return const BtPrintResult(success: false, message: '58mm Bill Paper par calibration nahi hoti.');
+    }
+    final bodyBytes = utf8.encode(jsonEncode({
+      'width_mm': spec.widthMm,
+      'height_mm': spec.heightMm,
+      'gap_mm': spec.gapMm,
+    }));
+
+    Future<({bool reachable, BtPrintResult result})> tryCal(String host) async {
+      HttpClient? client;
+      try {
+        client = HttpClient()..connectionTimeout = const Duration(seconds: 3);
+        final uri = Uri.parse('http://$host:${cfg.port}/calibrate-barcode');
+        final req = await client.postUrl(uri).timeout(const Duration(seconds: 3));
+        req.headers.contentType = ContentType.json;
+        req.contentLength = bodyBytes.length;
+        req.add(bodyBytes);
+        final resp = await req.close().timeout(const Duration(seconds: 8));
+        final body = await resp.transform(utf8.decoder).join();
+        if (resp.statusCode == HttpStatus.notFound) {
+          return (
+            reachable: true,
+            result: const BtPrintResult(
+              success: false,
+              message: 'PC par purana KiranaPrintBridge.exe chalu hai. Naya v1.4.14 EXE chalayein.',
+            ),
+          );
+        }
+        final decoded = jsonDecode(body);
+        if (resp.statusCode == HttpStatus.ok && decoded is Map<String, dynamic> && decoded['ok'] == true) {
+          return (
+            reachable: true,
+            result: BtPrintResult(
+              success: true,
+              message: decoded['message']?.toString() ?? 'Barcode Roll calibrate ho gaya!',
+            ),
+          );
+        }
+        return (
+          reachable: true,
+          result: BtPrintResult(
+            success: false,
+            message: (decoded is Map<String, dynamic> ? decoded['error']?.toString() : null) ?? 'Calibration failed.',
+          ),
+        );
+      } catch (_) {
+        return (
+          reachable: false,
+          result: const BtPrintResult(success: false, message: 'PC Bridge reach nahi hua.'),
+        );
+      } finally {
+        client?.close(force: true);
+      }
+    }
+
+    final first = await tryCal(cfg.ip);
+    if (first.reachable) return first.result;
+    final found = await discoverBridgeOnLan(port: cfg.port, preserveModes: true);
+    if (found.success && found.ip.isNotEmpty) {
+      final retry = await tryCal(found.ip);
+      if (retry.reachable) return retry.result;
+    }
+    return first.result;
   }
 }

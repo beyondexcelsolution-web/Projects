@@ -10,6 +10,7 @@ import sys
 import threading
 import time
 import tkinter as tk
+import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from tkinter import messagebox, ttk
 
@@ -28,6 +29,8 @@ except Exception:
 DEFAULT_PORT = 9191
 DISCOVERY_PORT = 9192
 APP_NAME = "Kirana Print Bridge"
+BRIDGE_VERSION = "1.4.14"
+UPDATE_JSON_URL = "https://raw.githubusercontent.com/beyondexcelsolution-web/Projects/main/KiranaStorePOS/version.json"
 
 
 def get_resource_path(filename: str) -> str:
@@ -52,7 +55,7 @@ def load_config() -> dict:
         "barcode_mode": "AUTO",   # AUTO (RAW then GDI) | RAW | GDI
         "label_width_mm": 50.0,
         "label_height_mm": 25.0,
-        "label_gap_mm": 2.0,
+        "label_gap_mm": 3.0,
     }
     if os.path.exists(path):
         try:
@@ -408,9 +411,9 @@ def build_tspl_for_label(label_info: dict) -> bytes:
     """Builds tight 203-DPI responsive TSPL commands with larger text, compact barcode & hardware SHIFT."""
     w_mm = _safe_float(label_info.get("width_mm"), 50.0, 20.0, 120.0)
     h_mm = _safe_float(label_info.get("height_mm"), 25.0, 12.0, 120.0)
-    g_mm = _safe_float(label_info.get("gap_mm"), 2.0, 0.0, 10.0)
-    ox_mm = _safe_float(label_info.get("offset_x_mm"), 0.0, -9.0, 9.0)
-    oy_mm = _safe_float(label_info.get("offset_y_mm"), 0.0, -9.0, 9.0)
+    g_mm = _safe_float(label_info.get("gap_mm"), 3.0, 0.0, 10.0)
+    ox_mm = _safe_float(label_info.get("offset_x_mm"), 0.0, -10.0, 10.0)
+    oy_mm = _safe_float(label_info.get("offset_y_mm"), 0.0, -10.0, 10.0)
     copies = max(1, min(200, int(label_info.get("copies") or 1)))
 
     store = (label_info.get("store") or "KIRANA STORE").strip().upper().replace('"', "'")
@@ -422,11 +425,11 @@ def build_tspl_for_label(label_info: dict) -> bytes:
 
     dots_w = int(round(w_mm * 8.0))
     dots_h = int(round(h_mm * 8.0))
-    shift_x = max(-72, min(72, int(round(ox_mm * 8.0))))
+    shift_x = max(-80, min(80, int(round(ox_mm * 8.0))))
     shift_y_dots = max(-80, min(80, int(round(oy_mm * 8.0))))
     pad_x = max(10, min(24, int(round(dots_w * 0.035))))
     avail_w = max(80, dots_w - pad_x * 2)
-    pad_top = max(3, min(10, int(round(dots_h * 0.02))))
+    pad_top = max(2, min(8, int(round(dots_h * 0.015))))
 
     def clamp_x(v: int) -> int:
         return max(2, min(dots_w - 12, v + shift_x))
@@ -451,14 +454,14 @@ def build_tspl_for_label(label_info: dict) -> bytes:
     store_y = pad_top
 
     n_font, _, n_ch, n_txt, n_x = fit_line(name, True)
-    name_y = store_y + s_ch + 3
+    name_y = store_y + s_ch + 2
 
-    bar_y = name_y + n_ch + 4
-    bar_h = max(24, min(64, int(round(dots_h * 0.19))))
-    hri_h = 20 if dots_h >= 170 else 14
+    bar_y = name_y + n_ch + 3
+    bar_h = max(22, min(58, int(round(dots_h * 0.17))))
+    hri_h = 18 if dots_h >= 170 else 14
 
     p_font, _, p_ch, p_txt, p_x = fit_line(full_price, True)
-    price_y = min(dots_h - p_ch - 3, bar_y + bar_h + hri_h + 4)
+    price_y = min(dots_h - p_ch - 3, bar_y + bar_h + hri_h + 3)
 
     if barcode_val.isdigit():
         est_mods = 11 * ((len(barcode_val) + 1) // 2) + 46
@@ -474,8 +477,8 @@ def build_tspl_for_label(label_info: dict) -> bytes:
     tspl = (
         f"SIZE {_fmt_mm(w_mm)} mm,{_fmt_mm(h_mm)} mm\r\n"
         f"GAP {_fmt_mm(g_mm)} mm,0 mm\r\n"
-        "SPEED 4\r\n"
-        "DENSITY 10\r\n"
+        "SPEED 3\r\n"
+        "DENSITY 12\r\n"
         "DIRECTION 1\r\n"
         "REFERENCE 0,0\r\n"
         "SET CUTTER OFF\r\n"
@@ -499,11 +502,11 @@ def render_barcode_label_image(
     height_px: int = 200,
     crop_to_content: bool = False,
 ) -> Image.Image:
-    """Renders tight, large-font monochrome barcode sticker with compact Code-128 & zero wasted vertical gaps."""
+    """Renders tight, crisp ~14mm-safe monochrome barcode sticker with bold fonts so even uncalibrated sensors never cross gaps."""
     w = max(160, int(width_px))
     h = max(96, int(height_px))
     w_mm = _safe_float(label_info.get("width_mm"), 50.0, 20.0, 120.0)
-    ox_mm = _safe_float(label_info.get("offset_x_mm"), 0.0, -9.0, 9.0)
+    ox_mm = _safe_float(label_info.get("offset_x_mm"), 0.0, -10.0, 10.0)
     font_style = (label_info.get("font_style") or "MODERN").strip().upper()
     shift_x = int(round((ox_mm / w_mm) * w))
 
@@ -522,7 +525,7 @@ def render_barcode_label_image(
 
     pad_x = max(8, int(w * 0.03))
     avail_w = max(60, w - pad_x * 2)
-    pad_top = max(3, int(h * 0.02))
+    pad_top = max(2, int(h * 0.015))
     cx = (w // 2) + shift_x
 
     def _fit_font_and_text(txt: str, start_sz: int, min_sz: int, bold: bool = True):
@@ -543,7 +546,6 @@ def render_barcode_label_image(
         return f, cur, bbox
 
     def _draw_tight_line(cx_pos: int, top_y: int, txt: str, font, bbox) -> int:
-        # Anchor top of actual glyph ink cleanly at top_y (removes font internal ascender blank padding!)
         w_txt = bbox[2] - bbox[0]
         h_txt = max(8, bbox[3] - bbox[1])
         tx = cx_pos - (w_txt // 2) - bbox[0]
@@ -551,28 +553,27 @@ def render_barcode_label_image(
         draw.text((tx, ty), txt, fill="black", font=font)
         return top_y + h_txt
 
-    f_store, s_txt, s_bb = _fit_font_and_text(store, max(17, int(h * 0.112)), 12, bold=True)
-    f_name, n_txt, n_bb = _fit_font_and_text(name, max(17, int(h * 0.112)), 12, bold=True)
-    f_code, c_txt, c_bb = _fit_font_and_text(barcode_val or " ", max(13, int(h * 0.078)), 10, bold=True)
+    f_store, s_txt, s_bb = _fit_font_and_text(store, max(16, int(h * 0.105)), 12, bold=True)
+    f_name, n_txt, n_bb = _fit_font_and_text(name, max(16, int(h * 0.105)), 12, bold=True)
+    f_code, c_txt, c_bb = _fit_font_and_text(barcode_val or " ", max(12, int(h * 0.072)), 10, bold=True)
     price_line = f"{mrp_text}   {sks_text}".strip()
-    f_price, p_txt, p_bb = _fit_font_and_text(price_line or " ", max(17, int(h * 0.114)), 12, bold=True)
+    f_price, p_txt, p_bb = _fit_font_and_text(price_line or " ", max(16, int(h * 0.108)), 12, bold=True)
 
     y = pad_top
     y = _draw_tight_line(cx, y, s_txt, f_store, s_bb)
-    y += max(3, int(h * 0.018))
+    y += max(2, int(h * 0.012))
     y = _draw_tight_line(cx, y, n_txt, f_name, n_bb)
 
-    # Compact medium Code-128 barcode tightly spaced below Product Name
     if barcode_val:
-        y += max(4, int(h * 0.025))
+        y += max(3, int(h * 0.018))
         modules = _encode_code128b_modules(barcode_val)
         total_modules = sum(modules)
         c_h = max(8, c_bb[3] - c_bb[1])
         p_h = max(10, p_bb[3] - p_bb[1]) if price_line else 0
-        code_gap = max(2, int(h * 0.012))
-        price_gap = max(4, int(h * 0.025)) if price_line else 0
+        code_gap = max(2, int(h * 0.01))
+        price_gap = max(3, int(h * 0.018)) if price_line else 0
         remaining_for_bar = (h - 4) - y - code_gap - c_h - price_gap - p_h
-        bar_h = max(24, min(max(36, int(h * 0.19)), remaining_for_bar))
+        bar_h = max(22, min(max(34, int(h * 0.17)), remaining_for_bar))
         quiet_w = max(8, int(avail_w * 0.04))
         bars_max_w = max(72, avail_w - quiet_w * 2)
         mod_w = max(1, bars_max_w // max(1, total_modules))
@@ -589,21 +590,21 @@ def render_barcode_label_image(
         y = _draw_tight_line(cx, y, c_txt, f_code, c_bb)
 
     if price_line:
-        y += max(4, int(h * 0.025))
+        y += max(3, int(h * 0.018))
         y = _draw_tight_line(cx, y, p_txt, f_price, p_bb)
 
-    content_bottom = min(h, y + max(3, int(h * 0.02)))
+    content_bottom = min(h, y + max(2, int(h * 0.015)))
     if crop_to_content and content_bottom < h:
         return img.crop((0, 0, w, max(48, content_bottom)))
     return img
 
 
 def build_tspl_bitmap_for_label(label_info: dict) -> bytes:
-    """Renders tight large-font label as cropped 1-bit TSPL BITMAP with SHIFT alignment."""
+    """Renders tight large-font label as cropped 1-bit TSPL BITMAP with SPEED 3 / DENSITY 12 / SHIFT alignment."""
     w_mm = _safe_float(label_info.get("width_mm"), 50.0, 20.0, 120.0)
     h_mm = _safe_float(label_info.get("height_mm"), 25.0, 12.0, 120.0)
-    g_mm = _safe_float(label_info.get("gap_mm"), 2.0, 0.0, 10.0)
-    oy_mm = _safe_float(label_info.get("offset_y_mm"), 0.0, -9.0, 9.0)
+    g_mm = _safe_float(label_info.get("gap_mm"), 3.0, 0.0, 10.0)
+    oy_mm = _safe_float(label_info.get("offset_y_mm"), 0.0, -10.0, 10.0)
     copies = max(1, min(200, int(label_info.get("copies") or 1)))
 
     dots_w = max(160, int(round(w_mm * 8.0)))
@@ -620,8 +621,8 @@ def build_tspl_bitmap_for_label(label_info: dict) -> bytes:
     header = (
         f"SIZE {_fmt_mm(w_mm)} mm,{_fmt_mm(h_mm)} mm\r\n"
         f"GAP {_fmt_mm(g_mm)} mm,0 mm\r\n"
-        "SPEED 4\r\n"
-        "DENSITY 10\r\n"
+        "SPEED 3\r\n"
+        "DENSITY 12\r\n"
         "DIRECTION 1\r\n"
         "REFERENCE 0,0\r\n"
         "SET CUTTER OFF\r\n"
@@ -634,6 +635,24 @@ def build_tspl_bitmap_for_label(label_info: dict) -> bytes:
     ).encode("ascii")
     footer = f"\r\nPRINT {copies},1\r\n".encode("ascii")
     return header + raw_bitmap + footer
+
+
+def build_tspl_calibrate_command(w_mm: float = 50.0, h_mm: float = 25.0, g_mm: float = 3.0) -> bytes:
+    """Calibrates optical gap sensor on TSC/TSPL printers so printing starts flush at top of sticker #1 with zero skipped labels."""
+    dots_h = max(96, int(round(_safe_float(h_mm, 25.0, 12.0, 120.0) * 8.0)))
+    dots_g = max(0, int(round(_safe_float(g_mm, 3.0, 0.0, 10.0) * 8.0)))
+    cmd = (
+        f"SIZE {_fmt_mm(w_mm)} mm,{_fmt_mm(h_mm)} mm\r\n"
+        f"GAP {_fmt_mm(g_mm)} mm,0 mm\r\n"
+        "SET CUTTER OFF\r\n"
+        "SET PEEL OFF\r\n"
+        "SET TEAR ON\r\n"
+        "OFFSET 0 mm\r\n"
+        "SHIFT 0\r\n"
+        f"GAPDETECT {dots_h},{dots_g}\r\n"
+        "HOME\r\n"
+    )
+    return cmd.encode("ascii")
 
 
 def _parse_label_info(label_info: dict | None, fallback_text: str) -> dict | None:
@@ -999,6 +1018,7 @@ def make_handler(state: BridgeState):
             return {
                 "ok": True,
                 "app": APP_NAME,
+                "bridgeVersion": BRIDGE_VERSION,
                 "ip": get_local_ip(),
                 "ips": get_all_local_ips(),
                 "hostname": socket.gethostname(),
@@ -1091,6 +1111,43 @@ def make_handler(state: BridgeState):
                     self._send_json(400, {"ok": False, "error": str(e)})
                 return
 
+            if self.path == "/calibrate-barcode":
+                try:
+                    raw_body = self._read_body_bytes()
+                    data = json.loads(raw_body.decode("utf-8")) if raw_body else {}
+                    with state.lock:
+                        printer_name = state.config.get("barcode_printer", "")
+                        w_mm = _safe_float(data.get("width_mm") or state.config.get("label_width_mm"), 50.0, 20.0, 120.0)
+                        h_mm = _safe_float(data.get("height_mm") or state.config.get("label_height_mm"), 25.0, 12.0, 120.0)
+                        g_mm = _safe_float(data.get("gap_mm") if data.get("gap_mm") is not None else state.config.get("label_gap_mm"), 3.0, 0.0, 10.0)
+                        state.config["label_width_mm"] = w_mm
+                        state.config["label_height_mm"] = h_mm
+                        state.config["label_gap_mm"] = g_mm
+                        save_config(state.config)
+                    if not printer_name:
+                        printers = get_windows_printers()
+                        if printers:
+                            printer_name = smart_pick_barcode_printer(printers)
+                    resolved_printer, switch_note = resolve_online_printer(printer_name)
+                    cal_cmd = build_tspl_calibrate_command(w_mm, h_mm, g_mm)
+                    print_raw_to_windows_printer(resolved_printer, cal_cmd)
+                    note_txt = f" [{switch_note}]" if switch_note else ""
+                    state.log_callback(f"CALIBRATE [{_fmt_mm(w_mm)}x{_fmt_mm(h_mm)}mm gap {_fmt_mm(g_mm)}mm] -> {resolved_printer}{note_txt}")
+                    self._send_json(
+                        200,
+                        {
+                            "ok": True,
+                            "bridgeVersion": BRIDGE_VERSION,
+                            "printer": resolved_printer,
+                            "message": f"Printer '{resolved_printer}' calibrated for {_fmt_mm(w_mm)}x{_fmt_mm(h_mm)}mm (Gap {_fmt_mm(g_mm)}mm)!",
+                        },
+                    )
+                except Exception as e:
+                    err_msg = str(e)
+                    state.log_callback(f"CALIBRATE ERROR: {err_msg}")
+                    self._send_json(500, {"ok": False, "error": err_msg, "bridgeVersion": BRIDGE_VERSION})
+                return
+
             if self.path != "/print-raw":
                 self._send_json(404, {"ok": False, "error": "Unknown endpoint"})
                 return
@@ -1114,7 +1171,7 @@ def make_handler(state: BridgeState):
                         if label_info and label_info.get("width_mm") and label_info.get("height_mm"):
                             state.config["label_width_mm"] = _safe_float(label_info.get("width_mm"), 50.0, 20.0, 120.0)
                             state.config["label_height_mm"] = _safe_float(label_info.get("height_mm"), 25.0, 12.0, 120.0)
-                            state.config["label_gap_mm"] = _safe_float(label_info.get("gap_mm"), 2.0, 0.0, 10.0)
+                            state.config["label_gap_mm"] = _safe_float(label_info.get("gap_mm"), 3.0, 0.0, 10.0)
                             save_config(state.config)
                     else:
                         printer_name = state.config.get("bill_printer", "")
@@ -1153,6 +1210,7 @@ def make_handler(state: BridgeState):
                     200,
                     {
                         "ok": True,
+                        "bridgeVersion": BRIDGE_VERSION,
                         "printer": actual_printer,
                         "billPrinter": bill_p,
                         "barcodePrinter": bar_p,
@@ -1182,7 +1240,7 @@ def make_handler(state: BridgeState):
 class KiranaBridgeApp:
     def __init__(self, root: tk.Tk):
         self.root = root
-        self.root.title("Kirana POS - Computer Print Bridge (USB / Bluetooth Dongle)")
+        self.root.title(f"Kirana POS - Computer Print Bridge v{BRIDGE_VERSION}")
         self.root.geometry("820x620")
         self.root.minsize(760, 560)
         self.root.configure(bg="#F4F6F8")
@@ -1218,8 +1276,9 @@ class KiranaBridgeApp:
         self._update_qr_and_ip(force=True)
         self.root.after(3000, self._auto_refresh_ip)
 
-        # Silently try adding firewall rule (succeeds if elevated, harmless otherwise) and update badge
+        # Silently try adding firewall rule (succeeds if elevated, harmless otherwise) and check Bridge update
         threading.Thread(target=self._init_firewall_check, daemon=True).start()
+        self.root.after(4000, lambda: threading.Thread(target=self._check_bridge_update, kwargs={"silent": True}, daemon=True).start())
 
         self.root.protocol("WM_DELETE_WINDOW", self._on_close)
 
@@ -1231,8 +1290,8 @@ class KiranaBridgeApp:
 
         tk.Label(
             hdr,
-            text="Kirana POS — Computer Print Bridge",
-            font=("Segoe UI", 16, "bold"),
+            text=f"Kirana POS — PC Print Bridge v{BRIDGE_VERSION}",
+            font=("Segoe UI", 15, "bold"),
             fg="white",
             bg="#00796B",
         ).pack(side="left", padx=18, pady=14)
@@ -1338,9 +1397,31 @@ class KiranaBridgeApp:
             bg="#E0F2F1",
             fg="#004D40",
             relief="flat",
-            padx=10,
+            padx=8,
             pady=4,
         ).pack(side="left")
+
+        tk.Button(
+            btn_row,
+            text="Calibrate Roll",
+            command=self._calibrate_barcode_clicked,
+            bg="#E8EAF6",
+            fg="#283593",
+            relief="flat",
+            padx=8,
+            pady=4,
+        ).pack(side="left", padx=(6, 0))
+
+        tk.Button(
+            btn_row,
+            text="Update EXE",
+            command=lambda: threading.Thread(target=self._check_bridge_update, kwargs={"silent": False}, daemon=True).start(),
+            bg="#ECEFF1",
+            fg="#37474F",
+            relief="flat",
+            padx=8,
+            pady=4,
+        ).pack(side="left", padx=(6, 0))
 
         self.fw_btn = tk.Button(
             btn_row,
@@ -1349,7 +1430,7 @@ class KiranaBridgeApp:
             bg="#FFF8E1",
             fg="#E65100",
             relief="flat",
-            padx=10,
+            padx=8,
             pady=4,
         )
         self.fw_btn.pack(side="right")
@@ -1558,6 +1639,7 @@ class KiranaBridgeApp:
                             reply = json.dumps({
                                 "ok": True,
                                 "app": APP_NAME,
+                                "bridgeVersion": BRIDGE_VERSION,
                                 "ip": get_local_ip(),
                                 "ips": get_all_local_ips(),
                                 "port": http_port,
@@ -1634,13 +1716,13 @@ class KiranaBridgeApp:
             return
         w_mm = _safe_float(self.config.get("label_width_mm"), 50.0, 20.0, 120.0)
         h_mm = _safe_float(self.config.get("label_height_mm"), 25.0, 12.0, 120.0)
-        g_mm = _safe_float(self.config.get("label_gap_mm"), 2.0, 0.0, 10.0)
+        g_mm = _safe_float(self.config.get("label_gap_mm"), 3.0, 0.0, 10.0)
         label_info = {
-            "store": "KIRANA STORE",
-            "name": "Test Item 1kg",
+            "store": "SP SUPPER SHOPPY",
+            "name": "JEERA 50G (Pcs)",
             "barcode": "8901234567890",
-            "mrp_text": "MRP:50",
-            "sks_text": "SP'S:Rs.45.00",
+            "mrp_text": "MRP:20",
+            "sks_text": "SP'S:Rs.20.00",
             "copies": 1,
             "width_mm": w_mm,
             "height_mm": h_mm,
@@ -1648,7 +1730,7 @@ class KiranaBridgeApp:
             "font_style": "MODERN",
         }
         tspl = build_tspl_bitmap_for_label(label_info)
-        fallback = "KIRANA STORE\nTest Item 1kg\n8901234567890\nMRP:50  SP'S:Rs.45.00\n"
+        fallback = "SP SUPPER SHOPPY\nJEERA 50G (Pcs)\n8901234567890\nMRP:20  SP'S:Rs.20.00\n"
         try:
             used, actual_p, switch_note = dispatch_print_job(
                 p, tspl, fallback, mode, role="barcode", label_info=label_info
@@ -1658,6 +1740,93 @@ class KiranaBridgeApp:
         except Exception as e:
             self._append_log(f"Test Barcode ERROR: {e}")
             messagebox.showerror(APP_NAME, f"Barcode print nahi hua:\n{e}")
+
+    def _calibrate_barcode_clicked(self):
+        self._save_printer_choices()
+        p = self.bar_var.get()
+        if not p:
+            messagebox.showwarning(APP_NAME, "Pehle Barcode Printer select karein.")
+            return
+        w_mm = _safe_float(self.config.get("label_width_mm"), 50.0, 20.0, 120.0)
+        h_mm = _safe_float(self.config.get("label_height_mm"), 25.0, 12.0, 120.0)
+        g_mm = _safe_float(self.config.get("label_gap_mm"), 3.0, 0.0, 10.0)
+        try:
+            resolved_p, _ = resolve_online_printer(p)
+            cal_cmd = build_tspl_calibrate_command(w_mm, h_mm, g_mm)
+            print_raw_to_windows_printer(resolved_p, cal_cmd)
+            self._append_log(f"Calibrated '{resolved_p}' for {_fmt_mm(w_mm)}x{_fmt_mm(h_mm)}mm (Gap {_fmt_mm(g_mm)}mm).")
+            messagebox.showinfo(
+                APP_NAME,
+                f"Roll Calibration bhej diya gaya '{resolved_p}' ko ({_fmt_mm(w_mm)}x{_fmt_mm(h_mm)}mm, Gap {_fmt_mm(g_mm)}mm)!\nPrinter 2-3 sticker feed karke gap set kar lega.",
+            )
+        except Exception as e:
+            self._append_log(f"Calibrate ERROR: {e}")
+            messagebox.showerror(APP_NAME, f"Calibration failed:\n{e}")
+
+    def _check_bridge_update(self, silent: bool = True):
+        def _ver_tuple(v: str) -> tuple[int, ...]:
+            parts = re.findall(r"\d+", str(v or ""))
+            return tuple(int(x) for x in parts) if parts else (0,)
+
+        try:
+            req = urllib.request.Request(UPDATE_JSON_URL, headers={"User-Agent": f"KiranaBridge/{BRIDGE_VERSION}"})
+            with urllib.request.urlopen(req, timeout=6) as resp:
+                data = json.loads(resp.read().decode("utf-8"))
+            remote_ver = (data.get("bridge_version") or "").strip()
+            dl_url = (data.get("bridge_url") or "").strip()
+            if not remote_ver or not dl_url:
+                if not silent:
+                    self.root.after(0, lambda: messagebox.showinfo(APP_NAME, f"Current Bridge v{BRIDGE_VERSION} up to date hai."))
+                return
+            if _ver_tuple(remote_ver) <= _ver_tuple(BRIDGE_VERSION):
+                if not silent:
+                    self.root.after(0, lambda: messagebox.showinfo(APP_NAME, f"Kirana Print Bridge v{BRIDGE_VERSION} latest hai!"))
+                return
+
+            if not getattr(sys, "frozen", False):
+                self._append_log(f"New Bridge v{remote_ver} available (dev .py mode me auto-replace skipped).")
+                return
+
+            self._append_log(f"Downloading Bridge update v{remote_ver}...")
+            cur_exe = sys.executable
+            temp_dir = os.environ.get("TEMP") or os.path.dirname(cur_exe)
+            new_exe = os.path.join(temp_dir, "KiranaPrintBridge_new.exe")
+            bat_path = os.path.join(temp_dir, "kirana_bridge_update.bat")
+
+            dl_req = urllib.request.Request(dl_url, headers={"User-Agent": f"KiranaBridge/{BRIDGE_VERSION}"})
+            with urllib.request.urlopen(dl_req, timeout=60) as r, open(new_exe, "wb") as out_f:
+                while True:
+                    chunk = r.read(65536)
+                    if not chunk:
+                        break
+                    out_f.write(chunk)
+
+            if os.path.getsize(new_exe) < 5 * 1024 * 1024:
+                raise RuntimeError("Downloaded EXE incomplete.")
+            with open(new_exe, "rb") as chk:
+                if chk.read(2) != b"MZ":
+                    raise RuntimeError("Downloaded file is not a valid Windows EXE.")
+
+            bat_script = (
+                "@echo off\r\n"
+                "timeout /t 2 /nobreak >nul\r\n"
+                f'move /Y "{new_exe}" "{cur_exe}" >nul\r\n'
+                f'start "" "{cur_exe}"\r\n'
+                'del "%~f0"\r\n'
+            )
+            with open(bat_path, "w", encoding="ascii", errors="ignore") as bf:
+                bf.write(bat_script)
+
+            self._append_log(f"Updating Bridge v{BRIDGE_VERSION} -> v{remote_ver} & restarting...")
+            subprocess.Popen(
+                ["cmd", "/c", bat_path],
+                creationflags=0x08000000 | getattr(subprocess, "DETACHED_PROCESS", 0x00000008),
+                close_fds=True,
+            )
+            self.root.after(200, self._quit_completely)
+        except Exception as e:
+            if not silent:
+                self.root.after(0, lambda err=str(e): messagebox.showwarning(APP_NAME, f"Bridge update check failed:\n{err}"))
 
     def _toggle_autostart(self):
         enabled = self.autostart_var.get()

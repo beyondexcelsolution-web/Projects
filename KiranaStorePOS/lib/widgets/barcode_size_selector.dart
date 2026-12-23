@@ -109,7 +109,7 @@ class _BarcodeSizeSelectorState extends State<BarcodeSizeSelector> {
   Future<void> _applyCustom({bool saveAsCustomMode = true}) async {
     final w = (double.tryParse(_wCtrl.text.trim()) ?? widget.widthMm).clamp(20.0, 120.0).toDouble();
     final h = (double.tryParse(_hCtrl.text.trim()) ?? widget.heightMm).clamp(12.0, 120.0).toDouble();
-    final g = (double.tryParse(_gCtrl.text.trim()) ?? 2.0).clamp(0.0, 10.0).toDouble();
+    final g = (double.tryParse(_gCtrl.text.trim()) ?? 3.0).clamp(0.0, 10.0).toDouble();
     final targetMode = saveAsCustomMode ? 'TSPL_CUSTOM' : widget.selectedMode;
     _wCtrl.text = _fmt(w);
     _hCtrl.text = _fmt(h);
@@ -136,8 +136,8 @@ class _BarcodeSizeSelectorState extends State<BarcodeSizeSelector> {
 
   Future<void> _nudgeOffset(double dx, double dy) async {
     setState(() {
-      _ox = (_ox + dx).clamp(-9.0, 9.0);
-      _oy = (_oy + dy).clamp(-9.0, 9.0);
+      _ox = (_ox + dx).clamp(-10.0, 10.0);
+      _oy = (_oy + dy).clamp(-10.0, 10.0);
     });
     await _applyCustom(saveAsCustomMode: false);
   }
@@ -264,7 +264,7 @@ class _BarcodeSizeSelectorState extends State<BarcodeSizeSelector> {
                         keyboardType: const TextInputType.numberWithOptions(decimal: true),
                         decoration: const InputDecoration(
                           labelText: 'Gap',
-                          hintText: '2',
+                          hintText: '3',
                           isDense: true,
                           border: OutlineInputBorder(),
                           contentPadding: EdgeInsets.symmetric(horizontal: 8, vertical: 8),
@@ -319,6 +319,21 @@ class _BarcodeSizeSelectorState extends State<BarcodeSizeSelector> {
                         onPressed: () => _nudgeOffset(-_ox, -_oy),
                         child: const Text('Reset 0', style: TextStyle(fontSize: 10.5)),
                       ),
+                    ActionChip(
+                      label: const Text('⚙ Calibrate Roll', style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.bold)),
+                      backgroundColor: Colors.teal.shade50,
+                      visualDensity: VisualDensity.compact,
+                      onPressed: () async {
+                        final res = await PcPrintBridgeService.calibrateBarcodeOnPc();
+                        if (!context.mounted) return;
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(
+                            content: Text(res.message),
+                            backgroundColor: res.success ? Colors.teal.shade800 : Colors.red.shade800,
+                          ),
+                        );
+                      },
+                    ),
                   ],
                 ),
               ],

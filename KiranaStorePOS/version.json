@@ -1,14 +1,16 @@
 {
   "app_name": "Kirana Store POS",
-  "version": "1.4.13",
-  "version_code": 20,
-  "release_date": "22-Dec-2026",
+  "version": "1.4.14",
+  "version_code": 21,
+  "bridge_version": "1.4.14",
+  "bridge_url": "https://raw.githubusercontent.com/beyondexcelsolution-web/Projects/main/KiranaStorePOS/pc_print_bridge/KiranaPrintBridge.exe",
+  "release_date": "23-Dec-2026",
   "changes": [
-    "Larger Bold Label Fonts & Tight Zero-Waste Spacing: Bigger Shop Name, Product Name, and MRP/SP'S Rate packed cleanly (~15.4mm total height) inside 50x25mm stickers with compact easy-scan barcode.",
-    "No Gap Spill / Skipped Stickers: Cropped TSPL BITMAP removes wasted white margins so the entire label prints cleanly on a single sticker without pushing MRP onto the next label.",
-    "Hardware TSPL SHIFT Calibration: Tapping Up/Down (-9 to +9 mm) physically shifts TSC TE244 print head alignment relative to the label gap sensor."
+    "TSC TE244 1-Click Roll Calibration (GAPDETECT + HOME): Adds Calibrate Roll button on both Mobile App and PC Bridge so stickers align cleanly from the top edge with zero blank skips.",
+    "Ultra-Compact 13.5mm Sticker Render + Darker Crisp Print (SPEED 3 / DENSITY 12): Prevents MRP spill onto next sticker even on uncalibrated sensors and defaults 50x25 gap to 3mm.",
+    "Self-Updating PC Print Bridge v1.4.14: Shows live Bridge version inside Mobile App (alerts if PC runs an older EXE) and auto-updates KiranaPrintBridge.exe on startup."
   ],
   "download_url": "https://raw.githubusercontent.com/beyondexcelsolution-web/Projects/main/KiranaStorePOS/installer_output/KiranaStore_Demo.apk",
-  "filesize_bytes": 34107769,
-  "filesize_mb": "32.53"
+  "filesize_bytes": 34117709,
+  "filesize_mb": "32.54"
 }

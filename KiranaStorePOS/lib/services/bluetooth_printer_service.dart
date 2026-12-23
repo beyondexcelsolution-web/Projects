@@ -243,7 +243,7 @@ class BluetoothPrinterService {
     }
     final safeW = w.clamp(20.0, 120.0).toDouble();
     final safeH = h.clamp(12.0, 120.0).toDouble();
-    final safeG = (gapMm ?? 2.0).clamp(0.0, 10.0).toDouble();
+    final safeG = (gapMm ?? 3.0).clamp(0.0, 10.0).toDouble();
     return (widthMm: safeW, heightMm: safeH, gapMm: safeG, isEscPos58: false);
   }
 
@@ -264,15 +264,15 @@ class BluetoothPrinterService {
     final db = DatabaseHelper.instance;
     final w = double.tryParse((await db.getSetting(keyBarcodeWidthMm, defaultValue: '50')).trim()) ?? 50.0;
     final h = double.tryParse((await db.getSetting(keyBarcodeHeightMm, defaultValue: '25')).trim()) ?? 25.0;
-    final g = double.tryParse((await db.getSetting(keyBarcodeGapMm, defaultValue: '2')).trim()) ?? 2.0;
+    final g = double.tryParse((await db.getSetting(keyBarcodeGapMm, defaultValue: '3')).trim()) ?? 3.0;
     final ox = double.tryParse((await db.getSetting(keyBarcodeOffsetXMm, defaultValue: '0')).trim()) ?? 0.0;
     final oy = double.tryParse((await db.getSetting(keyBarcodeOffsetYMm, defaultValue: '0')).trim()) ?? 0.0;
     return (
       widthMm: w.clamp(20.0, 120.0).toDouble(),
       heightMm: h.clamp(12.0, 120.0).toDouble(),
       gapMm: g.clamp(0.0, 10.0).toDouble(),
-      offsetXMm: ox.clamp(-9.0, 9.0).toDouble(),
-      offsetYMm: oy.clamp(-9.0, 9.0).toDouble(),
+      offsetXMm: ox.clamp(-10.0, 10.0).toDouble(),
+      offsetYMm: oy.clamp(-10.0, 10.0).toDouble(),
     );
   }
 
@@ -298,10 +298,10 @@ class BluetoothPrinterService {
       await db.setSetting(keyBarcodeGapMm, _fmtMm(spec.gapMm));
     }
     if (offsetXMm != null) {
-      await db.setSetting(keyBarcodeOffsetXMm, _fmtMm(offsetXMm.clamp(-9.0, 9.0).toDouble()));
+      await db.setSetting(keyBarcodeOffsetXMm, _fmtMm(offsetXMm.clamp(-10.0, 10.0).toDouble()));
     }
     if (offsetYMm != null) {
-      await db.setSetting(keyBarcodeOffsetYMm, _fmtMm(offsetYMm.clamp(-9.0, 9.0).toDouble()));
+      await db.setSetting(keyBarcodeOffsetYMm, _fmtMm(offsetYMm.clamp(-10.0, 10.0).toDouble()));
     }
   }
 
@@ -745,11 +745,11 @@ class BluetoothPrinterService {
     final gMm = spec.gapMm;
     final dotsW = (wMm * 8.0).round();
     final dotsH = (hMm * 8.0).round();
-    final shiftX = (offsetXMm * 8.0).round().clamp(-72, 72);
+    final shiftX = (offsetXMm * 8.0).round().clamp(-80, 80);
     final shiftYDots = (offsetYMm * 8.0).round().clamp(-80, 80);
     final padX = (dotsW * 0.035).round().clamp(10, 24);
     final availW = (dotsW - (padX * 2)).clamp(80, dotsW);
-    final padTop = (dotsH * 0.02).round().clamp(3, 10);
+    final padTop = (dotsH * 0.015).round().clamp(2, 8);
 
     int clampX(int x) => (x + shiftX).clamp(2, dotsW - 12);
 
@@ -790,17 +790,17 @@ class BluetoothPrinterService {
 
     // 2) Second Row: Product Name tight below Store Name
     final nameLine = fitCenteredLine(safeName, preferLarge: true);
-    final nameY = storeY + storeLine.charH + 3;
+    final nameY = storeY + storeLine.charH + 2;
 
     // 3) Compact medium Code 128 Barcode + HRI digits tightly below Name
-    final barY = nameY + nameLine.charH + 4;
-    final barH = (dotsH * 0.19).round().clamp(24, 64);
-    final hriH = dotsH >= 170 ? 20 : 14;
+    final barY = nameY + nameLine.charH + 3;
+    final barH = (dotsH * 0.17).round().clamp(22, 58);
+    final hriH = dotsH >= 170 ? 18 : 14;
 
     // 4) Bottom Row: Larger Price tight below Barcode digits
     final fullPrice = '$mrpText  $sksText';
     final priceLine = fitCenteredLine(fullPrice, preferLarge: true);
-    final priceY = (barY + barH + hriH + 4).clamp(barY + barH + hriH + 2, dotsH - priceLine.charH - 3);
+    final priceY = (barY + barH + hriH + 3).clamp(barY + barH + hriH + 2, dotsH - priceLine.charH - 3);
 
     final allDigits = RegExp(r'^\d+$').hasMatch(safeBarcode);
     final estModules = allDigits
@@ -818,8 +818,8 @@ class BluetoothPrinterService {
     final tspl = StringBuffer()
       ..write('SIZE ${_fmtMm(wMm)} mm,${_fmtMm(hMm)} mm\r\n')
       ..write('GAP ${_fmtMm(gMm)} mm,0 mm\r\n')
-      ..write('SPEED 4\r\n')
-      ..write('DENSITY 10\r\n')
+      ..write('SPEED 3\r\n')
+      ..write('DENSITY 12\r\n')
       ..write('DIRECTION 1\r\n')
       ..write('REFERENCE 0,0\r\n')
       ..write('SET CUTTER OFF\r\n')
