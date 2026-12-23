@@ -1,0 +1,233 @@
+{% extends "base.html" %}
+{% block title %}Mada साइड का हिसाब{% endblock %}
+{% block page_title %}⑤ Mada साइड का हिसाब (Basic Expense &amp; Cash Book){% endblock %}
+{% block page_subtitle %}कोई भी छोटा-मोटा खर्चा (जैसे 200 की सब्जी ली) या साइट पर जोड़ा गया कैश — खुद लिखें, एडिट करें व स्टाफ को एक्सेस दें{% endblock %}
+
+{% block content %}
+
+<!-- 3 Summary KPIs -->
+<div class="kpi-grid">
+  <div class="kpi-card kpi-green">
+    <div class="kpi-label">कुल जमा / पैसा जोड़ा (Cash Added +)</div>
+    <div class="kpi-value text-green">{{ total_added | inr }}</div>
+    <div class="kpi-sub">साइट पर जोड़ा गया कुल पैसा</div>
+  </div>
+  <div class="kpi-card kpi-red">
+    <div class="kpi-label">कुल खर्चा (Total Expense -)</div>
+    <div class="kpi-value text-red">{{ total_expense | inr }}</div>
+    <div class="kpi-sub">आज का खर्चा: <strong>{{ today_exp | inr }}</strong></div>
+  </div>
+  <div class="kpi-card {% if net_balance >= 0 %}kpi-blue{% else %}kpi-amber{% endif %}">
+    <div class="kpi-label">शेष बैलेंस (Remaining Cash)</div>
+    <div class="kpi-value {% if net_balance >= 0 %}text-brand{% else %}text-red{% endif %}">{{ net_balance | inr }}</div>
+    <div class="kpi-sub">कुल एंट्री: <strong>{{ rows | length }}</strong></div>
+  </div>
+</div>
+
+<!-- Add Random Expense / Cash Entry -->
+<div class="card">
+  <div class="card-header">
+    <h3 class="card-title">+ नई एंट्री जोड़ें (खर्चा या कैश जमा लिखें)</h3>
+    <span class="badge badge-blue">Free-Text Expense Book</span>
+  </div>
+  <form method="POST" action="{{ url_for('mada_side_add') }}" class="card-body">
+    <div class="chip-bar" style="margin-bottom:10px;">
+      <button type="button" class="chip" onclick="presetMada('Expense', 'सब्जी / राशन लिया')">🥬 सब्जी / राशन</button>
+      <button type="button" class="chip" onclick="presetMada('Added', 'साइट पर कैश जोड़ा')">💵 कैश जोड़ा (+ Add Cash)</button>
+      <button type="button" class="chip" onclick="presetMada('Expense', 'चाय / पानी / नाश्ता')">☕ चाय / पानी</button>
+      <button type="button" class="chip" onclick="presetMada('Expense', 'साइट छोटा खर्चा / सामान')">🔧 साइट छोटा खर्चा</button>
+    </div>
+
+    <div class="form-grid">
+      <div class="form-group">
+        <label>तारीख (Date) *</label>
+        <input type="date" name="entry_date" value="{{ today_iso }}" required class="form-control">
+      </div>
+      <div class="form-group">
+        <label>प्रकार (Entry Type) *</label>
+        <select name="entry_type" id="madaTypeSelect" class="form-control">
+          <option value="Expense">खर्चा (- Expense)</option>
+          <option value="Added">जमा / पैसा जोड़ा (+ Cash Added)</option>
+        </select>
+      </div>
+      <div class="form-group" style="grid-column: span 2;">
+        <label>विवरण (क्या खर्च किया या किसमे जोड़ा — खुद लिखें) *</label>
+        <input type="text" name="item_detail" id="madaDetailInput" required class="form-control" placeholder="उदाहरण: 200 की सब्जी ली / Pankaj ne 5000 cash joda">
+      </div>
+      <div class="form-group">
+        <label>रकम (Amount ₹) *</label>
+        <input type="number" step="any" min="0.01" name="amount" required class="form-control" placeholder="e.g. 200">
+      </div>
+      <div class="form-group">
+        <label>किसने किया / किसके लिए</label>
+        <input type="text" name="person_name" class="form-control" placeholder="e.g. Self / Pankaj / Munim">
+      </div>
+      <div class="form-group">
+        <label>भुगतान (Mode)</label>
+        <select name="payment_mode" class="form-control">
+          <option value="Cash">Cash</option>
+          <option value="UPI">UPI</option>
+          <option value="Bank">Bank</option>
+        </select>
+      </div>
+      <div class="form-group">
+        <label>अतिरिक्त नोट (Optional)</label>
+        <input type="text" name="notes" class="form-control" placeholder="Any remark">
+      </div>
+    </div>
+
+    <div class="flex-between mt-12">
+      <span class="text-muted" style="font-size:12px;">आप अपने हिसाब से कोई भी रकम और विवरण लिख सकते हैं।</span>
+      <button type="submit" class="btn btn-primary">✓ Save Entry</button>
+    </div>
+  </form>
+</div>
+
+<!-- Filter & Exports -->
+<div class="card">
+  <div class="card-body">
+    <div class="flex-between">
+      <div class="chip-bar">
+        <a href="{{ url_for('mada_side_page', preset='today', type=type_filter) }}" class="chip {% if preset == 'today' %}active{% endif %}">Today</a>
+        <a href="{{ url_for('mada_side_page', preset='week', type=type_filter) }}" class="chip {% if preset == 'week' %}active{% endif %}">This Week</a>
+        <a href="{{ url_for('mada_side_page', preset='month', type=type_filter) }}" class="chip {% if preset == 'month' %}active{% endif %}">This Month</a>
+        <a href="{{ url_for('mada_side_page', preset='all', type=type_filter) }}" class="chip {% if preset == 'all' %}active{% endif %}">All Entries</a>
+      </div>
+
+      <form method="GET" action="{{ url_for('mada_side_page') }}" class="flex-gap">
+        <select name="type" class="form-control form-control-sm" style="width:150px;" onchange="this.form.submit()">
+          <option value="">All (Added + Expense)</option>
+          <option value="Expense" {% if type_filter == 'Expense' %}selected{% endif %}>खर्चा Only (-)</option>
+          <option value="Added" {% if type_filter == 'Added' %}selected{% endif %}>जमा Only (+)</option>
+        </select>
+        <input type="date" name="start" value="{{ start_date if preset != 'all' else '' }}" class="form-control form-control-sm" style="width:135px;">
+        <input type="date" name="end" value="{{ end_date if preset != 'all' else '' }}" class="form-control form-control-sm" style="width:135px;">
+        <button type="submit" class="btn btn-outline btn-sm">Filter</button>
+        <a href="{{ url_for('export_report', report_type='mada_side', fmt='excel', start=start_date, end=end_date, preset=preset) }}" class="btn btn-excel btn-sm">⬇ Excel</a>
+        <a href="{{ url_for('export_report', report_type='mada_side', fmt='pdf', start=start_date, end=end_date, preset=preset) }}" class="btn btn-pdf btn-sm">⬇ PDF</a>
+      </form>
+    </div>
+  </div>
+</div>
+
+<!-- Entries Ledger Table -->
+<div class="card">
+  <div class="card-header">
+    <h3 class="card-title">📒 Mada साइड खर्च व जमा रजिस्टर ({{ rows | length }})</h3>
+    <div class="flex-gap">
+      <input type="text" class="form-control form-control-sm" style="width:200px;" placeholder="🔍 Search item or name..." data-search-table="madaTable">
+      <button type="button" id="madaBulkDelBtn" class="btn btn-danger-outline btn-sm" disabled data-confirm="Delete selected Mada side entries?">🗑 Delete Selected<span class="bulk-count"></span></button>
+    </div>
+  </div>
+  <div class="table-wrap">
+    <table id="madaTable" data-bulk-url="{{ url_for('mada_side_bulk_delete') }}" data-bulk-field="mada_ids" data-bulk-btn="#madaBulkDelBtn">
+      <thead>
+        <tr>
+          <th style="width:34px; text-align:center;"><input type="checkbox" data-select-all title="Select All"></th>
+          <th>तारीख (Date)</th>
+          <th>प्रकार (Type)</th>
+          <th>विवरण (Details)</th>
+          <th>किसने / Name</th>
+          <th>Mode</th>
+          <th>Notes</th>
+          <th class="num-col">रकम (Amount)</th>
+          <th>Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for r in rows %}
+          <tr>
+            <td style="text-align:center;"><input type="checkbox" class="row-select-cb" value="{{ r.id }}"></td>
+            <td>{{ r.entry_date }}</td>
+            <td>
+              {% if r.entry_type == 'Added' %}
+                <span class="badge badge-green">+ कैश जोड़ा</span>
+              {% else %}
+                <span class="badge badge-red">- खर्चा</span>
+              {% endif %}
+            </td>
+            <td class="fw-bold">{{ r.item_detail }}</td>
+            <td>{{ r.person_name or '-' }}</td>
+            <td><span class="badge badge-gray">{{ r.payment_mode }}</span></td>
+            <td class="text-muted">{{ r.notes or '-' }}</td>
+            <td class="num-col fw-bold {% if r.entry_type == 'Added' %}text-green{% else %}text-red{% endif %}">
+              {% if r.entry_type == 'Added' %}+{% else %}-{% endif %} {{ r.amount | inr }}
+            </td>
+            <td>
+              <div class="flex-gap" style="flex-wrap:nowrap;">
+                <button type="button" class="btn btn-outline btn-sm"
+                  onclick="openEditMada({{ r.id }}, '{{ r.entry_date }}', '{{ r.entry_type }}', '{{ r.item_detail | e }}', {{ r.amount }}, '{{ r.person_name | e }}', '{{ r.payment_mode }}', '{{ r.notes | e }}')">✏ Edit</button>
+                <form method="POST" action="{{ url_for('mada_side_delete', entry_id=r.id) }}" onsubmit="return confirm('Delete this entry?');">
+                  <button type="submit" class="btn btn-danger-outline btn-sm">✕</button>
+                </form>
+              </div>
+            </td>
+          </tr>
+        {% else %}
+          <tr><td colspan="9" class="empty-state">No entries yet. Upar form me koi bhi kharcha ya cash added likh kar save karein.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<!-- Edit Mada Side Entry Modal -->
+<div class="modal-backdrop" id="editMadaModal">
+  <div class="modal-box">
+    <div class="modal-header">
+      <h3>✏ Edit Mada साइड Entry</h3>
+      <button type="button" class="modal-close" data-close-modal>×</button>
+    </div>
+    <form method="POST" id="emForm" class="modal-body">
+      <div class="form-grid">
+        <div class="form-group"><label>तारीख (Date) *</label><input type="date" name="entry_date" id="emDate" required class="form-control"></div>
+        <div class="form-group">
+          <label>प्रकार (Type) *</label>
+          <select name="entry_type" id="emType" class="form-control">
+            <option value="Expense">खर्चा (- Expense)</option>
+            <option value="Added">जमा (+ Cash Added)</option>
+          </select>
+        </div>
+        <div class="form-group" style="grid-column: span 2;"><label>विवरण (Details) *</label><input type="text" name="item_detail" id="emDetail" required class="form-control"></div>
+        <div class="form-group"><label>रकम (₹) *</label><input type="number" step="any" min="0.01" name="amount" id="emAmount" required class="form-control"></div>
+        <div class="form-group"><label>किसने किया</label><input type="text" name="person_name" id="emPerson" class="form-control"></div>
+        <div class="form-group">
+          <label>Mode</label>
+          <select name="payment_mode" id="emMode" class="form-control">
+            <option value="Cash">Cash</option>
+            <option value="UPI">UPI</option>
+            <option value="Bank">Bank</option>
+          </select>
+        </div>
+        <div class="form-group"><label>Notes</label><input type="text" name="notes" id="emNotes" class="form-control"></div>
+      </div>
+      <div class="flex-between mt-18">
+        <button type="button" class="btn btn-outline" data-close-modal>Cancel</button>
+        <button type="submit" class="btn btn-primary">Save Changes</button>
+      </div>
+    </form>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+function presetMada(type, detail) {
+  document.getElementById("madaTypeSelect").value = type;
+  const inp = document.getElementById("madaDetailInput");
+  inp.value = detail;
+  inp.focus();
+}
+function openEditMada(id, dt, type, detail, amt, person, mode, notes) {
+  document.getElementById("emForm").action = "/mada-side/" + id + "/edit";
+  document.getElementById("emDate").value = dt;
+  document.getElementById("emType").value = type;
+  document.getElementById("emDetail").value = detail;
+  document.getElementById("emAmount").value = amt;
+  document.getElementById("emPerson").value = person || "";
+  document.getElementById("emMode").value = mode || "Cash";
+  document.getElementById("emNotes").value = notes || "";
+  document.getElementById("editMadaModal").classList.add("open");
+}
+</script>
+{% endblock %}

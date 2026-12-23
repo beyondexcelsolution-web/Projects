@@ -22,7 +22,7 @@ from database import get_db, get_settings
 from version import APP_VERSION
 
 
-VALID_MODULES = ("dashboard", "plant", "labour", "daily_expense", "transport")
+VALID_MODULES = ("dashboard", "plant", "labour", "daily_expense", "transport", "mada_side")
 DEFAULT_RELAY_PREFIX = "rs_relay"
 DEFAULT_RTDB_URL = "https://rsconstruction-416b7-default-rtdb.asia-southeast1.firebasedatabase.app"
 
@@ -589,6 +589,57 @@ class FirebaseRelayManager:
                 conn.commit()
                 return self._build_bundle(conn, user_row, target_date=target_date, message="Transport entry deleted.")
 
+            # ----- PAGE 5: MADA SIDE HISAB (Random Expense & Cash Book) -----
+            if action == "mada_side_add":
+                if "mada_side" not in allowed:
+                    return {"ok": False, "error": "Access Denied: Mada Side module."}
+                etype = "Added" if data.get("entry_type") == "Added" else "Expense"
+                conn.execute(
+                    """INSERT INTO mada_site_entries
+                       (entry_date, entry_type, item_detail, amount, person_name, payment_mode, notes)
+                       VALUES (?, ?, ?, ?, ?, ?, ?)""",
+                    (
+                        str(data.get("entry_date") or date.today().isoformat()),
+                        etype,
+                        str(data.get("item_detail") or "").strip(),
+                        _f(data.get("amount")),
+                        str(data.get("person_name") or "").strip(),
+                        str(data.get("payment_mode") or "Cash").strip(),
+                        str(data.get("notes") or "").strip(),
+                    ),
+                )
+                conn.commit()
+                return self._build_bundle(conn, user_row, target_date=target_date, message="Mada साइड entry saved!")
+
+            if action == "mada_side_edit":
+                if "mada_side" not in allowed:
+                    return {"ok": False, "error": "Access Denied: Mada Side module."}
+                etype = "Added" if data.get("entry_type") == "Added" else "Expense"
+                conn.execute(
+                    """UPDATE mada_site_entries
+                       SET entry_date=?, entry_type=?, item_detail=?, amount=?, person_name=?, payment_mode=?, notes=?
+                       WHERE id=?""",
+                    (
+                        str(data.get("entry_date") or date.today().isoformat()),
+                        etype,
+                        str(data.get("item_detail") or "").strip(),
+                        _f(data.get("amount")),
+                        str(data.get("person_name") or "").strip(),
+                        str(data.get("payment_mode") or "Cash").strip(),
+                        str(data.get("notes") or "").strip(),
+                        _i(data.get("id")),
+                    ),
+                )
+                conn.commit()
+                return self._build_bundle(conn, user_row, target_date=target_date, message="Mada साइड entry updated!")
+
+            if action == "mada_side_delete":
+                if "mada_side" not in allowed:
+                    return {"ok": False, "error": "Access Denied: Mada Side module."}
+                conn.execute("DELETE FROM mada_site_entries WHERE id = ?", (_i(data.get("id")),))
+                conn.commit()
+                return self._build_bundle(conn, user_row, target_date=target_date, message="Mada साइड entry deleted.")
+
             return {"ok": False, "error": f"Unknown action: {action}"}
         except Exception as exc:
             return {"ok": False, "error": str(exc)}
@@ -733,6 +784,28 @@ class FirebaseRelayManager:
                 "recent_bhada": sum(float(r["bhada_amount"]) for r in rows),
                 "recent_diesel": sum(float(r["diesel_expense"]) for r in rows),
                 "recent_saving": sum(float(r["net_saving"]) for r in rows),
+            }
+
+        if "mada_side" in allowed_set:
+            rows = [
+                dict(r)
+                for r in conn.execute(
+                    "SELECT id, entry_date, entry_type, item_detail, amount, person_name, payment_mode, notes FROM mada_site_entries ORDER BY entry_date DESC, id DESC LIMIT 60"
+                ).fetchall()
+            ]
+            tot_row = conn.execute(
+                """SELECT
+                   COALESCE(SUM(CASE WHEN entry_type = 'Added' THEN amount ELSE 0 END), 0) AS added,
+                   COALESCE(SUM(CASE WHEN entry_type != 'Added' THEN amount ELSE 0 END), 0) AS expense
+                   FROM mada_site_entries"""
+            ).fetchone()
+            added_val = float(tot_row["added"])
+            exp_val = float(tot_row["expense"])
+            mods["mada_side"] = {
+                "entries": rows,
+                "total_added": added_val,
+                "total_expense": exp_val,
+                "balance": round(added_val - exp_val, 2),
             }
 
         return mods

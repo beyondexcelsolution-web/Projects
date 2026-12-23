@@ -1,4 +1,4 @@
-const CACHE_NAME = "rs-employee-pwa-v2";
+const CACHE_NAME = "rs-employee-pwa-v3";
 const ASSETS = [
   "./",
   "./index.html",

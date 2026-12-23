@@ -1,28 +1,34 @@
 {
-  "version": "1.0.4",
-  "version_code": 104,
+  "version": "1.0.5",
+  "version_code": 105,
   "release_date": "23-Dec-2026",
-  "title": "v1.0.4 — 24x7 Always-On Staff Mobile Login (Even When Admin Laptop is OFF)",
-  "summary": "Staff can now log in, view permitted pages, and save Plant/Labour/JCB/Transport entries from Mobile 24x7 even when Admin's laptop is shut down — everything auto-syncs as soon as laptop turns on.",
+  "title": "v1.0.5 — Added 5th Page: Mada साइड का हिसाब (Basic Random Expense & Cash Book)",
+  "summary": "Adds dedicated 'Mada साइड का हिसाब' expense book (Cash Added + Free-text Random Expenses like sabji/rations/site cash), PDF/Excel export, 6-sheet complete report, Staff Access control, and 24x7 Mobile PWA support.",
   "highlights": [
     {
       "category": "feature",
       "badge": "New",
-      "title": "24x7 Staff Mobile Access (Works Even When Laptop is OFF)",
-      "detail": "Hashed Staff login profiles and permitted module snapshots sync to Firebase automatically so Staff (e.g. PANKAJ) can log in and work anytime from Mobile without needing Admin laptop online 24x7."
+      "title": "5. Mada साइड का हिसाब (Basic Expense & Cash Book)",
+      "detail": "Write any custom expense or added cash amount freely (e.g. '200 ki sabji li', 'Cash Added'), track Remaining Balance, edit/select all/delete, and export PDF & Excel."
     },
     {
-      "category": "improvement",
-      "badge": "Improved",
-      "title": "Case-Insensitive Staff ID Login + Instant Mobile Optimistic View",
-      "detail": "Staff IDs accept both uppercase/lowercase (PANKAJ = pankaj) and newly added mobile entries appear immediately while queued for PC sync."
+      "category": "feature",
+      "badge": "New",
+      "title": "Staff Access + 24x7 Mobile PWA Support for Mada साइड",
+      "detail": "Admin can grant/restrict Mada साइड का हिसाब access per Staff ID so permitted staff can record site expenses directly from mobile."
     }
   ],
-  "download_url": "https://raw.githubusercontent.com/beyondexcelsolution-web/Projects/main/BricksManagement/Rajaven16699/installer_output/BricksPlantManager_Setup_v1.0.4.exe",
-  "filesize_bytes": 14445486,
+  "download_url": "https://raw.githubusercontent.com/beyondexcelsolution-web/Projects/main/BricksManagement/Rajaven16699/installer_output/BricksPlantManager_Setup_v1.0.5.exe",
+  "filesize_bytes": 14450003,
   "filesize_mb": "13.8 MB",
   "mandatory": false,
   "history": [
+    {
+      "version": "1.0.4",
+      "release_date": "23-Dec-2026",
+      "title": "v1.0.4 — 24x7 Always-On Staff Mobile Login (Even When Admin Laptop is OFF)",
+      "summary": "Hashed Staff login profiles & module snapshots sync automatically so Staff can log in and work 24x7 even when Admin PC is off."
+    },
     {
       "version": "1.0.3",
       "release_date": "23-Dec-2026",

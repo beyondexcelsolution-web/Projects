@@ -131,6 +131,19 @@ def init_db():
             created_at TEXT DEFAULT CURRENT_TIMESTAMP
         );
 
+        -- PAGE 5: Mada साइड का हिसाब (Basic Random Expense & Cash Book)
+        CREATE TABLE IF NOT EXISTS mada_site_entries (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            entry_date TEXT NOT NULL,                    -- तारीख
+            entry_type TEXT NOT NULL DEFAULT 'Expense',  -- 'Expense' (-) or 'Added' (+)
+            item_detail TEXT NOT NULL,                   -- विवरण (उदाहरण: 200 ki sabji li)
+            amount REAL NOT NULL DEFAULT 0,              -- रकम (₹)
+            person_name TEXT DEFAULT '',                 -- किसने / किसके लिए
+            payment_mode TEXT NOT NULL DEFAULT 'Cash',
+            notes TEXT DEFAULT '',
+            created_at TEXT DEFAULT CURRENT_TIMESTAMP
+        );
+
         -- STAFF ACCESS & PERMISSIONS (Custom Staff IDs, Passwords, Phone & Page Access)
         CREATE TABLE IF NOT EXISTS users (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -314,6 +327,7 @@ def clear_all_data():
         "labours",
         "daily_expenses",
         "transport_entries",
+        "mada_site_entries",
     ):
         cur.execute(f"DELETE FROM {tbl}")
         cur.execute("DELETE FROM sqlite_sequence WHERE name = ?", (tbl,))

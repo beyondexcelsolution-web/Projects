@@ -15,6 +15,7 @@ const MODULE_META = {
   labour: { label: "👷 2. लेबर A/P", title: "RS Construction" },
   daily_expense: { label: "💸 3. खर्चा (JCB)", title: "RS Construction" },
   transport: { label: "🚛 4. गाडी हिसाब", title: "RS Construction" },
+  mada_side: { label: "📒 5. Mada साइड", title: "RS Construction" },
 };
 
 let appSession = null;
@@ -318,6 +319,22 @@ function applyOptimisticMutation(action, body) {
     mods.transport.recent_bhada = num(mods.transport.recent_bhada) + bhada;
     mods.transport.recent_diesel = num(mods.transport.recent_diesel) + diesel;
     mods.transport.recent_saving = num(mods.transport.recent_saving) + net;
+  } else if (action === "mada_side_add" && mods.mada_side) {
+    const amt = num(body.amount);
+    const etype = body.entry_type === "Added" ? "Added" : "Expense";
+    mods.mada_side.entries = [{
+      id: Date.now(),
+      entry_date: body.entry_date,
+      entry_type: etype,
+      item_detail: body.item_detail,
+      amount: amt,
+      person_name: body.person_name || "",
+      payment_mode: body.payment_mode || "Cash",
+      notes: body.notes || "",
+    }, ...(mods.mada_side.entries || [])];
+    if (etype === "Added") mods.mada_side.total_added = num(mods.mada_side.total_added) + amt;
+    else mods.mada_side.total_expense = num(mods.mada_side.total_expense) + amt;
+    mods.mada_side.balance = num(mods.mada_side.total_added) - num(mods.mada_side.total_expense);
   }
   applyBundle(currentBundle);
 }
@@ -573,7 +590,7 @@ function showAppShell(bundle) {
 
 function setDefaultDates() {
   const t = todayISO();
-  ["pDate", "labDate", "eDate", "tDate"].forEach((id) => {
+  ["pDate", "labDate", "eDate", "tDate", "mDate"].forEach((id) => {
     const el = document.getElementById(id);
     if (el && !el.value) el.value = t;
   });
@@ -615,6 +632,7 @@ function applyBundle(bundle) {
   renderLabour();
   renderExpenses();
   renderTransport();
+  renderMadaSide();
 }
 
 function switchTab(mod) {
@@ -951,6 +969,80 @@ document.getElementById("trForm").addEventListener("submit", async (e) => {
 async function delTr(id) {
   if (!confirm("Delete this transport entry?")) return;
   await mutateOrQueue("transport_delete", { id });
+}
+
+// ---- MADA SIDE HISAB (Random Expense & Cash Book) ----
+function presetMadaPwa(type, detail) {
+  document.getElementById("mType").value = type;
+  document.getElementById("mDetail").value = detail;
+}
+
+function renderMadaSide() {
+  const m = currentBundle && currentBundle.modules && currentBundle.modules.mada_side;
+  if (!m) return;
+  document.getElementById("madaKpis").innerHTML = `
+    <div class="kpi green"><div class="lbl">कुल जमा (+ Added)</div><div class="val">₹${fmtNum(m.total_added)}</div></div>
+    <div class="kpi"><div class="lbl">कुल खर्चा (- Expense)</div><div class="val">₹${fmtNum(m.total_expense)}</div></div>
+    <div class="kpi blue"><div class="lbl">शेष बैलेंस (Balance)</div><div class="val">₹${fmtNum(m.balance)}</div></div>
+  `;
+  document.getElementById("madaTbody").innerHTML = (m.entries || [])
+    .map(
+      (r) => `<tr>
+      <td>${esc(r.entry_date)}</td>
+      <td><span class="badge ${r.entry_type === "Added" ? "b-green" : "b-red"}">${r.entry_type === "Added" ? "+ जमा" : "- खर्चा"}</span></td>
+      <td><strong>${esc(r.item_detail)}</strong></td>
+      <td>${esc(r.person_name || "-")}</td>
+      <td>₹${fmtNum(r.amount)}</td>
+      <td>
+        <button type="button" class="btn btn-outline btn-sm" onclick='editMada(${JSON.stringify(r)})'>✏</button>
+        <button type="button" class="btn btn-red btn-sm" onclick="delMada(${r.id})">✕</button>
+      </td>
+    </tr>`
+    )
+    .join("");
+}
+
+function editMada(r) {
+  document.getElementById("mId").value = r.id;
+  document.getElementById("mDate").value = r.entry_date;
+  document.getElementById("mType").value = r.entry_type || "Expense";
+  document.getElementById("mDetail").value = r.item_detail;
+  document.getElementById("mAmt").value = r.amount;
+  document.getElementById("mPerson").value = r.person_name || "";
+  document.getElementById("mMode").value = r.payment_mode || "Cash";
+  document.getElementById("mNotes").value = r.notes || "";
+  document.getElementById("madaFormTitle").textContent = "✏ Edit Mada साइड Entry";
+  document.getElementById("madaCancelEdit").classList.remove("hidden");
+  window.scrollTo({ top: 0, behavior: "smooth" });
+}
+
+function resetMadaForm() {
+  document.getElementById("madaForm").reset();
+  document.getElementById("mId").value = "";
+  document.getElementById("mDate").value = todayISO();
+  document.getElementById("madaFormTitle").textContent = "+ Mada साइड का हिसाब (खर्चा / कैश जमा)";
+  document.getElementById("madaCancelEdit").classList.add("hidden");
+}
+
+document.getElementById("madaForm").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const id = document.getElementById("mId").value;
+  const ok = await mutateOrQueue(id ? "mada_side_edit" : "mada_side_add", {
+    id: id ? Number(id) : undefined,
+    entry_date: document.getElementById("mDate").value,
+    entry_type: document.getElementById("mType").value,
+    item_detail: document.getElementById("mDetail").value.trim(),
+    amount: document.getElementById("mAmt").value || 0,
+    person_name: document.getElementById("mPerson").value.trim(),
+    payment_mode: document.getElementById("mMode").value,
+    notes: document.getElementById("mNotes").value,
+  });
+  if (ok) resetMadaForm();
+});
+
+async function delMada(id) {
+  if (!confirm("Delete this Mada साइड entry?")) return;
+  await mutateOrQueue("mada_side_delete", { id });
 }
 
 // ---------------------------------------------------------------------------

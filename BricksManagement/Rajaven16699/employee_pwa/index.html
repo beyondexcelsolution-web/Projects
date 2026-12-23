@@ -239,6 +239,61 @@
           </div>
         </div>
       </div>
+
+      <!-- MADA SIDE TAB -->
+      <div id="pane-mada_side" class="pane hidden">
+        <div class="kpi-grid" id="madaKpis"></div>
+        <div class="card">
+          <div class="card-header">
+            <h3 class="card-title" id="madaFormTitle">+ Mada साइड का हिसाब (खर्चा / कैश जमा)</h3>
+            <button type="button" id="madaCancelEdit" class="btn btn-outline btn-sm hidden" onclick="resetMadaForm()">Cancel Edit</button>
+          </div>
+          <form id="madaForm" class="card-body">
+            <input type="hidden" id="mId">
+            <div class="chip-row">
+              <button type="button" class="chip-btn" onclick="presetMadaPwa('Expense', 'सब्जी / राशन लिया')">🥬 सब्जी / राशन</button>
+              <button type="button" class="chip-btn" onclick="presetMadaPwa('Added', 'साइट पर कैश जोड़ा')">💵 कैश जोड़ा (+)</button>
+              <button type="button" class="chip-btn" onclick="presetMadaPwa('Expense', 'चाय / पानी / नाश्ता')">☕ चाय / पानी</button>
+              <button type="button" class="chip-btn" onclick="presetMadaPwa('Expense', 'साइट छोटा खर्चा')">🔧 छोटा खर्चा</button>
+            </div>
+            <div class="form-grid">
+              <div class="fg"><label>तारीख (Date) *</label><input type="date" id="mDate" required class="fc"></div>
+              <div class="fg">
+                <label>प्रकार (Type) *</label>
+                <select id="mType" class="fc">
+                  <option value="Expense">खर्चा (- Expense)</option>
+                  <option value="Added">जमा (+ Cash Added)</option>
+                </select>
+              </div>
+              <div class="fg"><label>विवरण (खुद लिखें) *</label><input type="text" id="mDetail" required class="fc" placeholder="e.g. 200 ki sabji li"></div>
+              <div class="fg"><label>रकम (₹) *</label><input type="number" step="any" min="0.01" id="mAmt" required class="fc" placeholder="Amount"></div>
+              <div class="fg"><label>किसने किया</label><input type="text" id="mPerson" class="fc" placeholder="Self / Name"></div>
+              <div class="fg">
+                <label>Mode</label>
+                <select id="mMode" class="fc">
+                  <option value="Cash">Cash</option>
+                  <option value="UPI">UPI</option>
+                  <option value="Bank">Bank</option>
+                </select>
+              </div>
+              <div class="fg"><label>नोट (Notes)</label><input type="text" id="mNotes" class="fc"></div>
+            </div>
+            <button type="submit" class="btn btn-primary" style="margin-top:10px;">✓ Save Entry</button>
+          </form>
+        </div>
+
+        <div class="card">
+          <div class="card-header"><h3 class="card-title">Recent Mada साइड Entries</h3></div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr><th>Date</th><th>Type</th><th>विवरण</th><th>किसने</th><th>रकम ₹</th><th>Action</th></tr>
+              </thead>
+              <tbody id="madaTbody"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
     </main>
   </section>
 

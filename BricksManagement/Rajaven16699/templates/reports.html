@@ -49,6 +49,7 @@
   <a href="{{ url_for('reports_page', start=start_date, end=end_date, preset=preset, tab='labour') }}" class="tab-btn {% if tab == 'labour' %}active{% endif %}">② लेबर हिसाब ({{ data.labour_report | length }})</a>
   <a href="{{ url_for('reports_page', start=start_date, end=end_date, preset=preset, tab='daily') }}" class="tab-btn {% if tab == 'daily' %}active{% endif %}">③ डेली खर्चा ({{ data.daily_rows | length }})</a>
   <a href="{{ url_for('reports_page', start=start_date, end=end_date, preset=preset, tab='transport') }}" class="tab-btn {% if tab == 'transport' %}active{% endif %}">④ वाहन ट्रांसपोर्ट ({{ data.tr_rows | length }})</a>
+  <a href="{{ url_for('reports_page', start=start_date, end=end_date, preset=preset, tab='mada_side') }}" class="tab-btn {% if tab == 'mada_side' %}active{% endif %}">⑤ Mada साइड ({{ data.mada_rows | length }})</a>
 </div>
 
 {% if tab == 'summary' %}
@@ -204,6 +205,44 @@
           {% endfor %}
         </tbody>
         <tfoot><tr><td colspan="4">TOTAL</td><td class="num-col text-red">{{ data.daily_tot | inr }}</td></tr></tfoot>
+      </table>
+    </div>
+  </div>
+
+{% elif tab == 'mada_side' %}
+  <div class="card">
+    <div class="card-header">
+      <h3 class="card-title">⑤ Mada साइड का हिसाब रिपोर्ट</h3>
+      <div class="flex-gap">
+        <a href="{{ url_for('export_report', report_type='mada_side', fmt='pdf', start=start_date, end=end_date, preset=preset) }}" class="btn btn-pdf btn-sm">⬇ PDF</a>
+        <a href="{{ url_for('export_report', report_type='mada_side', fmt='excel', start=start_date, end=end_date, preset=preset) }}" class="btn btn-excel btn-sm">⬇ Excel</a>
+      </div>
+    </div>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>तारीख</th><th>प्रकार</th><th>विवरण (Detail)</th><th>किसने / Name</th><th>Mode</th><th class="num-col">रकम (Amount)</th></tr></thead>
+        <tbody>
+          {% for r in data.mada_rows %}
+            <tr>
+              <td>{{ r.entry_date }}</td>
+              <td>{% if r.entry_type == 'Added' %}<span class="badge badge-green">जमा (+)</span>{% else %}<span class="badge badge-red">खर्चा (-)</span>{% endif %}</td>
+              <td class="fw-bold">{{ r.item_detail }}</td>
+              <td>{{ r.person_name or '-' }}</td>
+              <td>{{ r.payment_mode }}</td>
+              <td class="num-col fw-bold {% if r.entry_type == 'Added' %}text-green{% else %}text-red{% endif %}">{{ r.amount | inr }}</td>
+            </tr>
+          {% else %}
+            <tr><td colspan="6" class="empty-state">No Mada साइड entries in this period.</td></tr>
+          {% endfor %}
+        </tbody>
+        <tfoot>
+          <tr>
+            <td colspan="2">TOTAL</td>
+            <td colspan="2">Added: {{ data.mada_tot.added | inr }} | Exp: {{ data.mada_tot.expense | inr }}</td>
+            <td>Balance</td>
+            <td class="num-col">{{ data.mada_tot.balance | inr }}</td>
+          </tr>
+        </tfoot>
       </table>
     </div>
   </div>

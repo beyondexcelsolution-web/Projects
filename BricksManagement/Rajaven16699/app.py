@@ -70,6 +70,7 @@ ALL_PAGE_MODULES = [
     ("labour", "2. लेबर हिसाब (A/P, वेतन, एडवांस)", "labour_page"),
     ("daily_expense", "3. डेली खर्चा हिसाब (JCB / Diesel)", "daily_expense_page"),
     ("transport", "4. वाहन एवं गाडी ट्रांसपोर्ट हिसाब", "transport_page"),
+    ("mada_side", "5. Mada साइड का हिसाब (Expense Book)", "mada_side_page"),
     ("reports", "Reports (PDF & Excel)", "reports_page"),
     ("backup", "Local Backup & Settings", "backup_page"),
     ("updates", "Software Update", "updates_page"),
@@ -117,6 +118,8 @@ def _required_module_for_request(path):
         return "daily_expense"
     if path.startswith("/transport"):
         return "transport"
+    if path.startswith("/mada-side"):
+        return "mada_side"
     if path.startswith("/reports"):
         return "reports"
     if path.startswith("/export/"):
@@ -130,6 +133,8 @@ def _required_module_for_request(path):
             return "daily_expense"
         if rtype == "transport":
             return "transport"
+        if rtype == "mada_side":
+            return "mada_side"
         return "reports"
     if path.startswith("/backup") or path.startswith("/settings") or path.startswith("/api/backup/"):
         return "backup"
@@ -1359,7 +1364,150 @@ def transport_bulk_delete():
 
 
 # ---------------------------------------------------------------------------
-# REPORTS (Built strictly around all 4 Client Modules + PDF & Excel Exports)
+# PAGE 5: ⑤ Mada साइड का हिसाब (Basic Random Expense & Cash Book)
+# ---------------------------------------------------------------------------
+@app.route("/mada-side")
+def mada_side_page():
+    conn = get_db()
+    start_date, end_date, preset = _get_date_range(request.args, default_preset="all")
+    type_filter = (request.args.get("type") or "").strip()
+
+    if type_filter in ("Expense", "Added"):
+        rows = conn.execute(
+            """
+            SELECT * FROM mada_site_entries
+            WHERE entry_date BETWEEN ? AND ? AND entry_type = ?
+            ORDER BY entry_date DESC, id DESC
+            """,
+            (start_date, end_date, type_filter),
+        ).fetchall()
+    else:
+        rows = conn.execute(
+            """
+            SELECT * FROM mada_site_entries
+            WHERE entry_date BETWEEN ? AND ?
+            ORDER BY entry_date DESC, id DESC
+            """,
+            (start_date, end_date),
+        ).fetchall()
+
+    # Compute running totals across ALL entries in selected period
+    all_period = conn.execute(
+        "SELECT entry_type, amount FROM mada_site_entries WHERE entry_date BETWEEN ? AND ?",
+        (start_date, end_date),
+    ).fetchall()
+    total_added = round(sum(float(r["amount"]) for r in all_period if r["entry_type"] == "Added"), 2)
+    total_expense = round(sum(float(r["amount"]) for r in all_period if r["entry_type"] != "Added"), 2)
+    net_balance = round(total_added - total_expense, 2)
+
+    today_exp = round(
+        float(
+            conn.execute(
+                "SELECT COALESCE(SUM(amount), 0) FROM mada_site_entries WHERE entry_date = ? AND entry_type = 'Expense'",
+                (date.today().isoformat(),),
+            ).fetchone()[0]
+        ),
+        2,
+    )
+    conn.close()
+    return render_template(
+        "mada_side.html",
+        active_page="mada_side",
+        rows=rows,
+        total_added=total_added,
+        total_expense=total_expense,
+        net_balance=net_balance,
+        today_exp=today_exp,
+        start_date=start_date,
+        end_date=end_date,
+        preset=preset,
+        type_filter=type_filter,
+    )
+
+
+@app.route("/mada-side/add", methods=["POST"])
+def mada_side_add():
+    entry_date = request.form.get("entry_date") or date.today().isoformat()
+    entry_type = "Added" if request.form.get("entry_type") == "Added" else "Expense"
+    item_detail = (request.form.get("item_detail") or "").strip()
+    amount = _f(request.form.get("amount"), 0.0)
+    person_name = (request.form.get("person_name") or "").strip()
+    payment_mode = request.form.get("payment_mode") or "Cash"
+    notes = (request.form.get("notes") or "").strip()
+
+    if not item_detail or amount <= 0:
+        flash("Please enter details (विवरण) and valid amount (रकम).", "error")
+        return redirect(url_for("mada_side_page"))
+
+    conn = get_db()
+    conn.execute(
+        """
+        INSERT INTO mada_site_entries (entry_date, entry_type, item_detail, amount, person_name, payment_mode, notes)
+        VALUES (?, ?, ?, ?, ?, ?, ?)
+        """,
+        (entry_date, entry_type, item_detail, amount, person_name, payment_mode, notes),
+    )
+    conn.commit()
+    conn.close()
+    lbl = "Cash Added (+)" if entry_type == "Added" else "Expense (-)"
+    flash(f"Mada साइड {lbl}: {_fmt_inr(amount)} ({item_detail}) saved!", "success")
+    return redirect(url_for("mada_side_page"))
+
+
+@app.route("/mada-side/<int:entry_id>/edit", methods=["POST"])
+def mada_side_edit(entry_id):
+    entry_date = request.form.get("entry_date") or date.today().isoformat()
+    entry_type = "Added" if request.form.get("entry_type") == "Added" else "Expense"
+    item_detail = (request.form.get("item_detail") or "").strip()
+    amount = _f(request.form.get("amount"), 0.0)
+    person_name = (request.form.get("person_name") or "").strip()
+    payment_mode = request.form.get("payment_mode") or "Cash"
+    notes = (request.form.get("notes") or "").strip()
+
+    if not item_detail or amount <= 0:
+        flash("Please enter valid details and amount.", "error")
+        return redirect(url_for("mada_side_page"))
+
+    conn = get_db()
+    conn.execute(
+        """
+        UPDATE mada_site_entries
+        SET entry_date=?, entry_type=?, item_detail=?, amount=?, person_name=?, payment_mode=?, notes=?
+        WHERE id=?
+        """,
+        (entry_date, entry_type, item_detail, amount, person_name, payment_mode, notes, entry_id),
+    )
+    conn.commit()
+    conn.close()
+    flash("Mada साइड entry updated!", "success")
+    return redirect(url_for("mada_side_page"))
+
+
+@app.route("/mada-side/<int:entry_id>/delete", methods=["POST"])
+def mada_side_delete(entry_id):
+    conn = get_db()
+    conn.execute("DELETE FROM mada_site_entries WHERE id = ?", (entry_id,))
+    conn.commit()
+    conn.close()
+    flash("Mada साइड entry deleted.", "info")
+    return redirect(url_for("mada_side_page"))
+
+
+@app.route("/mada-side/bulk-delete", methods=["POST"])
+def mada_side_bulk_delete():
+    ids = [_i(x) for x in request.form.getlist("mada_ids") if _i(x) > 0]
+    if ids:
+        conn = get_db()
+        placeholders = ",".join("?" for _ in ids)
+        conn.execute(f"DELETE FROM mada_site_entries WHERE id IN ({placeholders})", ids)
+        conn.commit()
+        conn.close()
+        flash(f"{len(ids)} Mada साइड entries deleted.", "info")
+    return redirect(url_for("mada_side_page"))
+
+
+# ---------------------------------------------------------------------------
+# REPORTS (Built strictly around all Client Modules + PDF & Excel Exports)
 # ---------------------------------------------------------------------------
 def _gather_all_reports(conn, start_date, end_date):
     plant_rows, plant_tot, current_stock, opening_stock = _compute_plant_ledger(conn, start_date, end_date)
@@ -1402,9 +1550,22 @@ def _gather_all_reports(conn, start_date, end_date):
         "net": round(sum(float(r["net_saving"]) for r in tr_rows), 2),
     }
 
-    total_income = round(plant_tot["sale_amount"] + tr_tot["bhada"], 2)
+    mada_rows = conn.execute(
+        "SELECT * FROM mada_site_entries WHERE entry_date BETWEEN ? AND ? ORDER BY entry_date DESC, id DESC",
+        (start_date, end_date),
+    ).fetchall()
+    mada_added = round(sum(float(r["amount"]) for r in mada_rows if r["entry_type"] == "Added"), 2)
+    mada_exp = round(sum(float(r["amount"]) for r in mada_rows if r["entry_type"] != "Added"), 2)
+    mada_tot = {
+        "count": len(mada_rows),
+        "added": mada_added,
+        "expense": mada_exp,
+        "balance": round(mada_added - mada_exp, 2),
+    }
+
+    total_income = round(plant_tot["sale_amount"] + tr_tot["bhada"] + mada_added, 2)
     total_expense = round(
-        plant_tot["total_plant_cost"] + lab_tot["earned"] + daily_tot + tr_tot["diesel"], 2
+        plant_tot["total_plant_cost"] + lab_tot["earned"] + daily_tot + tr_tot["diesel"] + mada_exp, 2
     )
     net_summary = round(total_income - total_expense, 2)
 
@@ -1419,6 +1580,8 @@ def _gather_all_reports(conn, start_date, end_date):
         "daily_tot": daily_tot,
         "tr_rows": tr_rows,
         "tr_tot": tr_tot,
+        "mada_rows": mada_rows,
+        "mada_tot": mada_tot,
         "overall": {
             "total_income": total_income,
             "total_expense": total_expense,
@@ -1632,7 +1795,28 @@ def export_report(report_type, fmt):
         )
         return send_file(buf, mimetype="application/pdf", as_attachment=True, download_name="Vehicle_Transport_Hisab.pdf")
 
-    # FULL ALL-IN-ONE REPORT (5-Sheet Excel or Combined PDF)
+    # PAGE 5: Mada Side Expense Book Export
+    if report_type == "mada_side":
+        headers = ["Date (तारीख)", "Type (प्रकार)", "Details (विवरण)", "Added By / Name", "Mode", "Amount (रकम)", "Notes"]
+        mt = data["mada_tot"]
+        ex_rows = [[r["entry_date"], r["entry_type"], r["item_detail"], r["person_name"] or "", r["payment_mode"], float(r["amount"]), r["notes"] or ""] for r in data["mada_rows"]]
+        pdf_rows = [[r["entry_date"], "Added (+)" if r["entry_type"] == "Added" else "Expense (-)", r["item_detail"], r["person_name"] or "-", r["payment_mode"], fmt_rs(r["amount"]), r["notes"] or "-"] for r in data["mada_rows"]]
+        if fmt == "excel":
+            buf = build_excel_single("Mada Side Hisab", f"{biz_name} — Mada साइड का हिसाब (Expense Book)", period_str, headers, ex_rows, totals_row=["TOTAL", f"Added: {mt['added']}", f"Exp: {mt['expense']}", "", "Balance", mt["balance"], ""])
+            return send_file(buf, mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", as_attachment=True, download_name="Mada_Side_Hisab.xlsx")
+        buf = build_pdf_report(
+            biz_name, "Mada Side Hisab (Mada साइड का हिसाब)", period_str, headers, pdf_rows,
+            totals_row=["TOTAL", f"Added {fmt_rs(mt['added'])}", f"Exp {fmt_rs(mt['expense'])}", "-", "Bal", fmt_rs(mt["balance"]), "-"],
+            summary_pairs=[
+                ("Total Cash Added (+)", fmt_rs(mt["added"])),
+                ("Total Expense (-)", fmt_rs(mt["expense"])),
+                ("Remaining Balance", fmt_rs(mt["balance"])),
+            ],
+            is_landscape=True,
+        )
+        return send_file(buf, mimetype="application/pdf", as_attachment=True, download_name="Mada_Side_Hisab.pdf")
+
+    # FULL ALL-IN-ONE REPORT (6-Sheet Excel or Combined PDF)
     if fmt == "excel":
         buf = _build_full_all_in_one_buffer(biz_name, period_str, data, "excel")
         return send_file(buf, mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", as_attachment=True, download_name="Complete_Bricks_Plant_Report.xlsx")
@@ -1642,8 +1826,8 @@ def export_report(report_type, fmt):
 
 
 def _build_full_all_in_one_buffer(biz_name, period_str, data, fmt):
-    """Build complete 5-sheet Excel workbook or summary PDF buffer for export & folder auto-sync."""
-    pt, lt, tt, ov = data["plant_tot"], data["lab_tot"], data["tr_tot"], data["overall"]
+    """Build complete 6-sheet Excel workbook or summary PDF buffer for export & folder auto-sync."""
+    pt, lt, tt, mt, ov = data["plant_tot"], data["lab_tot"], data["tr_tot"], data["mada_tot"], data["overall"]
     summary_ex = [
         ["1. Bricks Plant — Bricks Made (ईंट पथा)", pt["bricks_made"]],
         ["1. Bricks Plant — Bricks Sold (ईंट बिका)", pt["bricks_sold"]],
@@ -1660,8 +1844,11 @@ def _build_full_all_in_one_buffer(biz_name, period_str, data, fmt):
         ["4. Transport — Total Bhada (भाडा)", tt["bhada"]],
         ["4. Transport — Total Diesel / Expense", tt["diesel"]],
         ["4. Transport — Net Vehicle Saving (बचत)", tt["net"]],
-        ["OVERALL — Total Income (Brick Sales + Bhada)", ov["total_income"]],
-        ["OVERALL — Total Costs (Plant + Labour + Daily + Diesel)", ov["total_expense"]],
+        ["5. Mada Side — Cash Added (+)", mt["added"]],
+        ["5. Mada Side — Expense (-)", mt["expense"]],
+        ["5. Mada Side — Balance", mt["balance"]],
+        ["OVERALL — Total Income (Sales + Bhada + Mada Added)", ov["total_income"]],
+        ["OVERALL — Total Costs (Plant + Labour + Daily + Diesel + Mada Exp)", ov["total_expense"]],
         ["OVERALL — Net Balance / Profit", ov["net_summary"]],
     ]
 
@@ -1707,6 +1894,14 @@ def _build_full_all_in_one_buffer(biz_name, period_str, data, fmt):
                 "rows": [[r["trip_date"], r["vehicle_name"], r["vehicle_no"] or "", float(r["diesel_expense"]), float(r["bhada_amount"]), float(r["net_saving"]), r["notes"] or ""] for r in data["tr_rows"]],
                 "totals_row": ["TOTAL", f"{tt['trips']} Trips", "", tt["diesel"], tt["bhada"], tt["net"], ""],
             },
+            {
+                "sheet_name": "5. Mada Side",
+                "title": f"{biz_name} — Mada साइड का हिसाब",
+                "subtitle": period_str,
+                "headers": ["Date", "Type", "Detail", "Name / Added By", "Mode", "Amount", "Notes"],
+                "rows": [[r["entry_date"], r["entry_type"], r["item_detail"], r["person_name"] or "", r["payment_mode"], float(r["amount"]), r["notes"] or ""] for r in data["mada_rows"]],
+                "totals_row": ["TOTAL", f"Added: {mt['added']}", f"Exp: {mt['expense']}", "", "Balance", mt["balance"], ""],
+            },
         ]
         return build_excel_multi(sheets)
 
@@ -1747,7 +1942,7 @@ sync_manager.set_export_provider(_provide_sync_export_bytes)
 def _schedule_folder_sync_on_write(response):
     if request.method == "POST":
         path = request.path or ""
-        if any(path.startswith(p) for p in ("/plant", "/labour", "/daily-expense", "/transport", "/settings", "/load-demo", "/backup/restore")):
+        if any(path.startswith(p) for p in ("/plant", "/labour", "/daily-expense", "/transport", "/mada-side", "/settings", "/load-demo", "/backup/restore")):
             sync_manager.trigger_debounced_sync()
             relay_manager.mark_dirty()
         elif any(path.startswith(p) for p in ("/users", "/change-password")):
