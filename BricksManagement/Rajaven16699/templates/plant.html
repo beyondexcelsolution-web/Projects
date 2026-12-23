@@ -87,13 +87,26 @@
         <input type="number" name="cement_cost" id="plCementCost" min="0" step="any" placeholder="Optional ₹" class="form-control">
       </div>
       <div class="form-group">
-        <label>⑥ अन्य खर्चा (JCB / Other Expense ₹)</label>
-        <input type="number" name="other_expense" id="plOther" min="0" step="any" placeholder="उदा. 500" class="form-control">
+        <label>⑥ अन्य खर्चा (Total Other Expense ₹)</label>
+        <input type="number" name="other_expense" id="plOther" min="0" step="any" placeholder="उदा. 5000" class="form-control">
+      </div>
+      <div class="form-group">
+        <label>अन्य खर्च विवरण (क्या खर्च हुआ)</label>
+        <input type="text" name="other_expense_detail" id="plOtherDetail" placeholder="उदा. 3000 भाड़ा, 2000 बनवाई" class="form-control">
       </div>
       <div class="form-group">
         <label>विवरण / नोट (Notes)</label>
         <input type="text" name="notes" placeholder="Optional remark" class="form-control">
       </div>
+    </div>
+
+    <!-- Item-wise Other Expense Breakdown Helper -->
+    <div style="margin-top:10px; background:var(--bg-header); border:1px dashed var(--brand-border); border-radius:8px; padding:8px 12px;">
+      <div class="flex-between" style="margin-bottom:6px;">
+        <strong style="font-size:12px; color:var(--brand);">🧾 अन्य खर्च आइटम जोड़ें (Optional — Auto-Total):</strong>
+        <button type="button" class="btn btn-soft btn-sm" onclick="addOtherRow('plItemsBox', 'plOther', 'plOtherDetail')">+ Add Item (जैसे: भाड़ा / बनवाई)</button>
+      </div>
+      <div id="plItemsBox" style="display:flex; flex-direction:column; gap:6px;"></div>
     </div>
 
     <div class="flex-between mt-12" style="background:var(--brand-soft); border:1px solid var(--brand-border); border-radius:8px; padding:9px 14px;">
@@ -164,12 +177,12 @@
             <td class="num-col text-red fw-bold">{{ r.bricks_sold | num }}</td>
             <td class="num-col text-green">{{ r.sale_amount | inr }}</td>
             <td class="num-col">{{ r.cement_bags | num }}{% if r.cement_cost > 0 %}<br><small class="text-muted">{{ r.cement_cost | inr }}</small>{% endif %}</td>
-            <td class="num-col">{{ r.other_expense | inr }}</td>
+            <td class="num-col">{{ r.other_expense | inr }}{% if r.other_expense_detail %}<br><small class="text-muted" style="white-space:normal;">{{ r.other_expense_detail }}</small>{% endif %}</td>
             <td class="num-col"><span class="badge badge-blue" style="font-size:12px;">{{ r.remaining_stock | num }}</span></td>
             <td>
               <div class="flex-gap" style="flex-wrap:nowrap;">
                 <button type="button" class="btn btn-outline btn-sm"
-                  onclick="openEditPlant({{ r.id }}, '{{ r.entry_date }}', {{ r.bricks_made }}, {{ r.labour_charge }}, {{ r.rakhad_cost }}, {{ r.bricks_sold }}, {{ r.sale_amount }}, {{ r.cement_bags }}, {{ r.cement_cost }}, {{ r.other_expense }}, '{{ r.notes | e }}')">✏ Edit</button>
+                  onclick="openEditPlant({{ r.id }}, '{{ r.entry_date }}', {{ r.bricks_made }}, {{ r.labour_charge }}, {{ r.rakhad_cost }}, {{ r.bricks_sold }}, {{ r.sale_amount }}, {{ r.cement_bags }}, {{ r.cement_cost }}, {{ r.other_expense }}, '{{ r.other_expense_detail | e }}', '{{ r.notes | e }}')">✏ Edit</button>
                 <form method="POST" action="{{ url_for('plant_delete', entry_id=r.id) }}" onsubmit="return confirm('Delete this entry? Remaining stock will recalculate automatically.');">
                   <button type="submit" class="btn btn-danger-outline btn-sm">✕</button>
                 </form>
@@ -244,7 +257,15 @@
         <div class="form-group"><label>⑤ सिमेंट बोरी</label><input type="number" name="cement_bags" id="epBags" min="0" step="any" class="form-control"></div>
         <div class="form-group"><label>सिमेंट खर्च (₹)</label><input type="number" name="cement_cost" id="epCem" min="0" step="any" class="form-control"></div>
         <div class="form-group"><label>⑥ अन्य खर्चा (₹)</label><input type="number" name="other_expense" id="epOth" min="0" step="any" class="form-control"></div>
+        <div class="form-group"><label>अन्य खर्च विवरण (क्या खर्च हुआ)</label><input type="text" name="other_expense_detail" id="epOthDetail" placeholder="3000 भाड़ा, 2000 बनवाई" class="form-control"></div>
         <div class="form-group"><label>Notes</label><input type="text" name="notes" id="epNotes" class="form-control"></div>
+      </div>
+      <div style="margin-top:8px; background:var(--bg-header); border:1px dashed var(--brand-border); border-radius:8px; padding:7px 10px;">
+        <div class="flex-between" style="margin-bottom:5px;">
+          <small style="font-weight:700; color:var(--brand);">🧾 आइटम जोड़ें / बदलें:</small>
+          <button type="button" class="btn btn-soft btn-sm" onclick="addOtherRow('epItemsBox', 'epOth', 'epOthDetail')">+ Add Item</button>
+        </div>
+        <div id="epItemsBox" style="display:flex; flex-direction:column; gap:5px;"></div>
       </div>
       <div class="flex-between mt-18">
         <button type="button" class="btn btn-outline" data-close-modal>Cancel</button>
@@ -257,7 +278,50 @@
 
 {% block scripts %}
 <script>
-function openEditPlant(id, dt, made, lab, rak, sold, sale, bags, cem, oth, notes) {
+function syncOtherRows(boxId, amtId, detailId) {
+  const box = document.getElementById(boxId);
+  const rows = box ? box.querySelectorAll(".other-item-row") : [];
+  if (!rows.length) return;
+  let total = 0;
+  const parts = [];
+  rows.forEach(r => {
+    const a = parseFloat(r.querySelector(".oi-amt").value || "0");
+    const d = (r.querySelector(".oi-desc").value || "").trim();
+    if (a > 0) total += a;
+    if (a > 0 || d) {
+      parts.push((a > 0 ? a : "") + (a > 0 && d ? " " : "") + d);
+    }
+  });
+  const amtEl = document.getElementById(amtId);
+  const detEl = document.getElementById(detailId);
+  if (amtEl) {
+    amtEl.value = total > 0 ? (Number.isInteger(total) ? total : total.toFixed(2)) : "";
+    amtEl.dispatchEvent(new Event("input"));
+  }
+  if (detEl) detEl.value = parts.join(", ");
+}
+
+function addOtherRow(boxId, amtId, detailId, initAmt = "", initDesc = "") {
+  const box = document.getElementById(boxId);
+  if (!box) return;
+  const row = document.createElement("div");
+  row.className = "other-item-row flex-gap";
+  row.style.alignItems = "center";
+  row.innerHTML = `
+    <input type="number" step="any" min="0" class="form-control form-control-sm oi-amt" style="width:120px;" placeholder="रकम (उदा. 3000)">
+    <input type="text" class="form-control form-control-sm oi-desc" style="flex:1; min-width:150px;" placeholder="क्या खर्च हुआ (उदा. भाड़ा / बनवाई)">
+    <button type="button" class="btn btn-danger-outline btn-sm" onclick="this.parentElement.remove(); syncOtherRows('${boxId}', '${amtId}', '${detailId}')">✕</button>
+  `;
+  const amtInp = row.querySelector(".oi-amt");
+  const descInp = row.querySelector(".oi-desc");
+  amtInp.value = initAmt;
+  descInp.value = initDesc;
+  amtInp.addEventListener("input", () => syncOtherRows(boxId, amtId, detailId));
+  descInp.addEventListener("input", () => syncOtherRows(boxId, amtId, detailId));
+  box.appendChild(row);
+}
+
+function openEditPlant(id, dt, made, lab, rak, sold, sale, bags, cem, oth, othDetail, notes) {
   document.getElementById("epForm").action = "/plant/" + id + "/edit";
   document.getElementById("epDate").value = dt;
   document.getElementById("epMade").value = made;
@@ -268,8 +332,19 @@ function openEditPlant(id, dt, made, lab, rak, sold, sale, bags, cem, oth, notes
   document.getElementById("epBags").value = bags;
   document.getElementById("epCem").value = cem;
   document.getElementById("epOth").value = oth;
+  document.getElementById("epOthDetail").value = othDetail || "";
   document.getElementById("epNotes").value = notes;
+  const box = document.getElementById("epItemsBox");
+  box.innerHTML = "";
+  if (othDetail) {
+    othDetail.split(",").forEach(part => {
+      const m = part.trim().match(/^(\d+(?:\.\d+)?)\s*(.*)$/);
+      if (m) addOtherRow("epItemsBox", "epOth", "epOthDetail", m[1], m[2]);
+    });
+  }
   document.getElementById("editPlantModal").classList.add("open");
 }
+
+// Start with 1 helpful blank item row on Add form? Keep clean with 0 rows by default or 2 quick starter rows if clicked
 </script>
 {% endblock %}

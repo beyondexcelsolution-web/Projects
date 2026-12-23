@@ -384,8 +384,8 @@ class FirebaseRelayManager:
                 conn.execute(
                     """INSERT INTO plant_entries
                        (entry_date, bricks_made, labour_charge, rakhad_cost, bricks_sold,
-                        sale_amount, cement_bags, cement_cost, other_expense, notes)
-                       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                        sale_amount, cement_bags, cement_cost, other_expense, other_expense_detail, notes)
+                       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
                     (
                         entry_date,
                         _i(data.get("bricks_made")),
@@ -396,6 +396,7 @@ class FirebaseRelayManager:
                         _f(data.get("cement_bags")),
                         _f(data.get("cement_cost")),
                         _f(data.get("other_expense")),
+                        str(data.get("other_expense_detail") or "").strip(),
                         str(data.get("notes") or "").strip(),
                     ),
                 )
@@ -409,7 +410,7 @@ class FirebaseRelayManager:
                 conn.execute(
                     """UPDATE plant_entries
                        SET entry_date=?, bricks_made=?, labour_charge=?, rakhad_cost=?, bricks_sold=?,
-                           sale_amount=?, cement_bags=?, cement_cost=?, other_expense=?, notes=?
+                           sale_amount=?, cement_bags=?, cement_cost=?, other_expense=?, other_expense_detail=?, notes=?
                        WHERE id=?""",
                     (
                         str(data.get("entry_date") or date.today().isoformat()),
@@ -421,6 +422,7 @@ class FirebaseRelayManager:
                         _f(data.get("cement_bags")),
                         _f(data.get("cement_cost")),
                         _f(data.get("other_expense")),
+                        str(data.get("other_expense_detail") or "").strip(),
                         str(data.get("notes") or "").strip(),
                         eid,
                     ),
@@ -727,7 +729,7 @@ class FirebaseRelayManager:
             rows = [
                 dict(r)
                 for r in conn.execute(
-                    "SELECT id, entry_date, bricks_made, labour_charge, rakhad_cost, bricks_sold, sale_amount, cement_bags, cement_cost, other_expense, notes FROM plant_entries ORDER BY entry_date DESC, id DESC LIMIT 40"
+                    "SELECT id, entry_date, bricks_made, labour_charge, rakhad_cost, bricks_sold, sale_amount, cement_bags, cement_cost, other_expense, other_expense_detail, notes FROM plant_entries ORDER BY entry_date DESC, id DESC LIMIT 40"
                 ).fetchall()
             ]
             mods["plant"] = {

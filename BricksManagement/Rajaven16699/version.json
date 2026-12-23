@@ -1,28 +1,28 @@
 {
-  "version": "1.0.5",
-  "version_code": 105,
+  "version": "1.0.6",
+  "version_code": 106,
   "release_date": "23-Dec-2026",
-  "title": "v1.0.5 — Added 5th Page: Mada साइड का हिसाब (Basic Random Expense & Cash Book)",
-  "summary": "Adds dedicated 'Mada साइड का हिसाब' expense book (Cash Added + Free-text Random Expenses like sabji/rations/site cash), PDF/Excel export, 6-sheet complete report, Staff Access control, and 24x7 Mobile PWA support.",
+  "title": "v1.0.6 — Item-wise Breakdown for अन्य खर्चा (e.g. 3000 भाड़ा, 2000 बनवाई)",
+  "summary": "Adds 'अन्य खर्च विवरण' field and 1-click '+ Add Item' auto-total builder inside VR Construction (Bricks Plant) on both Desktop and Mobile Staff PWA, plus included in PDF & Excel reports.",
   "highlights": [
     {
       "category": "feature",
       "badge": "New",
-      "title": "5. Mada साइड का हिसाब (Basic Expense & Cash Book)",
-      "detail": "Write any custom expense or added cash amount freely (e.g. '200 ki sabji li', 'Cash Added'), track Remaining Balance, edit/select all/delete, and export PDF & Excel."
-    },
-    {
-      "category": "feature",
-      "badge": "New",
-      "title": "Staff Access + 24x7 Mobile PWA Support for Mada साइड",
-      "detail": "Admin can grant/restrict Mada साइड का हिसाब access per Staff ID so permitted staff can record site expenses directly from mobile."
+      "title": "अन्य खर्च विवरण + Auto-Total Item Builder (3000 भाड़ा, 2000 बनवाई)",
+      "detail": "Write what was spent inside Other Expense or add multiple item rows (+ Add Item) with automatic total calculation, shown in Plant table, PDF & Excel exports, and Mobile PWA."
     }
   ],
-  "download_url": "https://raw.githubusercontent.com/beyondexcelsolution-web/Projects/main/BricksManagement/Rajaven16699/installer_output/BricksPlantManager_Setup_v1.0.5.exe",
-  "filesize_bytes": 14450003,
+  "download_url": "https://raw.githubusercontent.com/beyondexcelsolution-web/Projects/main/BricksManagement/Rajaven16699/installer_output/BricksPlantManager_Setup_v1.0.6.exe",
+  "filesize_bytes": 14451224,
   "filesize_mb": "13.8 MB",
   "mandatory": false,
   "history": [
+    {
+      "version": "1.0.5",
+      "release_date": "23-Dec-2026",
+      "title": "v1.0.5 — Added 5th Page: Mada साइड का हिसाब (Expense Book)",
+      "summary": "Mada साइड का हिसाब with Cash Added + Random Expense entries, PDF/Excel export, Staff Access control, and 24x7 Mobile PWA support."
+    },
     {
       "version": "1.0.4",
       "release_date": "23-Dec-2026",

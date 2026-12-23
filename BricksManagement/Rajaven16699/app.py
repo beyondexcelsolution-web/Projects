@@ -556,14 +556,15 @@ def plant_add():
     cement_bags = _f(request.form.get("cement_bags"), 0.0)
     cement_cost = _f(request.form.get("cement_cost"), 0.0)
     other_expense = _f(request.form.get("other_expense"), 0.0)
+    other_expense_detail = (request.form.get("other_expense_detail") or "").strip()
     notes = (request.form.get("notes") or "").strip()
 
     conn = get_db()
     conn.execute(
         """
         INSERT INTO plant_entries
-        (entry_date, bricks_made, labour_charge, rakhad_cost, bricks_sold, sale_amount, cement_bags, cement_cost, other_expense, notes)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        (entry_date, bricks_made, labour_charge, rakhad_cost, bricks_sold, sale_amount, cement_bags, cement_cost, other_expense, other_expense_detail, notes)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         """,
         (
             entry_date,
@@ -575,6 +576,7 @@ def plant_add():
             cement_bags,
             cement_cost,
             other_expense,
+            other_expense_detail,
             notes,
         ),
     )
@@ -591,7 +593,7 @@ def plant_edit(entry_id):
         """
         UPDATE plant_entries
         SET entry_date=?, bricks_made=?, labour_charge=?, rakhad_cost=?,
-            bricks_sold=?, sale_amount=?, cement_bags=?, cement_cost=?, other_expense=?, notes=?
+            bricks_sold=?, sale_amount=?, cement_bags=?, cement_cost=?, other_expense=?, other_expense_detail=?, notes=?
         WHERE id=?
         """,
         (
@@ -604,6 +606,7 @@ def plant_edit(entry_id):
             _f(request.form.get("cement_bags"), 0.0),
             _f(request.form.get("cement_cost"), 0.0),
             _f(request.form.get("other_expense"), 0.0),
+            (request.form.get("other_expense_detail") or "").strip(),
             (request.form.get("notes") or "").strip(),
             entry_id,
         ),
@@ -1685,15 +1688,16 @@ def export_report(report_type, fmt):
             "Cement Bags",
             "Cement Cost",
             "Other Exp",
+            "Other Exp Detail (विवरण)",
             "Remaining Stock (शेष स्टाक)",
         ]
         pt = data["plant_tot"]
         ex_rows = [
-            [r["entry_date"], r["bricks_made"], float(r["labour_charge"]), float(r["rakhad_cost"]), r["bricks_sold"], float(r["sale_amount"]), float(r["cement_bags"]), float(r["cement_cost"]), float(r["other_expense"]), r["remaining_stock"]]
+            [r["entry_date"], r["bricks_made"], float(r["labour_charge"]), float(r["rakhad_cost"]), r["bricks_sold"], float(r["sale_amount"]), float(r["cement_bags"]), float(r["cement_cost"]), float(r["other_expense"]), r.get("other_expense_detail") or "", r["remaining_stock"]]
             for r in data["plant_rows"]
         ]
         pdf_rows = [
-            [r["entry_date"], fmt_int(r["bricks_made"]), fmt_rs(r["labour_charge"]), fmt_rs(r["rakhad_cost"]), fmt_int(r["bricks_sold"]), fmt_rs(r["sale_amount"]), fmt_num(r["cement_bags"]), fmt_rs(r["cement_cost"]), fmt_rs(r["other_expense"]), fmt_int(r["remaining_stock"])]
+            [r["entry_date"], fmt_int(r["bricks_made"]), fmt_rs(r["labour_charge"]), fmt_rs(r["rakhad_cost"]), fmt_int(r["bricks_sold"]), fmt_rs(r["sale_amount"]), fmt_num(r["cement_bags"]), fmt_rs(r["cement_cost"]), fmt_rs(r["other_expense"]), r.get("other_expense_detail") or "-", fmt_int(r["remaining_stock"])]
             for r in data["plant_rows"]
         ]
         if fmt == "excel":
@@ -1703,7 +1707,7 @@ def export_report(report_type, fmt):
                 f"{period_str} | Current Remaining Stock: {data['current_stock']:,}",
                 headers,
                 ex_rows,
-                totals_row=["TOTAL", pt["bricks_made"], pt["labour_charge"], pt["rakhad_cost"], pt["bricks_sold"], pt["sale_amount"], pt["cement_bags"], pt["cement_cost"], pt["other_expense"], data["current_stock"]],
+                totals_row=["TOTAL", pt["bricks_made"], pt["labour_charge"], pt["rakhad_cost"], pt["bricks_sold"], pt["sale_amount"], pt["cement_bags"], pt["cement_cost"], pt["other_expense"], "", data["current_stock"]],
             )
             return send_file(buf, mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", as_attachment=True, download_name="VR_Construction_Bricks_Plant_Hisab.xlsx")
 
@@ -1713,7 +1717,7 @@ def export_report(report_type, fmt):
             period_str,
             headers,
             pdf_rows,
-            totals_row=["TOTAL", fmt_int(pt["bricks_made"]), fmt_rs(pt["labour_charge"]), fmt_rs(pt["rakhad_cost"]), fmt_int(pt["bricks_sold"]), fmt_rs(pt["sale_amount"]), fmt_num(pt["cement_bags"]), fmt_rs(pt["cement_cost"]), fmt_rs(pt["other_expense"]), fmt_int(data["current_stock"])],
+            totals_row=["TOTAL", fmt_int(pt["bricks_made"]), fmt_rs(pt["labour_charge"]), fmt_rs(pt["rakhad_cost"]), fmt_int(pt["bricks_sold"]), fmt_rs(pt["sale_amount"]), fmt_num(pt["cement_bags"]), fmt_rs(pt["cement_cost"]), fmt_rs(pt["other_expense"]), "-", fmt_int(data["current_stock"])],
             summary_pairs=[
                 ("Total Bricks Made", f"{fmt_int(pt['bricks_made'])} pcs"),
                 ("Total Bricks Sold", f"{fmt_int(pt['bricks_sold'])} pcs"),
@@ -1866,9 +1870,9 @@ def _build_full_all_in_one_buffer(biz_name, period_str, data, fmt):
                 "sheet_name": "1. Bricks Plant",
                 "title": f"{biz_name} — Bricks Plant Hisab",
                 "subtitle": period_str,
-                "headers": ["Date", "Bricks Made", "Labour Charge", "Rakhad", "Bricks Sold", "Sale Amt", "Cement Bags", "Cement Cost", "Other Exp", "Remaining Stock"],
-                "rows": [[r["entry_date"], r["bricks_made"], float(r["labour_charge"]), float(r["rakhad_cost"]), r["bricks_sold"], float(r["sale_amount"]), float(r["cement_bags"]), float(r["cement_cost"]), float(r["other_expense"]), r["remaining_stock"]] for r in data["plant_rows"]],
-                "totals_row": ["TOTAL", pt["bricks_made"], pt["labour_charge"], pt["rakhad_cost"], pt["bricks_sold"], pt["sale_amount"], pt["cement_bags"], pt["cement_cost"], pt["other_expense"], data["current_stock"]],
+                "headers": ["Date", "Bricks Made", "Labour Charge", "Rakhad", "Bricks Sold", "Sale Amt", "Cement Bags", "Cement Cost", "Other Exp", "Other Exp Detail", "Remaining Stock"],
+                "rows": [[r["entry_date"], r["bricks_made"], float(r["labour_charge"]), float(r["rakhad_cost"]), r["bricks_sold"], float(r["sale_amount"]), float(r["cement_bags"]), float(r["cement_cost"]), float(r["other_expense"]), r.get("other_expense_detail") or "", r["remaining_stock"]] for r in data["plant_rows"]],
+                "totals_row": ["TOTAL", pt["bricks_made"], pt["labour_charge"], pt["rakhad_cost"], pt["bricks_sold"], pt["sale_amount"], pt["cement_bags"], pt["cement_cost"], pt["other_expense"], "", data["current_stock"]],
             },
             {
                 "sheet_name": "2. Labour Hisab",

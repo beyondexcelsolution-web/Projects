@@ -66,6 +66,7 @@ def init_db():
             cement_bags REAL NOT NULL DEFAULT 0,         -- सिमेंट बोरी उपयोग हुआ
             cement_cost REAL NOT NULL DEFAULT 0,         -- सिमेंट खर्च (₹)
             other_expense REAL NOT NULL DEFAULT 0,       -- अन्य खर्चा (₹)
+            other_expense_detail TEXT NOT NULL DEFAULT '', -- अन्य खर्च विवरण (3000 भाड़ा, 2000 बनवाई)
             notes TEXT DEFAULT '',
             created_at TEXT DEFAULT CURRENT_TIMESTAMP
         );
@@ -161,6 +162,9 @@ def init_db():
     )
 
     # Safe schema migration for existing DBs
+    existing_plant_cols = {r["name"] for r in cur.execute("PRAGMA table_info(plant_entries)").fetchall()}
+    if "other_expense_detail" not in existing_plant_cols:
+        cur.execute("ALTER TABLE plant_entries ADD COLUMN other_expense_detail TEXT NOT NULL DEFAULT ''")
     existing_user_cols = {r["name"] for r in cur.execute("PRAGMA table_info(users)").fetchall()}
     if "phone" not in existing_user_cols:
         cur.execute("ALTER TABLE users ADD COLUMN phone TEXT NOT NULL DEFAULT ''")

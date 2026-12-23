@@ -137,7 +137,7 @@
               <td class="num-col">{{ r.rakhad_cost | inr }}</td>
               <td class="num-col fw-bold text-red">{{ r.bricks_sold | num }}</td>
               <td class="num-col">{{ r.cement_bags | num }}</td>
-              <td class="num-col">{{ r.other_expense | inr }}</td>
+              <td class="num-col">{{ r.other_expense | inr }}{% if r.other_expense_detail %}<br><small class="text-muted">{{ r.other_expense_detail }}</small>{% endif %}</td>
               <td class="num-col fw-bold text-brand">{{ r.remaining_stock | num }}</td>
             </tr>
           {% else %}

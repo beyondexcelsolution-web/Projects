@@ -266,6 +266,7 @@ function applyOptimisticMutation(action, body) {
       cement_bags: num(body.cement_bags),
       cement_cost: num(body.cement_cost),
       other_expense: num(body.other_expense),
+      other_expense_detail: body.other_expense_detail || "",
       notes: body.notes || "",
     }, ...(mods.plant.entries || [])];
     mods.plant.bricks_made_total = num(mods.plant.bricks_made_total) + made;
@@ -687,7 +688,7 @@ function renderPlant() {
       <td>${fmtNum(r.bricks_sold)}</td>
       <td>₹${fmtNum(r.sale_amount)}</td>
       <td>₹${fmtNum(r.rakhad_cost)}</td>
-      <td>${fmtNum(r.cement_bags)}</td>
+      <td>₹${fmtNum(r.other_expense)}${r.other_expense_detail ? `<br><small style="color:var(--muted)">${esc(r.other_expense_detail)}</small>` : ""}</td>
       <td>
         <button type="button" class="btn btn-outline btn-sm" onclick='editPlant(${JSON.stringify(r)})'>✏</button>
         <button type="button" class="btn btn-red btn-sm" onclick="delPlant(${r.id})">✕</button>
@@ -695,6 +696,41 @@ function renderPlant() {
     </tr>`
     )
     .join("");
+}
+
+function syncPwaOtherItems() {
+  const rows = document.querySelectorAll("#pOtherItemsBox .pwa-oi-row");
+  if (!rows.length) return;
+  let tot = 0;
+  const parts = [];
+  rows.forEach((row) => {
+    const a = Number(row.querySelector(".oi-a").value || 0);
+    const d = (row.querySelector(".oi-d").value || "").trim();
+    if (a > 0) tot += a;
+    if (a > 0 || d) parts.push((a > 0 ? a : "") + (a > 0 && d ? " " : "") + d);
+  });
+  document.getElementById("pOther").value = tot > 0 ? tot : 0;
+  document.getElementById("pOtherDetail").value = parts.join(", ");
+}
+
+function addPwaOtherItem(initA = "", initD = "") {
+  const box = document.getElementById("pOtherItemsBox");
+  if (!box) return;
+  const div = document.createElement("div");
+  div.className = "pwa-oi-row";
+  div.style.cssText = "display:flex; gap:6px; align-items:center;";
+  div.innerHTML = `
+    <input type="number" step="any" min="0" class="fc oi-a" style="width:95px;" placeholder="₹ 3000">
+    <input type="text" class="fc oi-d" style="flex:1;" placeholder="भाड़ा / बनवाई">
+    <button type="button" class="btn btn-red btn-sm" onclick="this.parentElement.remove(); syncPwaOtherItems()">✕</button>
+  `;
+  const aEl = div.querySelector(".oi-a");
+  const dEl = div.querySelector(".oi-d");
+  aEl.value = initA;
+  dEl.value = initD;
+  aEl.addEventListener("input", syncPwaOtherItems);
+  dEl.addEventListener("input", syncPwaOtherItems);
+  box.appendChild(div);
 }
 
 function editPlant(r) {
@@ -708,7 +744,16 @@ function editPlant(r) {
   document.getElementById("pBags").value = r.cement_bags;
   document.getElementById("pCementCost").value = r.cement_cost;
   document.getElementById("pOther").value = r.other_expense;
+  document.getElementById("pOtherDetail").value = r.other_expense_detail || "";
   document.getElementById("pNotes").value = r.notes || "";
+  const box = document.getElementById("pOtherItemsBox");
+  box.innerHTML = "";
+  if (r.other_expense_detail) {
+    r.other_expense_detail.split(",").forEach((part) => {
+      const m = part.trim().match(/^(\d+(?:\.\d+)?)\s*(.*)$/);
+      if (m) addPwaOtherItem(m[1], m[2]);
+    });
+  }
   document.getElementById("plantFormTitle").textContent = "✏ Edit Plant Entry (VR Construction)";
   document.getElementById("plantCancelEdit").classList.remove("hidden");
   window.scrollTo({ top: 0, behavior: "smooth" });
@@ -718,6 +763,7 @@ function resetPlantForm() {
   document.getElementById("plantForm").reset();
   document.getElementById("pId").value = "";
   document.getElementById("pDate").value = todayISO();
+  document.getElementById("pOtherItemsBox").innerHTML = "";
   document.getElementById("plantFormTitle").textContent = "+ ईंट प्लान्ट एंट्री (VR Construction)";
   document.getElementById("plantCancelEdit").classList.add("hidden");
 }
@@ -736,6 +782,7 @@ document.getElementById("plantForm").addEventListener("submit", async (e) => {
     cement_bags: document.getElementById("pBags").value || 0,
     cement_cost: document.getElementById("pCementCost").value || 0,
     other_expense: document.getElementById("pOther").value || 0,
+    other_expense_detail: document.getElementById("pOtherDetail").value.trim(),
     notes: document.getElementById("pNotes").value,
   };
   const ok = await mutateOrQueue(id ? "plant_edit" : "plant_add", payload);
