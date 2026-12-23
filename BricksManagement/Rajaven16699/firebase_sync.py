@@ -98,9 +98,15 @@ class FirebaseRelayManager:
         self._bg_started = False
         self._last_gc = 0.0
         self._last_heartbeat = 0.0
+        self._last_cache_push = 0.0
+        self._snapshot_dirty = True
         self._last_sync_ts = 0.0
         self._last_error = ""
         self._processed_total = 0
+
+    def mark_dirty(self):
+        with self._lock:
+            self._snapshot_dirty = True
 
     def get_config(self) -> Dict[str, str]:
         conn = get_db()
@@ -262,12 +268,61 @@ class FirebaseRelayManager:
             self._gc_node(rtdb_url, f"{DEFAULT_RELAY_PREFIX}/rpc_res", now, 90, request_fn)
             self._gc_node(rtdb_url, f"{DEFAULT_RELAY_PREFIX}/ack", now, 120, request_fn)
 
+        # 4. Publish Always-On Staff Directory & Snapshots so Mobile PWA works 24x7 even when PC is OFF
+        with self._lock:
+            need_cache = self._snapshot_dirty or (rpc_done > 0) or (queue_done > 0) or ((now - self._last_cache_push) > 35)
+        if need_cache:
+            try:
+                self.publish_cloud_cache(rtdb_url, request_fn=request_fn)
+                with self._lock:
+                    self._snapshot_dirty = False
+                    self._last_cache_push = now
+            except Exception:
+                pass
+
         with self._lock:
             self._last_error = ""
             self._last_sync_ts = now
             self._processed_total += rpc_done + queue_done
 
         return {"rpc_done": rpc_done, "queue_done": queue_done}
+
+    def publish_cloud_cache(self, rtdb_url: str, request_fn=_rtdb_request):
+        """Sync hashed Staff login verifiers & module read snapshots for 24x7 offline/PC-OFF Mobile access."""
+        conn = get_db()
+        try:
+            biz = get_settings(conn)
+            biz_meta = {
+                "business_name": biz.get("business_name", "RS Construction"),
+                "plant_business_name": biz.get("plant_business_name", "VR Construction"),
+            }
+            staff_rows = conn.execute("SELECT * FROM users ORDER BY id ASC").fetchall()
+            staff_dir = {}
+            for r in staff_rows:
+                uname_key = (r["username"] or "").strip().lower()
+                if not uname_key:
+                    continue
+                salt = hashlib.sha256(f"{r['id']}:{r['username']}:{str(r['password_hash'])[:16]}".encode("utf-8")).hexdigest()[:16]
+                plain = (r["plain_pass"] or "").strip() if "plain_pass" in r.keys() else ""
+                pw_digest = hashlib.sha256(f"{salt}:{plain}".encode("utf-8")).hexdigest() if plain else ""
+                staff_dir[uname_key] = {
+                    "id": r["id"],
+                    "username": r["username"],
+                    "full_name": r["full_name"] or r["username"],
+                    "role": r["role"],
+                    "allowed_pages": _user_allowed_list(r),
+                    "is_active": bool(r["is_active"] == 1),
+                    "salt": salt,
+                    "pw_digest": pw_digest,
+                    "token": make_user_token(r),
+                    "biz": biz_meta,
+                }
+            snapshots = self._build_module_snapshots(conn, biz, set(VALID_MODULES), date.today().isoformat())
+        finally:
+            conn.close()
+
+        request_fn(rtdb_url, f"{DEFAULT_RELAY_PREFIX}/staff_dir", "PUT", staff_dir, 8)
+        request_fn(rtdb_url, f"{DEFAULT_RELAY_PREFIX}/snapshots", "PUT", snapshots, 8)
 
     def _gc_node(self, rtdb_url: str, node: str, now: float, max_age: int, request_fn):
         try:
@@ -302,7 +357,7 @@ class FirebaseRelayManager:
                 password = str(data.get("password") or "")
                 if not username or not password:
                     return {"ok": False, "error": "Staff ID aur Password dono zaroori hain."}
-                row = conn.execute("SELECT * FROM users WHERE username = ?", (username,)).fetchone()
+                row = conn.execute("SELECT * FROM users WHERE LOWER(username) = LOWER(?)", (username,)).fetchone()
                 if not row or not check_password_hash(row["password_hash"], password):
                     return {"ok": False, "error": "Galat Staff ID ya Password."}
                 if row["is_active"] != 1:
@@ -579,8 +634,12 @@ class FirebaseRelayManager:
                 "plant_business_name": biz.get("plant_business_name", "VR Construction"),
             },
             "date": target_date,
-            "modules": {},
+            "modules": self._build_module_snapshots(conn, biz, allowed_set, target_date),
         }
+        return out
+
+    def _build_module_snapshots(self, conn, biz: Dict[str, str], allowed_set: set, target_date: str) -> Dict[str, Any]:
+        mods: Dict[str, Any] = {}
 
         if "dashboard" in allowed_set:
             opening = _i(biz.get("opening_brick_stock") or biz.get("opening_bricks_stock"), 0)
@@ -597,7 +656,7 @@ class FirebaseRelayManager:
                 "SELECT COUNT(*) FROM labour_attendance WHERE att_date = ? AND status IN ('P','H')", (target_date,)
             ).fetchone()[0]
             active_labours = conn.execute("SELECT COUNT(*) FROM labours WHERE is_active = 1").fetchone()[0]
-            out["modules"]["dashboard"] = {
+            mods["dashboard"] = {
                 "remaining_stock": opening + int(p_tot["made"]) - int(p_tot["sold"]),
                 "bricks_made_total": int(p_tot["made"]),
                 "bricks_sold_total": int(p_tot["sold"]),
@@ -620,7 +679,7 @@ class FirebaseRelayManager:
                     "SELECT id, entry_date, bricks_made, labour_charge, rakhad_cost, bricks_sold, sale_amount, cement_bags, cement_cost, other_expense, notes FROM plant_entries ORDER BY entry_date DESC, id DESC LIMIT 40"
                 ).fetchall()
             ]
-            out["modules"]["plant"] = {
+            mods["plant"] = {
                 "remaining_stock": opening + int(tot["made"]) - int(tot["sold"]),
                 "bricks_made_total": int(tot["made"]),
                 "bricks_sold_total": int(tot["sold"]),
@@ -643,7 +702,7 @@ class FirebaseRelayManager:
                     (target_date,),
                 ).fetchall()
             ]
-            out["modules"]["labour"] = {
+            mods["labour"] = {
                 "date": target_date,
                 "labours": rows,
             }
@@ -656,7 +715,7 @@ class FirebaseRelayManager:
                 ).fetchall()
             ]
             jcb_total = sum(float(r["amount"]) for r in rows if "jcb" in (r["item_detail"] or "").lower() or "जेसीबी" in (r["item_detail"] or ""))
-            out["modules"]["daily_expense"] = {
+            mods["daily_expense"] = {
                 "entries": rows,
                 "recent_total": sum(float(r["amount"]) for r in rows),
                 "recent_jcb_total": jcb_total,
@@ -669,14 +728,14 @@ class FirebaseRelayManager:
                     "SELECT id, trip_date, vehicle_name, vehicle_no, diesel_expense, bhada_amount, net_saving, notes FROM transport_entries ORDER BY trip_date DESC, id DESC LIMIT 50"
                 ).fetchall()
             ]
-            out["modules"]["transport"] = {
+            mods["transport"] = {
                 "entries": rows,
                 "recent_bhada": sum(float(r["bhada_amount"]) for r in rows),
                 "recent_diesel": sum(float(r["diesel_expense"]) for r in rows),
                 "recent_saving": sum(float(r["net_saving"]) for r in rows),
             }
 
-        return out
+        return mods
 
 
 relay_manager = FirebaseRelayManager()

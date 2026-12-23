@@ -112,7 +112,7 @@ function updateConnectionBanner() {
   }
   const rtdb = getRtdbUrl();
   if (rtdb) {
-    b.textContent = "✓ Firebase Relay Ready — Admin PC se live connect karega";
+    b.textContent = "✓ 24x7 Cloud Sync Ready — Admin PC on ya off dono me login karega";
     b.classList.remove("hidden");
   } else {
     b.textContent = "⚠ Firebase RTDB URL set nahi hai. Admin ke share kiye gaye full link se kholen ya ⚙ Firebase Connection me URL dalein.";
@@ -135,7 +135,194 @@ async function rtdbFetch(path, method = "GET", body = null) {
   return txt ? JSON.parse(txt) : null;
 }
 
-async function rpcCall(payload, timeoutMs = 13000) {
+async function sha256Hex(text) {
+  const bytes = new TextEncoder().encode(text);
+  if (window.crypto && window.crypto.subtle) {
+    const buf = await window.crypto.subtle.digest("SHA-256", bytes);
+    return Array.from(new Uint8Array(buf)).map((b) => b.toString(16).padStart(2, "0")).join("");
+  }
+  // Compact pure-JS SHA-256 fallback for non-HTTPS contexts
+  const K = [
+    0x428a2f98,0x71374491,0xb5c0fbcf,0xe9b5dba5,0x3956c25b,0x59f111f1,0x923f82a4,0xab1c5ed5,
+    0xd807aa98,0x12835b01,0x243185be,0x550c7dc3,0x72be5d74,0x80deb1fe,0x9bdc06a7,0xc19bf174,
+    0xe49b69c1,0xefbe4786,0x0fc19dc6,0x240ca1cc,0x2de92c6f,0x4a7484aa,0x5cb0a9dc,0x76f988da,
+    0x983e5152,0xa831c66d,0xb00327c8,0xbf597fc7,0xc6e00bf3,0xd5a79147,0x06ca6351,0x14292967,
+    0x27b70a85,0x2e1b2138,0x4d2c6dfc,0x53380d13,0x650a7354,0x766a0abb,0x81c2c92e,0x92722c85,
+    0xa2bfe8a1,0xa81a664b,0xc24b8b70,0xc76c51a3,0xd192e819,0xd6990624,0xf40e3585,0x106aa070,
+    0x19a4c116,0x1e376c08,0x2748774c,0x34b0bcb5,0x391c0cb3,0x4ed8aa4a,0x5b9cca4f,0x682e6ff3,
+    0x748f82ee,0x78a5636f,0x84c87814,0x8cc70208,0x90befffa,0xa4506ceb,0xbef9a3f7,0xc67178f2
+  ];
+  const H = [0x6a09e667,0xbb67ae85,0x3c6ef372,0xa54ff53a,0x510e527f,0x9b05688c,0x1f83d9ab,0x5be0cd19];
+  const l = bytes.length * 8;
+  const padded = new Uint8Array(((bytes.length + 9 + 63) >> 6) << 6);
+  padded.set(bytes);
+  padded[bytes.length] = 0x80;
+  new DataView(padded.buffer).setUint32(padded.length - 4, l >>> 0, false);
+  const w = new Int32Array(64);
+  const rrot = (v, n) => (v >>> n) | (v << (32 - n));
+  for (let i = 0; i < padded.length; i += 64) {
+    const dv = new DataView(padded.buffer, i, 64);
+    for (let j = 0; j < 16; j++) w[j] = dv.getInt32(j * 4, false);
+    for (let j = 16; j < 64; j++) {
+      const s0 = rrot(w[j - 15], 7) ^ rrot(w[j - 15], 18) ^ (w[j - 15] >>> 3);
+      const s1 = rrot(w[j - 2], 17) ^ rrot(w[j - 2], 19) ^ (w[j - 2] >>> 10);
+      w[j] = (w[j - 16] + s0 + w[j - 7] + s1) | 0;
+    }
+    let [a, b, c, d, e, f, g, h] = H;
+    for (let j = 0; j < 64; j++) {
+      const S1 = rrot(e, 6) ^ rrot(e, 11) ^ rrot(e, 25);
+      const ch = (e & f) ^ (~e & g);
+      const t1 = (h + S1 + ch + K[j] + w[j]) | 0;
+      const S0 = rrot(a, 2) ^ rrot(a, 13) ^ rrot(a, 22);
+      const maj = (a & b) ^ (a & c) ^ (b & c);
+      const t2 = (S0 + maj) | 0;
+      h = g; g = f; f = e; e = (d + t1) | 0; d = c; c = b; b = a; a = (t1 + t2) | 0;
+    }
+    [a, b, c, d, e, f, g, h].forEach((v, idx) => { H[idx] = (H[idx] + v) | 0; });
+  }
+  return H.map((v) => (v >>> 0).toString(16).padStart(8, "0")).join("");
+}
+
+async function isPcLikelyOnline() {
+  if (isLocalFlaskHost()) return true;
+  if (!getRtdbUrl()) return false;
+  try {
+    const st = await Promise.race([
+      rtdbFetch("status", "GET"),
+      new Promise((_, rej) => setTimeout(() => rej(new Error("TIMEOUT")), 2500)),
+    ]);
+    if (!st || !st._ts) return false;
+    const age = Math.floor(Date.now() / 1000) - Number(st._ts);
+    return age >= -15 && age <= 45;
+  } catch {
+    return false;
+  }
+}
+
+async function fetchSnapshotBundle(userRec) {
+  const allowed = userRec.allowed_pages || [];
+  const mods = {};
+  await Promise.all(
+    allowed.map(async (m) => {
+      try {
+        const snap = await rtdbFetch(`snapshots/${m}`, "GET");
+        if (snap) mods[m] = snap;
+      } catch {}
+    })
+  );
+  return {
+    ok: true,
+    pcOffline: true,
+    user: {
+      id: userRec.id,
+      username: userRec.username,
+      full_name: userRec.full_name || userRec.username,
+      role: userRec.role,
+      allowed_pages: allowed,
+      token: userRec.token,
+    },
+    biz: userRec.biz || { business_name: "RS Construction", plant_business_name: "VR Construction" },
+    date: todayISO(),
+    modules: mods,
+  };
+}
+
+async function cloudOfflineLogin(username, password) {
+  const key = username.trim().toLowerCase();
+  const rec = await rtdbFetch(`staff_dir/${encodeURIComponent(key)}`, "GET");
+  if (!rec) {
+    throw new Error("Admin PC ek baar chalu karke RS Construction open karein taaki aapka Staff ID sync ho jaye.");
+  }
+  if (!rec.is_active) {
+    throw new Error("Aapka Staff ID Admin ne disable kiya hai.");
+  }
+  if (!rec.pw_digest) {
+    throw new Error("Admin ko Staff Access me ja kar aapka Password ek baar Edit/Save karne bolein.");
+  }
+  const digest = await sha256Hex(`${rec.salt}:${password}`);
+  if (digest !== rec.pw_digest) {
+    throw new Error("Galat Staff ID ya Password.");
+  }
+  return await fetchSnapshotBundle(rec);
+}
+
+function applyOptimisticMutation(action, body) {
+  if (!currentBundle || !currentBundle.modules) return;
+  const mods = currentBundle.modules;
+  const num = (v) => Number(v || 0);
+
+  if (action === "plant_add" && mods.plant) {
+    const made = Math.round(num(body.bricks_made));
+    const sold = Math.round(num(body.bricks_sold));
+    mods.plant.entries = [{
+      id: body.id || Date.now(),
+      entry_date: body.entry_date,
+      bricks_made: made,
+      labour_charge: num(body.labour_charge),
+      rakhad_cost: num(body.rakhad_cost),
+      bricks_sold: sold,
+      sale_amount: num(body.sale_amount),
+      cement_bags: num(body.cement_bags),
+      cement_cost: num(body.cement_cost),
+      other_expense: num(body.other_expense),
+      notes: body.notes || "",
+    }, ...(mods.plant.entries || [])];
+    mods.plant.bricks_made_total = num(mods.plant.bricks_made_total) + made;
+    mods.plant.bricks_sold_total = num(mods.plant.bricks_sold_total) + sold;
+    mods.plant.remaining_stock = num(mods.plant.remaining_stock) + made - sold;
+  } else if (action === "labour_att" && mods.labour) {
+    const row = (mods.labour.labours || []).find((l) => Number(l.id) === Number(body.labour_id));
+    if (row) {
+      row.att_status = body.status;
+      row.advance_paid = num(body.advance_paid);
+      row.att_notes = body.notes || "";
+      row.wage_earned = body.status === "P" ? num(row.daily_rate) : body.status === "H" ? num(row.daily_rate) / 2 : 0;
+    }
+  } else if (action === "labour_add" && mods.labour) {
+    mods.labour.labours = [...(mods.labour.labours || []), {
+      id: Date.now(),
+      name: body.name,
+      post: body.post || "Labour",
+      phone: body.phone || "",
+      daily_rate: num(body.daily_rate),
+      att_status: "",
+      wage_earned: 0,
+      advance_paid: 0,
+      att_notes: "",
+    }];
+  } else if (action === "daily_expense_add" && mods.daily_expense) {
+    const amt = num(body.amount);
+    mods.daily_expense.entries = [{
+      id: Date.now(),
+      exp_date: body.exp_date,
+      item_detail: body.item_detail,
+      amount: amt,
+      payment_mode: body.payment_mode || "Cash",
+      notes: body.notes || "",
+    }, ...(mods.daily_expense.entries || [])];
+    mods.daily_expense.recent_total = num(mods.daily_expense.recent_total) + amt;
+  } else if (action === "transport_add" && mods.transport) {
+    const diesel = num(body.diesel_expense);
+    const bhada = num(body.bhada_amount);
+    const net = bhada - diesel;
+    mods.transport.entries = [{
+      id: Date.now(),
+      trip_date: body.trip_date,
+      vehicle_name: body.vehicle_name,
+      vehicle_no: body.vehicle_no || "",
+      diesel_expense: diesel,
+      bhada_amount: bhada,
+      net_saving: net,
+      notes: body.notes || "",
+    }, ...(mods.transport.entries || [])];
+    mods.transport.recent_bhada = num(mods.transport.recent_bhada) + bhada;
+    mods.transport.recent_diesel = num(mods.transport.recent_diesel) + diesel;
+    mods.transport.recent_saving = num(mods.transport.recent_saving) + net;
+  }
+  applyBundle(currentBundle);
+}
+
+async function rpcCall(payload, timeoutMs = 5500) {
   if (isLocalFlaskHost()) {
     const res = await fetch("/api/pwa/rpc", {
       method: "POST",
@@ -150,7 +337,7 @@ async function rpcCall(payload, timeoutMs = 13000) {
 
   const start = Date.now();
   while (Date.now() - start < timeoutMs) {
-    await new Promise((r) => setTimeout(r, 750));
+    await new Promise((r) => setTimeout(r, 650));
     const resp = await rtdbFetch(`rpc_res/${reqId}`, "GET");
     if (resp && typeof resp === "object") {
       rtdbFetch(`rpc_res/${reqId}`, "DELETE").catch(() => {});
@@ -191,42 +378,45 @@ async function mutateOrQueue(action, payload) {
     date: (document.getElementById("labDate") && document.getElementById("labDate").value) || todayISO(),
     ...payload,
   };
-  try {
-    const resp = await rpcCall(body, 11000);
-    if (!resp.ok) {
-      if (resp.auth_error) {
-        logoutUser();
-        showToast(resp.error);
+  const onlineNow = await isPcLikelyOnline();
+  if (onlineNow) {
+    try {
+      const resp = await rpcCall(body, 6500);
+      if (!resp.ok) {
+        if (resp.auth_error) {
+          logoutUser();
+          showToast(resp.error);
+          return false;
+        }
+        showToast(resp.error || "Failed");
         return false;
       }
-      showToast(resp.error || "Failed");
-      return false;
-    }
-    applyBundle(resp);
-    setSyncBadge(true);
-    showToast(resp.message || "Saved!");
-    return true;
-  } catch (err) {
-    // Queue safely into Firebase RTDB queue (if reachable) or local browser queue
-    const txId = genId("tx");
-    const queued = { ...body, _ts: Math.floor(Date.now() / 1000) };
-    if (!isLocalFlaskHost() && getRtdbUrl()) {
-      try {
-        await rtdbFetch(`queue/${txId}`, "PUT", queued);
-        setSyncBadge(false, "Saved to Relay Queue (PC OFF)");
-        showToast("Admin PC abhi band hai — Entry Firebase Queue me safe hai! PC on hote hi sync hogi.");
-        return true;
-      } catch {
-        // Fallback to localStorage offline queue
-      }
-    }
-    const q = getLocalQueue();
-    q.push(queued);
-    saveLocalQueue(q);
-    setSyncBadge(false, "Offline Queue");
-    showToast("Offline saved! Internet / PC aane par Sync button dabayen.");
-    return true;
+      applyBundle(resp);
+      setSyncBadge(true);
+      showToast(resp.message || "Saved!");
+      return true;
+    } catch {}
   }
+
+  // Admin PC is OFF: queue safely in Firebase RTDB + update mobile screen immediately
+  const txId = genId("tx");
+  const queued = { ...body, _ts: Math.floor(Date.now() / 1000) };
+  if (!isLocalFlaskHost() && getRtdbUrl()) {
+    try {
+      await rtdbFetch(`queue/${txId}`, "PUT", queued);
+      applyOptimisticMutation(action, body);
+      setSyncBadge(false, "Cloud Mode (Queued ✓)");
+      showToast("Saved! Admin PC on hote hi automatically sync ho jayega.");
+      return true;
+    } catch {}
+  }
+  const q = getLocalQueue();
+  q.push(queued);
+  saveLocalQueue(q);
+  applyOptimisticMutation(action, body);
+  setSyncBadge(false, "Offline Queue");
+  showToast("Saved offline! Internet aane par Sync button dabayen.");
+  return true;
 }
 
 async function flushOfflineQueue() {
@@ -235,7 +425,7 @@ async function flushOfflineQueue() {
   const remaining = [];
   for (const item of q) {
     try {
-      const resp = await rpcCall(item, 9000);
+      const resp = await rpcCall(item, 6500);
       if (resp && resp.ok) {
         applyBundle(resp);
       } else {
@@ -262,7 +452,7 @@ function setSyncBadge(online, customText = "") {
     el.textContent = "PC Online ✓";
   } else {
     el.className = "badge b-amber";
-    el.textContent = customText || "PC Offline (Queue)";
+    el.textContent = customText || "24x7 Cloud Mode (PC OFF)";
   }
 }
 
@@ -277,21 +467,35 @@ document.getElementById("loginForm").addEventListener("submit", async (e) => {
   const btn = document.getElementById("loginBtn");
   errBox.classList.add("hidden");
   btn.disabled = true;
-  btn.textContent = "Connecting to RS Construction...";
+  btn.textContent = "Logging in...";
 
   try {
-    const resp = await rpcCall({ action: "login", username, password, date: todayISO() }, 14000);
-    if (!resp || !resp.ok) {
-      throw new Error((resp && resp.error) || "Login failed.");
+    let resp = null;
+    const online = await isPcLikelyOnline();
+    if (online) {
+      try {
+        resp = await rpcCall({ action: "login", username, password, date: todayISO() }, 5500);
+        if (resp && !resp.ok) {
+          throw new Error(resp.error || "Login failed.");
+        }
+      } catch (rpcErr) {
+        if (rpcErr.message !== "PC_OFFLINE") throw rpcErr;
+        resp = null;
+      }
+    }
+    if (!resp) {
+      if (isLocalFlaskHost()) {
+        resp = await rpcCall({ action: "login", username, password, date: todayISO() }, 6000);
+        if (!resp || !resp.ok) throw new Error((resp && resp.error) || "Login failed.");
+      } else {
+        resp = await cloudOfflineLogin(username, password);
+      }
     }
     appSession = resp.user;
     sessionStorage.setItem(SS_SESSION, JSON.stringify(appSession));
     showAppShell(resp);
   } catch (err) {
-    errBox.textContent =
-      err.message === "PC_OFFLINE"
-        ? "Admin ka Laptop/Desktop software abhi chalu nahi hai ya Internet band hai. PC par RS Construction open hone par dobara Login karein."
-        : err.message;
+    errBox.textContent = err.message || "Login failed.";
     errBox.classList.remove("hidden");
   } finally {
     btn.disabled = false;
@@ -311,26 +515,49 @@ function logoutUser() {
 async function refreshData() {
   if (!appSession) return;
   const labDate = (document.getElementById("labDate") && document.getElementById("labDate").value) || todayISO();
-  try {
-    const resp = await rpcCall({
-      action: "refresh",
-      user_id: appSession.id,
-      token: appSession.token,
-      date: labDate,
-    });
-    if (!resp || !resp.ok) {
-      if (resp && resp.auth_error) {
-        logoutUser();
-        showToast(resp.error);
+  const online = await isPcLikelyOnline();
+  if (online) {
+    try {
+      const resp = await rpcCall({
+        action: "refresh",
+        user_id: appSession.id,
+        token: appSession.token,
+        date: labDate,
+      }, 6500);
+      if (!resp || !resp.ok) {
+        if (resp && resp.auth_error) {
+          logoutUser();
+          showToast(resp.error);
+        }
+        return;
       }
+      appSession.allowed_pages = resp.user.allowed_pages;
+      sessionStorage.setItem(SS_SESSION, JSON.stringify(appSession));
+      applyBundle(resp);
+      setSyncBadge(true);
+      flushOfflineQueue();
       return;
+    } catch {}
+  }
+
+  // Fallback refresh from Firebase snapshot while Admin PC is OFF
+  if (!isLocalFlaskHost() && getRtdbUrl()) {
+    try {
+      const rec = await rtdbFetch(`staff_dir/${encodeURIComponent(appSession.username.toLowerCase())}`, "GET");
+      if (!rec || !rec.is_active) {
+        logoutUser();
+        showToast("Staff access updated/disabled.");
+        return;
+      }
+      const snapBundle = await fetchSnapshotBundle(rec);
+      appSession.allowed_pages = snapBundle.user.allowed_pages;
+      sessionStorage.setItem(SS_SESSION, JSON.stringify(appSession));
+      applyBundle(snapBundle);
+      setSyncBadge(false);
+    } catch {
+      setSyncBadge(false, "Offline");
     }
-    appSession.allowed_pages = resp.user.allowed_pages;
-    sessionStorage.setItem(SS_SESSION, JSON.stringify(appSession));
-    applyBundle(resp);
-    setSyncBadge(true);
-    flushOfflineQueue();
-  } catch {
+  } else {
     setSyncBadge(false);
   }
 }
@@ -340,7 +567,7 @@ function showAppShell(bundle) {
   document.getElementById("appView").classList.remove("hidden");
   setDefaultDates();
   applyBundle(bundle);
-  setSyncBadge(true);
+  setSyncBadge(!bundle.pcOffline);
   renderQueueBadge();
 }
 

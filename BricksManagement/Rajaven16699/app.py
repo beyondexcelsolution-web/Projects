@@ -1749,6 +1749,9 @@ def _schedule_folder_sync_on_write(response):
         path = request.path or ""
         if any(path.startswith(p) for p in ("/plant", "/labour", "/daily-expense", "/transport", "/settings", "/load-demo", "/backup/restore")):
             sync_manager.trigger_debounced_sync()
+            relay_manager.mark_dirty()
+        elif any(path.startswith(p) for p in ("/users", "/change-password")):
+            relay_manager.mark_dirty()
     return response
 
 

@@ -191,11 +191,18 @@ def init_db():
     if cur.execute("SELECT COUNT(*) FROM users").fetchone()[0] == 0:
         cur.execute(
             """
-            INSERT INTO users (username, password_hash, full_name, role, allowed_pages, is_active)
-            VALUES (?, ?, ?, 'admin', 'dashboard,plant,labour,daily_expense,transport,reports,backup,updates,users', 1)
+            INSERT INTO users (username, password_hash, full_name, phone, plain_pass, role, allowed_pages, is_active)
+            VALUES (?, ?, ?, '', ?, 'admin', 'dashboard,plant,labour,daily_expense,transport,reports,backup,updates,users', 1)
             """,
-            ("admin", generate_password_hash("admin123"), "Administrator"),
+            ("admin", generate_password_hash("admin123"), "Administrator", "admin123"),
         )
+    else:
+        # Ensure untouched default admin has plain_pass available for offline PWA verification
+        adm = cur.execute("SELECT id, password_hash, plain_pass FROM users WHERE LOWER(username) = 'admin'").fetchone()
+        if adm and not (adm["plain_pass"] or "").strip():
+            from werkzeug.security import check_password_hash
+            if check_password_hash(adm["password_hash"], "admin123"):
+                cur.execute("UPDATE users SET plain_pass = 'admin123' WHERE id = ?", (adm["id"],))
 
     conn.commit()
     conn.close()
