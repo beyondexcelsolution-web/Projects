@@ -973,6 +973,85 @@ def api_sale_rate_history():
         conn.close()
 
 
+@app.route("/api/sales/purchase-rate-history")
+def api_sale_purchase_rate_history():
+    product_id = request.args.get("product_id", type=int)
+    batch_id = request.args.get("batch_id", type=int)
+    if not product_id:
+        return jsonify({"ok": False, "error": "Select a Product in the row first."}), 400
+    conn = get_db()
+    try:
+        prod = conn.execute(
+            """
+            SELECT id, name, company, pack_size, default_purchase_rate, default_mrp, default_sale_rate, gst_rate
+            FROM products WHERE id = ?
+            """,
+            (product_id,),
+        ).fetchone()
+        if not prod:
+            return jsonify({"ok": False, "error": "Product not found."}), 404
+
+        batch_rows = conn.execute(
+            """
+            SELECT id, batch_no, expiry_date, mrp, purchase_rate, sale_rate, quantity
+            FROM batches
+            WHERE product_id = ? AND (quantity > 0 OR id = ?)
+            ORDER BY CASE WHEN id = ? THEN 0 ELSE 1 END, expiry_date ASC
+            """,
+            (product_id, batch_id or -1, batch_id or -1),
+        ).fetchall()
+        batches = []
+        active_batch = None
+        for b in batch_rows:
+            bd = dict(b)
+            bd["expiry_mm_yy"] = format_expiry_mmyy(bd.get("expiry_date") or "")
+            bd["is_current"] = bool(batch_id and int(bd["id"]) == batch_id)
+            batches.append(bd)
+            if bd["is_current"]:
+                active_batch = bd
+
+        hist_rows = conn.execute(
+            """
+            SELECT pi.purchase_id, p.bill_no, p.supplier_invoice_no, p.purchase_date,
+                   COALESCE(s.name, 'Supplier') AS supplier_name,
+                   pi.batch_no, pi.expiry_date, pi.qty, pi.free_qty,
+                   pi.purchase_rate, COALESCE(pi.discount_pct, 0) AS discount_pct,
+                   pi.mrp, pi.sale_rate, pi.gst_rate, pi.line_total
+            FROM purchase_items pi
+            JOIN purchases p ON p.id = pi.purchase_id
+            LEFT JOIN suppliers s ON s.id = p.supplier_id
+            WHERE pi.product_id = ?
+            ORDER BY p.purchase_date DESC, p.id DESC, pi.id DESC
+            LIMIT 40
+            """,
+            (product_id,),
+        ).fetchall()
+        history = []
+        for r in hist_rows:
+            d = dict(r)
+            d["purchase_date_fmt"] = format_date_display(d.get("purchase_date") or "")
+            d["expiry_mm_yy"] = format_expiry_mmyy(d.get("expiry_date") or "")
+            q = float(d.get("qty") or 0)
+            fr = float(d.get("free_qty") or 0)
+            pr = float(d.get("purchase_rate") or 0)
+            disc = float(d.get("discount_pct") or 0)
+            net_before_gst = q * pr * (1.0 - disc / 100.0)
+            d["effective_rate"] = round(net_before_gst / (q + fr), 2) if (q + fr) > 0 else round(pr, 2)
+            history.append(d)
+
+        return jsonify(
+            {
+                "ok": True,
+                "product": dict(prod),
+                "active_batch": active_batch,
+                "batches": batches,
+                "purchase_history": history,
+            }
+        )
+    finally:
+        conn.close()
+
+
 @app.route("/api/sales/<int:sale_id>", methods=["PUT"])
 def api_update_sale(sale_id):
     payload = request.get_json(silent=True) or {}

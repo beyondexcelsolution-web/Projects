@@ -1,34 +1,40 @@
 {
-  "version": "1.0.4",
-  "version_code": 104,
-  "release_date": "14-Dec-2026",
-  "title": "v1.0.4 \u2014 Verified Update Test & Production Delivery Release",
-  "summary": "Live software update verification release. Overwrites app smoothly with zero loss to SQLite business records, GST bills, stock batches, or settings.",
+  "version": "1.0.5",
+  "version_code": 105,
+  "release_date": "23-Dec-2026",
+  "title": "v1.0.5 \u2014 Product Purchase Cost [F4] on Sales Rate + Customer Rate [F1]",
+  "summary": "Press F4 while billing to see exact Product Purchase Cost, Supplier Bill History, Net Cost/Unit after Discount & Free Qty, and live Profit Margin alongside Customer Sale Rate [F1].",
   "highlights": [
+    {
+      "category": "feature",
+      "badge": "New",
+      "title": "Purchase Cost History [F4] on Sales Bill Entry",
+      "detail": "Press F4 on Rate (or any Sales row) to view batch purchase cost, net unit cost after discount/free qty, supplier bill history, and live margin before setting sale rate."
+    },
     {
       "category": "improvement",
       "badge": "Improved",
-      "title": "Verified Live One-Click In-App Update Flow",
-      "detail": "Delivers v1.0.4 cleanly over v1.0.3 via live progress downloader while keeping all existing SQLite records and backups untouched."
+      "title": "Keep Customer Rate History [F1] & Clearer Rate Header [F1/F4]",
+      "detail": "F1 continues showing the last rates sold to the selected retail shop customer; Rate column header now clearly displays [F1/F4]."
     },
     {
       "category": "feature",
       "badge": "New",
       "title": "Sales Multi-Batch Qty & MRP Selector [Alt+B]",
       "detail": "Pick from multiple stock batches with differing MRPs, Expiry & Qty using keyboard or mouse directly on Sales Bill Entry."
-    },
-    {
-      "category": "fix",
-      "badge": "Fixed",
-      "title": "Instant Onedir Launch & Clean Setup Upgrade",
-      "detail": "Fast desktop startup with /healthz readiness check and clean Setup handoff."
     }
   ],
   "download_url": "https://raw.githubusercontent.com/beyondexcelsolution-web/Projects/main/MedicalWholesaler_7063347379/installer_output/MedicalWholesalerManagement_Setup.exe",
-  "filesize_bytes": 17402810,
-  "filesize_mb": "16.6 MB",
+  "filesize_bytes": 17938425,
+  "filesize_mb": "17.1 MB",
   "mandatory": false,
   "history": [
+    {
+      "version": "1.0.4",
+      "release_date": "14-Dec-2026",
+      "title": "v1.0.4 \u2014 Live Update Test & Delivery Release",
+      "summary": "Verified one-click In-App Updater delivery over v1.0.3 with full SQLite data preservation."
+    },
     {
       "version": "1.0.3",
       "release_date": "14-Dec-2026",

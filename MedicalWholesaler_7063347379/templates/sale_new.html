@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% block title %}{% if edit_sale %}Edit Bill {{ edit_sale.invoice_no }}{% else %}New Sale Bill [F8]{% endif %}{% endblock %}
 {% block page_title %}{% if edit_sale %}Edit Sales Bill — {{ edit_sale.invoice_no }}{% else %}Sales Bill Entry{% endif %}{% endblock %}
-{% block page_subtitle %}100% Keyboard ERP · Product First · F3 / + = New Product · F2 = Product Search · Alt+B = Select Batch (Qty/MRP) · F1 on Rate = Rate History · F10 = Save{% endblock %}
+{% block page_subtitle %}100% Keyboard ERP · Product First · F2 = Search · F3 / + = New Med · Alt+B = Batch · F1 = Customer Rate · F4 = Purchase Rate · F10 = Save{% endblock %}
 
 {% block topbar_buttons %}
 <a data-kbd-esc href="{{ url_for('sales_list') }}" class="btn btn-secondary btn-sm">Close [Esc]</a>
@@ -76,7 +76,7 @@
           <th>Exp</th>
           <th class="r">Qty</th>
           <th class="r">Free</th>
-          <th class="r" title="Press F1 to view previous rates sold to this customer">Rate <span style="font-size:9px; color:#0F766E;">[F1]</span></th>
+          <th class="r" title="F1 = Customer Past Sale Rate | F4 = Product Purchase Cost History">Rate <span style="font-size:9px; color:#A7F3D0;">[F1/F4]</span></th>
           <th class="r">Dis%</th>
           <th class="r">GST%</th>
           <th class="r">Amount</th>
@@ -224,6 +224,58 @@
     <div class="modal-footer" style="justify-content:space-between;">
       <span class="fs-12 text-muted">↑/↓ Select row · <strong>Enter</strong> Apply Rate · <strong>Esc</strong> Close</span>
       <button type="button" class="btn btn-secondary btn-sm" onclick="closeRateHistoryModal()">Close [Esc]</button>
+    </div>
+  </div>
+</div>
+
+<!-- F4 Product Purchase Cost / Rate History Modal (Sales Only) -->
+<div class="modal-backdrop" id="purchaseRateModal">
+  <div class="modal-box wide" style="max-width:790px;">
+    <div class="modal-header">
+      <h3 class="modal-title" id="prModalTitle">Purchase Cost History [F4]</h3>
+      <button type="button" class="modal-close" onclick="closePurchaseRateModal()">&times;</button>
+    </div>
+    <div class="modal-body" style="padding:10px 14px;">
+      <div id="prSummaryBanner" style="display:flex; background:#FFFBEB; border:1px solid #FDE68A; border-radius:8px; padding:8px 12px; margin-bottom:10px; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap;"></div>
+      <div class="fs-12 fw-700 text-muted" style="margin-bottom:4px;">Supplier Purchase Bill History</div>
+      <div class="table-wrap" style="max-height:215px; overflow-y:auto; margin-bottom:10px;">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>Date</th>
+              <th>Bill / Inv</th>
+              <th>Supplier</th>
+              <th>Batch</th>
+              <th class="text-right">Qty+Fr</th>
+              <th class="text-right">Pur. Rate (₹)</th>
+              <th class="text-right">Dis%</th>
+              <th class="text-right">Net Cost/U</th>
+              <th class="text-right">MRP (₹)</th>
+            </tr>
+          </thead>
+          <tbody id="prHistTbody"></tbody>
+        </table>
+      </div>
+      <div class="fs-12 fw-700 text-muted" style="margin-bottom:4px;">Loaded Stock Batches — Purchase Cost vs MRP</div>
+      <div class="table-wrap" style="max-height:130px; overflow-y:auto;">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>Batch No.</th>
+              <th>Expiry</th>
+              <th class="text-right">Qty</th>
+              <th class="text-right">MRP (₹)</th>
+              <th class="text-right">Purchase Rate (₹)</th>
+              <th class="text-right">Default Sale Rate (₹)</th>
+            </tr>
+          </thead>
+          <tbody id="prBatchTbody"></tbody>
+        </table>
+      </div>
+    </div>
+    <div class="modal-footer" style="justify-content:space-between;">
+      <span class="fs-12 text-muted">Yahan purchase rate dekh kar <strong>Esc / Enter</strong> dabayein aur apna Sale Rate daalein (<strong>F1</strong> = Customer Past Rate)</span>
+      <button type="button" class="btn btn-primary btn-sm" onclick="closePurchaseRateModal()">OK · Return to Rate [Esc]</button>
     </div>
   </div>
 </div>
@@ -811,6 +863,109 @@ window.__handleF1RateHistory = async function(activeEl) {
   return true;
 };
 
+let prTargetRow = null;
+
+function closePurchaseRateModal() {
+  closeModal("purchaseRateModal");
+  if (prTargetRow) {
+    const rateInp = prTargetRow.querySelector(".row-rate");
+    if (rateInp) { rateInp.focus(); rateInp.select(); }
+  }
+}
+
+window.__handleF4PurchaseRate = async function(activeEl) {
+  const row = (activeEl && activeEl.closest && activeEl.closest("#billTbody tr")) || lastActiveSaleRow || document.querySelector("#billTbody tr:last-child");
+  prTargetRow = row;
+  const pid = row && row.dataset.pid ? row.dataset.pid : "";
+  if (!pid) {
+    const errBox = document.getElementById("billErrorBox");
+    document.getElementById("billErrorText").textContent = "Pehle row me Product select karein — tab uska Purchase Rate [F4] dikhega.";
+    errBox.style.display = "flex";
+    if (row && row._prodCombo && row._prodCombo.input) row._prodCombo.input.focus();
+    return true;
+  }
+  const bid = row.querySelector(".row-batch")?.value || "";
+  const res = await fetch(`/api/sales/purchase-rate-history?product_id=${encodeURIComponent(pid)}${bid ? `&batch_id=${encodeURIComponent(bid)}` : ""}`);
+  const data = await res.json();
+  if (!data.ok) return true;
+
+  const prod = data.product || {};
+  const activeBatch = data.active_batch || null;
+  const batches = data.batches || [];
+  const history = data.purchase_history || [];
+  const lastPur = history.length ? history[0] : null;
+  const batchCost = activeBatch
+    ? Number(activeBatch.purchase_rate || prod.default_purchase_rate || 0)
+    : Number((lastPur && lastPur.purchase_rate) || prod.default_purchase_rate || 0);
+  const curSaleRate = parseFloat(row.querySelector(".row-rate")?.value || 0);
+  const marginRs = curSaleRate - batchCost;
+  const marginPct = batchCost > 0 ? ((marginRs / batchCost) * 100) : 0;
+
+  document.getElementById("prModalTitle").textContent = `Purchase Cost [F4] · ${prod.name || 'Product'}`;
+  const banner = document.getElementById("prSummaryBanner");
+  banner.innerHTML = `
+    <div>
+      <div class="fs-12 fw-700" style="color:#92400E;">
+        ${activeBatch ? `Current Batch (${activeBatch.batch_no}) Purchase Cost` : 'Product Purchase Rate'}
+        ${lastPur ? ` · Last Supplier: ${lastPur.supplier_name} (${lastPur.purchase_date_fmt})` : ''}
+      </div>
+      <div class="fs-12 text-muted">
+        MRP: <strong class="num">${formatINR(activeBatch ? activeBatch.mrp : prod.default_mrp)}</strong> ·
+        Your Bill Sale Rate: <strong class="num">${formatINR(curSaleRate)}</strong> ·
+        Margin: <strong class="num ${marginRs >= 0 ? 'text-success' : 'text-danger'}">${marginRs >= 0 ? '+' : ''}${formatINR(marginRs)} (${marginPct.toFixed(1)}%)</strong>
+      </div>
+    </div>
+    <div style="text-align:right;">
+      <div class="fs-12 text-muted">Purchase Cost</div>
+      <div class="num fw-700" style="font-size:20px; color:#B45309;">${formatINR(batchCost)}</div>
+    </div>
+  `;
+
+  const histTbody = document.getElementById("prHistTbody");
+  histTbody.innerHTML = history.length ? history.map((r, i) => `
+    <tr style="${i === 0 ? 'background:#FEF3C7; font-weight:600;' : ''}">
+      <td class="fs-12">${r.purchase_date_fmt || r.purchase_date || '-'}</td>
+      <td class="num fw-600">${r.supplier_invoice_no || r.bill_no || '-'}</td>
+      <td>${r.supplier_name || '-'}</td>
+      <td class="num fs-12">${r.batch_no || '-'}</td>
+      <td class="text-right num fs-12">${Number(r.qty || 0)}${Number(r.free_qty || 0) > 0 ? '+' + Number(r.free_qty) : ''}</td>
+      <td class="text-right num fw-700" style="color:#B45309;">${formatINR(r.purchase_rate)}</td>
+      <td class="text-right num fs-12">${Number(r.discount_pct || 0).toFixed(1)}%</td>
+      <td class="text-right num fw-600 text-primary">${formatINR(r.effective_rate)}</td>
+      <td class="text-right num fs-12">${formatINR(r.mrp)}</td>
+    </tr>
+  `).join("") : `<tr><td colspan="9" class="text-center text-muted" style="padding:14px;">Koi alag Purchase Bill record nahi mila — niche Batch / Default Purchase Cost dekhein.</td></tr>`;
+
+  const batchTbody = document.getElementById("prBatchTbody");
+  batchTbody.innerHTML = batches.length ? batches.map(b => `
+    <tr style="${b.is_current ? 'background:#CCFBF1; font-weight:600;' : ''}">
+      <td class="num">${b.batch_no}${b.is_current ? ' <span class="badge badge-success" style="font-size:9px;">Selected</span>' : ''}</td>
+      <td class="num fs-12">${b.expiry_mm_yy || '-'}</td>
+      <td class="text-right num">${Number(b.quantity || 0)}</td>
+      <td class="text-right num">${formatINR(b.mrp)}</td>
+      <td class="text-right num fw-700" style="color:#B45309;">${formatINR(b.purchase_rate)}</td>
+      <td class="text-right num text-primary">${formatINR(b.sale_rate)}</td>
+    </tr>
+  `).join("") : `<tr><td colspan="6" class="text-center text-muted">Default Purchase Rate: ${formatINR(prod.default_purchase_rate)}</td></tr>`;
+
+  openModal("purchaseRateModal");
+  const box = document.querySelector("#purchaseRateModal .modal-box");
+  if (box) { box.setAttribute("tabindex", "-1"); setTimeout(() => box.focus(), 20); }
+  return true;
+};
+
+document.addEventListener("keydown", (e) => {
+  const prm = document.getElementById("purchaseRateModal");
+  if (prm && prm.classList.contains("open")) {
+    if (e.key === "Escape" || e.key === "Enter" || e.key === "F4") {
+      e.preventDefault();
+      e.stopPropagation();
+      closePurchaseRateModal();
+    }
+    return;
+  }
+}, true);
+
 document.addEventListener("keydown", (e) => {
   const rm = document.getElementById("rateHistoryModal");
   if (!rm || !rm.classList.contains("open")) return;
@@ -849,7 +1004,7 @@ function addSaleRow(focusProduct = false, prefillItem = null) {
     <td><input type="text" class="row-exp num" readonly placeholder="MM/YY" tabindex="-1"></td>
     <td><input type="number" step="any" min="0.001" class="row-qty num text-right" value="1" oninput="recalcTotals()"></td>
     <td><input type="number" step="any" min="0" class="row-free num text-right" value="0" oninput="recalcTotals()"></td>
-    <td><input type="number" step="0.01" class="row-rate num text-right" value="0" title="Press F1 to view customer's previous sale rate" oninput="recalcTotals()"></td>
+    <td><input type="number" step="0.01" class="row-rate num text-right" value="0" title="F1 = Customer Past Sale Rate | F4 = Product Purchase Rate" oninput="recalcTotals()"></td>
     <td><input type="number" step="0.01" min="0" max="100" class="row-disc num text-right" value="0" oninput="recalcTotals()"></td>
     <td><input type="number" step="0.01" min="0" class="row-gst num text-right" value="12" data-row-end="true" oninput="recalcTotals()"></td>
     <td class="text-right num fw-700 row-total" style="padding-right:6px;">0.00</td>

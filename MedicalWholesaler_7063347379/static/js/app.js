@@ -328,6 +328,11 @@ document.addEventListener("keydown", (e) => {
     return;
   }
   if (e.key === "F4") {
+    if (typeof window.__handleF4PurchaseRate === "function") {
+      e.preventDefault();
+      window.__handleF4PurchaseRate(document.activeElement);
+      return;
+    }
     e.preventDefault();
     const qp = document.getElementById("quickPaymentModal");
     if (qp) openQuickPaymentModal("", "", 0);
