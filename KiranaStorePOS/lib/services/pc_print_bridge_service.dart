@@ -50,7 +50,7 @@ class PcBridgeConfig {
     if (!isConfigured) return false;
     final parts = RegExp(r'\d+').allMatches(bridgeVersion).map((m) => int.parse(m.group(0)!)).toList();
     if (parts.isEmpty) return true;
-    const minVer = [1, 4, 15];
+    const minVer = [1, 4, 16];
     for (int i = 0; i < minVer.length; i++) {
       final v = i < parts.length ? parts[i] : 0;
       if (v < minVer[i]) return true;
@@ -127,7 +127,14 @@ class PcPrintBridgeService {
     final barcodePrinter = (await db.getSetting(keyPcBarcodePrinter)).trim();
     final bridgeVersion = (await db.getSetting(keyPcBridgeVersion)).trim();
     final printersRaw = (await db.getSetting(keyPcPrinters)).trim();
-    final paperMm = (await db.getSetting(keyPcBillPaperMm, defaultValue: '58')).trim();
+    final rawPaperMm = (await db.getSetting(keyPcBillPaperMm)).trim();
+    final lowerBillPrinter = billPrinter.toLowerCase();
+    final is80mmPrinter = lowerBillPrinter.contains('t82') ||
+        lowerBillPrinter.contains('t88') ||
+        lowerBillPrinter.contains('80') ||
+        lowerBillPrinter.contains('pos-80') ||
+        lowerBillPrinter.contains('rp80');
+    final paperMm = rawPaperMm == '80' || (rawPaperMm.isEmpty && is80mmPrinter) ? '80' : '58';
     final rawBarcodeMode = (await db.getSetting(keyPcBarcodeMode, defaultValue: 'TSPL_50X25')).trim();
     final validModes = {'TSPL_50X25', 'TSPL_50X30', 'TSPL_40X25', 'TSPL_38X25', 'TSPL_CUSTOM', 'ESCPOS_58'};
     final barcodeMode = validModes.contains(rawBarcodeMode) ? rawBarcodeMode : 'TSPL_50X25';
@@ -1042,7 +1049,7 @@ class PcPrintBridgeService {
             reachable: true,
             result: const BtPrintResult(
               success: false,
-              message: 'PC par purana KiranaPrintBridge.exe chalu hai. Naya v1.4.15 EXE chalayein.',
+              message: 'PC par purana KiranaPrintBridge.exe chalu hai. Naya v1.4.16 EXE chalayein.',
             ),
           );
         }

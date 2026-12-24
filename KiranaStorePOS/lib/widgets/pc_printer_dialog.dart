@@ -476,7 +476,7 @@ class _PcPrinterSetupSheetState extends State<_PcPrinterSetupSheet> {
                                 Text(
                                   cfg.bridgeVersion.isNotEmpty
                                       ? 'PC Bridge v${cfg.bridgeVersion}'
-                                      : 'PC Bridge: Purana version (v1.4.15 chalu karein)',
+                                      : 'PC Bridge: Purana version (v1.4.16 chalu karein)',
                                   style: TextStyle(
                                     fontSize: 10.5,
                                     fontWeight: FontWeight.w700,
@@ -516,7 +516,7 @@ class _PcPrinterSetupSheetState extends State<_PcPrinterSetupSheet> {
                             border: Border.all(color: Colors.red.shade300),
                           ),
                           child: Text(
-                            '⚠️ PC par purana KiranaPrintBridge.exe chalu hai! Naya v1.4.15 EXE ek baar run karein (uske baad PC khud auto-update hoga).',
+                            '⚠️ PC par purana KiranaPrintBridge.exe chalu hai! Naya v1.4.16 EXE ek baar run karein (uske baad PC khud auto-update hoga).',
                             style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w600, color: Colors.red.shade900),
                           ),
                         ),
