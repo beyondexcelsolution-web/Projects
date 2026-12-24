@@ -29,7 +29,7 @@ except Exception:
 DEFAULT_PORT = 9191
 DISCOVERY_PORT = 9192
 APP_NAME = "Kirana Print Bridge"
-BRIDGE_VERSION = "1.4.14"
+BRIDGE_VERSION = "1.4.15"
 UPDATE_JSON_URL = "https://raw.githubusercontent.com/beyondexcelsolution-web/Projects/main/KiranaStorePOS/version.json"
 
 
@@ -473,9 +473,11 @@ def build_tspl_for_label(label_info: dict) -> bytes:
     elif est_mods * 2 <= avail_w * 0.88:
         narrow = 2
     bar_x = clamp_x(max(pad_x, min(max(pad_x, dots_w - pad_x - 40), (dots_w - est_mods * narrow) // 2)))
+    content_bottom_mm = round((price_y + p_ch + 16) / 8.0, 1)
+    effective_h_mm = min(h_mm, max(16.0, content_bottom_mm))
 
     tspl = (
-        f"SIZE {_fmt_mm(w_mm)} mm,{_fmt_mm(h_mm)} mm\r\n"
+        f"SIZE {_fmt_mm(w_mm)} mm,{_fmt_mm(effective_h_mm)} mm\r\n"
         f"GAP {_fmt_mm(g_mm)} mm,0 mm\r\n"
         "SPEED 3\r\n"
         "DENSITY 12\r\n"
@@ -483,7 +485,7 @@ def build_tspl_for_label(label_info: dict) -> bytes:
         "REFERENCE 0,0\r\n"
         "SET CUTTER OFF\r\n"
         "SET PEEL OFF\r\n"
-        "SET TEAR ON\r\n"
+        "SET TEAR OFF\r\n"
         "OFFSET 0 mm\r\n"
         f"SHIFT {shift_y_dots}\r\n"
         "CLS\r\n"
@@ -618,8 +620,11 @@ def build_tspl_bitmap_for_label(label_info: dict) -> bytes:
     bw = img.convert("1", dither=Image.Dither.NONE)
     raw_bitmap = bw.tobytes()
 
+    # Trim logical SIZE height tightly to content+3mm (still capped by h_mm) so hardware start offset never overshoots Gap #1
+    effective_h_mm = min(h_mm, max(16.0, round((bmp_h / 8.0) + 3.0, 1)))
+
     header = (
-        f"SIZE {_fmt_mm(w_mm)} mm,{_fmt_mm(h_mm)} mm\r\n"
+        f"SIZE {_fmt_mm(w_mm)} mm,{_fmt_mm(effective_h_mm)} mm\r\n"
         f"GAP {_fmt_mm(g_mm)} mm,0 mm\r\n"
         "SPEED 3\r\n"
         "DENSITY 12\r\n"
@@ -627,7 +632,7 @@ def build_tspl_bitmap_for_label(label_info: dict) -> bytes:
         "REFERENCE 0,0\r\n"
         "SET CUTTER OFF\r\n"
         "SET PEEL OFF\r\n"
-        "SET TEAR ON\r\n"
+        "SET TEAR OFF\r\n"
         "OFFSET 0 mm\r\n"
         f"SHIFT {shift_y_dots}\r\n"
         "CLS\r\n"

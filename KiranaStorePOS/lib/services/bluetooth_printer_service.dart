@@ -814,9 +814,10 @@ class BluetoothPrinterService {
     }
     final estBarW = estModules * narrow;
     final barX = clampX(((dotsW - estBarW) ~/ 2).clamp(padX, (dotsW - padX - 40).clamp(padX, dotsW)));
+    final effectiveHMm = (((priceY + priceLine.charH + 20) / 8.0).clamp(16.0, hMm)).toDouble();
 
     final tspl = StringBuffer()
-      ..write('SIZE ${_fmtMm(wMm)} mm,${_fmtMm(hMm)} mm\r\n')
+      ..write('SIZE ${_fmtMm(wMm)} mm,${_fmtMm(effectiveHMm)} mm\r\n')
       ..write('GAP ${_fmtMm(gMm)} mm,0 mm\r\n')
       ..write('SPEED 3\r\n')
       ..write('DENSITY 12\r\n')
@@ -824,7 +825,7 @@ class BluetoothPrinterService {
       ..write('REFERENCE 0,0\r\n')
       ..write('SET CUTTER OFF\r\n')
       ..write('SET PEEL OFF\r\n')
-      ..write('SET TEAR ON\r\n')
+      ..write('SET TEAR OFF\r\n')
       ..write('OFFSET 0 mm\r\n')
       ..write('SHIFT $shiftYDots\r\n')
       ..write('CLS\r\n')

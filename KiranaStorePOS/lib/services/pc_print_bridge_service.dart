@@ -50,7 +50,7 @@ class PcBridgeConfig {
     if (!isConfigured) return false;
     final parts = RegExp(r'\d+').allMatches(bridgeVersion).map((m) => int.parse(m.group(0)!)).toList();
     if (parts.isEmpty) return true;
-    const minVer = [1, 4, 14];
+    const minVer = [1, 4, 15];
     for (int i = 0; i < minVer.length; i++) {
       final v = i < parts.length ? parts[i] : 0;
       if (v < minVer[i]) return true;
@@ -1042,7 +1042,7 @@ class PcPrintBridgeService {
             reachable: true,
             result: const BtPrintResult(
               success: false,
-              message: 'PC par purana KiranaPrintBridge.exe chalu hai. Naya v1.4.14 EXE chalayein.',
+              message: 'PC par purana KiranaPrintBridge.exe chalu hai. Naya v1.4.15 EXE chalayein.',
             ),
           );
         }
