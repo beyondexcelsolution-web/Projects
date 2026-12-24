@@ -1,40 +1,40 @@
 {
-  "version": "1.0.8",
-  "version_code": 108,
-  "release_date": "21-Dec-2026",
-  "title": "v1.0.8 — Opening Balance in Total Due, Ledger B/F Carry-Forward, Party GSTIN, All-Data Filter & Tab Add Row",
-  "summary": "Dashboard & Reports Total Due now include Party Opening Balances and prior-month B/F carry-forward; Party Ledger carries middle-month balances into any selected month; added Party GSTIN on modals, prints & PDFs; added All Months & All Years full-data filter; and Tab key auto-adds rows.",
+  "version": "1.0.9",
+  "version_code": 109,
+  "release_date": "24-Dec-2026",
+  "title": "v1.0.9 — Real-Time Firebase Mobile Sync, Invoice Delivery Date & Safe Migration",
+  "summary": "Added automatic two-way Firebase Realtime Database sync with the Android Mobile App, Delivery Date alongside Invoice Date across Sales UI/PDF/Print/Excel, and non-destructive client data migration.",
   "highlights": [
     {
-      "category": "fix",
-      "badge": "Fixed",
-      "title": "Opening Balance & Middle-Month Carry-Forward (Dashboard, Vendors, Ledger & Reports)",
-      "detail": "Dashboard Total Due, Vendors Summary, and Reports now include Customer Opening Balances + prior months B/F; Party Ledger automatically carries forward previous/middle months into B/F Balance for accurate month-wise Current Outstanding."
+      "category": "feature",
+      "badge": "New",
+      "title": "Real-Time Mobile App Two-Way Sync",
+      "detail": "Desktop app automatically syncs Invoices, Purchases, Expenses, Quotations, Challans, Parties, Ledgers, Avg Sheet, and Bank/QR/Sign Settings live with the Android Mobile App via Firebase Realtime Database."
     },
     {
       "category": "feature",
       "badge": "New",
-      "title": "Customer & Vendor GSTIN Support",
-      "detail": "Add and edit GSTIN / GST Number across Party Registry, Vendors, Ledger, and Quick Add modals, with automatic GSTIN printing on Invoices, Challans, Quotations, Purchases, Ledgers & PDFs."
-    },
-    {
-      "category": "feature",
-      "badge": "New",
-      "title": "All Months & All Years (Full Data View)",
-      "detail": "Added All Months and All Years options on Dashboard, Vendors, Expenses, Ledger, and Reports to view complete cumulative totals and multi-period charts."
+      "title": "Invoice Date & Delivery Date",
+      "detail": "Track Delivery Date alongside Invoice Date in Sales Add/Edit forms, Invoices table, A4 HTML Print, ReportLab PDFs, Bulk Excel Import, and Mobile App."
     },
     {
       "category": "improvement",
-      "badge": "Improved",
-      "title": "Tab Key to Auto-Add Rows",
-      "detail": "Press Tab on the last cell (Transport in Daily Avg Sheet, Rate in Sales/Purchase, Amount in Expense) to automatically add a new row and jump straight into it."
+      "badge": "Safe",
+      "title": "100% Existing Offline Data Preserved",
+      "detail": "Automatic schema upgrade keeps every prior bill, party balance, and uploaded signature/QR intact on AppData and syncs your full history cleanly to mobile."
     }
   ],
   "download_url": "https://raw.githubusercontent.com/beyondexcelsolution-web/Projects/main/SilverFreshMushroom/installer_output/Silver_Green_Mushroom_Demo_Setup.exe",
-  "filesize_bytes": 45830010,
+  "filesize_bytes": 45842216,
   "filesize_mb": "43.7 MB",
   "mandatory": false,
   "history": [
+    {
+      "version": "1.0.8",
+      "release_date": "21-Dec-2026",
+      "title": "v1.0.8 — Opening Balance in Total Due, Ledger B/F Carry-Forward, Party GSTIN, All-Data Filter & Tab Add Row",
+      "summary": "Dashboard & Reports Total Due now include Party Opening Balances and prior-month B/F carry-forward; Party Ledger carries middle-month balances into any selected month; added Party GSTIN on modals, prints & PDFs; added All Months & All Years full-data filter; and Tab key auto-adds rows."
+    },
     {
       "version": "1.0.7",
       "release_date": "14-Dec-2026",
