@@ -62,6 +62,8 @@ app.secret_key = "bricks-plant-local-sqlite-secret-key"
 
 init_db()
 run_daily_auto_backup()
+if __name__ != "__main__" and os.environ.get("RS_DISABLE_BG_RELAY") != "1":
+    relay_manager.start_background_sync(interval_seconds=2.5)
 
 
 ALL_PAGE_MODULES = [
@@ -1946,7 +1948,7 @@ sync_manager.set_export_provider(_provide_sync_export_bytes)
 def _schedule_folder_sync_on_write(response):
     if request.method == "POST":
         path = request.path or ""
-        if any(path.startswith(p) for p in ("/plant", "/labour", "/daily-expense", "/transport", "/mada-side", "/settings", "/load-demo", "/backup/restore")):
+        if any(path.startswith(p) for p in ("/plant", "/labour", "/daily-expense", "/transport", "/mada-side", "/settings", "/load-demo", "/backup/restore", "/backup/clear-all")):
             sync_manager.trigger_debounced_sync()
             relay_manager.mark_dirty()
         elif any(path.startswith(p) for p in ("/users", "/change-password")):
@@ -2521,5 +2523,6 @@ def api_share_stop():
 
 
 if __name__ == "__main__":
-    relay_manager.start_background_sync(interval_seconds=2.5)
+    if os.environ.get("RS_DISABLE_BG_RELAY") != "1" and os.environ.get("WERKZEUG_RUN_MAIN") == "true":
+        relay_manager.start_background_sync(interval_seconds=2.5)
     app.run(host="0.0.0.0", port=5000, debug=True)

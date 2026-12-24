@@ -8,7 +8,7 @@
   <title>RS Construction — Staff Mobile &amp; Laptop App</title>
   <link rel="manifest" href="./manifest.json">
   <link rel="apple-touch-icon" href="./icons/icon-192.png">
-  <link rel="stylesheet" href="./style.css">
+  <link rel="stylesheet" href="./style.css?v=5">
 </head>
 <body>
 
@@ -124,7 +124,7 @@
           <div class="table-wrap">
             <table>
               <thead>
-                <tr><th>Date</th><th>पथा</th><th>बिका</th><th>बिक्री ₹</th><th>राखड़ ₹</th><th>अन्य खर्च ₹</th><th>Action</th></tr>
+                <tr><th>Date</th><th>ईंट पथा</th><th>लेवर ₹</th><th>राखड़ ₹</th><th>बिका</th><th>बिक्री ₹</th><th>सिमेंट बोरी/₹</th><th>अन्य खर्च &amp; विवरण</th><th>स्टॉक</th><th>विवरण / Notes</th><th>Action</th></tr>
               </thead>
               <tbody id="plantTbody"></tbody>
             </table>
@@ -134,6 +134,7 @@
 
       <!-- LABOUR TAB -->
       <div id="pane-labour" class="pane hidden">
+        <div class="kpi-grid" id="labourKpis"></div>
         <div class="card">
           <div class="card-header">
             <h3 class="card-title">👷 लेबर हाजरी (A / P / H &amp; एडवांस)</h3>
@@ -198,7 +199,7 @@
           <div class="table-wrap">
             <table>
               <thead>
-                <tr><th>Date</th><th>विवरण</th><th>रकम ₹</th><th>Mode</th><th>Action</th></tr>
+                <tr><th>Date</th><th>विवरण</th><th>रकम ₹</th><th>Mode</th><th>नोट (Notes)</th><th>Action</th></tr>
               </thead>
               <tbody id="expTbody"></tbody>
             </table>
@@ -240,7 +241,7 @@
           <div class="table-wrap">
             <table>
               <thead>
-                <tr><th>Date</th><th>गाडी</th><th>भाडा ₹</th><th>डिजल ₹</th><th>बचत ₹</th><th>Action</th></tr>
+                <tr><th>Date</th><th>गाडी</th><th>गाडी नं.</th><th>भाडा ₹</th><th>डिजल ₹</th><th>बचत ₹</th><th>विवरण / Notes</th><th>Action</th></tr>
               </thead>
               <tbody id="trTbody"></tbody>
             </table>
@@ -295,7 +296,7 @@
           <div class="table-wrap">
             <table>
               <thead>
-                <tr><th>Date</th><th>Type</th><th>विवरण</th><th>किसने</th><th>रकम ₹</th><th>Action</th></tr>
+                <tr><th>Date</th><th>Type</th><th>विवरण</th><th>किसने</th><th>Mode</th><th>रकम ₹</th><th>नोट (Notes)</th><th>Action</th></tr>
               </thead>
               <tbody id="madaTbody"></tbody>
             </table>
@@ -307,7 +308,7 @@
 
   <div id="toast" class="toast"></div>
 
-  <script src="./firebase-config.js"></script>
-  <script src="./app.js"></script>
+  <script src="./firebase-config.js?v=5"></script>
+  <script src="./app.js?v=5"></script>
 </body>
 </html>

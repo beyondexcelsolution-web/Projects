@@ -7,7 +7,29 @@
 
 const LS_RTDB = "rs_pwa_rtdb_url_v1";
 const LS_QUEUE = "rs_pwa_offline_queue_v1";
+const LS_SESSION = "rs_pwa_session_v2";
 const SS_SESSION = "rs_pwa_session_v1";
+
+function getSavedSession() {
+  const raw = localStorage.getItem(LS_SESSION) || sessionStorage.getItem(SS_SESSION);
+  if (!raw) return null;
+  try {
+    return JSON.parse(raw);
+  } catch {
+    return null;
+  }
+}
+
+function setSavedSession(sess) {
+  const raw = JSON.stringify(sess);
+  localStorage.setItem(LS_SESSION, raw);
+  sessionStorage.setItem(SS_SESSION, raw);
+}
+
+function clearSavedSession() {
+  localStorage.removeItem(LS_SESSION);
+  sessionStorage.removeItem(SS_SESSION);
+}
 
 const MODULE_META = {
   dashboard: { label: "📊 Dashboard", title: "RS Construction" },
@@ -22,6 +44,9 @@ let appSession = null;
 let currentBundle = null;
 let activeTab = "";
 let deferredPrompt = null;
+let isRefreshing = false;
+let lastRefreshAt = 0;
+let autoSyncTimer = null;
 
 function todayISO() {
   const d = new Date();
@@ -124,8 +149,15 @@ function updateConnectionBanner() {
 async function rtdbFetch(path, method = "GET", body = null) {
   const base = getRtdbUrl();
   if (!base) throw new Error("Firebase RTDB URL configured nahi hai.");
-  const url = `${base}/rs_relay/${path.replace(/^\/+/, "")}.json`;
-  const opts = { method, headers: { Accept: "application/json" } };
+  let url = `${base}/rs_relay/${path.replace(/^\/+/, "")}.json`;
+  if (method === "GET") {
+    url += (url.includes("?") ? "&" : "?") + `t=${Date.now()}`;
+  }
+  const opts = {
+    method,
+    cache: "no-store",
+    headers: { Accept: "application/json" },
+  };
   if (body !== null) {
     opts.headers["Content-Type"] = "application/json";
     opts.body = JSON.stringify(body);
@@ -190,11 +222,11 @@ async function isPcLikelyOnline() {
   try {
     const st = await Promise.race([
       rtdbFetch("status", "GET"),
-      new Promise((_, rej) => setTimeout(() => rej(new Error("TIMEOUT")), 2500)),
+      new Promise((_, rej) => setTimeout(() => rej(new Error("TIMEOUT")), 3000)),
     ]);
     if (!st || !st._ts) return false;
     const age = Math.floor(Date.now() / 1000) - Number(st._ts);
-    return age >= -15 && age <= 45;
+    return age >= -120 && age <= 60;
   } catch {
     return false;
   }
@@ -462,15 +494,21 @@ async function flushOfflineQueue() {
   }
 }
 
+function formatSyncTime() {
+  const d = new Date();
+  return d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+}
+
 function setSyncBadge(online, customText = "") {
   const el = document.getElementById("syncStatusBadge");
   if (!el) return;
+  const tm = formatSyncTime();
   if (online) {
     el.className = "badge b-green";
-    el.textContent = "PC Online ✓";
+    el.textContent = customText || `Live Sync ✓ ${tm}`;
   } else {
     el.className = "badge b-amber";
-    el.textContent = customText || "24x7 Cloud Mode (PC OFF)";
+    el.textContent = customText || `Cloud Sync (${tm})`;
   }
 }
 
@@ -510,7 +548,7 @@ document.getElementById("loginForm").addEventListener("submit", async (e) => {
       }
     }
     appSession = resp.user;
-    sessionStorage.setItem(SS_SESSION, JSON.stringify(appSession));
+    setSavedSession(appSession);
     showAppShell(resp);
   } catch (err) {
     errBox.textContent = err.message || "Login failed.";
@@ -521,62 +559,86 @@ document.getElementById("loginForm").addEventListener("submit", async (e) => {
   }
 });
 
+function stopAutoSyncTimer() {
+  if (autoSyncTimer) {
+    clearInterval(autoSyncTimer);
+    autoSyncTimer = null;
+  }
+}
+
+function startAutoSyncTimer() {
+  stopAutoSyncTimer();
+  autoSyncTimer = setInterval(() => {
+    if (appSession && document.visibilityState === "visible") {
+      refreshData({ silent: true });
+    }
+  }, 8000);
+}
+
 function logoutUser() {
+  stopAutoSyncTimer();
   appSession = null;
   currentBundle = null;
-  sessionStorage.removeItem(SS_SESSION);
+  clearSavedSession();
   document.getElementById("appView").classList.add("hidden");
   document.getElementById("loginView").classList.remove("hidden");
   document.getElementById("loginPass").value = "";
 }
 
-async function refreshData() {
-  if (!appSession) return;
-  const labDate = (document.getElementById("labDate") && document.getElementById("labDate").value) || todayISO();
-  const online = await isPcLikelyOnline();
-  if (online) {
-    try {
-      const resp = await rpcCall({
-        action: "refresh",
-        user_id: appSession.id,
-        token: appSession.token,
-        date: labDate,
-      }, 6500);
-      if (!resp || !resp.ok) {
+async function refreshData(opts = {}) {
+  if (!appSession || isRefreshing) return;
+  const silent = Boolean(opts && opts.silent);
+  isRefreshing = true;
+  lastRefreshAt = Date.now();
+  try {
+    const labDate = (document.getElementById("labDate") && document.getElementById("labDate").value) || todayISO();
+    const online = await isPcLikelyOnline();
+    if (online) {
+      try {
+        const resp = await rpcCall({
+          action: "refresh",
+          user_id: appSession.id,
+          token: appSession.token,
+          date: labDate,
+        }, 6500);
+        if (resp && resp.ok) {
+          appSession.allowed_pages = resp.user.allowed_pages;
+          setSavedSession(appSession);
+          applyBundle(resp);
+          setSyncBadge(true);
+          flushOfflineQueue();
+          return;
+        }
         if (resp && resp.auth_error) {
           logoutUser();
           showToast(resp.error);
+          return;
         }
-        return;
-      }
-      appSession.allowed_pages = resp.user.allowed_pages;
-      sessionStorage.setItem(SS_SESSION, JSON.stringify(appSession));
-      applyBundle(resp);
-      setSyncBadge(true);
-      flushOfflineQueue();
-      return;
-    } catch {}
-  }
-
-  // Fallback refresh from Firebase snapshot while Admin PC is OFF
-  if (!isLocalFlaskHost() && getRtdbUrl()) {
-    try {
-      const rec = await rtdbFetch(`staff_dir/${encodeURIComponent(appSession.username.toLowerCase())}`, "GET");
-      if (!rec || !rec.is_active) {
-        logoutUser();
-        showToast("Staff access updated/disabled.");
-        return;
-      }
-      const snapBundle = await fetchSnapshotBundle(rec);
-      appSession.allowed_pages = snapBundle.user.allowed_pages;
-      sessionStorage.setItem(SS_SESSION, JSON.stringify(appSession));
-      applyBundle(snapBundle);
-      setSyncBadge(false);
-    } catch {
-      setSyncBadge(false, "Offline");
+      } catch {}
     }
-  } else {
-    setSyncBadge(false);
+
+    // Fallback refresh from Firebase snapshot while Admin PC is OFF or RPC timed out
+    if (!isLocalFlaskHost() && getRtdbUrl()) {
+      try {
+        const rec = await rtdbFetch(`staff_dir/${encodeURIComponent(appSession.username.toLowerCase())}`, "GET");
+        if (!rec || !rec.is_active || (appSession.token && rec.token && rec.token !== appSession.token)) {
+          logoutUser();
+          showToast("Staff password ya access Admin dwara update ho gaya hai. Dobara login karein.");
+          return;
+        }
+        const snapBundle = await fetchSnapshotBundle(rec);
+        appSession.allowed_pages = snapBundle.user.allowed_pages;
+        setSavedSession(appSession);
+        applyBundle(snapBundle);
+        setSyncBadge(false);
+      } catch {
+        if (!silent) setSyncBadge(false, "Offline");
+      }
+    } else if (!silent) {
+      setSyncBadge(false);
+    }
+  } finally {
+    isRefreshing = false;
   }
 }
 
@@ -587,6 +649,7 @@ function showAppShell(bundle) {
   applyBundle(bundle);
   setSyncBadge(!bundle.pcOffline);
   renderQueueBadge();
+  startAutoSyncTimer();
 }
 
 function setDefaultDates() {
@@ -649,6 +712,10 @@ function switchTab(mod) {
   const topTitle = document.getElementById("topBrandTitle");
   const biz = (currentBundle && currentBundle.biz) || {};
   topTitle.textContent = mod === "plant" ? (biz.plant_business_name || "VR Construction") : (biz.business_name || "RS Construction");
+
+  if (appSession && Date.now() - lastRefreshAt > 3000) {
+    refreshData({ silent: true });
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -660,9 +727,12 @@ function renderDashboard() {
   document.getElementById("dashKpis").innerHTML = `
     <div class="kpi"><div class="lbl">शेष ईंट स्टॉक (Stock)</div><div class="val">${fmtNum(d.remaining_stock)}</div></div>
     <div class="kpi green"><div class="lbl">ईंट बिक्री (Total ₹)</div><div class="val">₹${fmtNum(d.plant_sale_total)}</div></div>
+    <div class="kpi"><div class="lbl">प्लान्ट कुल खर्च</div><div class="val">₹${fmtNum(d.plant_cost_total || 0)}</div></div>
     <div class="kpi blue"><div class="lbl">आज हाजरी (Labour)</div><div class="val">${d.present_today} / ${d.active_labours}</div></div>
+    <div class="kpi"><div class="lbl">लेबर कुल बाकी (Due)</div><div class="val">₹${fmtNum(d.labour_balance_due || 0)}</div></div>
     <div class="kpi"><div class="lbl">आज का खर्चा</div><div class="val">₹${fmtNum(d.daily_expense_today)}</div></div>
     <div class="kpi green"><div class="lbl">गाडी बचत (Net)</div><div class="val">₹${fmtNum(d.transport_saving)}</div></div>
+    <div class="kpi blue"><div class="lbl">Mada साइड बैलेंस</div><div class="val">₹${fmtNum(d.mada_balance || 0)}</div></div>
   `;
   const allowed = (currentBundle.user && currentBundle.user.allowed_pages) || [];
   document.getElementById("dashAccessInfo").innerHTML = allowed
@@ -674,10 +744,12 @@ function renderDashboard() {
 function renderPlant() {
   const m = currentBundle && currentBundle.modules && currentBundle.modules.plant;
   if (!m) return;
+  const costSum = (m.entries || []).reduce((acc, r) => acc + Number(r.labour_charge || 0) + Number(r.rakhad_cost || 0) + Number(r.cement_cost || 0) + Number(r.other_expense || 0), 0);
   document.getElementById("plantKpis").innerHTML = `
     <div class="kpi"><div class="lbl">VR Construction — शेष स्टाक</div><div class="val">${fmtNum(m.remaining_stock)}</div></div>
     <div class="kpi green"><div class="lbl">कुल ईंट पथा</div><div class="val">${fmtNum(m.bricks_made_total)}</div></div>
     <div class="kpi blue"><div class="lbl">कुल ईंट बिका</div><div class="val">${fmtNum(m.bricks_sold_total)}</div></div>
+    <div class="kpi"><div class="lbl">कुल खर्च (Listed)</div><div class="val">₹${fmtNum(costSum)}</div></div>
   `;
   const tb = document.getElementById("plantTbody");
   tb.innerHTML = (m.entries || [])
@@ -685,10 +757,14 @@ function renderPlant() {
       (r) => `<tr>
       <td>${esc(r.entry_date)}</td>
       <td>${fmtNum(r.bricks_made)}</td>
+      <td>₹${fmtNum(r.labour_charge || 0)}</td>
+      <td>₹${fmtNum(r.rakhad_cost || 0)}</td>
       <td>${fmtNum(r.bricks_sold)}</td>
       <td>₹${fmtNum(r.sale_amount)}</td>
-      <td>₹${fmtNum(r.rakhad_cost)}</td>
+      <td>${fmtNum(r.cement_bags || 0)} बोरी<br><small style="color:var(--muted)">₹${fmtNum(r.cement_cost || 0)}</small></td>
       <td>₹${fmtNum(r.other_expense)}${r.other_expense_detail ? `<br><small style="color:var(--muted)">${esc(r.other_expense_detail)}</small>` : ""}</td>
+      <td><strong>${r.remaining_stock !== undefined ? fmtNum(r.remaining_stock) : "-"}</strong></td>
+      <td>${esc(r.notes || "-")}</td>
       <td>
         <button type="button" class="btn btn-outline btn-sm" onclick='editPlant(${JSON.stringify(r)})'>✏</button>
         <button type="button" class="btn btn-red btn-sm" onclick="delPlant(${r.id})">✕</button>
@@ -829,10 +905,27 @@ function editLabourMaster(l) {
 function renderLabour() {
   const m = currentBundle && currentBundle.modules && currentBundle.modules.labour;
   if (!m) return;
+  const allLab = m.labours || [];
+  const pCnt = allLab.filter((l) => l.att_status === "P").length;
+  const hCnt = allLab.filter((l) => l.att_status === "H").length;
+  const aCnt = allLab.filter((l) => l.att_status === "A").length;
+  const totBal = allLab.reduce((s, l) => s + Number(l.balance_due || 0), 0);
+  const kpiEl = document.getElementById("labourKpis");
+  if (kpiEl) {
+    kpiEl.innerHTML = `
+      <div class="kpi blue"><div class="lbl">कुल लेबर</div><div class="val">${allLab.length}</div></div>
+      <div class="kpi green"><div class="lbl">हाजरी (${esc(m.date || todayISO())})</div><div class="val">P:${pCnt} H:${hCnt} A:${aCnt}</div></div>
+      <div class="kpi"><div class="lbl">कुल बकाया (Balance Due)</div><div class="val">₹${fmtNum(totBal)}</div></div>
+    `;
+  }
   const q = (document.getElementById("labSearch").value || "").toLowerCase().trim();
-  const list = (m.labours || []).filter((l) => !q || (l.name + " " + l.post).toLowerCase().includes(q));
+  const list = allLab.filter((l) => !q || (l.name + " " + l.post).toLowerCase().includes(q));
   const box = document.getElementById("labourList");
-  box.innerHTML = list
+  const labDate = (document.getElementById("labDate") && document.getElementById("labDate").value) || todayISO();
+  const offlineNote = currentBundle.pcOffline && m.date && labDate !== m.date
+    ? `<div class="alert alert-info" style="margin-bottom:8px;">PC Offline hai — abhi Laptop ki latest synced date (${esc(m.date)}) ka data dikh raha hai. Save karne par entry sync queue me chali jayegi.</div>`
+    : "";
+  box.innerHTML = offlineNote + list
     .map((l) => {
       const st = l.att_status || "";
       return `
@@ -841,7 +934,8 @@ function renderLabour() {
           <div>
             <strong>${esc(l.name)}</strong>
             <span class="badge b-blue">${esc(l.post)}</span>
-            <div style="font-size:11.5px; color:var(--muted);">वेतन: ₹${fmtNum(l.daily_rate)}/दिन &nbsp;|&nbsp; Earned: ₹${fmtNum(l.wage_earned)}</div>
+            <div style="font-size:11.5px; color:var(--muted);">वेतन: ₹${fmtNum(l.daily_rate)}/दिन &nbsp;|&nbsp; आज: ₹${fmtNum(l.wage_earned)} &nbsp;|&nbsp; कुल दिन P:${l.p_days || 0} H:${l.h_days || 0}</div>
+            <div style="font-size:11.5px; color:var(--text);">कुल कमाई: ₹${fmtNum(l.total_earned || 0)} &nbsp;|&nbsp; भुगतान: ₹${fmtNum(l.total_paid || 0)} &nbsp;|&nbsp; <strong>बाकी: ₹${fmtNum(l.balance_due || 0)}</strong></div>
           </div>
           <button type="button" class="btn btn-outline btn-sm" onclick='editLabourMaster(${JSON.stringify(l)})'>✏ Edit</button>
         </div>
@@ -890,7 +984,8 @@ function renderExpenses() {
       <td>${esc(r.exp_date)}</td>
       <td>${esc(r.item_detail)}</td>
       <td>₹${fmtNum(r.amount)}</td>
-      <td>${esc(r.payment_mode)}</td>
+      <td>${esc(r.payment_mode || "Cash")}</td>
+      <td>${esc(r.notes || "-")}</td>
       <td>
         <button type="button" class="btn btn-outline btn-sm" onclick='editExp(${JSON.stringify(r)})'>✏</button>
         <button type="button" class="btn btn-red btn-sm" onclick="delExp(${r.id})">✕</button>
@@ -963,9 +1058,11 @@ function renderTransport() {
       (r) => `<tr>
       <td>${esc(r.trip_date)}</td>
       <td>${esc(r.vehicle_name)}</td>
+      <td>${esc(r.vehicle_no || "-")}</td>
       <td>₹${fmtNum(r.bhada_amount)}</td>
       <td>₹${fmtNum(r.diesel_expense)}</td>
       <td><strong>₹${fmtNum(r.net_saving)}</strong></td>
+      <td>${esc(r.notes || "-")}</td>
       <td>
         <button type="button" class="btn btn-outline btn-sm" onclick='editTr(${JSON.stringify(r)})'>✏</button>
         <button type="button" class="btn btn-red btn-sm" onclick="delTr(${r.id})">✕</button>
@@ -1039,7 +1136,9 @@ function renderMadaSide() {
       <td><span class="badge ${r.entry_type === "Added" ? "b-green" : "b-red"}">${r.entry_type === "Added" ? "+ जमा" : "- खर्चा"}</span></td>
       <td><strong>${esc(r.item_detail)}</strong></td>
       <td>${esc(r.person_name || "-")}</td>
+      <td>${esc(r.payment_mode || "Cash")}</td>
       <td>₹${fmtNum(r.amount)}</td>
+      <td>${esc(r.notes || "-")}</td>
       <td>
         <button type="button" class="btn btn-outline btn-sm" onclick='editMada(${JSON.stringify(r)})'>✏</button>
         <button type="button" class="btn btn-red btn-sm" onclick="delMada(${r.id})">✕</button>
@@ -1120,15 +1219,23 @@ if ("serviceWorker" in navigator) {
 window.addEventListener("DOMContentLoaded", () => {
   extractRtdbFromUrl();
   updateConnectionBanner();
-  const saved = sessionStorage.getItem(SS_SESSION);
+  const saved = getSavedSession();
   if (saved) {
-    try {
-      appSession = JSON.parse(saved);
-      refreshData().then(() => {
-        if (currentBundle) showAppShell(currentBundle);
-      });
-    } catch {
-      sessionStorage.removeItem(SS_SESSION);
-    }
+    appSession = saved;
+    refreshData().then(() => {
+      if (currentBundle) showAppShell(currentBundle);
+    });
+  }
+});
+
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "visible" && appSession && Date.now() - lastRefreshAt > 2500) {
+    refreshData({ silent: true });
+  }
+});
+
+window.addEventListener("focus", () => {
+  if (appSession && Date.now() - lastRefreshAt > 2500) {
+    refreshData({ silent: true });
   }
 });

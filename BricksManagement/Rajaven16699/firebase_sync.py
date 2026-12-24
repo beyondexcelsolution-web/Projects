@@ -95,6 +95,7 @@ class FirebaseRelayManager:
 
     def __init__(self):
         self._lock = threading.Lock()
+        self._wake_event = threading.Event()
         self._bg_started = False
         self._last_gc = 0.0
         self._last_heartbeat = 0.0
@@ -107,6 +108,7 @@ class FirebaseRelayManager:
     def mark_dirty(self):
         with self._lock:
             self._snapshot_dirty = True
+        self._wake_event.set()
 
     def get_config(self) -> Dict[str, str]:
         conn = get_db()
@@ -190,6 +192,7 @@ class FirebaseRelayManager:
 
         def _loop():
             while True:
+                self._wake_event.clear()
                 try:
                     cfg = self.get_config()
                     rtdb = cfg["firebase_rtdb_url"]
@@ -198,7 +201,7 @@ class FirebaseRelayManager:
                 except Exception as exc:
                     with self._lock:
                         self._last_error = str(exc)
-                time.sleep(interval_seconds)
+                self._wake_event.wait(timeout=interval_seconds)
 
         t = threading.Thread(target=_loop, daemon=True, name="rs-firebase-relay")
         t.start()
@@ -270,18 +273,19 @@ class FirebaseRelayManager:
 
         # 4. Publish Always-On Staff Directory & Snapshots so Mobile PWA works 24x7 even when PC is OFF
         with self._lock:
-            need_cache = self._snapshot_dirty or (rpc_done > 0) or (queue_done > 0) or ((now - self._last_cache_push) > 35)
+            need_cache = self._snapshot_dirty or (rpc_done > 0) or (queue_done > 0) or ((now - self._last_cache_push) > 20)
+        cache_err = ""
         if need_cache:
             try:
                 self.publish_cloud_cache(rtdb_url, request_fn=request_fn)
                 with self._lock:
                     self._snapshot_dirty = False
                     self._last_cache_push = now
-            except Exception:
-                pass
+            except Exception as exc:
+                cache_err = f"Cache push error: {exc}"
 
         with self._lock:
-            self._last_error = ""
+            self._last_error = cache_err
             self._last_sync_ts = now
             self._processed_total += rpc_done + queue_done
 
@@ -321,8 +325,8 @@ class FirebaseRelayManager:
         finally:
             conn.close()
 
-        request_fn(rtdb_url, f"{DEFAULT_RELAY_PREFIX}/staff_dir", "PUT", staff_dir, 8)
-        request_fn(rtdb_url, f"{DEFAULT_RELAY_PREFIX}/snapshots", "PUT", snapshots, 8)
+        request_fn(rtdb_url, f"{DEFAULT_RELAY_PREFIX}/staff_dir", "PUT", staff_dir, 15)
+        request_fn(rtdb_url, f"{DEFAULT_RELAY_PREFIX}/snapshots", "PUT", snapshots, 15)
 
     def _gc_node(self, rtdb_url: str, node: str, now: float, max_age: int, request_fn):
         try:
@@ -697,7 +701,11 @@ class FirebaseRelayManager:
         if "dashboard" in allowed_set:
             opening = _i(biz.get("opening_brick_stock") or biz.get("opening_bricks_stock"), 0)
             p_tot = conn.execute(
-                "SELECT COALESCE(SUM(bricks_made),0) made, COALESCE(SUM(bricks_sold),0) sold, COALESCE(SUM(sale_amount),0) sale FROM plant_entries"
+                """SELECT COALESCE(SUM(bricks_made),0) made,
+                          COALESCE(SUM(bricks_sold),0) sold,
+                          COALESCE(SUM(sale_amount),0) sale,
+                          COALESCE(SUM(labour_charge + rakhad_cost + cement_cost + other_expense),0) cost
+                   FROM plant_entries"""
             ).fetchone()
             exp_today = conn.execute(
                 "SELECT COALESCE(SUM(amount),0) FROM daily_expenses WHERE exp_date = ?", (target_date,)
@@ -709,52 +717,103 @@ class FirebaseRelayManager:
                 "SELECT COUNT(*) FROM labour_attendance WHERE att_date = ? AND status IN ('P','H')", (target_date,)
             ).fetchone()[0]
             active_labours = conn.execute("SELECT COUNT(*) FROM labours WHERE is_active = 1").fetchone()[0]
+            lab_earned = float(conn.execute("SELECT COALESCE(SUM(wage_earned),0) FROM labour_attendance").fetchone()[0])
+            lab_adv = float(conn.execute("SELECT COALESCE(SUM(advance_paid),0) FROM labour_attendance").fetchone()[0])
+            lab_settle = float(conn.execute("SELECT COALESCE(SUM(amount),0) FROM labour_settlements").fetchone()[0])
+            mada_tot = conn.execute(
+                """SELECT COALESCE(SUM(CASE WHEN entry_type='Added' THEN amount ELSE 0 END),0) added,
+                          COALESCE(SUM(CASE WHEN entry_type!='Added' THEN amount ELSE 0 END),0) exp
+                   FROM mada_site_entries"""
+            ).fetchone()
             mods["dashboard"] = {
                 "remaining_stock": opening + int(p_tot["made"]) - int(p_tot["sold"]),
                 "bricks_made_total": int(p_tot["made"]),
                 "bricks_sold_total": int(p_tot["sold"]),
                 "plant_sale_total": float(p_tot["sale"]),
+                "plant_cost_total": float(p_tot["cost"]),
                 "daily_expense_today": float(exp_today),
                 "transport_bhada": float(tr_tot["bhada"]),
                 "transport_saving": float(tr_tot["saving"]),
                 "present_today": int(present_today),
                 "active_labours": int(active_labours),
+                "labour_balance_due": round(lab_earned - (lab_adv + lab_settle), 2),
+                "mada_added": float(mada_tot["added"]),
+                "mada_expense": float(mada_tot["exp"]),
+                "mada_balance": round(float(mada_tot["added"]) - float(mada_tot["exp"]), 2),
             }
 
         if "plant" in allowed_set:
             opening = _i(biz.get("opening_brick_stock") or biz.get("opening_bricks_stock"), 0)
-            tot = conn.execute(
-                "SELECT COALESCE(SUM(bricks_made),0) made, COALESCE(SUM(bricks_sold),0) sold FROM plant_entries"
-            ).fetchone()
-            rows = [
-                dict(r)
-                for r in conn.execute(
-                    "SELECT id, entry_date, bricks_made, labour_charge, rakhad_cost, bricks_sold, sale_amount, cement_bags, cement_cost, other_expense, other_expense_detail, notes FROM plant_entries ORDER BY entry_date DESC, id DESC LIMIT 40"
-                ).fetchall()
-            ]
+            all_p = conn.execute(
+                "SELECT id, entry_date, bricks_made, labour_charge, rakhad_cost, bricks_sold, sale_amount, cement_bags, cement_cost, other_expense, other_expense_detail, notes FROM plant_entries ORDER BY entry_date ASC, id ASC"
+            ).fetchall()
+            running = opening
+            enriched = []
+            tot_made = tot_sold = 0
+            tot_cost = tot_sale = 0.0
+            for r in all_p:
+                running = running + int(r["bricks_made"]) - int(r["bricks_sold"])
+                tot_made += int(r["bricks_made"])
+                tot_sold += int(r["bricks_sold"])
+                tot_sale += float(r["sale_amount"])
+                rcost = round(float(r["labour_charge"]) + float(r["rakhad_cost"]) + float(r["cement_cost"]) + float(r["other_expense"]), 2)
+                tot_cost += rcost
+                d = dict(r)
+                d["remaining_stock"] = running
+                d["total_plant_cost"] = rcost
+                enriched.append(d)
             mods["plant"] = {
-                "remaining_stock": opening + int(tot["made"]) - int(tot["sold"]),
-                "bricks_made_total": int(tot["made"]),
-                "bricks_sold_total": int(tot["sold"]),
-                "entries": rows,
+                "remaining_stock": running,
+                "bricks_made_total": tot_made,
+                "bricks_sold_total": tot_sold,
+                "plant_sale_total": round(tot_sale, 2),
+                "plant_cost_total": round(tot_cost, 2),
+                "entries": list(reversed(enriched))[:250],
             }
 
         if "labour" in allowed_set:
-            rows = [
-                dict(r)
+            cum_att = {
+                r["labour_id"]: dict(r)
                 for r in conn.execute(
-                    """SELECT l.id, l.name, l.post, l.phone, l.daily_rate,
-                              COALESCE(a.status, '') AS att_status,
-                              COALESCE(a.wage_earned, 0) AS wage_earned,
-                              COALESCE(a.advance_paid, 0) AS advance_paid,
-                              COALESCE(a.notes, '') AS att_notes
-                       FROM labours l
-                       LEFT JOIN labour_attendance a ON a.labour_id = l.id AND a.att_date = ?
-                       WHERE l.is_active = 1
-                       ORDER BY l.name""",
-                    (target_date,),
+                    """SELECT labour_id,
+                              SUM(CASE WHEN status='P' THEN 1 ELSE 0 END) AS p_days,
+                              SUM(CASE WHEN status='H' THEN 1 ELSE 0 END) AS h_days,
+                              SUM(CASE WHEN status='A' THEN 1 ELSE 0 END) AS a_days,
+                              COALESCE(SUM(wage_earned), 0) AS total_earned,
+                              COALESCE(SUM(advance_paid), 0) AS adv_att
+                       FROM labour_attendance GROUP BY labour_id"""
                 ).fetchall()
-            ]
+            }
+            cum_set = {
+                r["labour_id"]: float(r["extra_paid"])
+                for r in conn.execute(
+                    "SELECT labour_id, COALESCE(SUM(amount), 0) AS extra_paid FROM labour_settlements GROUP BY labour_id"
+                ).fetchall()
+            }
+            rows = []
+            for r in conn.execute(
+                """SELECT l.id, l.name, l.post, l.phone, l.daily_rate,
+                          COALESCE(a.status, '') AS att_status,
+                          COALESCE(a.wage_earned, 0) AS wage_earned,
+                          COALESCE(a.advance_paid, 0) AS advance_paid,
+                          COALESCE(a.notes, '') AS att_notes
+                   FROM labours l
+                   LEFT JOIN labour_attendance a ON a.labour_id = l.id AND a.att_date = ?
+                   WHERE l.is_active = 1
+                   ORDER BY l.name""",
+                (target_date,),
+            ).fetchall():
+                d = dict(r)
+                ca = cum_att.get(r["id"], {})
+                t_earn = round(float(ca.get("total_earned", 0.0)), 2)
+                t_paid = round(float(ca.get("adv_att", 0.0)) + cum_set.get(r["id"], 0.0), 2)
+                d["p_days"] = int(ca.get("p_days", 0) or 0)
+                d["h_days"] = int(ca.get("h_days", 0) or 0)
+                d["a_days"] = int(ca.get("a_days", 0) or 0)
+                d["total_earned"] = t_earn
+                d["total_paid"] = t_paid
+                d["balance_due"] = round(t_earn - t_paid, 2)
+                rows.append(d)
             mods["labour"] = {
                 "date": target_date,
                 "labours": rows,
@@ -764,7 +823,7 @@ class FirebaseRelayManager:
             rows = [
                 dict(r)
                 for r in conn.execute(
-                    "SELECT id, exp_date, item_detail, amount, payment_mode, notes FROM daily_expenses ORDER BY exp_date DESC, id DESC LIMIT 50"
+                    "SELECT id, exp_date, item_detail, amount, payment_mode, notes FROM daily_expenses ORDER BY exp_date DESC, id DESC LIMIT 250"
                 ).fetchall()
             ]
             jcb_total = sum(float(r["amount"]) for r in rows if "jcb" in (r["item_detail"] or "").lower() or "जेसीबी" in (r["item_detail"] or ""))
@@ -778,7 +837,7 @@ class FirebaseRelayManager:
             rows = [
                 dict(r)
                 for r in conn.execute(
-                    "SELECT id, trip_date, vehicle_name, vehicle_no, diesel_expense, bhada_amount, net_saving, notes FROM transport_entries ORDER BY trip_date DESC, id DESC LIMIT 50"
+                    "SELECT id, trip_date, vehicle_name, vehicle_no, diesel_expense, bhada_amount, net_saving, notes FROM transport_entries ORDER BY trip_date DESC, id DESC LIMIT 250"
                 ).fetchall()
             ]
             mods["transport"] = {
@@ -792,7 +851,7 @@ class FirebaseRelayManager:
             rows = [
                 dict(r)
                 for r in conn.execute(
-                    "SELECT id, entry_date, entry_type, item_detail, amount, person_name, payment_mode, notes FROM mada_site_entries ORDER BY entry_date DESC, id DESC LIMIT 60"
+                    "SELECT id, entry_date, entry_type, item_detail, amount, person_name, payment_mode, notes FROM mada_site_entries ORDER BY entry_date DESC, id DESC LIMIT 250"
                 ).fetchall()
             ]
             tot_row = conn.execute(

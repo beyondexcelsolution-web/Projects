@@ -1,10 +1,10 @@
-const CACHE_NAME = "rs-employee-pwa-v4";
+const CACHE_NAME = "rs-employee-pwa-v5";
 const ASSETS = [
   "./",
   "./index.html",
-  "./style.css",
-  "./app.js",
-  "./firebase-config.js",
+  "./style.css?v=5",
+  "./app.js?v=5",
+  "./firebase-config.js?v=5",
   "./manifest.json",
   "./icons/icon-192.png",
   "./icons/icon-512.png"
@@ -12,7 +12,9 @@ const ASSETS = [
 
 self.addEventListener("install", (event) => {
   event.waitUntil(
-    caches.open(CACHE_NAME).then((cache) => cache.addAll(ASSETS)).catch(() => {})
+    caches.open(CACHE_NAME)
+      .then((cache) => Promise.all(ASSETS.map((u) => cache.add(new Request(u, { cache: "no-store" })).catch(() => {}))))
+      .catch(() => {})
   );
   self.skipWaiting();
 });
@@ -36,10 +38,12 @@ self.addEventListener("fetch", (event) => {
     return;
   }
   event.respondWith(
-    fetch(event.request)
+    fetch(event.request, { cache: "no-store" })
       .then((res) => {
-        const clone = res.clone();
-        caches.open(CACHE_NAME).then((c) => c.put(event.request, clone)).catch(() => {});
+        if (res && res.ok) {
+          const clone = res.clone();
+          caches.open(CACHE_NAME).then((c) => c.put(event.request, clone)).catch(() => {});
+        }
         return res;
       })
       .catch(() => caches.match(event.request))
