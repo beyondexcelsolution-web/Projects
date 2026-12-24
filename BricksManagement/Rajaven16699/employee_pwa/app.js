@@ -326,15 +326,23 @@ function applyOptimisticMutation(action, body) {
     }];
   } else if (action === "daily_expense_add" && mods.daily_expense) {
     const amt = num(body.amount);
+    const etype = body.entry_type === "Cash IN" ? "Cash IN" : "Expense";
     mods.daily_expense.entries = [{
       id: Date.now(),
       exp_date: body.exp_date,
-      item_detail: body.item_detail,
+      entry_type: etype,
+      item_detail: body.item_detail || (etype === "Cash IN" ? "Cash IN (कैश जमा)" : ""),
       amount: amt,
       payment_mode: body.payment_mode || "Cash",
       notes: body.notes || "",
     }, ...(mods.daily_expense.entries || [])];
-    mods.daily_expense.recent_total = num(mods.daily_expense.recent_total) + amt;
+    if (etype === "Cash IN") {
+      mods.daily_expense.cash_in_total = num(mods.daily_expense.cash_in_total) + amt;
+    } else {
+      mods.daily_expense.expense_total = num(mods.daily_expense.expense_total || mods.daily_expense.recent_total) + amt;
+      mods.daily_expense.recent_total = mods.daily_expense.expense_total;
+    }
+    mods.daily_expense.cash_balance = num(mods.daily_expense.cash_in_total) - num(mods.daily_expense.expense_total || mods.daily_expense.recent_total);
   } else if (action === "transport_add" && mods.transport) {
     const diesel = num(body.diesel_expense);
     const bhada = num(body.bhada_amount);
@@ -731,6 +739,7 @@ function renderDashboard() {
     <div class="kpi blue"><div class="lbl">आज हाजरी (Labour)</div><div class="val">${d.present_today} / ${d.active_labours}</div></div>
     <div class="kpi"><div class="lbl">लेबर कुल बाकी (Due)</div><div class="val">₹${fmtNum(d.labour_balance_due || 0)}</div></div>
     <div class="kpi"><div class="lbl">आज का खर्चा</div><div class="val">₹${fmtNum(d.daily_expense_today)}</div></div>
+    <div class="kpi blue"><div class="lbl">डेली कैश बैलेंस</div><div class="val">₹${fmtNum(d.daily_cash_balance || 0)}</div></div>
     <div class="kpi green"><div class="lbl">गाडी बचत (Net)</div><div class="val">₹${fmtNum(d.transport_saving)}</div></div>
     <div class="kpi blue"><div class="lbl">Mada साइड बैलेंस</div><div class="val">₹${fmtNum(d.mada_balance || 0)}</div></div>
   `;
@@ -966,43 +975,62 @@ async function markAtt(labourId, status, dailyRate) {
   });
 }
 
-// ---- DAILY EXPENSE (JCB, Diesel, etc.) ----
+// ---- DAILY EXPENSE & CASH IN (JCB, Diesel, Cash IN, etc.) ----
 function setExpPreset(txt) {
+  const tp = document.getElementById("eType");
+  if (tp) tp.value = "Expense";
   document.getElementById("eDetail").value = txt;
+}
+
+function setCashInPwa() {
+  const tp = document.getElementById("eType");
+  const dt = document.getElementById("eDetail");
+  const am = document.getElementById("eAmt");
+  if (tp) tp.value = "Cash IN";
+  if (dt) dt.value = "Cash IN (कैश जमा)";
+  if (am) am.focus();
 }
 
 function renderExpenses() {
   const m = currentBundle && currentBundle.modules && currentBundle.modules.daily_expense;
   if (!m) return;
+  const cashIn = Number(m.cash_in_total || 0);
+  const expTot = Number(m.expense_total !== undefined ? m.expense_total : (m.recent_total || 0));
+  const cashBal = m.cash_balance !== undefined ? Number(m.cash_balance) : (cashIn - expTot);
   document.getElementById("expKpis").innerHTML = `
-    <div class="kpi"><div class="lbl">Recent Total खर्चा</div><div class="val">₹${fmtNum(m.recent_total)}</div></div>
-    <div class="kpi blue"><div class="lbl">JCB खर्चा (Recent)</div><div class="val">₹${fmtNum(m.recent_jcb_total)}</div></div>
+    <div class="kpi green"><div class="lbl">💵 कुल Cash IN (+)</div><div class="val">₹${fmtNum(cashIn)}</div></div>
+    <div class="kpi"><div class="lbl">💸 कुल खर्चा (-)</div><div class="val">₹${fmtNum(expTot)}</div></div>
+    <div class="kpi blue"><div class="lbl">💰 शेष कैश बैलेंस</div><div class="val">₹${fmtNum(cashBal)}</div></div>
+    <div class="kpi"><div class="lbl">🚜 JCB खर्चा</div><div class="val">₹${fmtNum(m.recent_jcb_total)}</div></div>
   `;
   document.getElementById("expTbody").innerHTML = (m.entries || [])
-    .map(
-      (r) => `<tr>
+    .map((r) => {
+      const isIn = (r.entry_type || "Expense") === "Cash IN";
+      return `<tr>
       <td>${esc(r.exp_date)}</td>
+      <td><span class="badge ${isIn ? "b-green" : "b-red"}">${isIn ? "+ Cash IN" : "- खर्चा"}</span></td>
       <td>${esc(r.item_detail)}</td>
-      <td>₹${fmtNum(r.amount)}</td>
+      <td><strong style="color:${isIn ? "var(--green)" : "var(--red)"};">${isIn ? "+" : "-"}₹${fmtNum(r.amount)}</strong></td>
       <td>${esc(r.payment_mode || "Cash")}</td>
       <td>${esc(r.notes || "-")}</td>
       <td>
         <button type="button" class="btn btn-outline btn-sm" onclick='editExp(${JSON.stringify(r)})'>✏</button>
         <button type="button" class="btn btn-red btn-sm" onclick="delExp(${r.id})">✕</button>
       </td>
-    </tr>`
-    )
+    </tr>`;
+    })
     .join("");
 }
 
 function editExp(r) {
   document.getElementById("eId").value = r.id;
+  document.getElementById("eType").value = r.entry_type === "Cash IN" ? "Cash IN" : "Expense";
   document.getElementById("eDate").value = r.exp_date;
   document.getElementById("eDetail").value = r.item_detail;
   document.getElementById("eAmt").value = r.amount;
   document.getElementById("eMode").value = r.payment_mode || "Cash";
   document.getElementById("eNotes").value = r.notes || "";
-  document.getElementById("expFormTitle").textContent = "✏ Edit Daily Expense";
+  document.getElementById("expFormTitle").textContent = "✏ Edit Entry";
   document.getElementById("expCancelEdit").classList.remove("hidden");
   window.scrollTo({ top: 0, behavior: "smooth" });
 }
@@ -1010,8 +1038,9 @@ function editExp(r) {
 function resetExpForm() {
   document.getElementById("expForm").reset();
   document.getElementById("eId").value = "";
+  document.getElementById("eType").value = "Expense";
   document.getElementById("eDate").value = todayISO();
-  document.getElementById("expFormTitle").textContent = "+ डेली खर्चा (JCB, डिजल व अन्य)";
+  document.getElementById("expFormTitle").textContent = "+ डेली खर्चा / Cash IN (JCB, डिजल व कैश जमा)";
   document.getElementById("expCancelEdit").classList.add("hidden");
 }
 
@@ -1020,6 +1049,7 @@ document.getElementById("expForm").addEventListener("submit", async (e) => {
   const id = document.getElementById("eId").value;
   const ok = await mutateOrQueue(id ? "daily_expense_edit" : "daily_expense_add", {
     id: id ? Number(id) : undefined,
+    entry_type: document.getElementById("eType").value,
     exp_date: document.getElementById("eDate").value,
     item_detail: document.getElementById("eDetail").value.trim(),
     amount: document.getElementById("eAmt").value || 0,

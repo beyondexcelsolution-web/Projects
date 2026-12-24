@@ -501,31 +501,42 @@ class FirebaseRelayManager:
                 conn.commit()
                 return self._build_bundle(conn, user_row, target_date=target_date, message="Labour updated!")
 
-            # ----- PAGE 3: DAILY EXPENSE (JCB, Diesel, etc.) -----
+            # ----- PAGE 3: DAILY EXPENSE & CASH IN (JCB, Diesel, Cash IN, etc.) -----
             if action == "daily_expense_add":
                 if "daily_expense" not in allowed:
                     return {"ok": False, "error": "Access Denied: Daily Expense module."}
+                etype = "Cash IN" if data.get("entry_type") == "Cash IN" else "Expense"
+                item_detail = str(data.get("item_detail") or "").strip()
+                if etype == "Cash IN" and not item_detail:
+                    item_detail = "Cash IN (कैश जमा)"
                 conn.execute(
-                    "INSERT INTO daily_expenses (exp_date, item_detail, amount, payment_mode, notes) VALUES (?, ?, ?, ?, ?)",
+                    "INSERT INTO daily_expenses (exp_date, entry_type, item_detail, amount, payment_mode, notes) VALUES (?, ?, ?, ?, ?, ?)",
                     (
                         str(data.get("exp_date") or date.today().isoformat()),
-                        str(data.get("item_detail") or "").strip(),
+                        etype,
+                        item_detail,
                         _f(data.get("amount")),
                         str(data.get("payment_mode") or "Cash").strip(),
                         str(data.get("notes") or "").strip(),
                     ),
                 )
                 conn.commit()
-                return self._build_bundle(conn, user_row, target_date=target_date, message="Daily expense saved!")
+                msg = "Cash IN saved!" if etype == "Cash IN" else "Daily expense saved!"
+                return self._build_bundle(conn, user_row, target_date=target_date, message=msg)
 
             if action == "daily_expense_edit":
                 if "daily_expense" not in allowed:
                     return {"ok": False, "error": "Access Denied: Daily Expense module."}
+                etype = "Cash IN" if data.get("entry_type") == "Cash IN" else "Expense"
+                item_detail = str(data.get("item_detail") or "").strip()
+                if etype == "Cash IN" and not item_detail:
+                    item_detail = "Cash IN (कैश जमा)"
                 conn.execute(
-                    "UPDATE daily_expenses SET exp_date=?, item_detail=?, amount=?, payment_mode=?, notes=? WHERE id=?",
+                    "UPDATE daily_expenses SET exp_date=?, entry_type=?, item_detail=?, amount=?, payment_mode=?, notes=? WHERE id=?",
                     (
                         str(data.get("exp_date") or date.today().isoformat()),
-                        str(data.get("item_detail") or "").strip(),
+                        etype,
+                        item_detail,
                         _f(data.get("amount")),
                         str(data.get("payment_mode") or "Cash").strip(),
                         str(data.get("notes") or "").strip(),
@@ -533,7 +544,7 @@ class FirebaseRelayManager:
                     ),
                 )
                 conn.commit()
-                return self._build_bundle(conn, user_row, target_date=target_date, message="Expense updated!")
+                return self._build_bundle(conn, user_row, target_date=target_date, message="Entry updated!")
 
             if action == "daily_expense_delete":
                 if "daily_expense" not in allowed:
@@ -708,8 +719,13 @@ class FirebaseRelayManager:
                    FROM plant_entries"""
             ).fetchone()
             exp_today = conn.execute(
-                "SELECT COALESCE(SUM(amount),0) FROM daily_expenses WHERE exp_date = ?", (target_date,)
+                "SELECT COALESCE(SUM(amount),0) FROM daily_expenses WHERE exp_date = ? AND COALESCE(entry_type, 'Expense') != 'Cash IN'", (target_date,)
             ).fetchone()[0]
+            daily_cash_tot = conn.execute(
+                """SELECT COALESCE(SUM(CASE WHEN entry_type='Cash IN' THEN amount ELSE 0 END),0) cash_in,
+                          COALESCE(SUM(CASE WHEN COALESCE(entry_type, 'Expense')!='Cash IN' THEN amount ELSE 0 END),0) exp
+                   FROM daily_expenses"""
+            ).fetchone()
             tr_tot = conn.execute(
                 "SELECT COALESCE(SUM(bhada_amount),0) bhada, COALESCE(SUM(diesel_expense),0) diesel, COALESCE(SUM(net_saving),0) saving FROM transport_entries"
             ).fetchone()
@@ -732,6 +748,8 @@ class FirebaseRelayManager:
                 "plant_sale_total": float(p_tot["sale"]),
                 "plant_cost_total": float(p_tot["cost"]),
                 "daily_expense_today": float(exp_today),
+                "daily_cash_in": float(daily_cash_tot["cash_in"]),
+                "daily_cash_balance": round(float(daily_cash_tot["cash_in"]) - float(daily_cash_tot["exp"]), 2),
                 "transport_bhada": float(tr_tot["bhada"]),
                 "transport_saving": float(tr_tot["saving"]),
                 "present_today": int(present_today),
@@ -823,13 +841,29 @@ class FirebaseRelayManager:
             rows = [
                 dict(r)
                 for r in conn.execute(
-                    "SELECT id, exp_date, item_detail, amount, payment_mode, notes FROM daily_expenses ORDER BY exp_date DESC, id DESC LIMIT 250"
+                    "SELECT id, exp_date, COALESCE(entry_type, 'Expense') AS entry_type, item_detail, amount, payment_mode, notes FROM daily_expenses ORDER BY exp_date DESC, id DESC LIMIT 250"
                 ).fetchall()
             ]
-            jcb_total = sum(float(r["amount"]) for r in rows if "jcb" in (r["item_detail"] or "").lower() or "जेसीबी" in (r["item_detail"] or ""))
+            tot_row = conn.execute(
+                """SELECT
+                   COALESCE(SUM(CASE WHEN entry_type = 'Cash IN' THEN amount ELSE 0 END), 0) AS cash_in,
+                   COALESCE(SUM(CASE WHEN COALESCE(entry_type, 'Expense') != 'Cash IN' THEN amount ELSE 0 END), 0) AS expense
+                   FROM daily_expenses"""
+            ).fetchone()
+            cash_in_total = float(tot_row["cash_in"])
+            expense_total = float(tot_row["expense"])
+            jcb_total = sum(
+                float(r["amount"])
+                for r in rows
+                if r.get("entry_type") != "Cash IN"
+                and ("jcb" in (r["item_detail"] or "").lower() or "जेसीबी" in (r["item_detail"] or ""))
+            )
             mods["daily_expense"] = {
                 "entries": rows,
-                "recent_total": sum(float(r["amount"]) for r in rows),
+                "cash_in_total": cash_in_total,
+                "expense_total": expense_total,
+                "cash_balance": round(cash_in_total - expense_total, 2),
+                "recent_total": expense_total,
                 "recent_jcb_total": jcb_total,
             }
 

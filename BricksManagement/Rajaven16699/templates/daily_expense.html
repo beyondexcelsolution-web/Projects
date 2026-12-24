@@ -1,15 +1,25 @@
 {% extends "base.html" %}
 {% block title %}3. डेली खर्चा हिसाब{% endblock %}
-{% block page_title %}③ डेली खर्चा हिसाब (Daily Expense Account){% endblock %}
-{% block page_subtitle %}JCB, डिजल, पेट्रोल, चाय-नाश्ता, बिजली, रिपेयर आदि खर्चे तारीख के साथ दर्ज करें{% endblock %}
+{% block page_title %}③ डेली खर्चा व Cash IN हिसाब (Daily Expense &amp; Cash Account){% endblock %}
+{% block page_subtitle %}Cash IN (कैश जमा) और JCB, डिजल, पेट्रोल, चाय-नाश्ता आदि खर्चे दर्ज करें — बचा हुआ कैश बैलेंस अपने आप दिखेगा{% endblock %}
 
 {% block content %}
 
-<div class="kpi-grid" style="grid-template-columns: repeat(auto-fit, minmax(185px, 1fr));">
+<div class="kpi-grid" style="grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));">
+  <div class="kpi-card kpi-green">
+    <div class="kpi-label">💵 कुल Cash IN (+ जमा)</div>
+    <div class="kpi-value">{{ cash_in_amount | inr }}</div>
+    <div class="kpi-sub">{{ cash_in_count }} Entries{% if preset != 'all' %} | All: {{ overall_cash_in | inr }}{% endif %}</div>
+  </div>
   <div class="kpi-card kpi-red">
-    <div class="kpi-label">कुल डेली खर्चा (Selected Period)</div>
+    <div class="kpi-label">💸 कुल खर्चा (- Expense)</div>
     <div class="kpi-value">{{ total_amount | inr }}</div>
-    <div class="kpi-sub">{{ rows | length }} Entries</div>
+    <div class="kpi-sub">{{ expense_count }} Kharcha Entries</div>
+  </div>
+  <div class="kpi-card {% if overall_cash_balance >= 0 %}kpi-blue{% else %}kpi-red{% endif %}">
+    <div class="kpi-label">💰 शेष कैश बैलेंस (Cash Balance)</div>
+    <div class="kpi-value">{{ overall_cash_balance | inr }}</div>
+    <div class="kpi-sub">Cash IN ({{ overall_cash_in | inr }}) − खर्चा ({{ overall_expense | inr }}){% if preset != 'all' %} | Period: {{ period_cash_balance | inr }}{% endif %}</div>
   </div>
   <div class="kpi-card kpi-amber">
     <div class="kpi-label">आज का खर्चा (Today's Expense)</div>
@@ -23,10 +33,10 @@
   </a>
 </div>
 
-<!-- Add Daily Expense Form -->
+<!-- Add Daily Expense / Cash IN Form -->
 <div class="card">
   <div class="card-header">
-    <h3 class="card-title">+ नया डेली खर्चा जोड़ें (JCB / Diesel / Other Expense)</h3>
+    <h3 class="card-title">+ नया डेली खर्चा / Cash IN जोड़ें (Cash IN, JCB, Diesel, Other)</h3>
     <div class="flex-gap">
       <a href="{{ url_for('export_report', report_type='daily_expense', fmt='pdf', start=start_date, end=end_date) }}" class="btn btn-pdf btn-sm">⬇ PDF बनाएं</a>
       <a href="{{ url_for('export_report', report_type='daily_expense', fmt='excel', start=start_date, end=end_date) }}" class="btn btn-excel btn-sm">⬇ Excel Export</a>
@@ -35,6 +45,7 @@
   <form method="POST" action="{{ url_for('daily_expense_add') }}" class="card-body">
     <div class="chip-bar mb-14">
       <span class="text-muted" style="font-size:12px; font-weight:700;">Quick Select:</span>
+      <button type="button" class="chip" style="background:#dcfce7; border-color:#86efac; color:#15803d; font-weight:700;" onclick="setCashInMode()">💵 + Cash IN (कैश जमा)</button>
       <button type="button" class="chip" onclick="setExpItem('JCB (जेसीबी)')">🚜 JCB (जेसीबी)</button>
       <button type="button" class="chip" onclick="setExpItem('Diesel (डिजल)')">⛽ Diesel (डिजल)</button>
       <button type="button" class="chip" onclick="setExpItem('Petrol (पेट्रोल)')">⛽ Petrol (पेट्रोल)</button>
@@ -46,17 +57,26 @@
 
     <div class="form-grid">
       <div class="form-group">
+        <label>प्रकार (Type) *</label>
+        <select name="entry_type" id="deTypeSelect" class="form-control" onchange="syncDeTypeUi()">
+          <option value="Expense">खर्चा (- Expense)</option>
+          <option value="Cash IN">Cash IN (+ कैश जमा)</option>
+        </select>
+      </div>
+      <div class="form-group">
         <label>तारीख (Date) *</label>
         <input type="date" name="exp_date" value="{{ today_iso }}" required class="form-control">
       </div>
       <div class="form-group">
         <label>रकम (Amount ₹) *</label>
-        <input type="number" name="amount" required min="0.01" step="any" placeholder="कोई भी रकम डालें" class="form-control">
+        <input type="number" name="amount" id="deAmtInput" required min="0.01" step="any" placeholder="कोई भी रकम डालें" class="form-control">
       </div>
       <div class="form-group">
-        <label>खर्च का विवरण (Item / JCB / Diesel) *</label>
-        <input type="text" name="item_detail" id="deItemInput" list="dailyItems" required placeholder="उदा. JCB या डिजल" class="form-control">
+        <label>विवरण (Item / Cash IN Detail) *</label>
+        <input type="text" name="item_detail" id="deItemInput" list="dailyItems" required placeholder="उदा. JCB, डिजल या Cash IN" class="form-control">
         <datalist id="dailyItems">
+          <option value="Cash IN (कैश जमा)">
+          <option value="Owner Cash IN">
           <option value="JCB (जेसीबी)">
           <option value="JCB Diesel / Rent (जेसीबी भाड़ा)">
           <option value="Diesel (डिजल)">
@@ -81,7 +101,7 @@
         <input type="text" name="notes" placeholder="Optional remark" class="form-control">
       </div>
       <div class="form-group" style="justify-content:flex-end;">
-        <button type="submit" class="btn btn-primary">💾 सेव करें (Save Expense)</button>
+        <button type="submit" id="deSaveBtn" class="btn btn-primary">💾 सेव करें (Save Expense)</button>
       </div>
     </div>
   </form>
@@ -91,14 +111,16 @@
 <div class="card">
   <div class="card-header">
     <div class="chip-bar">
-      <a href="{{ url_for('daily_expense_page', preset='today', item=item_filter) }}" class="chip {% if preset == 'today' %}active{% endif %}">Today</a>
-      <a href="{{ url_for('daily_expense_page', preset='week', item=item_filter) }}" class="chip {% if preset == 'week' %}active{% endif %}">This Week</a>
-      <a href="{{ url_for('daily_expense_page', preset='month', item=item_filter) }}" class="chip {% if preset == 'month' %}active{% endif %}">This Month</a>
-      <a href="{{ url_for('daily_expense_page', preset='all', item=item_filter) }}" class="chip {% if preset == 'all' %}active{% endif %}">All Time</a>
+      <a href="{{ url_for('daily_expense_page', preset='today', item=item_filter, type=type_filter) }}" class="chip {% if preset == 'today' %}active{% endif %}">Today</a>
+      <a href="{{ url_for('daily_expense_page', preset='week', item=item_filter, type=type_filter) }}" class="chip {% if preset == 'week' %}active{% endif %}">This Week</a>
+      <a href="{{ url_for('daily_expense_page', preset='month', item=item_filter, type=type_filter) }}" class="chip {% if preset == 'month' %}active{% endif %}">This Month</a>
+      <a href="{{ url_for('daily_expense_page', preset='all', item=item_filter, type=type_filter) }}" class="chip {% if preset == 'all' %}active{% endif %}">All Time</a>
+      <a href="{{ url_for('daily_expense_page', preset=preset, item=item_filter, type='Cash IN' if type_filter != 'Cash IN' else '') }}" class="chip {% if type_filter == 'Cash IN' %}active{% endif %}">💵 Cash IN Only</a>
+      <a href="{{ url_for('daily_expense_page', preset=preset, item=item_filter, type='Expense' if type_filter != 'Expense' else '') }}" class="chip {% if type_filter == 'Expense' %}active{% endif %}">💸 Kharcha Only</a>
       {% if item_filter %}
-        <a href="{{ url_for('daily_expense_page', preset=preset) }}" class="chip active">✕ Filter: {{ item_filter }}</a>
+        <a href="{{ url_for('daily_expense_page', preset=preset, type=type_filter) }}" class="chip active">✕ Filter: {{ item_filter }}</a>
       {% else %}
-        <a href="{{ url_for('daily_expense_page', preset=preset, item='JCB') }}" class="chip">🚜 JCB Only</a>
+        <a href="{{ url_for('daily_expense_page', preset=preset, item='JCB', type=type_filter) }}" class="chip">🚜 JCB Only</a>
       {% endif %}
     </div>
     <div class="flex-gap">
@@ -109,7 +131,7 @@
         <input type="date" name="end" value="{{ end_date if preset != 'all' else '' }}" class="form-control form-control-sm" style="width:130px;">
         <button type="submit" class="btn btn-outline btn-sm">Filter</button>
       </form>
-      <button type="button" id="expBulkDelBtn" class="btn btn-danger-outline btn-sm" disabled data-confirm="Delete selected daily expenses?">🗑 Delete Selected<span class="bulk-count"></span></button>
+      <button type="button" id="expBulkDelBtn" class="btn btn-danger-outline btn-sm" disabled data-confirm="Delete selected entries?">🗑 Delete Selected<span class="bulk-count"></span></button>
     </div>
   </div>
 
@@ -119,7 +141,8 @@
         <tr>
           <th style="width:34px; text-align:center;"><input type="checkbox" data-select-all title="Select All"></th>
           <th>तारीख (Date)</th>
-          <th>विवरण (Expense Detail)</th>
+          <th>प्रकार (Type)</th>
+          <th>विवरण (Detail)</th>
           <th>Mode</th>
           <th>Notes</th>
           <th class="num-col">रकम (Amount ₹)</th>
@@ -128,33 +151,45 @@
       </thead>
       <tbody>
         {% for r in rows %}
+          {% set is_in = (r.entry_type or 'Expense') == 'Cash IN' %}
           <tr>
             <td style="text-align:center;"><input type="checkbox" class="row-select-cb" value="{{ r.id }}"></td>
             <td class="fw-bold">{{ r.exp_date }}</td>
+            <td>
+              {% if is_in %}
+                <span class="badge" style="background:#dcfce7; color:#15803d; font-weight:700;">+ Cash IN</span>
+              {% else %}
+                <span class="badge" style="background:#fee2e2; color:#b91c1c; font-weight:700;">- खर्चा</span>
+              {% endif %}
+            </td>
             <td class="fw-bold">{{ r.item_detail }}</td>
             <td><span class="badge badge-gray">{{ r.payment_mode }}</span></td>
             <td class="text-muted">{{ r.notes or '-' }}</td>
-            <td class="num-col fw-bold text-red">{{ r.amount | inr }}</td>
+            <td class="num-col fw-bold {% if is_in %}text-green{% else %}text-red{% endif %}">{% if is_in %}+{% else %}-{% endif %}{{ r.amount | inr }}</td>
             <td>
               <div class="flex-gap" style="flex-wrap:nowrap;">
                 <button type="button" class="btn btn-outline btn-sm"
-                  onclick="openEditExpense({{ r.id }}, '{{ r.exp_date }}', '{{ r.item_detail | e }}', {{ r.amount }}, '{{ r.payment_mode | e }}', '{{ r.notes | e }}')">✏ Edit</button>
-                <form method="POST" action="{{ url_for('daily_expense_delete', exp_id=r.id) }}" onsubmit="return confirm('Delete this expense?');">
+                  onclick="openEditExpense({{ r.id }}, '{{ r.exp_date }}', '{{ (r.entry_type or 'Expense') | e }}', '{{ r.item_detail | e }}', {{ r.amount }}, '{{ r.payment_mode | e }}', '{{ r.notes | e }}')">✏ Edit</button>
+                <form method="POST" action="{{ url_for('daily_expense_delete', exp_id=r.id) }}" onsubmit="return confirm('Delete this entry?');">
                   <button type="submit" class="btn btn-danger-outline btn-sm">✕</button>
                 </form>
               </div>
             </td>
           </tr>
         {% else %}
-          <tr><td colspan="7" class="empty-state">No daily expenses recorded yet.</td></tr>
+          <tr><td colspan="8" class="empty-state">No entries recorded yet.</td></tr>
         {% endfor %}
       </tbody>
       {% if rows %}
       <tfoot>
         <tr>
           <td></td>
-          <td colspan="4">TOTAL ({{ rows | length }} Entries)</td>
-          <td class="num-col text-red">{{ total_amount | inr }}</td>
+          <td colspan="5">
+            TOTAL ({{ rows | length }} Entries) &nbsp;|&nbsp;
+            <span class="text-green">Cash IN: +{{ cash_in_amount | inr }}</span> &nbsp;|&nbsp;
+            <span class="text-red">खर्चा: -{{ total_amount | inr }}</span>
+          </td>
+          <td class="num-col {% if period_cash_balance >= 0 %}text-green{% else %}text-red{% endif %}">Bal: {{ period_cash_balance | inr }}</td>
           <td></td>
         </tr>
       </tfoot>
@@ -163,15 +198,22 @@
   </div>
 </div>
 
-<!-- Edit Expense Modal -->
+<!-- Edit Expense / Cash IN Modal -->
 <div class="modal-backdrop" id="editExpModal">
   <div class="modal-box">
     <div class="modal-header">
-      <h3>✏ Edit Daily Expense</h3>
+      <h3>✏ Edit Daily Expense / Cash IN</h3>
       <button type="button" class="modal-close" data-close-modal>×</button>
     </div>
     <form method="POST" id="eeForm" class="modal-body">
       <div class="form-grid">
+        <div class="form-group">
+          <label>Type *</label>
+          <select name="entry_type" id="eeType" class="form-control">
+            <option value="Expense">खर्चा (- Expense)</option>
+            <option value="Cash IN">Cash IN (+ कैश जमा)</option>
+          </select>
+        </div>
         <div class="form-group"><label>Date *</label><input type="date" name="exp_date" id="eeDate" required class="form-control"></div>
         <div class="form-group"><label>Amount (₹) *</label><input type="number" name="amount" id="eeAmt" min="0.01" step="any" required class="form-control"></div>
         <div class="form-group"><label>Item / Detail *</label><input type="text" name="item_detail" id="eeItem" list="dailyItems" required class="form-control"></div>
@@ -180,7 +222,7 @@
       <div class="form-group mt-12"><label>Notes</label><input type="text" name="notes" id="eeNotes" class="form-control"></div>
       <div class="flex-between mt-18">
         <button type="button" class="btn btn-outline" data-close-modal>Cancel</button>
-        <button type="submit" class="btn btn-primary">Update Expense</button>
+        <button type="submit" class="btn btn-primary">Update Entry</button>
       </div>
     </form>
   </div>
@@ -189,12 +231,40 @@
 
 {% block scripts %}
 <script>
+function syncDeTypeUi() {
+  const sel = document.getElementById("deTypeSelect");
+  const btn = document.getElementById("deSaveBtn");
+  const item = document.getElementById("deItemInput");
+  if (!sel || !btn) return;
+  if (sel.value === "Cash IN") {
+    btn.textContent = "💵 Cash IN सेव करें (+ जमा)";
+    btn.className = "btn btn-success";
+    if (item && !item.value.trim()) item.value = "Cash IN (कैश जमा)";
+  } else {
+    btn.textContent = "💾 सेव करें (Save Expense)";
+    btn.className = "btn btn-primary";
+    if (item && item.value === "Cash IN (कैश जमा)") item.value = "";
+  }
+}
+function setCashInMode() {
+  const sel = document.getElementById("deTypeSelect");
+  const item = document.getElementById("deItemInput");
+  const amt = document.getElementById("deAmtInput");
+  if (sel) sel.value = "Cash IN";
+  if (item) item.value = "Cash IN (कैश जमा)";
+  syncDeTypeUi();
+  if (amt) amt.focus();
+}
 function setExpItem(val) {
+  const sel = document.getElementById("deTypeSelect");
   const inp = document.getElementById("deItemInput");
+  if (sel) sel.value = "Expense";
+  syncDeTypeUi();
   if (inp) { inp.value = val; inp.focus(); }
 }
-function openEditExpense(id, dt, item, amt, mode, notes) {
+function openEditExpense(id, dt, etype, item, amt, mode, notes) {
   document.getElementById("eeForm").action = "/daily-expense/" + id + "/edit";
+  document.getElementById("eeType").value = etype === "Cash IN" ? "Cash IN" : "Expense";
   document.getElementById("eeDate").value = dt;
   document.getElementById("eeItem").value = item;
   document.getElementById("eeAmt").value = amt;

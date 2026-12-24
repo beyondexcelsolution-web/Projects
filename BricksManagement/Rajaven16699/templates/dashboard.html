@@ -115,7 +115,7 @@
   <a href="{{ url_for('daily_expense_page') }}" class="kpi-card kpi-red">
     <div class="kpi-label"><span>③ डेली खर्चा (Month)</span><span class="kpi-arrow">Open →</span></div>
     <div class="kpi-value">{{ month_daily_exp | inr }}</div>
-    <div class="kpi-sub">Today's Expense: <strong>{{ today_daily_exp | inr }}</strong></div>
+    <div class="kpi-sub">Today: <strong>{{ today_daily_exp | inr }}</strong> | Cash Bal: <strong>{{ daily_cash_balance | inr }}</strong></div>
   </a>
 
   <a href="{{ url_for('transport_page') }}" class="kpi-card kpi-amber">
@@ -224,12 +224,13 @@
       </thead>
       <tbody>
         {% for e in recent_daily_exp %}
+          {% set is_in = (e.entry_type or 'Expense') == 'Cash IN' %}
           <tr class="clickable-row" data-href="{{ url_for('daily_expense_page') }}">
             <td>{{ e.exp_date }}</td>
-            <td class="fw-bold">{{ e.item_detail }}</td>
+            <td class="fw-bold">{% if is_in %}<span class="badge" style="background:#dcfce7;color:#15803d;">+ Cash IN</span> {% endif %}{{ e.item_detail }}</td>
             <td><span class="badge badge-gray">{{ e.payment_mode }}</span></td>
             <td class="text-muted">{{ e.notes or '-' }}</td>
-            <td class="num-col fw-bold text-red">{{ e.amount | inr }}</td>
+            <td class="num-col fw-bold {% if is_in %}text-green{% else %}text-red{% endif %}">{% if is_in %}+{% else %}-{% endif %}{{ e.amount | inr }}</td>
           </tr>
         {% else %}
           <tr><td colspan="5" class="empty-state">No daily expenses yet. <a href="{{ url_for('daily_expense_page') }}">Add first expense →</a></td></tr>

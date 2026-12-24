@@ -1,28 +1,28 @@
 {
-  "version": "1.0.7",
-  "version_code": 107,
+  "version": "1.0.8",
+  "version_code": 108,
   "release_date": "24-Dec-2026",
-  "title": "v1.0.7 — Instant Laptop ↔ Mobile Auto-Sync & Complete Column Parity",
-  "summary": "Fixes delayed/cached Firebase sync so Laptop entries immediately push to Mobile with zero stale cache, and adds every missing Desktop column across VR Construction Plant, Labour (cumulative Balance Due), Daily Expense, Transport (Vehicle No & Notes), and Mada Side.",
+  "title": "v1.0.8 — Cash IN System in Daily Expense Account (Cash IN − Kharcha = Balance)",
+  "summary": "Adds a complete Cash IN (+ कैश जमा) system inside 3. Daily Expense Account on Desktop, Mobile PWA, Dashboard, and PDF/Excel reports so incoming cash (e.g. ₹50,000 Cash IN − ₹15,000 Expense = ₹35,000 Balance) tracks automatically.",
   "highlights": [
     {
-      "category": "fix",
-      "badge": "Fixed",
-      "title": "Instant Laptop ↔ Mobile Live Sync (No Stale Cache)",
-      "detail": "Immediate Firebase snapshot push on every Laptop save, no-store cache-busted RTDB reads, and automatic 8-second + tab/app-focus background refresh on Mobile PWA."
-    },
-    {
-      "category": "improvement",
-      "badge": "Improved",
-      "title": "100% Desktop Field & Balance Parity on Mobile",
-      "detail": "Mobile now displays Labour Charge, Cement Bags/Cost, Stock & Notes on Plant, Vehicle No & Notes on Transport, cumulative P/H/A + Earned/Paid/Balance Due on Labour, plus Payment Mode & Notes on Expense/Mada Side."
+      "category": "feature",
+      "badge": "New",
+      "title": "Cash IN (+ कैश जमा) & Live Cash Balance Card",
+      "detail": "1-click '+ Cash IN' button & Type selector inside Daily Expense Account automatically deducts expenses from total Cash IN and displays live Remaining Cash Balance on Desktop, Mobile PWA, Dashboard, and PDF/Excel exports."
     }
   ],
-  "download_url": "https://raw.githubusercontent.com/beyondexcelsolution-web/Projects/main/BricksManagement/Rajaven16699/installer_output/BricksPlantManager_Setup_v1.0.7.exe",
-  "filesize_bytes": 14453241,
+  "download_url": "https://raw.githubusercontent.com/beyondexcelsolution-web/Projects/main/BricksManagement/Rajaven16699/installer_output/BricksPlantManager_Setup_v1.0.8.exe",
+  "filesize_bytes": 14454859,
   "filesize_mb": "13.8 MB",
   "mandatory": false,
   "history": [
+    {
+      "version": "1.0.7",
+      "release_date": "24-Dec-2026",
+      "title": "v1.0.7 — Instant Laptop ↔ Mobile Auto-Sync & Complete Column Parity",
+      "summary": "Immediate Firebase snapshot push on Laptop saves, no-store cache-busted RTDB reads, 8-second Mobile auto-sync, and 100% column parity."
+    },
     {
       "version": "1.0.6",
       "release_date": "23-Dec-2026",

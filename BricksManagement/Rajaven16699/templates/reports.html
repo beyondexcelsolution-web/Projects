@@ -196,15 +196,23 @@
     </div>
     <div class="table-wrap">
       <table>
-        <thead><tr><th>तारीख (Date)</th><th>विवरण (Item)</th><th>Mode</th><th>Notes</th><th class="num-col">रकम (Amount)</th></tr></thead>
+        <thead><tr><th>तारीख (Date)</th><th>प्रकार (Type)</th><th>विवरण (Item)</th><th>Mode</th><th>Notes</th><th class="num-col">रकम (Amount)</th></tr></thead>
         <tbody>
           {% for r in data.daily_rows %}
-            <tr><td>{{ r.exp_date }}</td><td class="fw-bold">{{ r.item_detail }}</td><td>{{ r.payment_mode }}</td><td>{{ r.notes or '-' }}</td><td class="num-col fw-bold text-red">{{ r.amount | inr }}</td></tr>
+            {% set is_in = (r.entry_type or 'Expense') == 'Cash IN' %}
+            <tr>
+              <td>{{ r.exp_date }}</td>
+              <td>{% if is_in %}<span class="badge" style="background:#dcfce7;color:#15803d;">+ Cash IN</span>{% else %}<span class="badge" style="background:#fee2e2;color:#b91c1c;">- खर्चा</span>{% endif %}</td>
+              <td class="fw-bold">{{ r.item_detail }}</td>
+              <td>{{ r.payment_mode }}</td>
+              <td>{{ r.notes or '-' }}</td>
+              <td class="num-col fw-bold {% if is_in %}text-green{% else %}text-red{% endif %}">{% if is_in %}+{% else %}-{% endif %}{{ r.amount | inr }}</td>
+            </tr>
           {% else %}
-            <tr><td colspan="5" class="empty-state">No daily expenses in this period.</td></tr>
+            <tr><td colspan="6" class="empty-state">No entries in this period.</td></tr>
           {% endfor %}
         </tbody>
-        <tfoot><tr><td colspan="4">TOTAL</td><td class="num-col text-red">{{ data.daily_tot | inr }}</td></tr></tfoot>
+        <tfoot><tr><td colspan="5">Cash IN: <strong class="text-green">+{{ data.daily_cash_in | inr }}</strong> | खर्चा: <strong class="text-red">-{{ data.daily_tot | inr }}</strong></td><td class="num-col {% if data.daily_cash_balance >= 0 %}text-green{% else %}text-red{% endif %}">Bal: {{ data.daily_cash_balance | inr }}</td></tr></tfoot>
       </table>
     </div>
   </div>

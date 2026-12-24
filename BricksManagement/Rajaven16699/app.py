@@ -460,13 +460,19 @@ def dashboard():
     all_lab_bal = _compute_labour_balances(conn)
     total_labour_due = round(sum(max(0.0, b["balance"]) for b in all_lab_bal.values()), 2)
 
-    # 3. Daily Expense KPIs
+    # 3. Daily Expense & Cash IN KPIs
     month_daily_exp = conn.execute(
-        "SELECT COALESCE(SUM(amount), 0) FROM daily_expenses WHERE exp_date >= ?", (month_start,)
+        "SELECT COALESCE(SUM(amount), 0) FROM daily_expenses WHERE exp_date >= ? AND COALESCE(entry_type, 'Expense') != 'Cash IN'", (month_start,)
     ).fetchone()[0]
     today_daily_exp = conn.execute(
-        "SELECT COALESCE(SUM(amount), 0) FROM daily_expenses WHERE exp_date = ?", (today,)
+        "SELECT COALESCE(SUM(amount), 0) FROM daily_expenses WHERE exp_date = ? AND COALESCE(entry_type, 'Expense') != 'Cash IN'", (today,)
     ).fetchone()[0]
+    daily_cash_tot = conn.execute(
+        """SELECT COALESCE(SUM(CASE WHEN entry_type = 'Cash IN' THEN amount ELSE 0 END), 0) AS cash_in,
+                  COALESCE(SUM(CASE WHEN COALESCE(entry_type, 'Expense') != 'Cash IN' THEN amount ELSE 0 END), 0) AS exp
+           FROM daily_expenses"""
+    ).fetchone()
+    daily_cash_balance = round(float(daily_cash_tot["cash_in"]) - float(daily_cash_tot["exp"]), 2)
     recent_daily_exp = conn.execute(
         "SELECT * FROM daily_expenses ORDER BY exp_date DESC, id DESC LIMIT 5"
     ).fetchall()
@@ -506,6 +512,7 @@ def dashboard():
         total_labour_due=total_labour_due,
         month_daily_exp=month_daily_exp,
         today_daily_exp=today_daily_exp,
+        daily_cash_balance=daily_cash_balance,
         recent_daily_exp=recent_daily_exp,
         tr_month=tr_month,
         recent_trips=recent_trips,
@@ -1105,91 +1112,126 @@ def daily_expense_page():
     conn = get_db()
     start_date, end_date, preset = _get_date_range(request.args, default_preset="all")
     item_filter = (request.args.get("item") or "").strip()
+    type_filter = (request.args.get("type") or "").strip()
 
+    where_clauses = ["exp_date BETWEEN ? AND ?"]
+    params = [start_date, end_date]
     if item_filter:
-        rows = conn.execute(
-            """
-            SELECT * FROM daily_expenses
-            WHERE exp_date BETWEEN ? AND ? AND LOWER(item_detail) LIKE ?
-            ORDER BY exp_date DESC, id DESC
-            """,
-            (start_date, end_date, f"%{item_filter.lower()}%"),
-        ).fetchall()
-    else:
-        rows = conn.execute(
-            """
-            SELECT * FROM daily_expenses
-            WHERE exp_date BETWEEN ? AND ?
-            ORDER BY exp_date DESC, id DESC
-            """,
-            (start_date, end_date),
-        ).fetchall()
+        where_clauses.append("LOWER(item_detail) LIKE ?")
+        params.append(f"%{item_filter.lower()}%")
+    if type_filter in ("Cash IN", "Expense"):
+        where_clauses.append("COALESCE(entry_type, 'Expense') = ?")
+        params.append(type_filter)
 
-    total_amount = round(sum(float(r["amount"]) for r in rows), 2)
+    rows = conn.execute(
+        f"""
+        SELECT * FROM daily_expenses
+        WHERE {' AND '.join(where_clauses)}
+        ORDER BY exp_date DESC, id DESC
+        """,
+        tuple(params),
+    ).fetchall()
+
+    cash_in_amount = round(sum(float(r["amount"]) for r in rows if (r["entry_type"] or "Expense") == "Cash IN"), 2)
+    total_amount = round(sum(float(r["amount"]) for r in rows if (r["entry_type"] or "Expense") != "Cash IN"), 2)
+    cash_in_count = sum(1 for r in rows if (r["entry_type"] or "Expense") == "Cash IN")
+    expense_count = sum(1 for r in rows if (r["entry_type"] or "Expense") != "Cash IN")
+    period_cash_balance = round(cash_in_amount - total_amount, 2)
+
     jcb_amount = round(
-        sum(float(r["amount"]) for r in rows if "jcb" in (r["item_detail"] or "").lower()), 2
+        sum(
+            float(r["amount"])
+            for r in rows
+            if (r["entry_type"] or "Expense") != "Cash IN" and "jcb" in (r["item_detail"] or "").lower()
+        ),
+        2,
     )
     today_amount = conn.execute(
-        "SELECT COALESCE(SUM(amount), 0) FROM daily_expenses WHERE exp_date = ?",
+        "SELECT COALESCE(SUM(amount), 0) FROM daily_expenses WHERE exp_date = ? AND COALESCE(entry_type, 'Expense') != 'Cash IN'",
         (date.today().isoformat(),),
     ).fetchone()[0]
+
+    overall = conn.execute(
+        """SELECT COALESCE(SUM(CASE WHEN entry_type = 'Cash IN' THEN amount ELSE 0 END), 0) AS cash_in,
+                  COALESCE(SUM(CASE WHEN COALESCE(entry_type, 'Expense') != 'Cash IN' THEN amount ELSE 0 END), 0) AS expense
+           FROM daily_expenses"""
+    ).fetchone()
+    overall_cash_in = round(float(overall["cash_in"]), 2)
+    overall_expense = round(float(overall["expense"]), 2)
+    overall_cash_balance = round(overall_cash_in - overall_expense, 2)
+
     conn.close()
     return render_template(
         "daily_expense.html",
         active_page="daily_expense",
         rows=rows,
+        cash_in_amount=cash_in_amount,
+        cash_in_count=cash_in_count,
+        expense_count=expense_count,
         total_amount=total_amount,
+        period_cash_balance=period_cash_balance,
+        overall_cash_in=overall_cash_in,
+        overall_expense=overall_expense,
+        overall_cash_balance=overall_cash_balance,
         jcb_amount=jcb_amount,
         today_amount=today_amount,
         start_date=start_date,
         end_date=end_date,
         preset=preset,
         item_filter=item_filter,
+        type_filter=type_filter,
     )
 
 
 @app.route("/daily-expense/add", methods=["POST"])
 def daily_expense_add():
     exp_date = request.form.get("exp_date") or date.today().isoformat()
+    entry_type = "Cash IN" if request.form.get("entry_type") == "Cash IN" else "Expense"
     item_detail = (request.form.get("item_detail") or "").strip()
+    if entry_type == "Cash IN" and not item_detail:
+        item_detail = "Cash IN (कैश जमा)"
     amount = _f(request.form.get("amount"), 0.0)
     payment_mode = request.form.get("payment_mode") or "Cash"
     notes = (request.form.get("notes") or "").strip()
 
     if not item_detail or amount <= 0:
-        flash("Please enter expense detail (विवरण) and valid amount (रकम).", "error")
+        flash("Please enter detail (विवरण) and valid amount (रकम).", "error")
         return redirect(url_for("daily_expense_page"))
 
     conn = get_db()
     conn.execute(
-        "INSERT INTO daily_expenses (exp_date, item_detail, amount, payment_mode, notes) VALUES (?, ?, ?, ?, ?)",
-        (exp_date, item_detail, amount, payment_mode, notes),
+        "INSERT INTO daily_expenses (exp_date, entry_type, item_detail, amount, payment_mode, notes) VALUES (?, ?, ?, ?, ?, ?)",
+        (exp_date, entry_type, item_detail, amount, payment_mode, notes),
     )
     conn.commit()
     conn.close()
-    flash(f"Daily expense {_fmt_inr(amount)} ({item_detail}) saved!", "success")
+    label = "Cash IN (+)" if entry_type == "Cash IN" else "Daily expense"
+    flash(f"{label} {_fmt_inr(amount)} ({item_detail}) saved!", "success")
     return redirect(url_for("daily_expense_page"))
 
 
 @app.route("/daily-expense/<int:exp_id>/edit", methods=["POST"])
 def daily_expense_edit(exp_id):
     exp_date = request.form.get("exp_date") or date.today().isoformat()
+    entry_type = "Cash IN" if request.form.get("entry_type") == "Cash IN" else "Expense"
     item_detail = (request.form.get("item_detail") or "").strip()
+    if entry_type == "Cash IN" and not item_detail:
+        item_detail = "Cash IN (कैश जमा)"
     amount = _f(request.form.get("amount"), 0.0)
     payment_mode = request.form.get("payment_mode") or "Cash"
     notes = (request.form.get("notes") or "").strip()
     if not item_detail or amount <= 0:
-        flash("Please enter valid expense detail and amount.", "error")
+        flash("Please enter valid detail and amount.", "error")
         return redirect(url_for("daily_expense_page"))
 
     conn = get_db()
     conn.execute(
-        "UPDATE daily_expenses SET exp_date=?, item_detail=?, amount=?, payment_mode=?, notes=? WHERE id=?",
-        (exp_date, item_detail, amount, payment_mode, notes, exp_id),
+        "UPDATE daily_expenses SET exp_date=?, entry_type=?, item_detail=?, amount=?, payment_mode=?, notes=? WHERE id=?",
+        (exp_date, entry_type, item_detail, amount, payment_mode, notes, exp_id),
     )
     conn.commit()
     conn.close()
-    flash("Daily expense updated!", "success")
+    flash("Entry updated!", "success")
     return redirect(url_for("daily_expense_page"))
 
 
@@ -1542,7 +1584,9 @@ def _gather_all_reports(conn, start_date, end_date):
         "SELECT * FROM daily_expenses WHERE exp_date BETWEEN ? AND ? ORDER BY exp_date DESC, id DESC",
         (start_date, end_date),
     ).fetchall()
-    daily_tot = round(sum(float(r["amount"]) for r in daily_rows), 2)
+    daily_cash_in = round(sum(float(r["amount"]) for r in daily_rows if (r["entry_type"] or "Expense") == "Cash IN"), 2)
+    daily_tot = round(sum(float(r["amount"]) for r in daily_rows if (r["entry_type"] or "Expense") != "Cash IN"), 2)
+    daily_cash_balance = round(daily_cash_in - daily_tot, 2)
 
     tr_rows = conn.execute(
         "SELECT * FROM transport_entries WHERE trip_date BETWEEN ? AND ? ORDER BY trip_date DESC, id DESC",
@@ -1582,7 +1626,9 @@ def _gather_all_reports(conn, start_date, end_date):
         "labour_report": labour_report,
         "lab_tot": lab_tot,
         "daily_rows": daily_rows,
+        "daily_cash_in": daily_cash_in,
         "daily_tot": daily_tot,
+        "daily_cash_balance": daily_cash_balance,
         "tr_rows": tr_rows,
         "tr_tot": tr_tot,
         "mada_rows": mada_rows,
@@ -1764,18 +1810,51 @@ def export_report(report_type, fmt):
         )
         return send_file(buf, mimetype="application/pdf", as_attachment=True, download_name="Labour_Hisab_Summary.pdf")
 
-    # PAGE 3: Daily Expense Export
+    # PAGE 3: Daily Expense + Cash IN Export
     if report_type == "daily_expense":
-        headers = ["Date (तारीख)", "Expense Detail (विवरण)", "Payment Mode", "Notes", "Amount (रकम)"]
-        ex_rows = [[r["exp_date"], r["item_detail"], r["payment_mode"], r["notes"] or "", float(r["amount"])] for r in data["daily_rows"]]
-        pdf_rows = [[r["exp_date"], r["item_detail"], r["payment_mode"], r["notes"] or "-", fmt_rs(r["amount"])] for r in data["daily_rows"]]
+        headers = ["Date (तारीख)", "Type (प्रकार)", "Detail (विवरण)", "Payment Mode", "Notes", "Amount (रकम)"]
+        ex_rows = [
+            [
+                r["exp_date"],
+                "Cash IN (+)" if (r["entry_type"] or "Expense") == "Cash IN" else "Expense (-)",
+                r["item_detail"],
+                r["payment_mode"],
+                r["notes"] or "",
+                float(r["amount"]),
+            ]
+            for r in data["daily_rows"]
+        ]
+        pdf_rows = [
+            [
+                r["exp_date"],
+                "Cash IN (+)" if (r["entry_type"] or "Expense") == "Cash IN" else "Expense (-)",
+                r["item_detail"],
+                r["payment_mode"],
+                r["notes"] or "-",
+                ("+" if (r["entry_type"] or "Expense") == "Cash IN" else "-") + fmt_rs(r["amount"]),
+            ]
+            for r in data["daily_rows"]
+        ]
+        tot_lbl = f"IN: {data['daily_cash_in']} | Exp: {data['daily_tot']}"
         if fmt == "excel":
-            buf = build_excel_single("Daily Expense", f"{biz_name} — Daily Kharcha Hisab", period_str, headers, ex_rows, totals_row=["TOTAL", f"{len(ex_rows)} Entries", "", "", data["daily_tot"]])
+            buf = build_excel_single(
+                "Daily Expense",
+                f"{biz_name} — Daily Kharcha & Cash IN Hisab",
+                period_str,
+                headers,
+                ex_rows,
+                totals_row=["TOTAL", f"IN: {data['daily_cash_in']}", f"Exp: {data['daily_tot']}", "", "Cash Balance", data["daily_cash_balance"]],
+            )
             return send_file(buf, mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", as_attachment=True, download_name="Daily_Kharcha_Hisab.xlsx")
         buf = build_pdf_report(
-            biz_name, "Daily Expense Hisab (डेली खर्चा हिसाब)", period_str, headers, pdf_rows,
-            totals_row=["TOTAL", f"{len(pdf_rows)} Entries", "-", "-", fmt_rs(data["daily_tot"])],
-            col_weights=[1.2, 2.5, 1.1, 2.0, 1.3],
+            biz_name, "Daily Expense & Cash IN Hisab (डेली खर्चा हिसाब)", period_str, headers, pdf_rows,
+            totals_row=["TOTAL", f"IN {fmt_rs(data['daily_cash_in'])}", f"Exp {fmt_rs(data['daily_tot'])}", "-", "Balance", fmt_rs(data["daily_cash_balance"])],
+            summary_pairs=[
+                ("Total Cash IN (+)", fmt_rs(data["daily_cash_in"])),
+                ("Total Expense (-)", fmt_rs(data["daily_tot"])),
+                ("Remaining Cash Balance", fmt_rs(data["daily_cash_balance"])),
+            ],
+            col_weights=[1.1, 1.1, 2.3, 1.0, 1.6, 1.3],
         )
         return send_file(buf, mimetype="application/pdf", as_attachment=True, download_name="Daily_Kharcha_Hisab.pdf")
 
@@ -1846,7 +1925,9 @@ def _build_full_all_in_one_buffer(biz_name, period_str, data, fmt):
         ["2. Labour — Total Wages Earned", lt["earned"]],
         ["2. Labour — Total Advance / Paid", lt["total_paid"]],
         ["2. Labour — Net Balance Due", lt["balance"]],
-        ["3. Daily Expenses Total (डेली खर्चा)", data["daily_tot"]],
+        ["3. Daily Cash IN (+)", data["daily_cash_in"]],
+        ["3. Daily Expenses Total (- डेली खर्चा)", data["daily_tot"]],
+        ["3. Daily Cash Balance (शेष कैश)", data["daily_cash_balance"]],
         ["4. Transport — Total Bhada (भाडा)", tt["bhada"]],
         ["4. Transport — Total Diesel / Expense", tt["diesel"]],
         ["4. Transport — Net Vehicle Saving (बचत)", tt["net"]],
@@ -1886,11 +1967,11 @@ def _build_full_all_in_one_buffer(biz_name, period_str, data, fmt):
             },
             {
                 "sheet_name": "3. Daily Expense",
-                "title": f"{biz_name} — Daily Expense Hisab",
+                "title": f"{biz_name} — Daily Expense & Cash IN Hisab",
                 "subtitle": period_str,
-                "headers": ["Date", "Expense Detail", "Mode", "Notes", "Amount"],
-                "rows": [[r["exp_date"], r["item_detail"], r["payment_mode"], r["notes"] or "", float(r["amount"])] for r in data["daily_rows"]],
-                "totals_row": ["TOTAL", f"{len(data['daily_rows'])} Entries", "", "", data["daily_tot"]],
+                "headers": ["Date", "Type", "Detail", "Mode", "Notes", "Amount"],
+                "rows": [[r["exp_date"], (r["entry_type"] or "Expense"), r["item_detail"], r["payment_mode"], r["notes"] or "", float(r["amount"])] for r in data["daily_rows"]],
+                "totals_row": ["TOTAL", f"IN: {data['daily_cash_in']}", f"Exp: {data['daily_tot']}", "", "Balance", data["daily_cash_balance"]],
             },
             {
                 "sheet_name": "4. Transport",

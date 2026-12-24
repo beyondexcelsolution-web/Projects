@@ -108,11 +108,12 @@ def init_db():
             FOREIGN KEY (labour_id) REFERENCES labours(id) ON DELETE CASCADE
         );
 
-        -- PAGE 3: डेली खर्चा हिसाब (Daily Expense Account)
+        -- PAGE 3: डेली खर्चा हिसाब (Daily Expense + Cash IN Account)
         CREATE TABLE IF NOT EXISTS daily_expenses (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             exp_date TEXT NOT NULL,                      -- तारीख
-            item_detail TEXT NOT NULL,                   -- विवरण (उदाहरण: डिजल)
+            entry_type TEXT NOT NULL DEFAULT 'Expense',  -- 'Expense' (-) or 'Cash IN' (+)
+            item_detail TEXT NOT NULL,                   -- विवरण (उदाहरण: डिजल / Cash IN)
             amount REAL NOT NULL DEFAULT 0,              -- रकम (₹)
             payment_mode TEXT NOT NULL DEFAULT 'Cash',
             notes TEXT DEFAULT '',
@@ -170,6 +171,9 @@ def init_db():
         cur.execute("ALTER TABLE users ADD COLUMN phone TEXT NOT NULL DEFAULT ''")
     if "plain_pass" not in existing_user_cols:
         cur.execute("ALTER TABLE users ADD COLUMN plain_pass TEXT NOT NULL DEFAULT ''")
+    existing_exp_cols = {r["name"] for r in cur.execute("PRAGMA table_info(daily_expenses)").fetchall()}
+    if "entry_type" not in existing_exp_cols:
+        cur.execute("ALTER TABLE daily_expenses ADD COLUMN entry_type TEXT NOT NULL DEFAULT 'Expense'")
 
     defaults = {
         "business_name": "RS Construction",

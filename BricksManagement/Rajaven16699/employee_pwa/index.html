@@ -8,7 +8,7 @@
   <title>RS Construction — Staff Mobile &amp; Laptop App</title>
   <link rel="manifest" href="./manifest.json">
   <link rel="apple-touch-icon" href="./icons/icon-192.png">
-  <link rel="stylesheet" href="./style.css?v=5">
+  <link rel="stylesheet" href="./style.css?v=6">
 </head>
 <body>
 
@@ -165,20 +165,28 @@
         <div class="kpi-grid" id="expKpis"></div>
         <div class="card">
           <div class="card-header">
-            <h3 class="card-title" id="expFormTitle">+ डेली खर्चा (JCB, डिजल व अन्य)</h3>
+            <h3 class="card-title" id="expFormTitle">+ डेली खर्चा / Cash IN (JCB, डिजल व कैश जमा)</h3>
             <button type="button" id="expCancelEdit" class="btn btn-outline btn-sm hidden" onclick="resetExpForm()">Cancel Edit</button>
           </div>
           <form id="expForm" class="card-body">
             <input type="hidden" id="eId">
             <div class="chip-row">
+              <button type="button" class="chip-btn" style="background:#dcfce7;border-color:#86efac;color:#15803d;font-weight:700;" onclick="setCashInPwa()">💵 + Cash IN (कैश जमा)</button>
               <button type="button" class="chip-btn" onclick="setExpPreset('JCB (जेसीबी)')">🚜 JCB (जेसीबी)</button>
               <button type="button" class="chip-btn" onclick="setExpPreset('डिजल (Diesel)')">⛽ डिजल</button>
               <button type="button" class="chip-btn" onclick="setExpPreset('चाय / पानी')">☕ चाय / पानी</button>
               <button type="button" class="chip-btn" onclick="setExpPreset('रिपेयरिंग / मेंटेनेंस')">🔧 रिपेयरिंग</button>
             </div>
             <div class="form-grid">
+              <div class="fg">
+                <label>प्रकार (Type) *</label>
+                <select id="eType" class="fc">
+                  <option value="Expense">खर्चा (- Expense)</option>
+                  <option value="Cash IN">Cash IN (+ कैश जमा)</option>
+                </select>
+              </div>
               <div class="fg"><label>तारीख (Date) *</label><input type="date" id="eDate" required class="fc"></div>
-              <div class="fg"><label>विवरण (Item Detail) *</label><input type="text" id="eDetail" required class="fc" placeholder="उदाहरण: JCB (जेसीबी) / डिजल"></div>
+              <div class="fg"><label>विवरण (Item Detail) *</label><input type="text" id="eDetail" required class="fc" placeholder="उदाहरण: JCB / डिजल / Cash IN"></div>
               <div class="fg"><label>रकम (₹) *</label><input type="number" step="any" min="0" id="eAmt" required class="fc" placeholder="Exact amount"></div>
               <div class="fg">
                 <label>भुगतान (Mode)</label>
@@ -190,16 +198,16 @@
               </div>
               <div class="fg"><label>नोट (Notes)</label><input type="text" id="eNotes" class="fc"></div>
             </div>
-            <button type="submit" class="btn btn-primary" style="margin-top:10px;">✓ Save Expense</button>
+            <button type="submit" class="btn btn-primary" style="margin-top:10px;">✓ Save Entry</button>
           </form>
         </div>
 
         <div class="card">
-          <div class="card-header"><h3 class="card-title">Recent Daily Expenses</h3></div>
+          <div class="card-header"><h3 class="card-title">Recent Daily Expense &amp; Cash IN Entries</h3></div>
           <div class="table-wrap">
             <table>
               <thead>
-                <tr><th>Date</th><th>विवरण</th><th>रकम ₹</th><th>Mode</th><th>नोट (Notes)</th><th>Action</th></tr>
+                <tr><th>Date</th><th>Type</th><th>विवरण</th><th>रकम ₹</th><th>Mode</th><th>नोट (Notes)</th><th>Action</th></tr>
               </thead>
               <tbody id="expTbody"></tbody>
             </table>
@@ -308,7 +316,7 @@
 
   <div id="toast" class="toast"></div>
 
-  <script src="./firebase-config.js?v=5"></script>
-  <script src="./app.js?v=5"></script>
+  <script src="./firebase-config.js?v=6"></script>
+  <script src="./app.js?v=6"></script>
 </body>
 </html>
