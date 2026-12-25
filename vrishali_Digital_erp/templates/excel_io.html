@@ -144,10 +144,11 @@ function runExcelCommit() {
         .then(r => r.json())
         .then(res => {
             if (res.success) {
-                alert(`Import Complete! Imported: ${res.imported}, Skipped: ${res.skipped}`);
+                if (window.queueErpToast) window.queueErpToast(`Import complete! Imported: ${res.imported}, Skipped: ${res.skipped}`, 'success');
                 window.location.reload();
             } else {
-                alert('Import Failed: ' + (res.error || res.message));
+                if (window.showErpToast) window.showErpToast('Import Failed: ' + (res.error || res.message), 'danger');
+                else alert('Import Failed: ' + (res.error || res.message));
             }
         });
 }

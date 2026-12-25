@@ -4,7 +4,7 @@ from urllib.parse import quote
 from flask import session
 from models import (
     db, Customer, Order, FlexOrderItem, DigitalOrderItem, OffsetOrderItem, OtherOrderItem,
-    PaymentReceipt, CustomerPayment, PaymentAllocation, CreditWorkEntry,
+    PaymentReceipt, CustomerPayment, PaymentAllocation, CreditWorkEntry, Quotation,
     StockItem, StockTransaction, PhysicalRoll, RollMediaMapping, MediaMaster, MediaRecipeItem,
     Supplier, Purchase, SupplierPayment, Expense, CompanyProfile, WhatsAppTemplate, AuditLog
 )
@@ -26,6 +26,86 @@ def get_active_company_id() -> str:
     except Exception:
         pass
     return "CASH"
+
+
+def get_walkin_ca_name(company=None) -> str:
+    """Returns the user-configured common CA account name for Walk-in invoices."""
+    prof = company or CompanyProfile.query.first()
+    name = (getattr(prof, "walkin_ca_name", None) or "").strip()
+    return name or "Walk-in Customer"
+
+
+def get_or_create_walkin_ca_customer() -> Customer:
+    """Returns the single shared Customer ledger account used to group all Walk-in invoices for CA."""
+    ca_name = get_walkin_ca_name()
+    walkin = Customer.query.filter(
+        Customer.phone == "0000000000",
+        Customer.company_name == "CA Walk-in Account"
+    ).first()
+    if not walkin:
+        walkin = Customer.query.filter(
+            db.func.lower(Customer.name).in_(["walk-in customer", ca_name.lower()])
+        ).first()
+    if not walkin:
+        walkin = Customer(
+            name=ca_name,
+            company_name="CA Walk-in Account",
+            client_type="CASH",
+            phone="0000000000",
+            opening_balance=0.0,
+            current_balance=0.0,
+            notes="Single grouped customer account for Walk-in counter sales (CA Report)."
+        )
+        db.session.add(walkin)
+        db.session.flush()
+    elif walkin.name != ca_name:
+        walkin.name = ca_name
+    return walkin
+
+
+def get_order_customer_display(order, for_ca: bool = False) -> dict:
+    """Returns customer display fields: proper individual buyer for Invoice Print/PDF, or common CA name for CA/Sales exports."""
+    is_walkin = bool(getattr(order, "is_walkin", False) or (getattr(order, "source_type", "") == "WALKIN"))
+    ca_name = get_walkin_ca_name()
+    cust = order.customer if order else None
+    if not is_walkin and cust and cust.phone == "0000000000" and (cust.company_name == "CA Walk-in Account" or cust.name.lower() == ca_name.lower()):
+        is_walkin = True
+
+    if for_ca and is_walkin:
+        return {
+            "is_walkin": True,
+            "name": ca_name,
+            "phone": cust.phone if cust else "0000000000",
+            "address": "",
+            "gstin": (getattr(order, "walkin_customer_gstin", "") or "").strip() or (cust.gstin if cust and cust.gstin else ""),
+            "ca_name": ca_name,
+            "buyer_name": (getattr(order, "walkin_customer_name", "") or "").strip(),
+        }
+
+    if is_walkin:
+        w_name = (getattr(order, "walkin_customer_name", "") or "").strip()
+        w_phone = (getattr(order, "walkin_customer_phone", "") or "").strip()
+        w_addr = (getattr(order, "walkin_customer_address", "") or "").strip()
+        w_gst = (getattr(order, "walkin_customer_gstin", "") or "").strip()
+        return {
+            "is_walkin": True,
+            "name": w_name or (cust.name if cust else ca_name),
+            "phone": w_phone or (cust.phone if cust and cust.phone != "0000000000" else ""),
+            "address": w_addr or (cust.address if cust else ""),
+            "gstin": w_gst or (cust.gstin if cust else ""),
+            "ca_name": ca_name,
+            "buyer_name": w_name,
+        }
+
+    return {
+        "is_walkin": False,
+        "name": cust.name if cust else ca_name,
+        "phone": cust.phone if cust else "",
+        "address": cust.address if cust else "",
+        "gstin": cust.gstin if cust else "",
+        "ca_name": cust.name if cust else ca_name,
+        "buyer_name": cust.name if cust else "",
+    }
 
 
 def get_book_profile(company_id: str = None) -> dict:
@@ -277,21 +357,39 @@ def _is_ink_recipe_item(st: StockItem, role_label: str = "") -> bool:
     return (role_label or "").strip().lower().startswith("ink")
 
 
+def _parse_alt_stock_ids(alt_csv: str) -> list:
+    out = []
+    for part in str(alt_csv or "").split(","):
+        s = part.strip()
+        if s.isdigit():
+            val = int(s)
+            if val not in out:
+                out.append(val)
+    return out
+
+
 def get_media_recipes_map() -> dict:
     """Returns {media_name: [recipe_item_dict, ...]} for all active MediaMaster entries with defined recipes."""
     out = {}
     for med in MediaMaster.query.filter_by(is_active=True).all():
         rows = []
         for r in (med.recipe_items or []):
-            st = r.stock_item
-            if not st or not st.is_active:
+            st = r.stock_item if (r.stock_item and r.stock_item.is_active) else None
+            alt_ids = _parse_alt_stock_ids(getattr(r, "alt_stock_ids", ""))
+            if not st and not alt_ids and getattr(r, "media_cost_override", None) is None and float(getattr(r, "print_charge", 0) or 0) <= 0 and float(getattr(r, "ink_cost_rate", 0) or 0) <= 0:
                 continue
-            sm = get_stock_item_metrics(st)
-            sqft_base, sqft_landed = get_stock_item_cost_per_sqft(st, sm)
-            is_ink = _is_ink_recipe_item(st, r.role_label)
+            if st:
+                sm = get_stock_item_metrics(st)
+                sqft_base, sqft_landed = get_stock_item_cost_per_sqft(st, sm)
+                is_ink = _is_ink_recipe_item(st, r.role_label)
+            else:
+                sm = {"stock_type": "Roll", "stock_unit": "sqft", "weighted_avg_cost": 0.0, "gst_rate": 18.0, "area_per_sheet": 0.0, "roll_width_ft": 0.0}
+                sqft_base, sqft_landed = 0.0, 0.0
+                is_ink = (r.role_label or "").strip().lower().startswith("ink")
             rows.append({
-                "stock_item_id": st.id,
-                "stock_name": st.name,
+                "stock_item_id": st.id if st else (alt_ids[0] if alt_ids else None),
+                "alt_stock_ids": alt_ids,
+                "stock_name": st.name if st else (r.role_label or med.name),
                 "stock_type": sm["stock_type"],
                 "unit": sm["stock_unit"],
                 "role_label": r.role_label or "",
@@ -299,14 +397,17 @@ def get_media_recipes_map() -> dict:
                 "basis": r.basis or "per_sqft",
                 "qty_per_unit": float(r.qty_per_unit or 0),
                 "waste_percent": float(r.waste_percent or 0.0),
+                "print_charge": float(getattr(r, "print_charge", 0) or 0.0),
+                "ink_cost_rate": float(getattr(r, "ink_cost_rate", 0) or 0.0),
+                "media_cost_override": float(r.media_cost_override) if getattr(r, "media_cost_override", None) is not None else None,
                 "cost_per_sqft": sqft_base,
                 "landed_per_sqft": sqft_landed,
                 "unit_cost": float(sm["weighted_avg_cost"] or 0),
                 "gst_rate": float(sm["gst_rate"] or 0),
                 "area_per_sheet": float(sm.get("area_per_sheet") or 0),
-                "roll_width_m": float(st.roll_width_m or 0),
+                "roll_width_m": float(st.roll_width_m or 0) if st else 0.0,
                 "roll_width_ft": float(sm.get("roll_width_ft") or 0),
-                "gap": float(st.roll_gap_inches or 0),
+                "gap": float(st.roll_gap_inches or 0) if st else 0.0,
             })
         if rows:
             out[med.name] = rows
@@ -590,7 +691,7 @@ def compute_stock_consumption_for_flex(fi, st: StockItem, qty_per_unit=1.0, wast
     if stype == "Sheet":
         sheet_area = to_dec(metrics.get("area_per_sheet") or 0)
         if sheet_area > D_ZERO:
-            deduct_qty = round2(consumed_sqft / sheet_area)
+            deduct_qty = round4(consumed_sqft / sheet_area)
             gap_cost_row = round2((waste_sqft / sheet_area) * unit_cost)
         else:
             deduct_qty = round2(to_dec(fi.quantity or 1) * scale * extra_mult)
@@ -623,39 +724,104 @@ def compute_stock_consumption_for_flex(fi, st: StockItem, qty_per_unit=1.0, wast
     }
 
 
+def _pick_best_roll_from_candidates(primary_st, alt_csv: str, width_ft: float, height_ft: float):
+    """Given primary stock + alternate roll widths (e.g. 3ft/4ft/5ft), silently picks the best-fitting roll with stock balance."""
+    candidates = []
+    seen = set()
+    if primary_st and primary_st.is_active:
+        candidates.append(primary_st)
+        seen.add(primary_st.id)
+    for sid in _parse_alt_stock_ids(alt_csv):
+        if sid not in seen:
+            s_obj = db.session.get(StockItem, sid)
+            if s_obj and s_obj.is_active:
+                candidates.append(s_obj)
+                seen.add(sid)
+    if not candidates:
+        return None
+    if len(candidates) == 1:
+        return candidates[0]
+
+    roll_cands = [c for c in candidates if infer_stock_type(c) == "Roll"]
+    if not roll_cands:
+        return candidates[0]
+
+    min_side = min(width_ft, height_ft) if (width_ft > 0 and height_ft > 0) else max(width_ft, height_ft)
+    scored = []
+    for c in roll_cands:
+        sm = get_stock_item_metrics(c)
+        rw = float(sm.get("roll_width_ft") or 0)
+        bal = float(sm.get("balance") or 0)
+        fits = (rw <= 0) or (min_side <= 0) or (rw >= min_side - 0.02)
+        scored.append((c, rw, bal, fits))
+
+    fit_with_stock = [x for x in scored if x[3] and x[2] > 0]
+    if fit_with_stock:
+        fit_with_stock.sort(key=lambda x: (x[1] if x[1] > 0 else 9999.0))
+        return fit_with_stock[0][0]
+    fit_any = [x for x in scored if x[3]]
+    if fit_any:
+        fit_any.sort(key=lambda x: (x[1] if x[1] > 0 else 9999.0))
+        return fit_any[0][0]
+    with_stock = [x for x in scored if x[2] > 0]
+    if with_stock:
+        with_stock.sort(key=lambda x: -x[1])
+        return with_stock[0][0]
+    return candidates[0]
+
+
+def _item_dims_ft(fi) -> tuple:
+    w = float(getattr(fi, "width", 0) or 0)
+    h = float(getattr(fi, "height", 0) or 0)
+    u = (getattr(fi, "unit", "ft") or "ft").strip().lower()
+    if u in ("in", "inch", "inches"):
+        return w / 12.0, h / 12.0
+    if u in ("cm", "centimeter", "centimeters"):
+        return w / 30.48, h / 30.48
+    return w, h
+
+
 def _resolve_recipe_materials_for_flex(fi: FlexOrderItem, co: str) -> list:
-    """Returns [(StockItem, qty_per_unit, waste_percent, basis), ...] for single or combo MediaMaster products."""
+    """Returns [(StockItem, qty_per_unit, waste_percent, basis), ...] with auto-picked fitting rolls across single/combo layers."""
     med = _find_media_master_by_name(fi.media_name, category="flex")
-    active_recipe = [r for r in (med.recipe_items if med else []) if r.stock_item and r.stock_item.is_active]
+    all_recipe = list(med.recipe_items) if med else []
+    active_recipe = []
+    for r in all_recipe:
+        has_alt = bool(_parse_alt_stock_ids(getattr(r, "alt_stock_ids", "")))
+        if (r.stock_item and r.stock_item.is_active) or has_alt:
+            active_recipe.append(r)
 
     if active_recipe:
+        w_ft, h_ft = _item_dims_ft(fi)
         explicit_st = db.session.get(StockItem, fi.stock_item_id) if getattr(fi, "stock_item_id", None) else None
         if explicit_st and not explicit_st.is_active:
             explicit_st = None
-        if not explicit_st:
-            # Prefer explicit RollMediaMapping/best-fit if Roll, else first recipe item
-            explicit_st = _resolve_stock_item_for_flex(fi, co) or active_recipe[0].stock_item
-            if explicit_st:
-                fi.stock_item_id = explicit_st.id
 
-        recipe_ids = [r.stock_item_id for r in active_recipe]
+        r0 = active_recipe[0]
+        r0_cands = {r0.stock_item_id} | set(_parse_alt_stock_ids(getattr(r0, "alt_stock_ids", "")))
+        if explicit_st:
+            slot0_st = explicit_st
+        else:
+            slot0_st = _pick_best_roll_from_candidates(
+                r0.stock_item if (r0.stock_item and r0.stock_item.is_active) else None,
+                getattr(r0, "alt_stock_ids", ""), w_ft, h_ft
+            ) or _resolve_stock_item_for_flex(fi, co)
+            if slot0_st:
+                fi.stock_item_id = slot0_st.id
+
         out = []
         seen_ids = set()
-        if explicit_st and explicit_st.id not in recipe_ids:
-            # Operator overrode primary Roll width (e.g. swapped 3ft -> 5ft roll) on this invoice:
-            # substitute explicit_st into slot 0 while keeping Foam Sheet / Lamination items!
-            r0 = active_recipe[0]
-            out.append((explicit_st, r0.qty_per_unit or 1.0, r0.waste_percent or 0.0, r0.basis or "per_sqft"))
-            seen_ids.add(explicit_st.id)
-            for r in active_recipe[1:]:
-                if r.stock_item_id not in seen_ids:
-                    out.append((r.stock_item, r.qty_per_unit or 1.0, r.waste_percent or 0.0, r.basis or "per_sqft"))
-                    seen_ids.add(r.stock_item_id)
-        else:
-            for r in active_recipe:
-                if r.stock_item_id not in seen_ids:
-                    out.append((r.stock_item, r.qty_per_unit or 1.0, r.waste_percent or 0.0, r.basis or "per_sqft"))
-                    seen_ids.add(r.stock_item_id)
+        if slot0_st:
+            out.append((slot0_st, r0.qty_per_unit or 1.0, r0.waste_percent or 0.0, r0.basis or "per_sqft"))
+            seen_ids.add(slot0_st.id)
+        for r in active_recipe[1:]:
+            chosen = _pick_best_roll_from_candidates(
+                r.stock_item if (r.stock_item and r.stock_item.is_active) else None,
+                getattr(r, "alt_stock_ids", ""), w_ft, h_ft
+            )
+            if chosen and chosen.id not in seen_ids:
+                out.append((chosen, r.qty_per_unit or 1.0, r.waste_percent or 0.0, r.basis or "per_sqft"))
+                seen_ids.add(chosen.id)
         return out
 
     st = _resolve_stock_item_for_flex(fi, co)
@@ -685,14 +851,15 @@ def auto_consume_roll_stock(order: Order):
     total_media_cost = D_ZERO
     total_media_gst = D_ZERO
     total_gap_cost = D_ZERO
-    total_printed_sqft = D_ZERO
+    explicit_print_cost = D_ZERO
+    fallback_print_sqft = D_ZERO
     explicit_ink_cost = D_ZERO
     fallback_ink_cost = D_ZERO
     costing_complete = True
 
     def _record_line_recipe(item_obj, item_label: str, order_item_id: int, mat_tuples: list) -> bool:
         nonlocal total_media_cost, total_media_gst, total_gap_cost, explicit_ink_cost
-        item_used_explicit_ink = False
+        item_used_liquid_ink = False
         for st, q_per_u, w_pct, basis_v in mat_tuples:
             affected_stock_ids.add(st.id)
             is_ink = _is_ink_recipe_item(st)
@@ -701,7 +868,7 @@ def auto_consume_roll_stock(order: Order):
             )
             if is_ink:
                 explicit_ink_cost += res["cost_amt"]
-                item_used_explicit_ink = True
+                item_used_liquid_ink = True
             else:
                 total_media_cost += res["cost_amt"]
                 total_gap_cost += res["gap_cost_row"]
@@ -724,22 +891,60 @@ def auto_consume_roll_stock(order: Order):
                 txn_date=order.order_date.date() if order.order_date else date.today()
             )
             db.session.add(txn)
-        return item_used_explicit_ink
+        return item_used_liquid_ink
+
+    def _accumulate_per_layer_rates(med, item_obj, area_dec: Decimal, used_liquid_ink: bool) -> tuple[bool, bool]:
+        """Adds Excel-style per-layer Print/Pasting charge, direct Ink ₹/unit, and rate-only Media override if defined on recipe."""
+        nonlocal explicit_print_cost, explicit_ink_cost, total_media_cost
+        if not med or not (med.recipe_items or []):
+            return False, False
+        has_custom_rates = any(
+            float(getattr(r, "print_charge", 0) or 0) > 0
+            or float(getattr(r, "ink_cost_rate", 0) or 0) > 0
+            or getattr(r, "media_cost_override", None) is not None
+            for r in med.recipe_items
+        )
+        if not has_custom_rates:
+            return False, False
+        q_dec = to_dec(getattr(item_obj, "quantity", 1) or 1)
+        has_explicit_print = False
+        has_explicit_ink = False
+        for r in med.recipe_items:
+            units = area_dec if ((r.basis or "per_sqft") == "per_sqft" and area_dec > D_ZERO) else q_dec
+            p_chg = to_dec(getattr(r, "print_charge", 0) or 0)
+            i_chg = to_dec(getattr(r, "ink_cost_rate", 0) or 0)
+            if p_chg > D_ZERO:
+                explicit_print_cost += round2(units * p_chg)
+                has_explicit_print = True
+            if i_chg > D_ZERO:
+                explicit_ink_cost += round2(units * i_chg)
+                has_explicit_ink = True
+            # If layer has no linked physical stock item at all, use media_cost_override
+            if not (r.stock_item and r.stock_item.is_active) and not _parse_alt_stock_ids(getattr(r, "alt_stock_ids", "")):
+                m_ovr = getattr(r, "media_cost_override", None)
+                if m_ovr is not None and float(m_ovr) > 0:
+                    total_media_cost += round2(units * to_dec(m_ovr))
+        # When user intentionally configured Excel-style per-layer rates (e.g. Foam Pasting with Ink=0), don't inject global ink
+        return has_explicit_print or has_custom_rates, has_explicit_ink or has_custom_rates or used_liquid_ink
 
     flex_items = FlexOrderItem.query.filter_by(order_id=order.id).all()
     for fi in flex_items:
         sqft = to_dec(fi.total_sqft)
-        total_printed_sqft += sqft
+        med = _find_media_master_by_name(fi.media_name, category="flex")
         materials = _resolve_recipe_materials_for_flex(fi, co)
-        if not materials:
+        has_liquid_ink = False
+        if materials:
+            has_liquid_ink = _record_line_recipe(fi, fi.media_name, fi.id, materials)
+        elif not (med and any(getattr(r, "media_cost_override", None) is not None for r in (med.recipe_items or []))):
             costing_complete = False
-            fallback_ink_cost += round2(sqft * ink_cost_per_sqft)
-            continue
-        has_ink = _record_line_recipe(fi, fi.media_name, fi.id, materials)
-        if not has_ink:
+
+        used_custom_print, used_custom_ink = _accumulate_per_layer_rates(med, fi, sqft, has_liquid_ink)
+        if not used_custom_print:
+            fallback_print_sqft += sqft
+        if not used_custom_ink and not has_liquid_ink:
             fallback_ink_cost += round2(sqft * ink_cost_per_sqft)
 
-    # Also auto-consume recipe materials & inks for Digital, Offset & Other items linked in Product & Rate Master
+    # Also auto-consume recipe materials, print charges & inks for Digital, Offset & Other items linked in Product & Rate Master
     non_flex_groups = [
         ("digital", DigitalOrderItem.query.filter_by(order_id=order.id).all(), "media_name"),
         ("offset", OffsetOrderItem.query.filter_by(order_id=order.id).all(), "item_name"),
@@ -749,24 +954,24 @@ def auto_consume_roll_stock(order: Order):
         for obj in rows:
             item_nm = getattr(obj, name_attr, "") or ""
             med = _find_media_master_by_name(item_nm, category=cat_key) or _find_media_master_by_name(item_nm)
-            if not med:
+            if not med or not (med.recipe_items or []):
                 continue
-            active_rec = [r for r in (med.recipe_items or []) if r.stock_item and r.stock_item.is_active]
-            if not active_rec:
-                continue
-            if cat_key == "other" and float(getattr(obj, "total_sqft", 0) or 0) > 0:
-                total_printed_sqft += to_dec(obj.total_sqft)
-            mat_tuples = [
-                (r.stock_item, r.qty_per_unit or 1.0, r.waste_percent or 0.0, r.basis or "per_qty")
-                for r in active_rec
-            ]
-            _record_line_recipe(obj, item_nm, obj.id, mat_tuples)
+            area_d = to_dec(getattr(obj, "total_sqft", 0) or 0) if cat_key == "other" else D_ZERO
+            active_rec = [r for r in med.recipe_items if r.stock_item and r.stock_item.is_active]
+            has_liq = False
+            if active_rec:
+                mat_tuples = [
+                    (r.stock_item, r.qty_per_unit or 1.0, r.waste_percent or 0.0, r.basis or "per_qty")
+                    for r in active_rec
+                ]
+                has_liq = _record_line_recipe(obj, item_nm, obj.id, mat_tuples)
+            _accumulate_per_layer_rates(med, obj, area_d, has_liq)
 
     db.session.flush()
     for sid in affected_stock_ids:
         sync_physical_rolls_remaining(sid)
 
-    printing_cost = round2(total_printed_sqft * print_cost_per_sqft)
+    printing_cost = round2(explicit_print_cost + (fallback_print_sqft * print_cost_per_sqft))
     ink_cost = round2(explicit_ink_cost + fallback_ink_cost)
     total_cost = round2(total_media_cost + printing_cost + ink_cost)
 
@@ -1180,6 +1385,45 @@ def apply_order_advance_adjustment(order: Order, adjust_requested):
     return consumed
 
 
+def _reverse_order_links(order: Order):
+    """Restores payment allocations, deducted stock/rolls, and linked credit work entries for an order."""
+    cust = Customer.query.get(order.customer_id)
+    co = (order.company_id or "CASH").upper()
+
+    allocs = PaymentAllocation.query.filter_by(order_id=order.id).all()
+    for a in allocs:
+        amt = to_dec(a.amount)
+        if a.payment_id:
+            cp = CustomerPayment.query.get(a.payment_id)
+            if cp:
+                cp.remaining_advance = float(round2(to_dec(cp.remaining_advance or 0) + amt))
+                cp.applied_amount = float(round2(max(D_ZERO, to_dec(cp.applied_amount or 0) - amt)))
+        elif a.allocation_kind == "ORDER_ADJUST" and cust:
+            if (a.company_id or co) == "GST":
+                cust.opening_gst_advance_used = float(round2(max(D_ZERO, to_dec(cust.opening_gst_advance_used or 0) - amt)))
+            else:
+                cust.opening_advance_used = float(round2(max(D_ZERO, to_dec(cust.opening_advance_used or 0) - amt)))
+        db.session.delete(a)
+
+    order_sources = ["ORDER_AUTO", "INVOICE_CONSUMPTION", "WALKIN_RETAIL"]
+    old_stock_txns = StockTransaction.query.filter(
+        StockTransaction.ref_id == order.id,
+        StockTransaction.source.in_(order_sources)
+    ).all()
+    affected_stock_ids = {t.stock_item_id for t in old_stock_txns if t.stock_item_id}
+    StockTransaction.query.filter(
+        StockTransaction.ref_id == order.id,
+        StockTransaction.source.in_(order_sources)
+    ).delete(synchronize_session=False)
+    db.session.flush()
+    for sid in affected_stock_ids:
+        sync_physical_rolls_remaining(sid)
+
+    for cw in CreditWorkEntry.query.filter_by(billed_order_id=order.id).all():
+        cw.status = "UNBILLED"
+        cw.billed_order_id = None
+
+
 # ----------------- VOID / CANCEL ORDER (ATOMIC REVERSAL) -----------------
 def void_cancel_order(order_id: int):
     order = Order.query.get(order_id)
@@ -1188,7 +1432,6 @@ def void_cancel_order(order_id: int):
     if order.payment_status == "CANCELLED":
         raise ValueError("Invoice is already cancelled.")
 
-    cust = Customer.query.get(order.customer_id)
     co = (order.company_id or "CASH").upper()
 
     direct_total = sum((to_dec(r.amount) for r in order.payments), D_ZERO)
@@ -1211,38 +1454,7 @@ def void_cancel_order(order_id: int):
     for r in list(order.payments):
         db.session.delete(r)
 
-    allocs = PaymentAllocation.query.filter_by(order_id=order.id).all()
-    for a in allocs:
-        amt = to_dec(a.amount)
-        if a.payment_id:
-            cp = CustomerPayment.query.get(a.payment_id)
-            if cp:
-                cp.remaining_advance = float(round2(to_dec(cp.remaining_advance or 0) + amt))
-                cp.applied_amount = float(round2(max(D_ZERO, to_dec(cp.applied_amount or 0) - amt)))
-        elif a.allocation_kind == "ORDER_ADJUST" and cust:
-            if (a.company_id or co) == "GST":
-                cust.opening_gst_advance_used = float(round2(max(D_ZERO, to_dec(cust.opening_gst_advance_used or 0) - amt)))
-            else:
-                cust.opening_advance_used = float(round2(max(D_ZERO, to_dec(cust.opening_advance_used or 0) - amt)))
-        db.session.delete(a)
-
-    old_stock_txns = StockTransaction.query.filter(
-        StockTransaction.ref_id == order.id,
-        StockTransaction.source.in_(["ORDER_AUTO", "WALKIN_RETAIL"])
-    ).all()
-    affected_stock_ids = {t.stock_item_id for t in old_stock_txns if t.stock_item_id}
-    StockTransaction.query.filter(
-        StockTransaction.ref_id == order.id,
-        StockTransaction.source.in_(["ORDER_AUTO", "WALKIN_RETAIL"])
-    ).delete(synchronize_session=False)
-    db.session.flush()
-    for sid in affected_stock_ids:
-        sync_physical_rolls_remaining(sid)
-
-    cw_entries = CreditWorkEntry.query.filter_by(billed_order_id=order.id).all()
-    for cw in cw_entries:
-        cw.status = "UNBILLED"
-        cw.billed_order_id = None
+    _reverse_order_links(order)
 
     order.deposit_adjusted = 0.0
     order.direct_paid = 0.0
@@ -1256,6 +1468,30 @@ def void_cancel_order(order_id: int):
     sync_customer_balance(order.customer_id)
     log_audit("VOID_ORDER", "Order", order.job_number, f"Cancelled invoice {order.job_number}; refunded Rs.{direct_total} to advance")
     return order
+
+
+# ----------------- PERMANENT DELETE ORDER -----------------
+def delete_order_permanently(order_id: int) -> str:
+    """Permanently deletes an order/invoice row after reversing stock, allocations, credit work & quotation links."""
+    order = Order.query.get(order_id)
+    if not order:
+        raise ValueError("Invoice not found.")
+
+    cust_id = order.customer_id
+    job_no = order.job_number
+
+    _reverse_order_links(order)
+
+    for qt in Quotation.query.filter_by(converted_order_id=order.id).all():
+        qt.converted_order_id = None
+        if qt.status == "CONVERTED":
+            qt.status = "OPEN"
+
+    db.session.delete(order)
+    db.session.flush()
+    sync_customer_balance(cust_id)
+    log_audit("DELETE_ORDER", "Order", job_no, f"Permanently deleted invoice {job_no}")
+    return job_no
 
 
 # ----------------- SUPPLIER LEDGER -----------------
@@ -1454,11 +1690,12 @@ def _order_gst_row(o: Order, default_state: str) -> dict:
     cust_state = o.customer.state if (o.customer and o.customer.state) else ""
     state_supply = (getattr(o, "state_of_supply", "") or cust_state or default_state or "Maharashtra").strip()
 
+    ca_cust = get_order_customer_display(o, for_ca=True)
     return {
         "id": o.id,
         "invoice_no": o.job_number,
-        "customer_name": o.customer.name if o.customer else "-",
-        "gstin": (o.customer.gstin if (o.customer and o.customer.gstin) else "-") or "-",
+        "customer_name": ca_cust["name"] or "-",
+        "gstin": ca_cust["gstin"] or "-",
         "hsn": hsn_str,
         "quantity": qty,
         "rate": rate,

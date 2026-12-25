@@ -103,11 +103,15 @@ class MediaRecipeItem(db.Model):
     __tablename__ = 'media_recipe_items'
     id = db.Column(db.Integer, primary_key=True)
     media_id = db.Column(db.Integer, db.ForeignKey('media_masters.id', ondelete='CASCADE'), nullable=False, index=True)
-    stock_item_id = db.Column(db.Integer, db.ForeignKey('stock_items.id'), nullable=False)
+    stock_item_id = db.Column(db.Integer, db.ForeignKey('stock_items.id'), nullable=True)
     role_label = db.Column(db.String(60), default='')
     basis = db.Column(db.String(20), default='per_sqft')  # 'per_sqft' or 'per_qty'
     qty_per_unit = db.Column(db.Float, default=1.0)
     waste_percent = db.Column(db.Float, default=0.0)
+    print_charge = db.Column(db.Float, default=0.0)
+    ink_cost_rate = db.Column(db.Float, default=0.0)
+    media_cost_override = db.Column(db.Float, nullable=True)
+    alt_stock_ids = db.Column(db.Text, default='')
     sort_order = db.Column(db.Integer, default=0)
 
     media = db.relationship(
@@ -190,6 +194,13 @@ class Order(db.Model):
     job_status = db.Column(db.String(30), default='PENDING')     # PENDING, IN_DESIGN, IN_PRINTING, READY, DELIVERED, CANCELLED
     source_type = db.Column(db.String(30), default='ORDER')      # ORDER, WALKIN, QUOTATION, CREDIT_WORK, EXCEL_IMPORT
 
+    # Walk-in Dual Name Support: proper customer details for Bill Print/PDF + grouped under common CA Walk-in Account
+    is_walkin = db.Column(db.Boolean, default=False, index=True)
+    walkin_customer_name = db.Column(db.String(150), default='')
+    walkin_customer_phone = db.Column(db.String(30), default='')
+    walkin_customer_address = db.Column(db.Text, default='')
+    walkin_customer_gstin = db.Column(db.String(30), default='')
+
     # Costing snapshot for Operational P&L
     media_cost = db.Column(db.Float, default=0.0)
     media_gst_cost = db.Column(db.Float, default=0.0)
@@ -239,6 +250,7 @@ class FlexOrderItem(db.Model):
     hsn_sac = db.Column(db.String(30), default='4911')
 
     total_amount = db.Column(db.Float, default=0.0)
+    recipe_rolls_json = db.Column(db.Text, default='')
     stock_item = db.relationship('StockItem', lazy=True)
 
 
@@ -729,6 +741,7 @@ class CompanyProfile(db.Model):
     gst_printing_cost_per_sqft = db.Column(db.Float, default=0.0)
 
     # Quotation, Non-GST Bill & System Settings
+    walkin_ca_name = db.Column(db.String(150), default='Walk-in Customer')
     non_gst_heading = db.Column(db.String(150), default='ESTIMATE')
     quote_heading = db.Column(db.String(150), default='QUOTATION / BUDGET ESTIMATE')
     quote_validity_days = db.Column(db.Integer, default=15)

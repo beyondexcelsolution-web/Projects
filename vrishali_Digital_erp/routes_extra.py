@@ -2,6 +2,8 @@ import os
 import io
 import csv
 import json
+import struct
+import time
 import subprocess
 import tempfile
 from functools import wraps
@@ -279,6 +281,10 @@ def api_walkin_quick_bill():
         stock_item_id = data.get('stock_item_id')
         stock_qty = float(round2(data.get('stock_qty') or 0))
         notes = (data.get('notes') or 'Walk-in Quick Counter Sale').strip()
+        w_cust_name = (data.get('customer_name') or data.get('walkin_customer_name') or '').strip()
+        w_cust_phone = (data.get('customer_phone') or data.get('walkin_customer_phone') or '').strip()
+        w_cust_address = (data.get('customer_address') or data.get('walkin_customer_address') or '').strip()
+        w_cust_gstin = (data.get('customer_gstin') or data.get('walkin_customer_gstin') or '').strip().upper()
 
         if rate <= 0:
             return jsonify({'success': False, 'message': 'Rate must be greater than zero.'}), 400
@@ -294,17 +300,7 @@ def api_walkin_quick_bill():
                         'message': f"Insufficient stock for {st_item.name}. Available: {metrics['balance']} {st_item.unit}"
                     }), 400
 
-        walkin = Customer.query.filter(db.func.lower(Customer.name) == 'walk-in customer').first()
-        if not walkin:
-            walkin = Customer(
-                name='Walk-in Customer',
-                company_name='Counter Retail',
-                phone='0000000000',
-                opening_balance=0.0,
-                current_balance=0.0
-            )
-            db.session.add(walkin)
-            db.session.flush()
+        walkin = services.get_or_create_walkin_ca_customer()
 
         sub = float(round2(to_dec(qty) * to_dec(rate)))
         totals = calc_order_totals(sub, discount, gst_percent, 0, company_id=co, gst_treatment=gst_treatment, gst_kind='CGST-SGST')
@@ -337,6 +333,11 @@ def api_walkin_quick_bill():
             payment_status='PAID',
             job_status='DELIVERED',
             source_type='WALKIN',
+            is_walkin=True,
+            walkin_customer_name=w_cust_name,
+            walkin_customer_phone=w_cust_phone,
+            walkin_customer_address=w_cust_address,
+            walkin_customer_gstin=w_cust_gstin,
             notes=notes
         )
         db.session.add(order)
@@ -410,6 +411,20 @@ def cancel_order(order_id):
     return redirect(url_for('view_order', order_id=order_id))
 
 
+@extra_bp.route('/orders/<int:order_id>/delete', methods=['POST'])
+@admin_required
+def delete_order(order_id):
+    try:
+        job_no = services.delete_order_permanently(order_id)
+        db.session.commit()
+        flash(f"Invoice {job_no} deleted permanently. Stock & linked records restored.", "success")
+        return redirect(url_for('orders_list'))
+    except Exception as e:
+        db.session.rollback()
+        flash(f"Delete failed: {str(e)}", "danger")
+        return redirect(url_for('view_order', order_id=order_id))
+
+
 @extra_bp.route('/orders/<int:order_id>/edit', methods=['GET', 'POST'])
 @admin_required
 def edit_order(order_id):
@@ -427,7 +442,21 @@ def edit_order(order_id):
     if request.method == 'POST':
         try:
             old_cust_id = order.customer_id
-            order.customer_id = int(request.form.get('customer_id'))
+            is_walkin = (request.form.get('is_walkin') in ('1', 'true', 'on'))
+            if is_walkin:
+                order.customer_id = services.get_or_create_walkin_ca_customer().id
+                order.is_walkin = True
+                order.walkin_customer_name = (request.form.get('walkin_customer_name') or '').strip()
+                order.walkin_customer_phone = (request.form.get('walkin_customer_phone') or '').strip()
+                order.walkin_customer_address = (request.form.get('walkin_customer_address') or '').strip()
+                order.walkin_customer_gstin = (request.form.get('walkin_customer_gstin') or '').strip().upper()
+            else:
+                order.customer_id = int(request.form.get('customer_id'))
+                order.is_walkin = False
+                order.walkin_customer_name = ''
+                order.walkin_customer_phone = ''
+                order.walkin_customer_address = ''
+                order.walkin_customer_gstin = ''
             d_id = request.form.get('designer_id')
             order.designer_id = int(d_id) if d_id else None
             order.job_name = request.form.get('job_name', '').strip()
@@ -3758,37 +3787,68 @@ def media_master_page():
     mappings = {m.media_name.lower(): m for m in RollMediaMapping.query.all()}
     media_roll_map = {}
     for med in medias:
-        active_recipe = [r for r in (med.recipe_items or []) if r.stock_item and r.stock_item.is_active]
+        active_recipe = []
+        for r in (med.recipe_items or []):
+            has_alt = bool(services._parse_alt_stock_ids(getattr(r, "alt_stock_ids", "")))
+            if (r.stock_item and r.stock_item.is_active) or has_alt or getattr(r, "media_cost_override", None) is not None or float(getattr(r, "print_charge", 0) or 0) > 0 or float(getattr(r, "ink_cost_rate", 0) or 0) > 0:
+                active_recipe.append(r)
+
         if active_recipe:
             recipe_rows = []
             mat_rows = []
             ink_rows = []
             tot_mat_base = 0.0
+            tot_print_base = 0.0
             tot_ink_base = 0.0
             tot_landed = 0.0
             for r in active_recipe:
-                smeta = stock_meta_map.get(r.stock_item_id) or {}
+                st_obj = r.stock_item if (r.stock_item and r.stock_item.is_active) else None
+                alt_ids = services._parse_alt_stock_ids(getattr(r, "alt_stock_ids", ""))
+                alt_names = [stock_meta_map[aid]["name"] for aid in alt_ids if aid in stock_meta_map]
+                smeta = stock_meta_map.get(st_obj.id) if st_obj else (stock_meta_map.get(alt_ids[0]) if alt_ids else {})
                 b_type = r.basis or "per_sqft"
                 q_u = float(r.qty_per_unit or 0)
                 w_p = float(r.waste_percent or 0.0)
                 mult = q_u * (1.0 + w_p / 100.0)
-                is_ink = services._is_ink_recipe_item(r.stock_item, r.role_label)
-                if is_ink:
+                p_chg = round(float(getattr(r, "print_charge", 0) or 0.0), 2)
+                i_chg = round(float(getattr(r, "ink_cost_rate", 0) or 0.0), 2)
+                m_ovr = getattr(r, "media_cost_override", None)
+                is_ink = services._is_ink_recipe_item(st_obj, r.role_label) if st_obj else (r.role_label or "").strip().lower().startswith("ink")
+                if m_ovr is not None:
+                    c_b = round(float(m_ovr), 2)
+                    c_l = c_b
+                elif is_ink and st_obj:
                     base_u = smeta.get("unit_cost", 0.0)
                     land_u = smeta.get("unit_landed", 0.0)
-                else:
+                    c_b = round(base_u * mult, 2)
+                    c_l = round(land_u * mult, 2)
+                elif st_obj or alt_ids:
                     base_u = smeta.get("unit_cost", 0.0) if b_type == "per_qty" else smeta.get("sqft_cost", 0.0)
                     land_u = smeta.get("unit_landed", 0.0) if b_type == "per_qty" else smeta.get("sqft_landed", 0.0)
-                c_b = round(base_u * mult, 2)
-                c_l = round(land_u * mult, 2)
+                    c_b = round(base_u * mult, 2)
+                    c_l = round(land_u * mult, 2)
+                else:
+                    c_b = 0.0
+                    c_l = 0.0
+
                 if is_ink:
                     tot_ink_base += c_b
                 else:
                     tot_mat_base += c_b
-                tot_landed += c_l
+                tot_print_base += p_chg
+                tot_ink_base += i_chg
+                tot_landed += (c_l + p_chg + i_chg)
+                all_names = []
+                if st_obj:
+                    all_names.append(st_obj.name)
+                for an in alt_names:
+                    if an not in all_names:
+                        all_names.append(an)
                 row_d = {
-                    "stock_id": r.stock_item_id,
-                    "stock_name": r.stock_item.name,
+                    "stock_id": st_obj.id if st_obj else (alt_ids[0] if alt_ids else ""),
+                    "alt_stock_ids": alt_ids,
+                    "stock_name": st_obj.name if st_obj else (all_names[0] if all_names else (r.role_label or med.name)),
+                    "all_stock_names": all_names,
                     "stock_type": smeta.get("stock_type", "Roll"),
                     "unit": smeta.get("unit", "sqft"),
                     "role_label": r.role_label or ("Ink" if is_ink else ""),
@@ -3797,7 +3857,11 @@ def media_master_page():
                     "qty_per_unit": q_u,
                     "ml_per_unit": round(q_u * 1000.0, 2) if is_ink else 0.0,
                     "waste_percent": w_p,
+                    "print_charge": p_chg,
+                    "ink_cost_rate": i_chg,
+                    "media_cost_override": round(float(m_ovr), 2) if m_ovr is not None else None,
                     "cost": c_b,
+                    "layer_total_cost": round(c_b + p_chg + i_chg, 2),
                     "landed_cost": c_l,
                 }
                 recipe_rows.append(row_d)
@@ -3805,11 +3869,12 @@ def media_master_page():
                     ink_rows.append(row_d)
                 else:
                     mat_rows.append(row_d)
-            tot_base = round(tot_mat_base + tot_ink_base, 2)
+            tot_base = round(tot_mat_base + tot_print_base + tot_ink_base, 2)
             media_roll_map[med.id] = {
-                "stock_id": mat_rows[0]["stock_id"] if mat_rows else recipe_rows[0]["stock_id"],
+                "stock_id": mat_rows[0]["stock_id"] if mat_rows else (recipe_rows[0]["stock_id"] or ""),
                 "stock_name": mat_rows[0]["stock_name"] if mat_rows else recipe_rows[0]["stock_name"],
                 "material_cost": round(tot_mat_base, 2),
+                "print_cost": round(tot_print_base, 2),
                 "ink_cost": round(tot_ink_base, 2),
                 "cost": tot_base,
                 "landed_cost": round(tot_landed, 2),
@@ -3827,7 +3892,9 @@ def media_master_page():
                 c_l = round(float(smeta.get("sqft_landed", 0.0)), 2)
                 rec_one = {
                     "stock_id": mp.stock_item_id,
+                    "alt_stock_ids": [],
                     "stock_name": mp.stock_item.name,
+                    "all_stock_names": [mp.stock_item.name],
                     "stock_type": smeta.get("stock_type", "Roll"),
                     "unit": smeta.get("unit", "sqft"),
                     "role_label": "Primary",
@@ -3836,13 +3903,18 @@ def media_master_page():
                     "qty_per_unit": 1.0,
                     "ml_per_unit": 0.0,
                     "waste_percent": 0.0,
+                    "print_charge": 0.0,
+                    "ink_cost_rate": 0.0,
+                    "media_cost_override": None,
                     "cost": c,
+                    "layer_total_cost": c,
                     "landed_cost": c_l,
                 }
                 media_roll_map[med.id] = {
                     "stock_id": mp.stock_item_id,
                     "stock_name": mp.stock_item.name,
                     "material_cost": c,
+                    "print_cost": 0.0,
                     "ink_cost": 0.0,
                     "cost": c,
                     "landed_cost": c_l,
@@ -3897,34 +3969,67 @@ def media_add_item():
         except Exception:
             primary_waste = 0.0
 
-        # Parse extra combo recipe materials (e.g. Foam Sheet + Lamination Roll)
+        # Parse extra combo recipe materials (e.g. Foam Sheet + Lamination Roll) + Excel-style Print/Pasting & Ink ₹/sqft + Multi-Width Rolls
         extra_sids = request.form.getlist('recipe_stock_id[]')
         extra_roles = request.form.getlist('recipe_role[]')
         extra_bases = request.form.getlist('recipe_basis[]')
         extra_qtys = request.form.getlist('recipe_qty[]')
         extra_wastes = request.form.getlist('recipe_waste[]')
+        extra_prints = request.form.getlist('recipe_print_charge[]')
+        extra_inks = request.form.getlist('recipe_ink_rate[]')
+        extra_med_costs = request.form.getlist('recipe_media_cost[]')
+        extra_alts = request.form.getlist('recipe_alt_stock_ids[]')
+
+        def _f_opt(val_str):
+            s = (val_str or '').strip()
+            if not s:
+                return None
+            try:
+                return max(0.0, float(s))
+            except Exception:
+                return None
+
+        primary_print = max(0.0, float(request.form.get('primary_print_charge', 0) or 0))
+        primary_ink = max(0.0, float(request.form.get('primary_ink_rate', 0) or 0))
+        primary_med_ovr = _f_opt(request.form.get('primary_media_cost', ''))
+        primary_alts_list = [str(int(x)) for x in request.form.getlist('primary_alt_stock_ids[]') if str(x).strip().isdigit()]
+        if not primary_alts_list and request.form.get('primary_alt_stock_ids_csv'):
+            primary_alts_list = [str(x) for x in services._parse_alt_stock_ids(request.form.get('primary_alt_stock_ids_csv'))]
+        primary_alts_csv = ",".join(x for x in primary_alts_list if str(x) != str(stock_id or ''))
 
         recipe_entries = []
         seen_sids = set()
-        if stock_id:
+        if stock_id or primary_print > 0 or primary_ink > 0 or primary_med_ovr is not None or primary_alts_list:
+            eff_sid = stock_id or (int(primary_alts_list[0]) if primary_alts_list else None)
+            if eff_sid:
+                seen_sids.add(eff_sid)
             recipe_entries.append({
-                "stock_item_id": stock_id,
+                "stock_item_id": eff_sid,
                 "role_label": (request.form.get('primary_role') or 'Primary Material').strip() or 'Primary Material',
                 "basis": primary_basis,
                 "qty_per_unit": primary_qty,
                 "waste_percent": primary_waste,
+                "print_charge": primary_print,
+                "ink_cost_rate": primary_ink,
+                "media_cost_override": primary_med_ovr,
+                "alt_stock_ids": primary_alts_csv,
             })
-            seen_sids.add(stock_id)
 
-        for idx, sid_raw in enumerate(extra_sids):
-            sid_s = (sid_raw or '').strip()
-            if not sid_s.isdigit():
+        n_extra = max(len(extra_sids), len(extra_roles), len(extra_prints), len(extra_inks), len(extra_med_costs))
+        for idx in range(n_extra):
+            sid_s = (extra_sids[idx] if idx < len(extra_sids) else '').strip()
+            sid_int = int(sid_s) if sid_s.isdigit() else None
+            r_role = (extra_roles[idx] if idx < len(extra_roles) else '').strip()
+            r_print = max(0.0, float((extra_prints[idx] if idx < len(extra_prints) else '') or 0))
+            r_ink = max(0.0, float((extra_inks[idx] if idx < len(extra_inks) else '') or 0))
+            r_med_ovr = _f_opt(extra_med_costs[idx] if idx < len(extra_med_costs) else '')
+            r_alt_csv = ",".join(str(x) for x in services._parse_alt_stock_ids(extra_alts[idx] if idx < len(extra_alts) else '') if str(x) != str(sid_int or ''))
+            if not sid_int and not r_alt_csv and r_print <= 0 and r_ink <= 0 and r_med_ovr is None:
                 continue
-            sid_int = int(sid_s)
-            if sid_int in seen_sids:
-                continue
-            seen_sids.add(sid_int)
-            r_role = (extra_roles[idx] if idx < len(extra_roles) else '').strip() or f'Material {len(recipe_entries) + 1}'
+            if sid_int:
+                if sid_int in seen_sids:
+                    continue
+                seen_sids.add(sid_int)
             r_basis = (extra_bases[idx] if idx < len(extra_bases) else 'per_sqft').strip()
             if r_basis not in ('per_sqft', 'per_qty'):
                 r_basis = 'per_sqft'
@@ -3938,10 +4043,14 @@ def media_add_item():
                 r_waste = 0.0
             recipe_entries.append({
                 "stock_item_id": sid_int,
-                "role_label": r_role,
+                "role_label": r_role or f'Material {len(recipe_entries) + 1}',
                 "basis": r_basis,
                 "qty_per_unit": r_qty,
                 "waste_percent": r_waste,
+                "print_charge": r_print,
+                "ink_cost_rate": r_ink,
+                "media_cost_override": r_med_ovr,
+                "alt_stock_ids": r_alt_csv,
             })
 
         # Parse dedicated Ink items (ml or Ltr per Sq.Ft / per Qty)
@@ -3979,6 +4088,10 @@ def media_add_item():
                 "basis": i_basis,
                 "qty_per_unit": q_ltr,
                 "waste_percent": i_waste,
+                "print_charge": 0.0,
+                "ink_cost_rate": 0.0,
+                "media_cost_override": None,
+                "alt_stock_ids": "",
             })
 
         if edit_id.isdigit():
@@ -4016,10 +4129,14 @@ def media_add_item():
                 basis=ent["basis"],
                 qty_per_unit=ent["qty_per_unit"],
                 waste_percent=ent["waste_percent"],
+                print_charge=ent.get("print_charge", 0.0),
+                ink_cost_rate=ent.get("ink_cost_rate", 0.0),
+                media_cost_override=ent.get("media_cost_override"),
+                alt_stock_ids=ent.get("alt_stock_ids", ""),
                 sort_order=sort_idx,
             ))
 
-        primary_map_sid = recipe_entries[0]["stock_item_id"] if recipe_entries else stock_id
+        primary_map_sid = next((e["stock_item_id"] for e in recipe_entries if e.get("stock_item_id")), stock_id)
         co = services.get_active_company_id()
         mp = RollMediaMapping.query.filter(db.func.lower(RollMediaMapping.media_name) == name.lower()).first()
         if primary_map_sid:
@@ -4220,13 +4337,13 @@ def api_bulk_delete(entity):
 
         if entity == 'orders':
             if not is_admin:
-                return jsonify({'success': False, 'message': 'Admin role required to void/delete orders.'}), 403
+                return jsonify({'success': False, 'message': 'Admin role required to delete invoices.'}), 403
             for oid in ids:
                 o = Order.query.get(oid)
-                if o and o.payment_status != 'CANCELLED':
-                    services.void_cancel_order(oid)
+                if o:
+                    services.delete_order_permanently(oid)
                     affected += 1
-            msg = f"Safely voided/cancelled {affected} order(s). Payments converted to customer advance and stock restored."
+            msg = f"Permanently deleted {affected} invoice(s). Stock, allocations and credit work restored."
 
         elif entity == 'customers':
             if not is_admin:
@@ -4696,6 +4813,42 @@ def delete_price_list_item(item_id):
 # =========================================================
 # 21. DIRECT INVOICE & QUOTATION PDF + WHATSAPP PDF HELPER
 # =========================================================
+def _copy_file_to_windows_clipboard(file_path: str) -> bool:
+    """Places a file onto the Windows clipboard as CF_HDROP (<10ms via win32clipboard; falls back to PowerShell)."""
+    if os.name != "nt" or not file_path or not os.path.exists(file_path):
+        return False
+    # Method 1: Instant native Win32 CF_HDROP (works in both WhatsApp Web & WhatsApp Desktop via Ctrl+V)
+    try:
+        import win32clipboard
+        abs_path = os.path.abspath(file_path)
+        drop_data = struct.pack("IiiII", 20, 0, 0, 0, 1) + (abs_path + "\0\0").encode("utf-16le")
+        for _ in range(3):
+            try:
+                win32clipboard.OpenClipboard()
+                try:
+                    win32clipboard.EmptyClipboard()
+                    win32clipboard.SetClipboardData(win32clipboard.CF_HDROP, drop_data)
+                finally:
+                    win32clipboard.CloseClipboard()
+                return True
+            except Exception:
+                time.sleep(0.05)
+    except Exception:
+        pass
+
+    # Method 2: PowerShell Set-Clipboard fallback (generous timeout for cold start)
+    try:
+        ps_path = os.path.abspath(file_path).replace("'", "''")
+        res = subprocess.run(
+            ["powershell", "-NoProfile", "-STA", "-Command", f"Set-Clipboard -Path '{ps_path}'"],
+            capture_output=True, text=True, timeout=12,
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)
+        )
+        return res.returncode == 0
+    except Exception:
+        return False
+
+
 def _save_pdf_and_copy_to_clipboard(filename: str, pdf_bytes: bytes) -> tuple[str, bool]:
     """Saves PDF into Downloads/vrishali_PDFs and places file onto Windows clipboard for instant Ctrl+V in WhatsApp."""
     downloads_dir = os.path.join(os.path.expanduser("~"), "Downloads", "vrishali_PDFs")
@@ -4704,20 +4857,40 @@ def _save_pdf_and_copy_to_clipboard(filename: str, pdf_bytes: bytes) -> tuple[st
     out_path = os.path.join(downloads_dir, safe_name)
     with open(out_path, "wb") as f:
         f.write(pdf_bytes)
+    copied = _copy_file_to_windows_clipboard(out_path)
+    return out_path, copied
 
-    copied = False
+
+@extra_bp.route('/api/whatsapp/recopy-pdf', methods=['POST'])
+def whatsapp_recopy_pdf():
+    data = request.get_json(silent=True) or {}
+    fname = os.path.basename((data.get('filename') or '').strip())
+    if not fname:
+        return jsonify({"success": False, "message": "Missing filename"}), 400
+    target = os.path.join(os.path.expanduser("~"), "Downloads", "vrishali_PDFs", fname)
+    if not os.path.exists(target):
+        return jsonify({"success": False, "message": "PDF file not found"}), 404
+    copied = _copy_file_to_windows_clipboard(target)
+    return jsonify({"success": copied, "path": target})
+
+
+@extra_bp.route('/api/whatsapp/reveal-pdf', methods=['POST'])
+def whatsapp_reveal_pdf():
+    data = request.get_json(silent=True) or {}
+    fname = os.path.basename((data.get('filename') or '').strip())
+    folder = os.path.join(os.path.expanduser("~"), "Downloads", "vrishali_PDFs")
+    os.makedirs(folder, exist_ok=True)
+    target = os.path.join(folder, fname) if fname else folder
     if os.name == "nt":
         try:
-            ps_path = out_path.replace("'", "''")
-            res = subprocess.run(
-                ["powershell", "-NoProfile", "-STA", "-Command", f"Set-Clipboard -Path '{ps_path}'"],
-                capture_output=True, text=True, timeout=4,
-                creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)
-            )
-            copied = (res.returncode == 0)
-        except Exception:
-            copied = False
-    return out_path, copied
+            if os.path.isfile(target):
+                subprocess.Popen(["explorer", "/select,", os.path.abspath(target)])
+            else:
+                subprocess.Popen(["explorer", os.path.abspath(folder)])
+            return jsonify({"success": True, "path": target})
+        except Exception as e:
+            return jsonify({"success": False, "message": str(e)}), 500
+    return jsonify({"success": False, "message": "Desktop Explorer only on Windows"}), 400
 
 
 @extra_bp.route('/orders/<int:order_id>/pdf')
@@ -4793,9 +4966,10 @@ def prepare_whatsapp_pdf(kind, obj_id):
             pdf_bytes = export_utils.build_order_invoice_pdf_bytes(order, company, book, net_only=net_only)
             filename = f"Invoice_{order.job_number}.pdf".replace("/", "-")
             pdf_url = url_for('extra.download_order_pdf', order_id=order.id, download=1, net_only=1 if net_only else None)
-            wa_url = services.render_whatsapp_url("INVOICE", order.customer.phone if order.customer else "", {
+            buyer = services.get_order_customer_display(order, for_ca=False)
+            wa_url = services.render_whatsapp_url("INVOICE", buyer["phone"], {
                 "company_id": order.company_id,
-                "customer": order.customer.name if order.customer else "Customer",
+                "customer": buyer["name"] or "Customer",
                 "invoice_no": order.job_number,
                 "date": order.order_date.strftime('%d-%b-%Y') if order.order_date else '',
                 "total": f"{order.grand_total:,.2f}",

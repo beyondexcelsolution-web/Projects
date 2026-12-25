@@ -293,7 +293,7 @@
                 {% if messages %}
                 <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 mt-2.5 no-print w-full">
                     {% for category, message in messages %}
-                        <div class="p-3 mb-2 rounded-2xl border flex items-center justify-between shadow-sm {% if category == 'success' %}bg-emerald-50/90 border-emerald-200 text-emerald-900{% elif category == 'danger' %}bg-rose-50/90 border-rose-200 text-rose-900{% elif category == 'warning' %}bg-amber-50/90 border-amber-200 text-amber-900{% else %}bg-sky-50/90 border-sky-200 text-sky-900{% endif %}">
+                        <div data-flash-msg="{{ message|e }}" data-flash-cat="{{ category|e }}" class="p-3 mb-2 rounded-2xl border flex items-center justify-between shadow-sm {% if category == 'success' %}bg-emerald-50/90 border-emerald-200 text-emerald-900{% elif category == 'danger' %}bg-rose-50/90 border-rose-200 text-rose-900{% elif category == 'warning' %}bg-amber-50/90 border-amber-200 text-amber-900{% else %}bg-sky-50/90 border-sky-200 text-sky-900{% endif %}">
                             <div class="flex items-center space-x-3">
                                 <i class="fa-solid {% if category == 'success' %}fa-circle-check text-emerald-600{% elif category == 'danger' %}fa-circle-exclamation text-rose-600{% elif category == 'warning' %}fa-triangle-exclamation text-amber-600{% else %}fa-circle-info text-sky-600{% endif %} text-base"></i>
                                 <span class="text-xs font-semibold">{{ message }}</span>
@@ -325,11 +325,21 @@
             <div class="p-4 bg-gradient-to-r from-emerald-600 via-teal-600 to-indigo-600 text-white flex justify-between items-center">
                 <div>
                     <h3 class="font-extrabold text-sm flex items-center"><i class="fa-solid fa-bolt mr-2"></i> Walk-in Quick Counter Bill</h3>
-                    <p class="text-[10px] text-emerald-100">Instant Paid sale · Book: <strong>{{ 'GST Book' if active_company == 'GST' else 'Cash / Non-GST Book' }}</strong></p>
+                    <p class="text-[10px] text-emerald-100">Instant Paid sale · Book: <strong>{{ 'GST Book' if active_company == 'GST' else 'Cash / Non-GST Book' }}</strong> · CA Account: <strong>{{ walkin_ca_name }}</strong></p>
                 </div>
                 <button onclick="closeWalkinModal()" class="text-white/80 hover:text-white"><i class="fa-solid fa-xmark"></i></button>
             </div>
             <div class="p-5 space-y-3 text-xs">
+                <div class="grid grid-cols-2 gap-2.5">
+                    <div>
+                        <label class="block font-bold text-slate-700 uppercase mb-1">Buyer Name (For Bill Print)</label>
+                        <input type="text" id="wk_cust_name" placeholder="e.g. Ramesh Kulkarni" class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl font-semibold outline-none focus:bg-white">
+                    </div>
+                    <div>
+                        <label class="block font-bold text-slate-700 uppercase mb-1">Buyer Mobile (Optional)</label>
+                        <input type="text" id="wk_cust_phone" placeholder="e.g. 9876543210" class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl font-semibold outline-none focus:bg-white">
+                    </div>
+                </div>
                 <div class="grid grid-cols-3 gap-2.5">
                     <div class="col-span-2">
                         <label class="block font-bold text-slate-700 uppercase mb-1">Item / Job Description *</label>
@@ -447,6 +457,8 @@
             const payload = {
                 company_id: '{{ active_company or "CASH" }}',
                 order_date: document.getElementById('wk_date').value || '',
+                customer_name: (document.getElementById('wk_cust_name') ? document.getElementById('wk_cust_name').value.trim() : ''),
+                customer_phone: (document.getElementById('wk_cust_phone') ? document.getElementById('wk_cust_phone').value.trim() : ''),
                 item_name: document.getElementById('wk_item_name').value.trim() || 'Counter Print Job',
                 quantity: document.getElementById('wk_qty').value,
                 rate: document.getElementById('wk_rate').value,
@@ -468,16 +480,86 @@
             .then(res => {
                 if (res.success) {
                     closeWalkinModal();
+                    window.queueErpToast('Quick bill saved successfully!', 'success');
                     window.open(res.print_url, '_blank');
                     window.location.href = res.view_url;
                 } else {
-                    alert(res.message || 'Error creating quick bill');
+                    window.showErpToast(res.message || 'Error creating quick bill', 'danger');
                 }
             })
-            .catch(err => alert('Error: ' + err));
+            .catch(err => window.showErpToast('Error: ' + err, 'danger'));
         }
 
         function sendWhatsAppWithPdfFallbackNotice() {}
+
+        // Global Save / Delete Floating Toast Notification System
+        window.showErpToast = function(message, type, durationMs) {
+            if (!message) return;
+            let stack = document.getElementById('erpToastStack');
+            if (!stack) {
+                stack = document.createElement('div');
+                stack.id = 'erpToastStack';
+                stack.className = 'fixed top-16 right-4 z-[9999] flex flex-col gap-2.5 max-w-sm w-full pointer-events-none no-print';
+                document.body.appendChild(stack);
+            }
+            let kind = (type || 'success').toLowerCase();
+            if (kind === 'error') kind = 'danger';
+            if (kind !== 'danger' && /\b(delet|remov|void|cancel|clear)/i.test(message)) {
+                kind = 'delete';
+            }
+            const styles = {
+                success: { bg: 'bg-white border-emerald-500 text-slate-900', iconBg: 'bg-emerald-100 text-emerald-700', icon: 'fa-circle-check', title: 'Saved' },
+                delete:  { bg: 'bg-white border-rose-600 text-slate-900', iconBg: 'bg-rose-100 text-rose-700', icon: 'fa-trash-can', title: 'Deleted' },
+                warning: { bg: 'bg-white border-amber-500 text-slate-900', iconBg: 'bg-amber-100 text-amber-700', icon: 'fa-triangle-exclamation', title: 'Notice' },
+                danger:  { bg: 'bg-white border-red-600 text-slate-900', iconBg: 'bg-red-100 text-red-700', icon: 'fa-circle-exclamation', title: 'Error' },
+                info:    { bg: 'bg-white border-indigo-500 text-slate-900', iconBg: 'bg-indigo-100 text-indigo-700', icon: 'fa-circle-info', title: 'Updated' }
+            };
+            const st = styles[kind] || styles.info;
+            const toast = document.createElement('div');
+            toast.className = `pointer-events-auto rounded-2xl border-l-4 border border-slate-200 ${st.bg} shadow-2xl px-3.5 py-3 flex items-start gap-3 transition-all duration-300 opacity-0 translate-x-4`;
+            toast.innerHTML = `
+                <div class="w-8 h-8 rounded-xl ${st.iconBg} flex items-center justify-center shrink-0 mt-0.5">
+                    <i class="fa-solid ${st.icon} text-sm"></i>
+                </div>
+                <div class="flex-1 min-w-0">
+                    <div class="text-[10px] font-black uppercase tracking-wider opacity-70">${st.title}</div>
+                    <div class="text-xs font-bold leading-snug break-words"></div>
+                </div>
+                <button type="button" class="text-slate-400 hover:text-slate-700 p-0.5 shrink-0" aria-label="Close">
+                    <i class="fa-solid fa-xmark text-xs"></i>
+                </button>
+            `;
+            toast.querySelector('.break-words').innerText = String(message);
+            toast.querySelector('button').onclick = () => toast.remove();
+            stack.appendChild(toast);
+            requestAnimationFrame(() => {
+                toast.classList.remove('opacity-0', 'translate-x-4');
+            });
+            setTimeout(() => {
+                toast.classList.add('opacity-0', 'translate-x-4');
+                setTimeout(() => { if (toast.parentNode) toast.remove(); }, 300);
+            }, durationMs || 4500);
+        };
+
+        window.queueErpToast = function(message, type) {
+            try {
+                sessionStorage.setItem('erp_pending_toast', JSON.stringify({ message: String(message || ''), type: type || 'success' }));
+            } catch (e) {}
+        };
+
+        document.addEventListener('DOMContentLoaded', () => {
+            document.querySelectorAll('[data-flash-msg]').forEach(el => {
+                window.showErpToast(el.getAttribute('data-flash-msg'), el.getAttribute('data-flash-cat') || 'info');
+            });
+            try {
+                const raw = sessionStorage.getItem('erp_pending_toast');
+                if (raw) {
+                    sessionStorage.removeItem('erp_pending_toast');
+                    const obj = JSON.parse(raw);
+                    if (obj && obj.message) window.showErpToast(obj.message, obj.type || 'success');
+                }
+            } catch (e) {}
+        });
     </script>
     <script src="{{ url_for('static', filename='js/wa_share.js') }}?v={{ app_version }}"></script>
     <script src="{{ url_for('static', filename='js/table_tools.js') }}?v={{ app_version }}"></script>

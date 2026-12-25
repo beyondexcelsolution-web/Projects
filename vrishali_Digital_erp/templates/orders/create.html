@@ -48,6 +48,7 @@
         <input type="hidden" name="split_receipts_json" id="split_receipts_json" value="[]">
         <input type="hidden" name="credit_work_ids" id="credit_work_ids" value="{{ credit_work_ids or '' }}">
         <input type="hidden" name="save_and_print" id="save_and_print" value="0">
+        <input type="hidden" name="is_walkin" id="is_walkin_input" value="{{ '1' if (edit_order and edit_order.is_walkin) else '0' }}">
 
         <!-- 1. Customer & Book / Date Meta Strip -->
         <div class="aesthetic-card p-2.5 space-y-1.5 shrink-0">
@@ -55,12 +56,15 @@
                 <div class="md:col-span-4">
                     <div class="flex items-center justify-between mb-1">
                         <label class="text-[10px] font-extrabold text-slate-600 uppercase">1. Customer <span class="text-rose-500">*</span></label>
-                        <div class="flex items-center gap-2.5">
+                        <div class="flex items-center gap-2">
+                            <button type="button" id="walkinModeBtn" onclick="toggleWalkinMode()" class="px-2 py-0.5 rounded-lg text-[10px] font-extrabold border {{ 'bg-amber-500 text-white border-amber-600 shadow-sm' if (edit_order and edit_order.is_walkin) else 'bg-amber-50 text-amber-800 border-amber-300 hover:bg-amber-100' }}" title="Single CA account in system, customer's own name on printed bill">
+                                <i class="fa-solid fa-bolt mr-0.5"></i>Walk-in Bill
+                            </button>
                             <button type="button" onclick="openCustomerRatesModal()" class="text-[10px] font-extrabold text-emerald-700 hover:underline"><i class="fa-solid fa-tags mr-0.5"></i>Set Rates</button>
                             <button type="button" onclick="openCustomerModal()" class="text-[10px] font-extrabold text-pink-700 hover:underline"><i class="fa-solid fa-user-plus mr-0.5"></i>+ Quick Add</button>
                         </div>
                     </div>
-                    <select name="customer_id" id="customer_id" required onchange="onCustomerSelected(this.value)" class="w-full px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold text-slate-800 outline-none">
+                    <select name="customer_id" id="customer_id" {{ '' if (edit_order and edit_order.is_walkin) else 'required' }} onchange="onCustomerSelected(this.value)" class="{{ 'hidden ' if (edit_order and edit_order.is_walkin) else '' }}w-full px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold text-slate-800 outline-none">
                         <option value="">-- Choose Customer or Search by Mobile --</option>
                         {% for cust in customers %}
                         <option value="{{ cust.id }}" data-phone="{{ cust.phone }}" data-balance="{{ cust.current_balance }}" data-gst="{{ cust.gstin }}" data-rate="{{ cust.custom_flex_rate or '' }}">
@@ -68,6 +72,10 @@
                         </option>
                         {% endfor %}
                     </select>
+                    <div id="walkin_ca_chip" class="{{ '' if (edit_order and edit_order.is_walkin) else 'hidden ' }}px-2.5 py-1.5 rounded-xl bg-amber-50 border border-amber-300 text-[11px] font-extrabold text-amber-900 flex items-center justify-between gap-2">
+                        <span><i class="fa-solid fa-layer-group text-amber-600 mr-1"></i>Walk-in (CA: {{ walkin_ca_name }})</span>
+                        <button type="button" onclick="toggleWalkinMode(false)" class="text-[10px] text-rose-700 hover:underline font-bold">Switch to Party</button>
+                    </div>
                 </div>
 
                 <div class="md:col-span-2 bg-slate-50 px-2.5 py-1.5 rounded-xl border border-slate-200">
@@ -94,6 +102,25 @@
                 <div class="md:col-span-2">
                     <label class="block text-[10px] font-extrabold text-slate-600 uppercase mb-1">Job Name / Ref</label>
                     <input type="text" name="job_name" value="{{ edit_order.job_name if edit_order else '' }}" placeholder="e.g. Shop Banner" class="w-full px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-xl text-xs outline-none">
+                </div>
+            </div>
+
+            <div id="walkin_buyer_panel" class="{{ '' if (edit_order and edit_order.is_walkin) else 'hidden ' }}grid grid-cols-1 sm:grid-cols-4 gap-2 pt-1.5 border-t border-amber-200 bg-amber-50/40 p-2 rounded-xl text-xs">
+                <div>
+                    <label class="block text-[10px] font-extrabold text-amber-900 uppercase mb-0.5">Walk-in Customer Name (On Bill Print) <span class="text-rose-500">*</span></label>
+                    <input type="text" name="walkin_customer_name" id="walkin_customer_name" value="{{ edit_order.walkin_customer_name if edit_order else '' }}" placeholder="e.g. Ramesh Kulkarni" class="w-full px-2.5 py-1 bg-white border border-amber-300 rounded-lg font-bold text-slate-900 outline-none">
+                </div>
+                <div>
+                    <label class="block text-[10px] font-extrabold text-amber-900 uppercase mb-0.5">Mobile No (On Bill / WhatsApp)</label>
+                    <input type="text" name="walkin_customer_phone" id="walkin_customer_phone" value="{{ edit_order.walkin_customer_phone if edit_order else '' }}" placeholder="e.g. 9876543210" class="w-full px-2.5 py-1 bg-white border border-amber-200 rounded-lg font-mono font-semibold text-slate-800 outline-none">
+                </div>
+                <div>
+                    <label class="block text-[10px] font-extrabold text-amber-900 uppercase mb-0.5">Address (Optional)</label>
+                    <input type="text" name="walkin_customer_address" id="walkin_customer_address" value="{{ edit_order.walkin_customer_address if edit_order else '' }}" placeholder="Area / City" class="w-full px-2.5 py-1 bg-white border border-amber-200 rounded-lg text-slate-800 outline-none">
+                </div>
+                <div>
+                    <label class="block text-[10px] font-extrabold text-amber-900 uppercase mb-0.5">GSTIN (Optional) · <span class="text-slate-500 font-normal">Not saved in Customer List</span></label>
+                    <input type="text" name="walkin_customer_gstin" id="walkin_customer_gstin" value="{{ edit_order.walkin_customer_gstin if edit_order else '' }}" placeholder="27XXXXX0000X1Z0" class="w-full px-2.5 py-1 bg-white border border-amber-200 rounded-lg font-mono uppercase text-slate-800 outline-none">
                 </div>
             </div>
 

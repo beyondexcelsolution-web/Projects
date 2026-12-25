@@ -104,7 +104,9 @@ def inject_globals():
             'permissions': perms
         },
         quick_stocks=quick_stocks,
-        low_stock_count=low_stock_count
+        low_stock_count=low_stock_count,
+        walkin_ca_name=services.get_walkin_ca_name(),
+        order_buyer=services.get_order_customer_display
     )
 
 
@@ -193,6 +195,13 @@ def dashboard():
     today_sales = sum(o.grand_total for o in today_orders)
     today_count = len(today_orders)
     month_sales = sum(o.grand_total for o in month_orders)
+
+    today_walkin_orders = [o for o in today_orders if getattr(o, 'is_walkin', False) or o.source_type == 'WALKIN']
+    month_walkin_orders = [o for o in month_orders if getattr(o, 'is_walkin', False) or o.source_type == 'WALKIN']
+    today_walkin_sales = round(sum(float(o.grand_total or 0) for o in today_walkin_orders), 2)
+    today_walkin_count = len(today_walkin_orders)
+    month_walkin_sales = round(sum(float(o.grand_total or 0) for o in month_walkin_orders), 2)
+    month_walkin_count = len(month_walkin_orders)
 
     def _order_design_income(o) -> float:
         item_d = (
@@ -429,6 +438,10 @@ def dashboard():
         today_date_str=today.strftime('%Y-%m-%d'),
         today_sales=today_sales,
         today_count=today_count,
+        today_walkin_sales=today_walkin_sales,
+        today_walkin_count=today_walkin_count,
+        month_walkin_sales=month_walkin_sales,
+        month_walkin_count=month_walkin_count,
         month_sales=month_sales,
         today_design_income=today_design_income,
         month_design_income=month_design_income,
@@ -473,6 +486,7 @@ def dashboard():
 @app.route('/orders')
 def orders_list():
     status_filter = request.args.get('status', 'ALL')
+    walkin_filter = request.args.get('walkin', '').strip()
     search_query = (request.args.get('search') or request.args.get('q') or '').strip()
     date_from = request.args.get('date_from', '').strip()
     date_to = request.args.get('date_to', '').strip()
@@ -482,12 +496,16 @@ def orders_list():
 
     if status_filter in ('PAID', 'PARTIALLY_PAID', 'UNPAID', 'CANCELLED'):
         query = query.filter(Order.payment_status == status_filter)
+    if walkin_filter == '1':
+        query = query.filter(db.or_(Order.is_walkin == True, Order.source_type == 'WALKIN'))
 
     if search_query:
         query = query.join(Customer).filter(
             db.or_(
                 Order.job_number.ilike(f"%{search_query}%"),
                 Order.job_name.ilike(f"%{search_query}%"),
+                Order.walkin_customer_name.ilike(f"%{search_query}%"),
+                Order.walkin_customer_phone.ilike(f"%{search_query}%"),
                 Customer.name.ilike(f"%{search_query}%"),
                 Customer.phone.ilike(f"%{search_query}%")
             )
@@ -533,9 +551,10 @@ def orders_list():
         else:
             inv_summary['cancelled_count'] += 1
 
-        wa_links[o.id] = services.render_whatsapp_url("INVOICE", o.customer.phone if o.customer else "", {
+        buyer = services.get_order_customer_display(o, for_ca=False)
+        wa_links[o.id] = services.render_whatsapp_url("INVOICE", buyer["phone"], {
             "company_id": o.company_id or co,
-            "customer": o.customer.name if o.customer else "Customer",
+            "customer": buyer["name"] or "Customer",
             "invoice_no": o.job_number,
             "date": o.order_date.strftime('%d-%b-%Y') if o.order_date else '',
             "total": f"{o.grand_total:,.2f}",
@@ -567,7 +586,19 @@ def orders_list():
 def new_order():
     if request.method == 'POST':
         try:
-            customer_id = int(request.form.get('customer_id'))
+            is_walkin = (request.form.get('is_walkin') in ('1', 'true', 'on'))
+            walkin_cust_name = (request.form.get('walkin_customer_name') or '').strip()
+            walkin_cust_phone = (request.form.get('walkin_customer_phone') or '').strip()
+            walkin_cust_address = (request.form.get('walkin_customer_address') or '').strip()
+            walkin_cust_gstin = (request.form.get('walkin_customer_gstin') or '').strip().upper()
+            if is_walkin:
+                walkin_acct = services.get_or_create_walkin_ca_customer()
+                customer_id = walkin_acct.id
+            else:
+                customer_id = int(request.form.get('customer_id'))
+                picked_cust = db.session.get(Customer, customer_id)
+                if picked_cust and picked_cust.phone == '0000000000' and picked_cust.company_name == 'CA Walk-in Account':
+                    is_walkin = True
             designer_id = request.form.get('designer_id')
             designer_id = int(designer_id) if designer_id else None
 
@@ -729,7 +760,12 @@ def new_order():
                 bank_name=bank_name,
                 transaction_ref=receipts_to_save[0]['reference_no'] if receipts_to_save else transaction_ref,
                 job_status='PENDING',
-                source_type='CREDIT_WORK' if credit_work_ids_str else 'ORDER',
+                source_type='CREDIT_WORK' if credit_work_ids_str else ('WALKIN' if is_walkin else 'ORDER'),
+                is_walkin=is_walkin,
+                walkin_customer_name=walkin_cust_name if is_walkin else '',
+                walkin_customer_phone=walkin_cust_phone if is_walkin else '',
+                walkin_customer_address=walkin_cust_address if is_walkin else '',
+                walkin_customer_gstin=walkin_cust_gstin if is_walkin else '',
                 notes=notes
             )
             db.session.add(order)
@@ -1082,7 +1118,10 @@ def customers_list():
             db.or_(
                 Customer.name.ilike(f"%{search}%"),
                 Customer.phone.ilike(f"%{search}%"),
-                Customer.company_name.ilike(f"%{search}%")
+                Customer.company_name.ilike(f"%{search}%"),
+                Customer.address.ilike(f"%{search}%"),
+                Customer.email.ilike(f"%{search}%"),
+                Customer.gstin.ilike(f"%{search}%")
             )
         )
     customers = query.order_by(Customer.name.asc()).all()
@@ -1260,6 +1299,9 @@ def settings():
             profile.gst_bank_details = request.form.get('gst_bank_details', '').strip()
         if 'non_gst_heading' in request.form:
             profile.non_gst_heading = (request.form.get('non_gst_heading', 'ESTIMATE') or 'ESTIMATE').strip()
+        if 'walkin_ca_name' in request.form:
+            profile.walkin_ca_name = (request.form.get('walkin_ca_name', 'Walk-in Customer') or 'Walk-in Customer').strip()
+            services.get_or_create_walkin_ca_customer()
         if 'quote_heading' in request.form:
             profile.quote_heading = request.form.get('quote_heading', 'QUOTATION / BUDGET ESTIMATE').strip()
         if 'quote_validity_days' in request.form:

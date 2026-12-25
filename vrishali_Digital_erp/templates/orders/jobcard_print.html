@@ -51,10 +51,11 @@
 
         <!-- Job Card Meta Grid -->
         <div class="grid grid-cols-4 gap-4 p-3 bg-slate-100 border border-slate-300 rounded text-xs">
+            {% set buyer = order_buyer(order) %}
             <div>
                 <span class="text-slate-500 font-bold block">CUSTOMER:</span>
-                <span class="font-bold text-slate-900 text-sm">{{ order.customer.name }}</span>
-                <span class="text-slate-600 block">{{ order.customer.phone }}</span>
+                <span class="font-bold text-slate-900 text-sm">{{ buyer.name }}</span>
+                {% if buyer.phone %}<span class="text-slate-600 block">{{ buyer.phone }}</span>{% endif %}
             </div>
             <div>
                 <span class="text-slate-500 font-bold block">ORDER DATE:</span>

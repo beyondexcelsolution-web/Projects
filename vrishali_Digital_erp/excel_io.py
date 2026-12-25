@@ -620,10 +620,11 @@ def export_orders_excel_bytes(orders_list) -> bytes:
         c.fill = PatternFill(start_color="DB2777", end_color="DB2777", fill_type="solid")
 
     for o in orders_list:
+        ca_cust = services.get_order_customer_display(o, for_ca=True)
         ws.append([
             o.job_number, o.order_date.strftime("%Y-%m-%d") if o.order_date else "",
             o.company_id or "CASH", o.document_type or "Non-GST Invoice",
-            o.customer.name if o.customer else "", o.job_name or "",
+            ca_cust["name"], o.job_name or "",
             o.taxable_amount or o.subtotal, o.gst_percent, o.gst_amount,
             o.grand_total, o.advance_paid, o.balance_amount, o.payment_status
         ])

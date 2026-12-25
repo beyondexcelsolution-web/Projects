@@ -78,13 +78,18 @@
         .then(r => r.json())
         .then(res => {
             if (res.success) {
-                alert(res.message || `Updated ${res.affected} record(s).`);
+                const msg = res.message || `Deleted ${res.affected} record(s).`;
+                if (window.queueErpToast) window.queueErpToast(msg, 'delete');
                 window.location.reload();
             } else {
-                alert(res.message || 'Bulk delete failed.');
+                if (window.showErpToast) window.showErpToast(res.message || 'Bulk delete failed.', 'danger');
+                else alert(res.message || 'Bulk delete failed.');
             }
         })
-        .catch(err => alert('Error: ' + err));
+        .catch(err => {
+            if (window.showErpToast) window.showErpToast('Error: ' + err, 'danger');
+            else alert('Error: ' + err);
+        });
     };
 
     // Bulk Edit Modal Controller
@@ -127,12 +132,17 @@
         .then(res => {
             if (res.success) {
                 window.closeBulkEditModal();
-                alert(res.message || `Saved changes to ${res.affected} record(s)!`);
+                const msg = res.message || `Saved changes to ${res.affected} record(s)!`;
+                if (window.queueErpToast) window.queueErpToast(msg, 'success');
                 window.location.reload();
             } else {
-                alert(res.message || 'Bulk edit failed.');
+                if (window.showErpToast) window.showErpToast(res.message || 'Bulk edit failed.', 'danger');
+                else alert(res.message || 'Bulk edit failed.');
             }
         })
-        .catch(err => alert('Error: ' + err));
+        .catch(err => {
+            if (window.showErpToast) window.showErpToast('Error: ' + err, 'danger');
+            else alert('Error: ' + err);
+        });
     };
 })();

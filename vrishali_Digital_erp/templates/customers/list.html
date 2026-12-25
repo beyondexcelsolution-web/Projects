@@ -1,41 +1,115 @@
 {% extends 'base.html' %}
 {% from '_table_tools.html' import export_buttons %}
-{% block title %}Customers & Ledgers - vrishali_Digital_erp{% endblock %}
+{% block title %}Customer List & Ledgers - vrishali_Digital_erp{% endblock %}
 {% block content %}
-<div class="space-y-6">
+<div class="space-y-4">
     <!-- Header -->
-    <div class="aesthetic-card p-5 bg-gradient-to-r from-white via-teal-50/25 to-indigo-50/20 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+    <div class="aesthetic-card p-4 bg-white flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
             <span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold uppercase {{ 'bg-indigo-100 text-indigo-700' if active_company == 'GST' else 'bg-amber-100 text-amber-800' }}">
                 {{ 'GST Company Book' if active_company == 'GST' else 'Cash / Non-GST Book' }}
             </span>
-            <h1 class="text-2xl font-black text-slate-900 mt-1">Customers &amp; Running Ledgers</h1>
-            <p class="text-xs text-slate-500 mt-0.5">All B2B, Agent &amp; Walk-in clients with Cash &amp; GST opening balances, pending receivables, advance credit &amp; statements.</p>
+            <h1 class="text-xl font-black text-slate-900 mt-1">Customer List &amp; Ledgers</h1>
+            <p class="text-[11px] text-slate-500">All customers with Name, Mobile No, Address, Email, PAN, State Code, GST No, Added Date &amp; Ledger Balance.</p>
         </div>
         <div class="flex flex-wrap items-center gap-2">
             {{ export_buttons('customers') }}
-            <a href="{{ url_for('new_customer') }}" class="px-4 py-2.5 bg-gradient-to-r from-pink-600 to-indigo-600 hover:from-pink-700 hover:to-indigo-700 text-white text-xs font-extrabold rounded-xl shadow-md transition">
-                <i class="fa-solid fa-user-plus mr-1.5"></i> Add Customer
+            <a href="{{ url_for('new_customer') }}" class="px-4 py-2.5 bg-gradient-to-r from-indigo-600 to-blue-600 hover:from-indigo-700 hover:to-blue-700 text-white text-xs font-extrabold rounded-xl shadow-md transition">
+                <i class="fa-solid fa-user-plus mr-1.5"></i> Register Customer
             </a>
         </div>
     </div>
 
-    <!-- Search Bar -->
-    <form method="GET" class="aesthetic-card p-3.5 flex gap-2 text-xs">
-        <input type="text" name="q" value="{{ search or '' }}" placeholder="Search by customer name, firm or phone..." class="flex-1 px-3.5 py-2 bg-slate-50 border border-slate-200 rounded-xl font-medium outline-none focus:bg-white">
-        <button type="submit" class="px-4 py-2 bg-slate-900 text-white font-bold rounded-xl">Search</button>
-        {% if search %}<a href="{{ url_for('customers_list') }}" class="px-3 py-2 bg-slate-100 text-slate-600 font-bold rounded-xl">Clear</a>{% endif %}
-    </form>
+    <!-- Search Bar + View Toggle -->
+    <div class="aesthetic-card p-3 bg-white flex flex-wrap items-center justify-between gap-3 text-xs">
+        <div class="inline-flex items-center bg-slate-100 p-1 rounded-xl">
+            <button type="button" id="tabBtnDirectory" onclick="switchCustomerTab('directory')" class="px-3.5 py-1.5 rounded-lg font-extrabold bg-white text-indigo-700 shadow-sm transition">
+                <i class="fa-solid fa-address-book mr-1"></i> Customer List ({{ customers|length }})
+            </button>
+            <button type="button" id="tabBtnLedger" onclick="switchCustomerTab('ledger')" class="px-3.5 py-1.5 rounded-lg font-bold text-slate-600 hover:text-slate-900 transition">
+                <i class="fa-solid fa-indian-rupee-sign mr-1"></i> Ledger Balances
+            </button>
+        </div>
 
-    <!-- Customers Table (Matched v0.8.9 Columns) -->
-    <div class="aesthetic-card overflow-hidden">
+        <form method="GET" class="flex flex-1 min-w-[240px] max-w-xl items-center gap-2">
+            <input type="text" id="custLiveSearch" name="q" value="{{ search or '' }}" oninput="filterCustomerRows(this.value)" placeholder="Search customer name, mobile no, address, GST..." class="flex-1 px-3.5 py-2 bg-slate-50 border border-slate-200 rounded-xl font-medium outline-none focus:bg-white focus:border-indigo-400">
+            <button type="submit" class="px-4 py-2 bg-slate-900 text-white font-bold rounded-xl">Search</button>
+            {% if search %}<a href="{{ url_for('customers_list') }}" class="px-3 py-2 bg-slate-100 text-slate-600 font-bold rounded-xl">Clear</a>{% endif %}
+        </form>
+    </div>
+
+    <!-- VIEW 1: Clean Customer List Directory (Name, Mobile No, Address, Email, PAN, State Code, GST No, Added On) -->
+    <div id="custViewDirectory" class="aesthetic-card overflow-hidden bg-white">
         <div class="overflow-x-auto">
             <table class="w-full text-left border-collapse text-xs">
                 <thead>
-                    <tr class="bg-slate-100/80 border-b border-slate-200 text-slate-600 uppercase font-bold text-[10px]">
+                    <tr class="bg-slate-100 border-b border-slate-200 text-slate-700 uppercase font-extrabold text-[10px]">
+                        <th class="py-2.5 px-3 w-12 text-center">Sr No.</th>
+                        <th class="py-2.5 px-3">Name</th>
+                        <th class="py-2.5 px-3">Address</th>
+                        <th class="py-2.5 px-3">Mobile No</th>
+                        <th class="py-2.5 px-3">Email</th>
+                        <th class="py-2.5 px-3">PAN</th>
+                        <th class="py-2.5 px-3">State Code</th>
+                        <th class="py-2.5 px-3">GST No</th>
+                        <th class="py-2.5 px-3">Added On</th>
+                        <th class="py-2.5 px-3 text-right">Balance</th>
+                        <th class="py-2.5 px-3 text-right">Actions</th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-100">
+                    {% for c in customers %}
+                    {% set s = summaries.get(c.id, {}) %}
+                    {% set net_bal = s.get('net_balance', 0) %}
+                    <tr class="cust-row odd:bg-white even:bg-slate-50/70 hover:bg-indigo-50/40 transition" data-search="{{ (c.name ~ ' ' ~ (c.company_name or '') ~ ' ' ~ (c.phone or '') ~ ' ' ~ (c.address or '') ~ ' ' ~ (c.email or '') ~ ' ' ~ (c.gstin or '') ~ ' ' ~ (c.pan or ''))|lower }}">
+                        <td class="py-2.5 px-3 text-center font-bold text-slate-500">{{ loop.index }}</td>
+                        <td class="py-2.5 px-3">
+                            <a href="{{ url_for('extra.customer_ledger', cust_id=c.id) }}" class="font-bold text-blue-600 hover:text-indigo-800 hover:underline">{{ c.name }}</a>
+                            {% if c.company_name %}<span class="block text-[10px] text-slate-500">{{ c.company_name }}</span>{% endif %}
+                        </td>
+                        <td class="py-2.5 px-3 text-slate-600 max-w-[180px]">{{ c.address or '-' }}</td>
+                        <td class="py-2.5 px-3 font-mono font-bold text-slate-900 whitespace-nowrap">{{ c.phone }}</td>
+                        <td class="py-2.5 px-3 text-slate-600 whitespace-nowrap">{{ c.email or '-' }}</td>
+                        <td class="py-2.5 px-3 font-mono text-slate-600 whitespace-nowrap">{{ c.pan or '-' }}</td>
+                        <td class="py-2.5 px-3 text-slate-600 whitespace-nowrap">
+                            {{ (c.state or 'Maharashtra')|upper }}-{{ c.state_code or '27' }}
+                        </td>
+                        <td class="py-2.5 px-3 font-mono text-slate-700 whitespace-nowrap">{{ c.gstin or '-' }}</td>
+                        <td class="py-2.5 px-3 text-[11px] text-slate-500 whitespace-nowrap">
+                            {% if c.created_at %}
+                            {{ c.created_at.strftime('%d/%m/%Y') }}<span class="block text-[10px] text-slate-400">{{ c.created_at.strftime('%I:%M %p') }}</span>
+                            {% else %}-{% endif %}
+                        </td>
+                        <td class="py-2.5 px-3 text-right font-extrabold whitespace-nowrap {% if net_bal > 0 %}text-rose-600{% elif net_bal < 0 %}text-emerald-700{% else %}text-slate-400{% endif %}">
+                            ₹{{ "{:,.2f}".format(net_bal) }}
+                        </td>
+                        <td class="py-2.5 px-3 text-right whitespace-nowrap">
+                            <div class="inline-flex items-center gap-1">
+                                <a href="{{ url_for('edit_customer', id=c.id) }}" class="px-2 py-1 bg-sky-500 hover:bg-sky-600 text-white rounded text-[10px] font-bold">Edit</a>
+                                <a href="{{ url_for('extra.customer_ledger', cust_id=c.id) }}" class="px-2 py-1 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 rounded text-[10px] font-bold">Ledger</a>
+                                <a href="{{ url_for('extra.customer_media_rates', cust_id=c.id, next='customers') }}" class="px-2 py-1 bg-teal-50 hover:bg-teal-100 text-teal-700 rounded text-[10px] font-bold" title="Set Custom Media Rates">Rates</a>
+                                <a href="{{ url_for('new_order', customer_id=c.id) }}" class="px-2 py-1 bg-pink-50 hover:bg-pink-100 text-pink-700 rounded text-[10px] font-bold">+ Bill</a>
+                            </div>
+                        </td>
+                    </tr>
+                    {% else %}
+                    <tr><td colspan="11" class="py-10 text-center text-slate-400">No customers found.</td></tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <!-- VIEW 2: Running Ledger Balances Breakdown -->
+    <div id="custViewLedger" class="hidden aesthetic-card overflow-hidden bg-white">
+        <div class="overflow-x-auto">
+            <table class="w-full text-left border-collapse text-xs">
+                <thead>
+                    <tr class="bg-slate-100 border-b border-slate-200 text-slate-600 uppercase font-bold text-[10px]">
+                        <th class="py-3 px-3 w-12 text-center">Sr No.</th>
                         <th class="py-3 px-4">Customer / Shop</th>
+                        <th class="py-3 px-3">Mobile No</th>
                         <th class="py-3 px-3">Type</th>
-                        <th class="py-3 px-4">Phone / GSTIN</th>
                         <th class="py-3 px-3 text-right">Opening ({{ active_company }})</th>
                         <th class="py-3 px-3 text-right">Order Due</th>
                         <th class="py-3 px-3 text-right">Advance</th>
@@ -46,19 +120,17 @@
                 <tbody class="divide-y divide-slate-100">
                     {% for c in customers %}
                     {% set s = summaries.get(c.id, {}) %}
-                    <tr class="hover:bg-indigo-50/30">
+                    <tr class="cust-row hover:bg-indigo-50/30" data-search="{{ (c.name ~ ' ' ~ (c.company_name or '') ~ ' ' ~ (c.phone or '') ~ ' ' ~ (c.address or '') ~ ' ' ~ (c.email or '') ~ ' ' ~ (c.gstin or '') ~ ' ' ~ (c.pan or ''))|lower }}">
+                        <td class="py-3 px-3 text-center font-bold text-slate-500">{{ loop.index }}</td>
                         <td class="py-3 px-4">
-                            <a href="{{ url_for('extra.customer_ledger', cust_id=c.id) }}" class="font-extrabold text-slate-900 hover:text-indigo-700">{{ c.name }}</a>
+                            <a href="{{ url_for('extra.customer_ledger', cust_id=c.id) }}" class="font-extrabold text-blue-600 hover:underline">{{ c.name }}</a>
                             {% if c.company_name %}<span class="block text-[10px] text-slate-500">{{ c.company_name }}</span>{% endif %}
                         </td>
+                        <td class="py-3 px-3 font-mono font-bold text-slate-800 whitespace-nowrap">{{ c.phone }}</td>
                         <td class="py-3 px-3">
                             <span class="px-2 py-0.5 rounded-full text-[10px] font-bold {{ 'bg-indigo-50 text-indigo-700' if c.client_type == 'GST' else ('bg-purple-50 text-purple-700' if c.client_type == 'BOTH' else 'bg-slate-100 text-slate-700') }}">
                                 {{ c.client_type or 'CASH' }}
                             </span>
-                        </td>
-                        <td class="py-3 px-4 font-mono text-slate-600">
-                            {{ c.phone }}
-                            {% if c.gstin %}<span class="block text-[10px] text-indigo-600">{{ c.gstin }}</span>{% endif %}
                         </td>
                         <td class="py-3 px-3 text-right font-semibold text-slate-700">₹{{ "{:,.2f}".format(s.get('opening_remaining', 0)) }}</td>
                         <td class="py-3 px-3 text-right font-semibold text-amber-700">₹{{ "{:,.2f}".format(s.get('order_due', 0)) }}</td>
@@ -75,11 +147,39 @@
                         </td>
                     </tr>
                     {% else %}
-                    <tr><td colspan="8" class="py-10 text-center text-slate-400">No customers found.</td></tr>
+                    <tr><td colspan="9" class="py-10 text-center text-slate-400">No customers found.</td></tr>
                     {% endfor %}
                 </tbody>
             </table>
         </div>
     </div>
 </div>
+
+<script>
+function switchCustomerTab(tab) {
+    const dirView = document.getElementById('custViewDirectory');
+    const ledView = document.getElementById('custViewLedger');
+    const btnDir = document.getElementById('tabBtnDirectory');
+    const btnLed = document.getElementById('tabBtnLedger');
+    if (tab === 'ledger') {
+        dirView.classList.add('hidden');
+        ledView.classList.remove('hidden');
+        btnLed.className = 'px-3.5 py-1.5 rounded-lg font-extrabold bg-white text-indigo-700 shadow-sm transition';
+        btnDir.className = 'px-3.5 py-1.5 rounded-lg font-bold text-slate-600 hover:text-slate-900 transition';
+    } else {
+        ledView.classList.add('hidden');
+        dirView.classList.remove('hidden');
+        btnDir.className = 'px-3.5 py-1.5 rounded-lg font-extrabold bg-white text-indigo-700 shadow-sm transition';
+        btnLed.className = 'px-3.5 py-1.5 rounded-lg font-bold text-slate-600 hover:text-slate-900 transition';
+    }
+}
+
+function filterCustomerRows(query) {
+    const q = (query || '').trim().toLowerCase();
+    document.querySelectorAll('.cust-row').forEach(tr => {
+        const hay = tr.dataset.search || '';
+        tr.style.display = (!q || hay.includes(q)) ? '' : 'none';
+    });
+}
+</script>
 {% endblock %}

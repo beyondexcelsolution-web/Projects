@@ -144,6 +144,10 @@
                         <input type="text" name="quote_footer" value="{{ profile.quote_footer or '' }}" placeholder="Thank you for your business!" class="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl outline-none">
                     </div>
                 </div>
+                <div class="pt-2 border-t border-violet-100">
+                    <label class="block font-bold text-slate-700 uppercase mb-1">Walk-in / Counter CA Grouping Name <span class="text-[10px] font-normal text-slate-500 normal-case">(Used in CA Reports &amp; Sales Registers for all Walk-in bills)</span></label>
+                    <input type="text" name="walkin_ca_name" value="{{ profile.walkin_ca_name or 'Walk-in Customer' }}" placeholder="e.g. Walk-in Customer / Counter Retail" class="w-full sm:w-1/2 px-3 py-2 bg-white border border-amber-300 rounded-xl font-bold text-slate-900 outline-none focus:border-amber-500">
+                </div>
             </div>
 
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">

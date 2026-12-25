@@ -37,6 +37,10 @@ def _safe_add_columns():
         ("customers", "notes", "VARCHAR(255) DEFAULT ''"),
         ("media_masters", "gst_rate", "FLOAT DEFAULT 18.0"),
         ("media_masters", "hsn_sac", "VARCHAR(30) DEFAULT '4911'"),
+        ("media_recipe_items", "print_charge", "FLOAT DEFAULT 0.0"),
+        ("media_recipe_items", "ink_cost_rate", "FLOAT DEFAULT 0.0"),
+        ("media_recipe_items", "media_cost_override", "FLOAT"),
+        ("media_recipe_items", "alt_stock_ids", "TEXT DEFAULT ''"),
         ("orders", "company_id", "VARCHAR(10) DEFAULT 'CASH'"),
         ("orders", "document_type", "VARCHAR(40) DEFAULT 'Non-GST Invoice'"),
         ("orders", "job_name", "VARCHAR(150) DEFAULT ''"),
@@ -58,6 +62,7 @@ def _safe_add_columns():
         ("orders", "costing_complete", "BOOLEAN DEFAULT 1"),
         ("flex_order_items", "discount", "FLOAT DEFAULT 0.0"),
         ("flex_order_items", "stock_item_id", "INTEGER"),
+        ("flex_order_items", "recipe_rolls_json", "TEXT DEFAULT ''"),
         ("flex_order_items", "gst_rate", "FLOAT DEFAULT 0.0"),
         ("flex_order_items", "gst_amount", "FLOAT DEFAULT 0.0"),
         ("flex_order_items", "hsn_sac", "VARCHAR(30) DEFAULT '4911'"),
@@ -157,6 +162,12 @@ def _safe_add_columns():
         ("stock_items", "pack_size_ltr", "FLOAT DEFAULT 1.0"),
         ("stock_items", "opening_pack_qty", "FLOAT DEFAULT 0.0"),
         ("stock_items", "unit_price", "FLOAT DEFAULT 0.0"),
+        ("company_profile", "walkin_ca_name", "VARCHAR(150) DEFAULT 'Walk-in Customer'"),
+        ("orders", "is_walkin", "BOOLEAN DEFAULT 0"),
+        ("orders", "walkin_customer_name", "VARCHAR(150) DEFAULT ''"),
+        ("orders", "walkin_customer_phone", "VARCHAR(30) DEFAULT ''"),
+        ("orders", "walkin_customer_address", "TEXT DEFAULT ''"),
+        ("orders", "walkin_customer_gstin", "VARCHAR(30) DEFAULT ''"),
     ]
     for table_name, col_name, col_def in migrations:
         try:
@@ -167,6 +178,38 @@ def _safe_add_columns():
                 db.session.commit()
         except Exception:
             db.session.rollback()
+
+    # Ensure media_recipe_items.stock_item_id allows NULL on upgraded DBs (for rate-only products before Stock purchase)
+    try:
+        mri_info = db.session.execute(text("PRAGMA table_info(media_recipe_items)")).fetchall()
+        need_nullable = any(row[1] == "stock_item_id" and row[3] == 1 for row in mri_info)
+        if need_nullable:
+            db.session.execute(text("""
+                CREATE TABLE media_recipe_items_new (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    media_id INTEGER NOT NULL REFERENCES media_masters(id) ON DELETE CASCADE,
+                    stock_item_id INTEGER REFERENCES stock_items(id),
+                    role_label VARCHAR(60) DEFAULT '',
+                    basis VARCHAR(20) DEFAULT 'per_sqft',
+                    qty_per_unit FLOAT DEFAULT 1.0,
+                    waste_percent FLOAT DEFAULT 0.0,
+                    print_charge FLOAT DEFAULT 0.0,
+                    ink_cost_rate FLOAT DEFAULT 0.0,
+                    media_cost_override FLOAT,
+                    alt_stock_ids TEXT DEFAULT '',
+                    sort_order INTEGER DEFAULT 0
+                )
+            """))
+            db.session.execute(text("""
+                INSERT INTO media_recipe_items_new (id, media_id, stock_item_id, role_label, basis, qty_per_unit, waste_percent, print_charge, ink_cost_rate, media_cost_override, alt_stock_ids, sort_order)
+                SELECT id, media_id, stock_item_id, role_label, basis, qty_per_unit, waste_percent, COALESCE(print_charge, 0.0), COALESCE(ink_cost_rate, 0.0), media_cost_override, COALESCE(alt_stock_ids, ''), sort_order FROM media_recipe_items
+            """))
+            db.session.execute(text("DROP TABLE media_recipe_items"))
+            db.session.execute(text("ALTER TABLE media_recipe_items_new RENAME TO media_recipe_items"))
+            db.session.execute(text("CREATE INDEX IF NOT EXISTS ix_media_recipe_items_media_id ON media_recipe_items(media_id)"))
+            db.session.commit()
+    except Exception:
+        db.session.rollback()
 
     # One-time normalization of legacy assumed Print/Ink overhead defaults (2.5/1.5 or 1.0/0.75 -> 0.0 optional overhead)
     try:
@@ -210,6 +253,13 @@ def _safe_add_columns():
                     healed_any = True
         if healed_any:
             db.session.commit()
+    except Exception:
+        db.session.rollback()
+
+    # Ensure legacy WALKIN source_type rows also have is_walkin=True
+    try:
+        db.session.execute(text("UPDATE orders SET is_walkin = 1 WHERE source_type = 'WALKIN' AND COALESCE(is_walkin, 0) = 0"))
+        db.session.commit()
     except Exception:
         db.session.rollback()
 

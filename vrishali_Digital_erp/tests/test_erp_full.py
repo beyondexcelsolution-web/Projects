@@ -477,6 +477,9 @@ def test_08_design_charges_four_tabs_and_whatsapp_pdf(client):
     assert wa_data["success"] is True
     assert wa_data["filename"].endswith(".pdf")
     assert "wa.me" in wa_data["wa_url"]
+    assert os.path.exists(wa_data["saved_path"])
+    rc_resp = client.post("/api/whatsapp/recopy-pdf", json={"filename": wa_data["filename"]})
+    assert rc_resp.status_code == 200 and rc_resp.get_json()["success"] is True
 
     # 4. Quotation using 4-tab layout with per-item Design Charges -> PDF -> Convert
     qt_resp = client.post("/quotations/new", data={
@@ -786,6 +789,7 @@ def test_13_customer_rate_matrix_and_autofill(client):
     client.get("/switch-company/CASH", follow_redirects=True)
 
 
+
 def test_14_simplified_margin_and_reliable_stock_deduction(client):
     """Verifies supplier stock purchase (no Purchase kwargs crash), zero-cost rate safety, PhysicalRoll FIFO deduction & positive margin."""
     with erp_app.app.app_context():
@@ -896,6 +900,7 @@ def test_14_simplified_margin_and_reliable_stock_deduction(client):
         pr_restored = PhysicalRoll.query.filter_by(stock_item_id=roll2_id).first()
         assert pr_restored.remaining_length_m == pytest.approx(50.0, abs=0.1)
     client.get("/switch-company/CASH", follow_redirects=True)
+
 
 
 def test_15_media_search_dashboard_costing_and_alerts(client):
@@ -1434,6 +1439,7 @@ def test_23_gst_round_off_and_single_date(client):
     client.get("/switch-company/CASH", follow_redirects=True)
 
 
+
 def test_24_combo_media_recipe_costing_and_deduction(client):
     """Verify Option 2 Combo Media Recipe: Roll + Foam Sheet + Lamination auto-costing, multi-stock deduction & void reversal."""
     from models import MediaMaster, MediaRecipeItem, StockItem, StockTransaction
@@ -1531,6 +1537,7 @@ def test_24_combo_media_recipe_costing_and_deduction(client):
         assert services.get_stock_item_metrics(db.session.get(StockItem, f_id))["balance"] == pytest.approx(10.0, abs=0.05)
         assert services.get_stock_item_metrics(db.session.get(StockItem, l_id))["balance"] == pytest.approx(500.0, abs=0.1)
     client.get("/switch-company/CASH", follow_redirects=True)
+
 
 
 def test_25_hr_employee_advance_and_salary_settlement(client):
@@ -1657,6 +1664,7 @@ def test_27_dashboard_today_vs_month_expense_and_edit(client):
     client.get("/switch-company/CASH", follow_redirects=True)
 
 
+
 def test_28_unified_purchase_page_auto_creates_stock(client):
     """Verify separated Suppliers (/suppliers), dedicated Purchase+Stock (/purchases), and auto Live Stock (/stock) without double entry."""
     client.get("/switch-company/GST", follow_redirects=True)
@@ -1745,6 +1753,7 @@ def test_28_unified_purchase_page_auto_creates_stock(client):
     assert b"Apex Gloss Roll 1.30M" in r_stk.data
     assert b"Sunboard 5mm Auto" in r_stk.data
     client.get("/switch-company/CASH", follow_redirects=True)
+
 
 
 def test_29_combo_product_ink_types_and_print_modes(client):
@@ -1842,6 +1851,314 @@ def test_29_combo_product_ink_types_and_print_modes(client):
     inv_pdf = client.get(f"/orders/{oid}/pdf")
     assert inv_pdf.status_code == 200 and inv_pdf.data.startswith(b"%PDF")
     client.get("/switch-company/CASH", follow_redirects=True)
+
+
+
+def test_30_excel_per_layer_costing_and_multi_roll_autofit(client):
+    """Verify Excel-style per-layer Media + Print/Pasting + Ink costing AND silent best-fit multi-roll auto-selection on billing."""
+    from models import StockItem, Order, Customer, StockTransaction
+    import services
+
+    with erp_app.app.app_context():
+        # Eco 3ft roll (0 stock — empty!), Eco 4ft roll (has stock @ Rs.7/sqft), Lam 3ft roll (@ Rs.5/sqft), 8x4 Foam Sheet (10 sheets @ Rs.640 = Rs.20/sqft)
+        eco_3ft = StockItem(
+            company_id="CASH", name="Eco Roll 3ft Empty", stock_type="Roll", category="Eco Roll",
+            unit="Sq.ft.", roll_width_m=3.0 / 3.28084, roll_length_m=50.0, roll_gap_inches=0.0,
+            opening_qty=0.0, purchase_rate=7.0, gst_rate=18.0, min_stock=10.0, is_active=True
+        )
+        eco_4ft = StockItem(
+            company_id="CASH", name="Eco Roll 4ft Active", stock_type="Roll", category="Eco Roll",
+            unit="Sq.ft.", roll_width_m=4.0 / 3.28084, roll_length_m=50.0, roll_gap_inches=0.0,
+            opening_qty=400.0, purchase_rate=7.0, gst_rate=18.0, min_stock=50.0, is_active=True
+        )
+        foam_8x4 = StockItem(
+            company_id="CASH", name="5MM Foam Sheet 8x4", stock_type="Sheet", category="Sheet Stock",
+            unit="Sheet", sheet_width_ft=8.0, sheet_length_ft=4.0,
+            opening_qty=10.0, purchase_rate=640.0, gst_rate=18.0, min_stock=2.0, is_active=True
+        )
+        lam_3ft = StockItem(
+            company_id="CASH", name="Gloss Lamination 3ft", stock_type="Roll", category="Lamination",
+            unit="Sq.ft.", roll_width_m=3.0 / 3.28084, roll_length_m=50.0, roll_gap_inches=0.0,
+            opening_qty=300.0, purchase_rate=5.0, gst_rate=18.0, min_stock=50.0, is_active=True
+        )
+        lam_4ft = StockItem(
+            company_id="CASH", name="Gloss Lamination 4ft", stock_type="Roll", category="Lamination",
+            unit="Sq.ft.", roll_width_m=4.0 / 3.28084, roll_length_m=50.0, roll_gap_inches=0.0,
+            opening_qty=300.0, purchase_rate=5.0, gst_rate=18.0, min_stock=50.0, is_active=True
+        )
+        db.session.add_all([eco_3ft, eco_4ft, foam_8x4, lam_3ft, lam_4ft])
+        db.session.commit()
+        e3_id, e4_id, f_id, l3_id, l4_id = eco_3ft.id, eco_4ft.id, foam_8x4.id, lam_3ft.id, lam_4ft.id
+        cust_id = Customer.query.first().id
+
+    # Save exact 3-layer Excel Combo: Eco (7+3+3=13) + 5MM Foam (20+2+0=22) + Gloss Lam (5+2+0=7) => Cost 42, Sell 50, Profit 8
+    r_med = client.post("/media/add", data={
+        "category": "flex",
+        "name": "Eco + 5MM Foam + Gloss Lam Excel",
+        "default_rate": "50.00",
+        "unit": "sqft",
+        "gst_rate": "18",
+        "hsn_sac": "4911",
+        "stock_item_id": str(e3_id),
+        "primary_basis": "per_sqft",
+        "primary_qty": "1",
+        "primary_waste": "0",
+        "primary_print_charge": "3",
+        "primary_ink_rate": "3",
+        "primary_alt_stock_ids_csv": f"{e3_id},{e4_id}",
+        "recipe_stock_id[]": [str(f_id), str(l3_id)],
+        "recipe_role[]": ["Foam", "Lamination"],
+        "recipe_basis[]": ["per_sqft", "per_sqft"],
+        "recipe_qty[]": ["1", "1"],
+        "recipe_waste[]": ["0", "0"],
+        "recipe_print_charge[]": ["2", "2"],
+        "recipe_ink_rate[]": ["0", "0"],
+        "recipe_alt_stock_ids[]": ["", f"{l3_id},{l4_id}"],
+    }, follow_redirects=True)
+    assert r_med.status_code == 200
+    m_html = r_med.data.decode("utf-8")
+    assert "Eco + 5MM Foam + Gloss Lam Excel" in m_html
+    assert "42.00" in m_html
+    assert "8.00" in m_html
+
+    # Bill 3 x 2 = 6 sq.ft WITHOUT selecting any stock roll manually — operator only selects Product & Size!
+    client.get("/switch-company/GST", follow_redirects=True)
+    r_ord = client.post("/orders/new", data={
+        "customer_id": cust_id,
+        "company_id": "GST",
+        "order_date": "2026-12-25",
+        "flex_items_json": json.dumps([{
+            "media_name": "Eco + 5MM Foam + Gloss Lam Excel",
+            "width": 3, "height": 2, "unit": "ft", "quantity": 1, "rate_per_sqft": 50.0
+        }]),
+        "digital_items_json": "[]",
+        "offset_items_json": "[]",
+        "other_items_json": "[]",
+        "gst_percent": "18",
+        "gst_treatment": "Exclusive",
+        "gst_kind": "CGST-SGST",
+        "advance_paid": "0",
+    }, follow_redirects=True)
+    assert r_ord.status_code == 200
+
+    with erp_app.app.app_context():
+        ord_obj = Order.query.order_by(Order.id.desc()).first()
+        assert ord_obj is not None
+        # Eco 3ft was empty -> auto-picked Eco 4ft! 3x2 on 4ft roll = 8 sqft consumed (6 + 2 trim waste) * Rs.7 = Rs.56
+        # Foam 8x4 = 6 sqft * Rs.20 = Rs.120 (0.19 sheet deducted)
+        # Gloss Lam 3ft was available -> auto-picked 3ft! 3x2 on 3ft roll = 6 sqft * Rs.5 = Rs.30
+        assert ord_obj.media_cost == pytest.approx(56.0 + 120.0 + 30.0, abs=1.5)
+        assert ord_obj.printing_cost == pytest.approx(6.0 * (3 + 2 + 2), abs=0.01)  # Rs.42.00
+        assert ord_obj.ink_cost == pytest.approx(6.0 * (3 + 0 + 0), abs=0.01)       # Rs.18.00
+        assert services.get_stock_item_metrics(db.session.get(StockItem, e4_id))["balance"] == pytest.approx(392.0, abs=0.1)
+        assert services.get_stock_item_metrics(db.session.get(StockItem, l3_id))["balance"] == pytest.approx(294.0, abs=0.1)
+        assert services.get_stock_item_metrics(db.session.get(StockItem, l4_id))["balance"] == pytest.approx(300.0, abs=0.1)
+        assert services.get_stock_item_metrics(db.session.get(StockItem, f_id))["available_sqft"] == pytest.approx(314.0, abs=0.5)
+    client.get("/switch-company/CASH", follow_redirects=True)
+
+
+def test_31_permanent_invoice_delete_removes_row_and_restores_stock(client):
+    """Verify row Delete and Bulk Delete permanently remove invoice rows from Invoice History & restore stock."""
+    from models import db, Customer, Order, StockItem
+
+    with erp_app.app.app_context():
+        cust = Customer.query.first()
+        cust_id = cust.id
+        st_roll = StockItem.query.filter(StockItem.name.like("%Star Flex%")).first()
+        roll_id = st_roll.id if st_roll else None
+        bal_before = services.get_stock_item_metrics(st_roll)["balance"] if st_roll else 0.0
+
+    # Create two orders
+    r1 = client.post("/orders/new", data={
+        "customer_id": cust_id, "company_id": "CASH", "job_name": "Delete Me Row 1",
+        "flex_items_json": json.dumps([{"media_name": "Star Flex (340 GSM)", "width": 5, "height": 4, "unit": "ft", "quantity": 1, "rate_per_sqft": 10}]),
+        "digital_items_json": "[]", "offset_items_json": "[]", "other_items_json": "[]",
+        "advance_paid": "100", "payment_mode": "Cash"
+    }, follow_redirects=True)
+    assert r1.status_code == 200
+
+    r2 = client.post("/orders/new", data={
+        "customer_id": cust_id, "company_id": "CASH", "job_name": "Delete Me Bulk 2",
+        "flex_items_json": "[]", "digital_items_json": "[]", "offset_items_json": "[]",
+        "other_items_json": json.dumps([{"item_name": "Banner", "quantity": 1, "rate_per_unit": 250}]),
+        "advance_paid": "0", "payment_mode": "Cash"
+    }, follow_redirects=True)
+    assert r2.status_code == 200
+
+    with erp_app.app.app_context():
+        o1 = Order.query.filter_by(job_name="Delete Me Row 1").first()
+        o2 = Order.query.filter_by(job_name="Delete Me Bulk 2").first()
+        assert o1 is not None and o2 is not None
+        o1_id, o1_no = o1.id, o1.job_number
+        o2_id, o2_no = o2.id, o2.job_number
+
+    # Row delete removes Order 1 completely from DB & Invoice History HTML and restores stock
+    rd = client.post(f"/orders/{o1_id}/delete", follow_redirects=True)
+    assert rd.status_code == 200
+    assert b"deleted permanently" in rd.data
+    assert f'href="/orders/{o1_id}"'.encode() not in rd.data
+
+    with erp_app.app.app_context():
+        assert db.session.get(Order, o1_id) is None
+        if roll_id:
+            assert services.get_stock_item_metrics(db.session.get(StockItem, roll_id))["balance"] == pytest.approx(bal_before, abs=0.1)
+
+    # First Void Order 2, then verify Bulk Delete STILL removes a previously Void/Cancelled row completely
+    client.post(f"/orders/{o2_id}/cancel", follow_redirects=True)
+    rb = client.post("/api/bulk/orders/delete", json={"ids": [o2_id]})
+    assert rb.status_code == 200
+    rb_data = rb.get_json()
+    assert rb_data["success"] is True
+    assert rb_data["affected"] == 1
+
+    with erp_app.app.app_context():
+        assert db.session.get(Order, o2_id) is None
+
+    r_list = client.get("/orders")
+    assert r_list.status_code == 200
+    assert o1_no.encode() not in r_list.data
+    assert o2_no.encode() not in r_list.data
+
+
+def test_32_customer_list_directory_columns_and_search(client):
+    """Verify Customer List page shows Sr No., Name, Address, Mobile No, Email, PAN, State Code, GST No, Added On."""
+    r_add = client.post("/customers/new", data={
+        "name": "Suraj Biranje",
+        "phone": "9922415685",
+        "address": "Kasaba bawada, Kolhapur",
+        "email": "suraj@example.com",
+        "pan": "ABCDE1234F",
+        "state": "Maharashtra",
+        "state_code": "27",
+        "gstin": "27ABCDE1234F1Z5",
+    }, follow_redirects=True)
+    assert r_add.status_code == 200
+
+    rc = client.get("/customers")
+    assert rc.status_code == 200
+    for expected in [
+        b"Sr No.", b"Name", b"Address", b"Mobile No", b"Email", b"PAN", b"State Code", b"GST No", b"Added On",
+        b"Suraj Biranje", b"9922415685", b"Kasaba bawada, Kolhapur", b"MAHARASHTRA-27", b"27ABCDE1234F1Z5"
+    ]:
+        assert expected in rc.data
+
+    rs = client.get("/customers?q=Kasaba")
+    assert rs.status_code == 200
+    assert b"Suraj Biranje" in rs.data and b"9922415685" in rs.data
+
+
+def test_33_global_save_delete_toast_notifications(client):
+    """Verify Save and Delete actions render floating toast notification hooks across the app."""
+    from models import Customer, Order
+
+    with erp_app.app.app_context():
+        cid = Customer.query.first().id
+
+    # Save an order -> flash rendered as data-flash-msg + global showErpToast present
+    r_save = client.post("/orders/new", data={
+        "customer_id": cid, "company_id": "CASH", "job_name": "Toast Save Check",
+        "flex_items_json": "[]", "digital_items_json": "[]", "offset_items_json": "[]",
+        "other_items_json": json.dumps([{"item_name": "Card", "quantity": 1, "rate_per_unit": 100}]),
+        "advance_paid": "0", "payment_mode": "Cash"
+    }, follow_redirects=True)
+    assert r_save.status_code == 200
+    assert b"window.showErpToast" in r_save.data
+    assert b"data-flash-msg=" in r_save.data
+
+    with erp_app.app.app_context():
+        oid = Order.query.filter_by(job_name="Toast Save Check").first().id
+
+    # Delete the order -> delete flash rendered with data-flash-msg + showErpToast auto-detects delete
+    r_del = client.post(f"/orders/{oid}/delete", follow_redirects=True)
+    assert r_del.status_code == 200
+    assert b"window.showErpToast" in r_del.data
+    assert b"data-flash-msg=" in r_del.data
+    assert b"deleted permanently" in r_del.data
+
+
+def test_34_walkin_dual_name_ca_grouping_and_dashboard(client):
+    """Verify Walk-in invoices print buyer's own name/phone while grouping under user's CA name + Dashboard Walk-in stats."""
+    from models import CompanyProfile, Customer, Order
+    import openpyxl, io, excel_io
+
+    # 1. User configures custom Walk-in CA Grouping Name in Settings
+    with erp_app.app.app_context():
+        prof = CompanyProfile.query.first()
+        comp_name = prof.company_name if prof else "vrishali_Digital_erp"
+
+    rs = client.post("/settings", data={
+        "company_name": comp_name,
+        "walkin_ca_name": "Retail Cash CA",
+        "non_gst_heading": "ESTIMATE",
+    }, follow_redirects=True)
+    assert rs.status_code == 200
+
+    # 2. Full Walk-in Invoice via /orders/new (NO new Customer record created for buyer!)
+    ro = client.post("/orders/new", data={
+        "is_walkin": "1",
+        "walkin_customer_name": "Ramesh Kulkarni",
+        "walkin_customer_phone": "9876500111",
+        "walkin_customer_address": "Shivaji Peth, Kolhapur",
+        "company_id": "GST",
+        "job_name": "Walkin Flex Banner",
+        "flex_items_json": json.dumps([{"media_name": "Star Flex (340 GSM)", "width": 5, "height": 4, "unit": "ft", "quantity": 1, "rate_per_sqft": 15}]),
+        "digital_items_json": "[]", "offset_items_json": "[]", "other_items_json": "[]",
+        "gst_percent": "18", "advance_paid": "354", "payment_mode": "Cash"
+    }, follow_redirects=True)
+    assert ro.status_code == 200
+
+    # 3. Quick Walk-in Modal API with buyer name & mobile
+    rw = client.post("/api/orders/walkin", json={
+        "company_id": "GST",
+        "customer_name": "Suresh Joshi",
+        "customer_phone": "9876500222",
+        "item_name": "Urgent Printout",
+        "quantity": 2, "rate": 100, "gst_percent": 18, "payment_mode": "UPI"
+    })
+    assert rw.status_code == 200 and rw.get_json()["success"] is True
+
+    with erp_app.app.app_context():
+        # Individual buyers must NOT clutter Customer table
+        assert Customer.query.filter_by(name="Ramesh Kulkarni").first() is None
+        assert Customer.query.filter_by(name="Suresh Joshi").first() is None
+
+        ord1 = Order.query.filter_by(job_name="Walkin Flex Banner").first()
+        assert ord1 is not None and ord1.is_walkin is True
+        assert ord1.customer.name == "Retail Cash CA"
+        assert services.get_order_customer_display(ord1, for_ca=False)["name"] == "Ramesh Kulkarni"
+        assert services.get_order_customer_display(ord1, for_ca=False)["phone"] == "9876500111"
+        assert services.get_order_customer_display(ord1, for_ca=True)["name"] == "Retail Cash CA"
+        oid1 = ord1.id
+
+        # CA GST Register groups Walk-in under user's CA name
+        gst_reg = services.compute_gst_registers()
+        matched_rows = [r for r in gst_reg["sales_register"] if r["invoice_no"] == ord1.job_number]
+        assert matched_rows and matched_rows[0]["customer_name"] == "Retail Cash CA"
+
+        # Excel Export for CA uses CA Name
+        xlsx_bytes = excel_io.export_orders_excel_bytes([ord1])
+        wb = openpyxl.load_workbook(io.BytesIO(xlsx_bytes))
+        ws = wb.active
+        assert ws.cell(row=2, column=5).value == "Retail Cash CA"
+
+    # 4. Printed Invoice & Job Card show customer's proper name & phone
+    rp = client.get(f"/orders/{oid1}/invoice")
+    assert rp.status_code == 200
+    assert b"Ramesh Kulkarni" in rp.data and b"9876500111" in rp.data
+    assert client.get(f"/orders/{oid1}/pdf").status_code == 200
+
+    # 5. Dashboard shows Today Walk-in Sales & Count; /orders?walkin=1 lists walk-in orders
+    client.get("/switch-company/GST", follow_redirects=True)
+    rd = client.get("/dashboard")
+    assert rd.status_code == 200
+    assert b"Walk-in:" in rd.data
+
+    rl = client.get("/orders?walkin=1")
+    assert rl.status_code == 200
+    assert b"Ramesh Kulkarni" in rl.data and b"Retail Cash CA" in rl.data
+    client.get("/switch-company/CASH", follow_redirects=True)
+
+
 
 
 

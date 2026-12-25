@@ -22,6 +22,7 @@ a = Analysis(
         'sqlalchemy.ext.baked',
         'jinja2',
         'sqlite3',
+        'win32clipboard',
         'openpyxl',
         'openpyxl.cell._writer',
         'reportlab',

@@ -37,8 +37,12 @@
                 <option value="UNPAID" {% if request.args.get('status') == 'UNPAID' %}selected{% endif %}>Unpaid</option>
                 <option value="CANCELLED" {% if request.args.get('status') == 'CANCELLED' %}selected{% endif %}>Cancelled / Void</option>
             </select>
+            <select name="walkin" class="px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl font-bold outline-none">
+                <option value="">All Bills (Party + Walk-in)</option>
+                <option value="1" {% if request.args.get('walkin') == '1' %}selected{% endif %}>Walk-in Bills Only</option>
+            </select>
             <button type="submit" class="px-4 py-2 bg-slate-900 hover:bg-slate-800 text-white font-bold rounded-xl transition">Filter</button>
-            {% if search_query or request.args.get('search') or request.args.get('status') %}
+            {% if search_query or request.args.get('search') or request.args.get('status') or request.args.get('walkin') %}
             <a href="{{ url_for('orders_list') }}" class="px-3 py-2 bg-slate-100 text-slate-600 font-bold rounded-xl hover:bg-slate-200">Reset</a>
             {% endif %}
         </form>
@@ -109,8 +113,12 @@
                             </span>
                         </td>
                         <td class="py-3 px-3 font-bold text-slate-900">
-                            <a href="{{ url_for('extra.customer_ledger', cust_id=order.customer_id) }}" class="hover:text-indigo-700">{{ order.customer.name }}</a>
-                            <span class="block text-[10px] text-slate-400 font-mono">{{ order.customer.phone }}</span>
+                            {% set buyer = order_buyer(order) %}
+                            <a href="{{ url_for('extra.customer_ledger', cust_id=order.customer_id) }}" class="hover:text-indigo-700">{{ buyer.name }}</a>
+                            {% if buyer.is_walkin %}
+                            <span class="ml-1 px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 text-[9px] font-extrabold">Walk-in · CA: {{ buyer.ca_name }}</span>
+                            {% endif %}
+                            {% if buyer.phone %}<span class="block text-[10px] text-slate-400 font-mono">{{ buyer.phone }}</span>{% endif %}
                         </td>
                         <td class="py-3 px-3 text-right font-semibold text-slate-700">₹{{ "{:,.2f}".format(design_totals.get(order.id, 0) if design_totals is defined else (order.bill_design_charges or 0)) }}</td>
                         <td class="py-3 px-3 text-right font-semibold text-slate-700">₹{{ "{:,.2f}".format(taxable) }}</td>
@@ -145,11 +153,11 @@
                             <a href="{{ url_for('extra.payments_page', customer_id=order.customer_id) }}" class="p-1.5 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 rounded-lg inline-block" title="Receive Payment"><i class="fa-solid fa-indian-rupee-sign"></i></a>
                             {% endif %}
                             <a href="{{ url_for('extra.edit_order', order_id=order.id) }}" class="p-1.5 bg-amber-50 hover:bg-amber-100 text-amber-700 rounded-lg inline-block" title="Edit Invoice"><i class="fa-solid fa-pen"></i></a>
-                            {% if current_user.role == 'ADMIN' %}
-                            <form method="POST" action="{{ url_for('extra.cancel_order', order_id=order.id) }}" onsubmit="return confirm('Void/Cancel invoice {{ order.job_number }}?');" class="inline">
-                                <button type="submit" class="p-1.5 bg-rose-50 hover:bg-rose-100 text-rose-600 rounded-lg" title="Void Invoice"><i class="fa-solid fa-ban"></i></button>
-                            </form>
                             {% endif %}
+                            {% if current_user.role == 'ADMIN' %}
+                            <form method="POST" action="{{ url_for('extra.delete_order', order_id=order.id) }}" onsubmit="return confirm('Delete invoice {{ order.job_number }} permanently? Stock &amp; linked records will be restored.');" class="inline">
+                                <button type="submit" class="p-1.5 bg-rose-50 hover:bg-rose-100 text-rose-600 rounded-lg" title="Delete Invoice Permanently"><i class="fa-solid fa-trash-can"></i></button>
+                            </form>
                             {% endif %}
                         </td>
                     </tr>

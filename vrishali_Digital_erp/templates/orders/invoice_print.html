@@ -95,17 +95,20 @@
         </div>
 
         <!-- Billed To -->
+        {% set buyer = order_buyer(order) %}
         <div class="grid grid-cols-2 gap-6 my-6 border-b border-slate-200 pb-6 text-xs">
             <div>
                 <span class="text-[10px] font-bold text-slate-400 uppercase tracking-wider block mb-1">Customer / Billed To:</span>
-                <h3 class="text-sm font-bold text-slate-900">{{ order.customer.name }}</h3>
-                {% if order.customer.company_name %}
+                <h3 class="text-sm font-bold text-slate-900">{{ buyer.name }}</h3>
+                {% if not buyer.is_walkin and order.customer and order.customer.company_name %}
                     <p class="font-semibold text-slate-700">{{ order.customer.company_name }}</p>
                 {% endif %}
-                <p class="text-slate-600 mt-1">{{ order.customer.address or 'Local Client' }}</p>
-                <p class="text-slate-600">Phone: <strong>{{ order.customer.phone }}</strong></p>
-                {% if order.customer.gstin %}
-                    <p class="text-slate-800 font-bold mt-1">Customer GSTIN: {{ order.customer.gstin }}</p>
+                <p class="text-slate-600 mt-1">{{ buyer.address or 'Local Client' }}</p>
+                {% if buyer.phone %}
+                <p class="text-slate-600">Phone: <strong>{{ buyer.phone }}</strong></p>
+                {% endif %}
+                {% if buyer.gstin %}
+                    <p class="text-slate-800 font-bold mt-1">Customer GSTIN: {{ buyer.gstin }}</p>
                 {% endif %}
             </div>
             <div class="text-right space-y-1">

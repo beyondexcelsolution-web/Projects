@@ -97,11 +97,11 @@ def get_entity_export_dataset(entity: str, args: dict = None) -> tuple[str, list
             if dt:
                 q = q.filter(Order.order_date <= dt + " 23:59:59")
         orders = q.order_by(Order.id.desc()).all()
-        headers = ["Doc No", "Date", "Type", "Customer", "Job Name", "Taxable", "GST", "Grand Total", "Paid", "Due", "Status"]
+        headers = ["Doc No", "Date", "Type", "Customer (CA Name)", "Job Name", "Taxable", "GST", "Grand Total", "Paid", "Due", "Status"]
         rows = [[
             o.job_number, o.order_date.strftime("%d-%b-%Y") if o.order_date else "",
             o.document_type or ("Tax Invoice" if o.company_id == "GST" else "Non-GST Invoice"),
-            o.customer.name if o.customer else "", o.job_name or "-",
+            services.get_order_customer_display(o, for_ca=True)["name"], o.job_name or "-",
             f"{(o.taxable_amount or o.subtotal):,.2f}", f"{o.gst_amount:,.2f}",
             f"{o.grand_total:,.2f}", f"{o.advance_paid:,.2f}", f"{o.balance_amount:,.2f}",
             o.payment_status
@@ -545,10 +545,11 @@ def build_order_invoice_pdf_bytes(order, company=None, book=None, net_only: bool
     non_gst_lbl = (company.non_gst_heading if company and getattr(company, "non_gst_heading", None) else "ESTIMATE")
     doc_label = "TAX INVOICE" if is_gst_inv else non_gst_lbl
 
-    cust_name = order.customer.name if order.customer else "Walk-in Customer"
-    cust_phone = order.customer.phone if order.customer else ""
-    cust_addr = order.customer.address if order.customer and order.customer.address else ""
-    cust_gst = order.customer.gstin if order.customer and order.customer.gstin else ""
+    buyer = services.get_order_customer_display(order, for_ca=False)
+    cust_name = buyer["name"] or "Walk-in Customer"
+    cust_phone = buyer["phone"] or ""
+    cust_addr = buyer["address"] or ""
+    cust_gst = buyer["gstin"] or ""
 
     show_banner = (company is None) or getattr(company, "show_brand_banner", True)
     hdr_img = _make_pdf_banner("header", 186, 44) if show_banner else None

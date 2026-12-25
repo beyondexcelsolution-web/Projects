@@ -154,10 +154,11 @@
 
     <!-- Row 2: 6 Pastel Secondary Mini Metric Cards (Including Design Charge Income) -->
     <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
-        <div class="p-3.5 rounded-2xl bg-gradient-to-br from-indigo-50/90 via-blue-50/70 to-white border border-indigo-200/80 shadow-sm">
+        <a href="{{ url_for('orders_list', walkin='1') }}" class="p-3.5 rounded-2xl bg-gradient-to-br from-indigo-50/90 via-blue-50/70 to-white border border-indigo-200/80 shadow-sm hover:border-indigo-400 transition block">
             <span class="text-[11px] font-bold text-indigo-700 block">Today Orders</span>
-            <h4 class="text-lg font-black text-slate-900 mt-1">{{ today_count }}</h4>
-        </div>
+            <h4 class="text-lg font-black text-slate-900 mt-0.5">{{ today_count }}</h4>
+            <span class="text-[10px] font-bold text-amber-700 block mt-0.5 whitespace-nowrap">Walk-in: {{ today_walkin_count|default(0) }} bills (₹{{ "{:,.0f}".format(today_walkin_sales or 0) }})</span>
+        </a>
         <a href="{{ url_for('extra.expenses_page', date_from=today_date_str, date_to=today_date_str) }}" class="p-3.5 rounded-2xl bg-gradient-to-br from-emerald-50/90 via-teal-50/70 to-white border border-emerald-200/80 shadow-sm hover:border-emerald-400 transition block">
             <div class="flex items-center justify-between gap-1">
                 <span class="text-[10px] font-bold text-emerald-700 whitespace-nowrap">Today Expense ({{ today_date_str }})</span>
@@ -363,7 +364,10 @@
                                 <a href="{{ url_for('view_order', order_id=order.id) }}" class="hover:underline">{{ order.job_number }}</a>
                                 <span class="block text-[10px] text-slate-500">{{ order.order_date.strftime('%d-%b-%Y') if order.order_date else '' }}</span>
                             </td>
-                            <td class="py-2.5 px-3 font-bold text-slate-800 truncate max-w-[110px]">{{ order.customer.name }}</td>
+                            <td class="py-2.5 px-3 font-bold text-slate-800 truncate max-w-[120px]">
+                                {{ order_buyer(order).name }}
+                                {% if order_buyer(order).is_walkin %}<span class="block text-[9px] text-amber-700 font-extrabold">Walk-in</span>{% endif %}
+                            </td>
                             <td class="py-2.5 px-3 text-right font-black text-slate-900">
                                 ₹{{ "{:,.2f}".format(order.grand_total) }}
                                 {% if order.payment_status == 'PAID' %}

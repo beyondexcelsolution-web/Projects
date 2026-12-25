@@ -1,11 +1,17 @@
 APP_NAME = "vrishali_Digital_erp"
 APP_DISPLAY_NAME = "vrishali_Digital_erp"
-APP_VERSION = "2.9.0"
+APP_VERSION = "2.10.0"
 DEFAULT_GITHUB_REPO = "beyondexcelsolution-web/Projects"
 RELEASE_TAG_PREFIX = "vderp-v"
 INSTALLER_ASSET_KEYWORD = "vrishali_Digital_erp"
 
 CURRENT_VERSION_CHANGES = [
+    "Walk-in Dual-Name Billing & CA Grouping: Walk-in bills print each buyer's own Name & Mobile on Invoice/PDF while staying grouped in System/CA Reports under one user-configurable CA Account Name (in Settings), with Today Walk-in Sales & Bill Count on Dashboard.",
+    "Global Save & Delete Toast Notifications: Instant floating Saved (green) and Deleted (red) confirmation popups across all pages, AJAX modals (+ Quick Add, Set Rates, Quick Walk-in), Bulk Edit/Delete & Excel Import.",
+    "Clean Customer List Directory (/customers): Dedicated Sr No., Name, Address, Mobile No, Email, PAN, State Code, GST No & Added On columns with instant search + Ledger Balances tab.",
+    "Permanent Invoice Delete: Row Delete and Bulk Delete on Invoice History permanently remove invoice rows while restoring deducted rolls/stock, payment allocations & credit work.",
+    "WhatsApp PDF Clipboard & Folder Helper: Instant native Windows clipboard copy (win32clipboard CF_HDROP) plus clear Share Modal with Ctrl+V guide, Copy PDF & Open Folder drag-drop buttons.",
+    "Simple Product Costing Master (Media + Print/Pasting + Ink = Total Cost -> Profit) with Multi-Width Roll auto-fit & exact sheet fractional deduction.",
     "1-Step Purchase Entry & Auto Live Stock: separated Suppliers (/suppliers), Purchase Entry (/purchases) with Roll/Sheet/Piece/Ink stock fields directly integrated, and auto-updated Live Stock (/stock).",
     "Simple Product, Material & Ink Costing Master: full-width easy-to-read layout with separate Multi-Material Combo selection and per-Ink-Type (ml/Ltr) usage & cost breakdown, plus auto stock/ink deduction on Flex, Digital, Offset & Custom bills.",
     "Pure White Background with Colorful Cards + Full Untruncated Dashboard KPI Numbers + Design Charge Income card (MTD/Today/All) & Selling Report summary.",

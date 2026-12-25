@@ -57,14 +57,21 @@
             </button>
             {% endif %}
 
-            <!-- Admin-only Edit & Void/Cancel -->
-            {% if current_user.role == 'ADMIN' and order.payment_status != 'CANCELLED' %}
+            <!-- Admin-only Edit, Void/Cancel & Delete -->
+            {% if current_user.role == 'ADMIN' %}
+            {% if order.payment_status != 'CANCELLED' %}
             <a href="{{ url_for('extra.edit_order', order_id=order.id) }}" class="px-3 py-2 bg-amber-50 hover:bg-amber-100 border border-amber-200 text-amber-800 text-xs font-bold rounded-xl transition flex items-center">
                 <i class="fa-solid fa-pen-to-square mr-1"></i> Edit
             </a>
             <form method="POST" action="{{ url_for('extra.cancel_order', order_id=order.id) }}" onsubmit="return confirm('Void / Cancel {{ order.job_number }}? Direct payments will become customer advance credit, stock will be restored, and linked credit work reset to UNBILLED.');" class="inline">
-                <button type="submit" class="px-3 py-2 bg-rose-50 hover:bg-rose-100 border border-rose-200 text-rose-700 text-xs font-bold rounded-xl transition flex items-center">
+                <button type="submit" class="px-3 py-2 bg-amber-50 hover:bg-amber-100 border border-amber-200 text-amber-700 text-xs font-bold rounded-xl transition flex items-center">
                     <i class="fa-solid fa-ban mr-1"></i> Void/Cancel
+                </button>
+            </form>
+            {% endif %}
+            <form method="POST" action="{{ url_for('extra.delete_order', order_id=order.id) }}" onsubmit="return confirm('Delete invoice {{ order.job_number }} permanently? It will be completely removed from Invoice History and stock/allocations restored.');" class="inline">
+                <button type="submit" class="px-3 py-2 bg-rose-50 hover:bg-rose-100 border border-rose-200 text-rose-700 text-xs font-bold rounded-xl transition flex items-center">
+                    <i class="fa-solid fa-trash-can mr-1"></i> Delete
                 </button>
             </form>
             {% endif %}
@@ -73,16 +80,27 @@
 
     <!-- Info Cards Grid -->
     <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
-        <!-- Customer Info (Dummy details) -->
+        <!-- Customer Info -->
+        {% set buyer = order_buyer(order) %}
         <div class="aesthetic-card p-4 text-xs space-y-1.5">
-            <span class="text-[10px] font-extrabold text-indigo-600 uppercase tracking-wider block">Customer Details</span>
-            <h3 class="text-sm font-black text-slate-900">{{ order.customer.name }}</h3>
-            {% if order.customer.company_name %}
+            <div class="flex items-center justify-between gap-2">
+                <span class="text-[10px] font-extrabold text-indigo-600 uppercase tracking-wider block">Customer Details (On Bill)</span>
+                {% if buyer.is_walkin %}
+                <span class="px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 text-[9px] font-extrabold">Walk-in · CA: {{ buyer.ca_name }}</span>
+                {% endif %}
+            </div>
+            <h3 class="text-sm font-black text-slate-900">{{ buyer.name }}</h3>
+            {% if not buyer.is_walkin and order.customer.company_name %}
                 <p class="text-slate-600 font-semibold">{{ order.customer.company_name }}</p>
             {% endif %}
-            <p class="text-slate-600 font-mono"><i class="fa-solid fa-phone text-slate-400 mr-1"></i> {{ order.customer.phone }}</p>
-            {% if order.customer.gstin %}
-                <p class="text-slate-600 font-mono"><i class="fa-solid fa-receipt text-slate-400 mr-1"></i> GSTIN: {{ order.customer.gstin }}</p>
+            {% if buyer.phone %}
+                <p class="text-slate-600 font-mono"><i class="fa-solid fa-phone text-slate-400 mr-1"></i> {{ buyer.phone }}</p>
+            {% endif %}
+            {% if buyer.address %}
+                <p class="text-slate-500">{{ buyer.address }}</p>
+            {% endif %}
+            {% if buyer.gstin %}
+                <p class="text-slate-600 font-mono"><i class="fa-solid fa-receipt text-slate-400 mr-1"></i> GSTIN: {{ buyer.gstin }}</p>
             {% endif %}
         </div>
 
