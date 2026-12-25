@@ -2,7 +2,7 @@
 {% from '_four_section_items.html' import four_section_tabs, quick_customer_modal %}
 
 {% block title %}New Quotation - vrishali_Digital_erp{% endblock %}
-{% block main_pad %}py-2 lg:flex-1 lg:flex lg:flex-col lg:min-h-0 lg:overflow-hidden{% endblock %}
+{% block main_pad %}py-3{% endblock %}
 
 {% block extra_css %}
 <style>
@@ -18,10 +18,10 @@
 {% endblock %}
 
 {% block content %}
-<div class="w-full h-full flex flex-col gap-2 min-h-0">
+<div class="w-full space-y-2.5 pb-6">
 
     <!-- Header Strip -->
-    <div class="flex items-center justify-between gap-2 shrink-0">
+    <div class="flex items-center justify-between gap-2">
         <div class="flex items-center space-x-2">
             <h1 class="text-lg font-black text-slate-900 tracking-tight">Create Budget Quotation / Estimate</h1>
             <span class="hidden sm:inline-block px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-indigo-50 text-indigo-700 border border-indigo-200">4-Section Fast Billing</span>
@@ -31,7 +31,7 @@
         </a>
     </div>
 
-    <form id="orderForm" method="POST" autocomplete="off" action="{{ url_for('extra.new_quotation') }}" class="flex-1 flex flex-col gap-2 min-h-0">
+    <form id="orderForm" method="POST" autocomplete="off" action="{{ url_for('extra.new_quotation') }}" class="space-y-2.5">
         <input type="hidden" name="flex_items_json" id="flex_items_json" value="[]">
         <input type="hidden" name="digital_items_json" id="digital_items_json" value="[]">
         <input type="hidden" name="offset_items_json" id="offset_items_json" value="[]">
@@ -273,5 +273,5 @@
     const PRELOAD_DATA = null;
     const PRELOAD_CUSTOMER_ID = null;
 </script>
-<script src="{{ url_for('static', filename='js/order_calculator.js') }}?v={{ app_version }}"></script>
+<script src="{{ url_for('static', filename='js/order_calculator.js') }}?v={{ asset_v or app_version }}"></script>
 {% endblock %}

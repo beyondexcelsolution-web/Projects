@@ -2159,6 +2159,111 @@ def test_34_walkin_dual_name_ca_grouping_and_dashboard(client):
     client.get("/switch-company/CASH", follow_redirects=True)
 
 
+def test_35_combo_material_layers_custom_cut_size_and_rate_guard(client):
+    """Verify billing-time custom material_layers with per-layer cut sizes, exact deductions/waste, View badge, Delete restore, and custom_flex_rate guard."""
+    from models import db, Customer, Order, StockItem, MediaMaster
+    import services
+
+    with erp_app.app.app_context():
+        cust = Customer.query.first()
+        cust_id = cust.id
+
+        # Seed 3 distinct stock items: Eco 3ft Roll, 5mm Foam Sheet (8x4=32 sqft/sheet), Gloss Lam 4ft Roll
+        eco_roll = StockItem(
+            company_id="CASH", name="Test35 Eco 3ft Roll", stock_type="Roll", category="Vinyl",
+            unit="Sq.ft.", roll_width_m=3.0 / 3.28084, roll_length_m=50.0, roll_gap_inches=0.0,
+            opening_qty=200.0, purchase_rate=7.0, gst_rate=0.0, min_stock=20.0, is_active=True
+        )
+        foam_sheet = StockItem(
+            company_id="CASH", name="Test35 5mm Foam Sheet", stock_type="Sheet", category="Foam Board",
+            unit="Sheet", sheet_width_ft=8.0, sheet_length_ft=4.0,
+            opening_qty=10.0, purchase_rate=640.0, gst_rate=0.0, min_stock=2.0, is_active=True  # 640 / 32 = Rs.20/sqft
+        )
+        lam_roll = StockItem(
+            company_id="CASH", name="Test35 Gloss Lam 4ft Roll", stock_type="Roll", category="Lamination",
+            unit="Sq.ft.", roll_width_m=4.0 / 3.28084, roll_length_m=50.0, roll_gap_inches=0.0,
+            opening_qty=200.0, purchase_rate=5.0, gst_rate=0.0, min_stock=20.0, is_active=True
+        )
+        combo_media = MediaMaster(
+            name="Test35 Combo 3x3 Custom", category="flex", default_rate=180.0,
+            unit="sqft", gst_rate=18.0, hsn_sac="4911", is_active=True
+        )
+        db.session.add_all([eco_roll, foam_sheet, lam_roll, combo_media])
+        db.session.commit()
+        e_id, f_id, l_id = eco_roll.id, foam_sheet.id, lam_roll.id
+
+    # Create order: Print 3x3 = 9 sqft @ Rs.180/sqft = Rs.1620
+    # Layer 1: Eco 3ft Roll, cut 3x3 => 9 sqft * 7 = 63, waste 0, print 9*3=27, ink 9*3=27
+    # Layer 2: Foam Sheet (8x4=32 sqft/sheet @ Rs.20/sqft), cut 3x4 => 12 sqft (0.375 sheet), cost 240, waste 3 sqft (Rs.60), print 9*2=18, ink 0
+    # Layer 3: Gloss Lam 4ft Roll, cut 3x3 on 4ft roll => 12 sqft consumed, cost 60, waste 3 sqft (Rs.15), print 9*2=18, ink 0
+    payload = [{
+        "media_name": "Test35 Combo 3x3 Custom",
+        "job_title": "3x3 Custom Combo Board",
+        "width": 3, "height": 3, "unit": "ft", "quantity": 1, "rate_per_sqft": 180.0,
+        "material_layers": [
+            {"stock_item_id": e_id, "cut_w": 3, "cut_h": 3, "unit": "ft", "print_rate": 3, "ink_rate": 3},
+            {"stock_item_id": f_id, "cut_w": 3, "cut_h": 4, "unit": "ft", "print_rate": 2, "ink_rate": 0},
+            {"stock_item_id": l_id, "cut_w": 3, "cut_h": 3, "unit": "ft", "print_rate": 2, "ink_rate": 0},
+        ]
+    }]
+    r_ord = client.post("/orders/new", data={
+        "customer_id": cust_id,
+        "company_id": "CASH",
+        "order_date": "2026-12-25",
+        "flex_items_json": json.dumps(payload),
+        "digital_items_json": "[]",
+        "offset_items_json": "[]",
+        "other_items_json": "[]",
+        "gst_percent": "0",
+        "gst_treatment": "Exclusive",
+        "gst_kind": "CGST-SGST",
+        "advance_paid": "0",
+    }, follow_redirects=True)
+    assert r_ord.status_code == 200
+
+    with erp_app.app.app_context():
+        ord_obj = Order.query.filter_by(company_id="CASH").order_by(Order.id.desc()).first()
+        assert ord_obj is not None
+        oid = ord_obj.id
+        # Eco: 63 + Foam: 240 + Lam: 60 = 363.0
+        assert ord_obj.media_cost == pytest.approx(363.0, abs=0.5)
+        # Waste: Foam (3*20=60) + Lam (3*5=15) = 75.0
+        assert ord_obj.gap_cost == pytest.approx(75.0, abs=0.5)
+        # Print: 9*(3+2+2) = 63.0, Ink: 9*(3+0+0) = 27.0
+        assert ord_obj.printing_cost == pytest.approx(63.0, abs=0.01)
+        assert ord_obj.ink_cost == pytest.approx(27.0, abs=0.01)
+        # Total Cost = 363 + 63 + 27 = 453.0
+        assert ord_obj.total_cost == pytest.approx(453.0, abs=0.5)
+
+        assert services.get_stock_item_metrics(db.session.get(StockItem, e_id))["balance"] == pytest.approx(191.0, abs=0.1)
+        assert services.get_stock_item_metrics(db.session.get(StockItem, f_id))["balance"] == pytest.approx(9.625, abs=0.01)
+        assert services.get_stock_item_metrics(db.session.get(StockItem, l_id))["balance"] == pytest.approx(188.0, abs=0.1)
+
+    # View order page displays per-layer cut size badge (3x4)
+    rv = client.get(f"/orders/{oid}")
+    assert rv.status_code == 200
+    html_view = rv.data.decode("utf-8")
+    assert "Test35 Eco 3ft Roll" in html_view
+    assert "Test35 5mm Foam Sheet" in html_view
+    assert "3\u00d74" in html_view or "3x4" in html_view
+
+    # Delete order restores all 3 stock balances cleanly
+    rd = client.post(f"/orders/{oid}/delete", follow_redirects=True)
+    assert rd.status_code == 200
+    with erp_app.app.app_context():
+        assert services.get_stock_item_metrics(db.session.get(StockItem, e_id))["balance"] == pytest.approx(200.0, abs=0.1)
+        assert services.get_stock_item_metrics(db.session.get(StockItem, f_id))["balance"] == pytest.approx(10.0, abs=0.01)
+        assert services.get_stock_item_metrics(db.session.get(StockItem, l_id))["balance"] == pytest.approx(200.0, abs=0.1)
+
+    # Verify JS getFlexRateForMedia guard protects non-Normal-Flex rates from generic custom_flex_rate
+    js_path = os.path.join(os.path.dirname(os.path.dirname(__file__)), "static", "js", "order_calculator.js")
+    with open(js_path, "r", encoding="utf-8") as jf:
+        js_src = jf.read()
+    assert "function getFlexRateForMedia(mediaName)" in js_src
+    assert "/^normal\\s*flex/i.test" in js_src
+
+
+
 
 
 

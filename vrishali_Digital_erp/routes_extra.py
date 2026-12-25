@@ -484,6 +484,24 @@ def edit_order(order_id):
                 )
                 raw_st = item.get('stock_item_id')
                 st_id = int(raw_st) if str(raw_st or '').strip().isdigit() else None
+                raw_layers = item.get('material_layers') or item.get('recipe_rolls') or []
+                clean_layers = []
+                for l in raw_layers:
+                    if isinstance(l, dict):
+                        lsid = int(l.get('stock_item_id')) if str(l.get('stock_item_id') or '').strip().isdigit() else None
+                        if lsid:
+                            clean_layers.append({
+                                "stock_item_id": lsid,
+                                "cut_w": float(to_dec(l.get('cut_w') or 0)),
+                                "cut_h": float(to_dec(l.get('cut_h') or 0)),
+                                "unit": (l.get('unit') or item.get('unit') or 'ft').strip(),
+                                "print_rate": float(to_dec(l.get('print_rate') or 0)),
+                                "ink_rate": float(to_dec(l.get('ink_rate') or 0)),
+                            })
+                    elif str(l or '').strip().isdigit():
+                        clean_layers.append({"stock_item_id": int(l), "cut_w": 0, "cut_h": 0, "unit": item.get('unit', 'ft'), "print_rate": 0, "ink_rate": 0})
+                if not st_id and clean_layers:
+                    st_id = clean_layers[0]["stock_item_id"]
                 fi = FlexOrderItem(
                     order_id=order.id,
                     stock_item_id=st_id,
@@ -500,7 +518,8 @@ def edit_order(order_id):
                     rivet_charges=float(round2(item.get('rivet_charges', 0))),
                     framing_charges=float(round2(item.get('framing_charges', 0))),
                     other_charges=float(round2(item.get('other_charges', 0))),
-                    total_amount=calc['total_amount']
+                    total_amount=calc['total_amount'],
+                    recipe_rolls_json=json.dumps(clean_layers) if clean_layers else ''
                 )
                 flex_total = float(round2(to_dec(flex_total) + to_dec(fi.total_amount)))
                 db.session.add(fi)
@@ -643,6 +662,7 @@ def edit_order(order_id):
         "flex": [{
             "id": i.id, "media_name": i.media_name, "job_name": i.job_name,
             "stock_item_id": i.stock_item_id or "",
+            "recipe_rolls": json.loads(i.recipe_rolls_json) if getattr(i, "recipe_rolls_json", "") else [],
             "width": i.width, "height": i.height, "unit": i.unit, "quantity": i.quantity,
             "total_sqft": i.total_sqft, "rate_per_sqft": i.rate_per_sqft,
             "base_amount": i.base_amount, "design_charges": i.design_charges,

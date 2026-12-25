@@ -1,11 +1,14 @@
 APP_NAME = "vrishali_Digital_erp"
 APP_DISPLAY_NAME = "vrishali_Digital_erp"
-APP_VERSION = "2.10.0"
+APP_VERSION = "2.11.0"
 DEFAULT_GITHUB_REPO = "beyondexcelsolution-web/Projects"
 RELEASE_TAG_PREFIX = "vderp-v"
 INSTALLER_ASSET_KEYWORD = "vrishali_Digital_erp"
 
 CURRENT_VERSION_CHANGES = [
+    "Simple Combo Billing & Per-Material Cut Size (W x H): Edit rolls/sheets & exact Cut Sizes directly inside New/Edit Invoice with live Deduct, Waste, Profit & optional Add Waste to Bill.",
+    "Scrollable New Invoice / Quotation Layout & Clean Combo UI: Full page scroll below items table, no duplicate top roll selector for combos, hidden Print/Ink clutter behind toggle, and automatic Layer 1 sync.",
+    "Customer Custom Rate Guard & Cache Busting: Generic customer fallback rate never overrides Combo/Star/Backlit/Vinyl media rates, and static JS auto-reloads cleanly.",
     "Walk-in Dual-Name Billing & CA Grouping: Walk-in bills print each buyer's own Name & Mobile on Invoice/PDF while staying grouped in System/CA Reports under one user-configurable CA Account Name (in Settings), with Today Walk-in Sales & Bill Count on Dashboard.",
     "Global Save & Delete Toast Notifications: Instant floating Saved (green) and Deleted (red) confirmation popups across all pages, AJAX modals (+ Quick Add, Set Rates, Quick Walk-in), Bulk Edit/Delete & Excel Import.",
     "Clean Customer List Directory (/customers): Dedicated Sr No., Name, Address, Mobile No, Email, PAN, State Code, GST No & Added On columns with instant search + Ledger Balances tab.",

@@ -607,8 +607,11 @@ def sync_physical_rolls_remaining(stock_item_id: int):
         pr.remaining_length_m = float(round2(orig_len * (rem_area / area)))
 
 
-def compute_stock_consumption_for_flex(fi, st: StockItem, qty_per_unit=1.0, waste_percent=0.0, basis="per_sqft") -> dict:
-    """Computes native stock deduction & cost metrics for one order item + one material/ink (single or combo recipe)."""
+def compute_stock_consumption_for_flex(
+    fi, st: StockItem, qty_per_unit=1.0, waste_percent=0.0, basis="per_sqft",
+    cut_w=None, cut_h=None, cut_unit=None, cost_override=None
+) -> dict:
+    """Computes native stock deduction & cost metrics for one order item + one material/ink (supports custom cut WxH per layer)."""
     metrics = get_stock_item_metrics(st)
     unit_cost = to_dec(metrics["weighted_avg_cost"])
     gst_pct = to_dec(metrics.get("gst_rate", 18.0))
@@ -624,11 +627,16 @@ def compute_stock_consumption_for_flex(fi, st: StockItem, qty_per_unit=1.0, wast
     item_h = getattr(fi, "height", 0) or 0
     item_u = getattr(fi, "unit", "ft") or "ft"
     item_q = getattr(fi, "quantity", 1) or 1
-    has_area = float(item_w) > 0 and float(item_h) > 0
+    eff_w = cut_w if (cut_w is not None and float(cut_w or 0) > 0) else item_w
+    eff_h = cut_h if (cut_h is not None and float(cut_h or 0) > 0) else item_h
+    eff_u = (cut_unit or item_u or "ft")
+    has_area = float(eff_w) > 0 and float(eff_h) > 0
+    has_cost_override = (cost_override is not None and to_dec(cost_override) > D_ZERO)
+    override_rate_dec = to_dec(cost_override) if has_cost_override else D_ZERO
 
     if stype == "Liquid":
         if basis == "per_sqft" and has_area:
-            brk = calc_roll_consumption_breakdown(item_w, item_h, item_u, item_q, roll_gap_inches=0, roll_width_ft=0)
+            brk = calc_roll_consumption_breakdown(eff_w, eff_h, eff_u, item_q, roll_gap_inches=0, roll_width_ft=0)
             area_sqft = brk["printed_sqft"]
             base_ltr = area_sqft * scale
             consumed_sqft = area_sqft
@@ -637,8 +645,9 @@ def compute_stock_consumption_for_flex(fi, st: StockItem, qty_per_unit=1.0, wast
             consumed_sqft = D_ZERO
         deduct_qty = round4(base_ltr * extra_mult)
         waste_sqft = D_ZERO
-        cost_amt = round2(deduct_qty * unit_cost)
-        gap_cost_row = round2(base_ltr * (extra_waste_pct / Decimal("100")) * unit_cost)
+        eff_rate = override_rate_dec if has_cost_override else unit_cost
+        cost_amt = round2(deduct_qty * eff_rate)
+        gap_cost_row = round2(base_ltr * (extra_waste_pct / Decimal("100")) * eff_rate)
         gst_amt = round2(cost_amt * gst_pct / Decimal("100"))
         ml_used = float(deduct_qty * Decimal("1000"))
         note_tag = f"{ml_used:g} ml ({float(deduct_qty):g} {canon_unit})"
@@ -649,7 +658,7 @@ def compute_stock_consumption_for_flex(fi, st: StockItem, qty_per_unit=1.0, wast
             "cost_amt": cost_amt,
             "gst_amt": gst_amt,
             "gap_cost_row": gap_cost_row,
-            "unit_cost": unit_cost,
+            "unit_cost": eff_rate,
             "canon_unit": canon_unit,
             "consumption_unit": canon_unit,
             "note_tag": note_tag,
@@ -660,8 +669,9 @@ def compute_stock_consumption_for_flex(fi, st: StockItem, qty_per_unit=1.0, wast
         deduct_qty = round2(base_qty * extra_mult)
         consumed_sqft = D_ZERO
         waste_sqft = D_ZERO
-        cost_amt = round2(deduct_qty * unit_cost)
-        gap_cost_row = round2(base_qty * (extra_waste_pct / Decimal("100")) * unit_cost)
+        eff_rate = override_rate_dec if has_cost_override else unit_cost
+        cost_amt = round2(deduct_qty * eff_rate)
+        gap_cost_row = round2(base_qty * (extra_waste_pct / Decimal("100")) * eff_rate)
         gst_amt = round2(cost_amt * gst_pct / Decimal("100"))
         note_tag = f"{float(deduct_qty):g} {canon_unit}"
         return {
@@ -671,45 +681,49 @@ def compute_stock_consumption_for_flex(fi, st: StockItem, qty_per_unit=1.0, wast
             "cost_amt": cost_amt,
             "gst_amt": gst_amt,
             "gap_cost_row": gap_cost_row,
-            "unit_cost": unit_cost,
+            "unit_cost": eff_rate,
             "canon_unit": canon_unit,
             "consumption_unit": canon_unit,
             "note_tag": note_tag,
         }
 
+    print_brk = calc_roll_consumption_breakdown(item_w, item_h, item_u, item_q, roll_gap_inches=0, roll_width_ft=0)
+    print_sqft = print_brk["printed_sqft"]
     brk = calc_roll_consumption_breakdown(
-        item_w, item_h, item_u, item_q,
+        eff_w, eff_h, eff_u, item_q,
         roll_gap_inches=(st.roll_gap_inches or 0) if stype == "Roll" else 0,
         roll_width_ft=rw_ft
     )
     base_cons_sqft = brk["total_consumed_sqft"] * scale
     extra_waste_sqft = round2(base_cons_sqft * (extra_waste_pct / Decimal("100")))
     consumed_sqft = round2(base_cons_sqft + extra_waste_sqft)
-    roll_waste_sqft = (brk["total_waste_sqft"] * scale) if stype == "Roll" else D_ZERO
-    waste_sqft = round2(roll_waste_sqft + extra_waste_sqft)
+    diff_waste = round2(max(D_ZERO, consumed_sqft - (print_sqft * scale if print_sqft > D_ZERO else brk["printed_sqft"] * scale)))
+    waste_sqft = round2(max(diff_waste, ((brk["total_waste_sqft"] * scale) if stype == "Roll" else D_ZERO) + extra_waste_sqft))
 
     if stype == "Sheet":
         sheet_area = to_dec(metrics.get("area_per_sheet") or 0)
         if sheet_area > D_ZERO:
             deduct_qty = round4(consumed_sqft / sheet_area)
-            gap_cost_row = round2((waste_sqft / sheet_area) * unit_cost)
+            gap_cost_row = round2(waste_sqft * override_rate_dec) if has_cost_override else round2((waste_sqft / sheet_area) * unit_cost)
         else:
             deduct_qty = round2(to_dec(fi.quantity or 1) * scale * extra_mult)
-            gap_cost_row = D_ZERO
+            gap_cost_row = round2(waste_sqft * override_rate_dec) if has_cost_override else D_ZERO
     elif stype == "Roll" and canon_lower == "meter":
         rw_m = to_dec(getattr(st, "roll_width_m", 0) or 1)
         if rw_m <= D_ZERO:
             rw_m = Decimal("1")
         factor = rw_m * Decimal("3.28084")
         deduct_qty = round2(consumed_sqft / factor)
-        gap_cost_row = round2((waste_sqft / factor) * unit_cost)
+        gap_cost_row = round2(waste_sqft * override_rate_dec) if has_cost_override else round2((waste_sqft / factor) * unit_cost)
     else:
         deduct_qty = round2(consumed_sqft)
-        gap_cost_row = round2(waste_sqft * unit_cost)
+        gap_cost_row = round2(waste_sqft * (override_rate_dec if has_cost_override else unit_cost))
 
-    cost_amt = round2(deduct_qty * unit_cost)
+    cost_amt = round2(consumed_sqft * override_rate_dec) if has_cost_override else round2(deduct_qty * unit_cost)
+    eff_unit_cost_display = override_rate_dec if has_cost_override else round2(unit_cost)
     gst_amt = round2(cost_amt * gst_pct / Decimal("100"))
     waste_note = f", waste/gap {float(round2(waste_sqft)):g} sqft" if waste_sqft > D_ZERO else ""
+    cut_note = f", cut {float(eff_w):g}x{float(eff_h):g}" if (float(eff_w) != float(item_w) or float(eff_h) != float(item_h)) else ""
     return {
         "deduct_qty": deduct_qty,
         "consumed_sqft": consumed_sqft,
@@ -717,10 +731,10 @@ def compute_stock_consumption_for_flex(fi, st: StockItem, qty_per_unit=1.0, wast
         "cost_amt": cost_amt,
         "gst_amt": gst_amt,
         "gap_cost_row": gap_cost_row,
-        "unit_cost": unit_cost,
+        "unit_cost": eff_unit_cost_display,
         "canon_unit": canon_unit,
         "consumption_unit": "Sq.ft.",
-        "note_tag": waste_note,
+        "note_tag": f"{cut_note}{waste_note}",
     }
 
 
@@ -779,6 +793,131 @@ def _item_dims_ft(fi) -> tuple:
     if u in ("cm", "centimeter", "centimeters"):
         return w / 30.48, h / 30.48
     return w, h
+
+
+def _parse_explicit_flex_layers(fi: FlexOrderItem) -> list[dict]:
+    """Parses billing-time per-layer materials & custom cut sizes from FlexOrderItem.recipe_rolls_json."""
+    import json
+    raw = (getattr(fi, "recipe_rolls_json", "") or "").strip()
+    if not raw:
+        return []
+    try:
+        parsed = json.loads(raw)
+        if not isinstance(parsed, list):
+            return []
+        out = []
+        for item in parsed:
+            if isinstance(item, dict):
+                sid_raw = item.get("stock_item_id")
+                sid = int(sid_raw) if str(sid_raw or "").strip().isdigit() else None
+                out.append({
+                    "stock_item_id": sid,
+                    "cut_w": float(to_dec(item.get("cut_w") or 0)),
+                    "cut_h": float(to_dec(item.get("cut_h") or 0)),
+                    "unit": (item.get("unit") or getattr(fi, "unit", "ft") or "ft").strip(),
+                    "print_rate": float(to_dec(item.get("print_rate") or 0)),
+                    "ink_rate": float(to_dec(item.get("ink_rate") or 0)),
+                })
+        return out
+    except Exception:
+        return []
+
+
+def get_flex_execution_layers(fi: FlexOrderItem, co: str) -> list[dict]:
+    """Unified per-layer material + cut-size + costing resolver for both Order Save deduction and View breakdown."""
+    med = _find_media_master_by_name(fi.media_name, category="flex")
+    all_recipe = list(med.recipe_items) if med else []
+    explicit_layers = _parse_explicit_flex_layers(fi)
+
+    if explicit_layers:
+        resolved = []
+        for idx, el in enumerate(explicit_layers):
+            st = db.session.get(StockItem, el["stock_item_id"]) if el.get("stock_item_id") else None
+            if st and not st.is_active:
+                st = None
+            if not st and idx < len(all_recipe):
+                r_m = all_recipe[idx]
+                w_ft, h_ft = _item_dims_ft(fi)
+                st = _pick_best_roll_from_candidates(
+                    r_m.stock_item if (r_m.stock_item and r_m.stock_item.is_active) else None,
+                    getattr(r_m, "alt_stock_ids", ""), w_ft, h_ft
+                )
+            if not st:
+                continue
+            if idx == 0 and not getattr(fi, "stock_item_id", None):
+                fi.stock_item_id = st.id
+            r_meta = all_recipe[idx] if idx < len(all_recipe) else None
+            resolved.append({
+                "stock": st,
+                "qty_per_unit": (r_meta.qty_per_unit or 1.0) if r_meta else 1.0,
+                "waste_percent": (r_meta.waste_percent or 0.0) if r_meta else 0.0,
+                "basis": (r_meta.basis or "per_sqft") if r_meta else "per_sqft",
+                "cut_w": el["cut_w"],
+                "cut_h": el["cut_h"],
+                "cut_unit": el["unit"],
+                "print_rate": el["print_rate"],
+                "ink_rate": el["ink_rate"],
+                "media_cost_override": getattr(r_meta, "media_cost_override", None) if r_meta else None,
+                "from_bill_layers": True,
+            })
+        if resolved:
+            return resolved
+
+    # Fallback: Master Recipe or Stock-Roll auto-resolution (legacy / API orders)
+    mats = _resolve_recipe_materials_for_flex(fi, co)
+    active_recipe = [r for r in all_recipe if (r.stock_item and r.stock_item.is_active) or _parse_alt_stock_ids(getattr(r, "alt_stock_ids", ""))]
+    resolved = []
+    for idx, (st, q_u, w_p, b_v) in enumerate(mats):
+        r_meta = active_recipe[idx] if idx < len(active_recipe) else None
+        resolved.append({
+            "stock": st,
+            "qty_per_unit": q_u,
+            "waste_percent": w_p,
+            "basis": b_v,
+            "cut_w": None,
+            "cut_h": None,
+            "cut_unit": None,
+            "print_rate": float(getattr(r_meta, "print_charge", 0) or 0) if r_meta else 0.0,
+            "ink_rate": float(getattr(r_meta, "ink_cost_rate", 0) or 0) if r_meta else 0.0,
+            "media_cost_override": getattr(r_meta, "media_cost_override", None) if r_meta else None,
+            "from_bill_layers": False,
+        })
+    return resolved
+
+
+def get_flex_usage_breakdown(fi: FlexOrderItem, co: str) -> dict | None:
+    """Returns structured per-material consumption summary for Order View & Print badges."""
+    layers = get_flex_execution_layers(fi, co)
+    if not layers:
+        return None
+    mat_entries = []
+    for l in layers:
+        st = l["stock"]
+        rw_ft = round(float(st.roll_width_m or 0) * 3.28084, 2) if (st.roll_width_m or 0) > 0 and infer_stock_type(st) == "Roll" else 0.0
+        res = compute_stock_consumption_for_flex(
+            fi, st, qty_per_unit=l["qty_per_unit"], waste_percent=l["waste_percent"], basis=l["basis"],
+            cut_w=l["cut_w"], cut_h=l["cut_h"], cut_unit=l["cut_unit"], cost_override=l["media_cost_override"]
+        )
+        mat_entries.append({
+            "name": st.name,
+            "stock_type": infer_stock_type(st),
+            "roll_width_ft": rw_ft,
+            "cut_w": l["cut_w"] or fi.width,
+            "cut_h": l["cut_h"] or fi.height,
+            "deduct_qty": float(res["deduct_qty"]),
+            "canon_unit": res["canon_unit"],
+            "consumed_sqft": float(res["consumed_sqft"]),
+            "waste_sqft": float(res["waste_sqft"]),
+            "cost_amt": float(res["cost_amt"]),
+        })
+    first_m = mat_entries[0]
+    return {
+        "roll_name": first_m["name"],
+        "roll_width_ft": first_m["roll_width_ft"],
+        "consumed_sqft": first_m["consumed_sqft"],
+        "waste_sqft": first_m["waste_sqft"],
+        "materials": mat_entries,
+    }
 
 
 def _resolve_recipe_materials_for_flex(fi: FlexOrderItem, co: str) -> list:
@@ -857,14 +996,27 @@ def auto_consume_roll_stock(order: Order):
     fallback_ink_cost = D_ZERO
     costing_complete = True
 
-    def _record_line_recipe(item_obj, item_label: str, order_item_id: int, mat_tuples: list) -> bool:
+    def _record_line_recipe(item_obj, item_label: str, order_item_id: int, mat_entries: list) -> bool:
         nonlocal total_media_cost, total_media_gst, total_gap_cost, explicit_ink_cost
         item_used_liquid_ink = False
-        for st, q_per_u, w_pct, basis_v in mat_tuples:
+        for entry in mat_entries:
+            if isinstance(entry, dict):
+                st = entry["stock"]
+                q_per_u = entry.get("qty_per_unit", 1.0)
+                w_pct = entry.get("waste_percent", 0.0)
+                basis_v = entry.get("basis", "per_sqft")
+                c_w = entry.get("cut_w")
+                c_h = entry.get("cut_h")
+                c_u = entry.get("cut_unit")
+                c_ovr = entry.get("media_cost_override")
+            else:
+                st, q_per_u, w_pct, basis_v = entry
+                c_w = c_h = c_u = c_ovr = None
             affected_stock_ids.add(st.id)
             is_ink = _is_ink_recipe_item(st)
             res = compute_stock_consumption_for_flex(
-                item_obj, st, qty_per_unit=q_per_u, waste_percent=w_pct, basis=basis_v
+                item_obj, st, qty_per_unit=q_per_u, waste_percent=w_pct, basis=basis_v,
+                cut_w=c_w, cut_h=c_h, cut_unit=c_u, cost_override=c_ovr
             )
             if is_ink:
                 explicit_ink_cost += res["cost_amt"]
@@ -931,14 +1083,31 @@ def auto_consume_roll_stock(order: Order):
     for fi in flex_items:
         sqft = to_dec(fi.total_sqft)
         med = _find_media_master_by_name(fi.media_name, category="flex")
-        materials = _resolve_recipe_materials_for_flex(fi, co)
+        layers = get_flex_execution_layers(fi, co)
         has_liquid_ink = False
-        if materials:
-            has_liquid_ink = _record_line_recipe(fi, fi.media_name, fi.id, materials)
+        if layers:
+            has_liquid_ink = _record_line_recipe(fi, fi.media_name, fi.id, layers)
         elif not (med and any(getattr(r, "media_cost_override", None) is not None for r in (med.recipe_items or []))):
             costing_complete = False
 
-        used_custom_print, used_custom_ink = _accumulate_per_layer_rates(med, fi, sqft, has_liquid_ink)
+        if layers and layers[0].get("from_bill_layers"):
+            q_dec = to_dec(getattr(fi, "quantity", 1) or 1)
+            bill_has_rates = any(float(l.get("print_rate") or 0) > 0 or float(l.get("ink_rate") or 0) > 0 for l in layers)
+            if bill_has_rates:
+                for l in layers:
+                    units = sqft if (l.get("basis", "per_sqft") == "per_sqft" and sqft > D_ZERO) else q_dec
+                    p_r = to_dec(l.get("print_rate") or 0)
+                    i_r = to_dec(l.get("ink_rate") or 0)
+                    if p_r > D_ZERO:
+                        explicit_print_cost += round2(units * p_r)
+                    if i_r > D_ZERO:
+                        explicit_ink_cost += round2(units * i_r)
+                used_custom_print, used_custom_ink = True, True
+            else:
+                used_custom_print, used_custom_ink = _accumulate_per_layer_rates(med, fi, sqft, has_liquid_ink)
+        else:
+            used_custom_print, used_custom_ink = _accumulate_per_layer_rates(med, fi, sqft, has_liquid_ink)
+
         if not used_custom_print:
             fallback_print_sqft += sqft
         if not used_custom_ink and not has_liquid_ink:

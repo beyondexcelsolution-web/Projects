@@ -168,7 +168,7 @@
                                 <span class="px-1.5 py-0.5 rounded bg-purple-100 text-purple-800 text-[9px] font-black">Combo Kit ({{ fu.materials|length }})</span>
                                 {% for mat in fu.materials %}
                                 <span class="text-[10px] font-bold text-teal-800 bg-teal-50 px-1.5 py-0.5 rounded border border-teal-200">
-                                    {{ mat.name }}: {{ '%g'|format(mat.deduct_qty) }} {{ mat.canon_unit }}{% if mat.waste_sqft > 0 %} <span class="text-amber-700">(+{{ '%.1f'|format(mat.waste_sqft) }}w)</span>{% endif %}
+                                    {{ mat.name }}{% if mat.cut_w and mat.cut_h %} ({{ '%g'|format(mat.cut_w) }}×{{ '%g'|format(mat.cut_h) }}){% endif %}: {{ '%g'|format(mat.deduct_qty) }} {{ mat.canon_unit }}{% if mat.waste_sqft > 0 %} <span class="text-amber-700">(+{{ '%.1f'|format(mat.waste_sqft) }}w)</span>{% endif %}
                                 </span>
                                 {% endfor %}
                             </div>

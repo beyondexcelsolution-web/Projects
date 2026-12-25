@@ -52,6 +52,7 @@ else:
 clean_db_path = db_file.replace('\\', '/')
 app.config['SQLALCHEMY_DATABASE_URI'] = f'sqlite:///{clean_db_path}'
 app.config['SQLALCHEMY_TRACK_MODIFICATIONS'] = False
+app.config['SEND_FILE_MAX_AGE_DEFAULT'] = 0
 
 init_db(app)
 app.register_blueprint(extra_bp)
@@ -60,7 +61,9 @@ app.register_blueprint(extra_bp)
 @app.after_request
 def add_no_cache_headers(response):
     """Prevent WebView2/browser BFCache from restoring previously filled forms on Back navigation."""
-    if not request.path.startswith('/static/'):
+    if request.path.startswith('/static/'):
+        response.headers['Cache-Control'] = 'no-cache, must-revalidate, max-age=0'
+    else:
         response.headers['Cache-Control'] = 'no-store, no-cache, must-revalidate, max-age=0, private'
         response.headers['Pragma'] = 'no-cache'
         response.headers['Expires'] = '0'
@@ -87,10 +90,17 @@ def inject_globals():
             return True
         return mod_key in perms
 
+    try:
+        js_path = os.path.join(app.root_path, 'static', 'js', 'order_calculator.js')
+        asset_v = f"{APP_VERSION}.{int(os.path.getmtime(js_path))}"
+    except Exception:
+        asset_v = APP_VERSION
+
     return dict(
         trial=trial_manager.get_trial_status(),
         app_name=APP_DISPLAY_NAME,
         app_version=APP_VERSION,
+        asset_v=asset_v,
         active_company=active_company,
         book_profile=book_profile,
         workspace_mode=session.get('workspace_mode', 'admin'),
@@ -775,6 +785,24 @@ def new_order():
             for item, calc in parsed_flex:
                 raw_st = item.get('stock_item_id')
                 st_id = int(raw_st) if str(raw_st or '').strip().isdigit() else None
+                raw_layers = item.get('material_layers') or item.get('recipe_rolls') or []
+                clean_layers = []
+                for l in raw_layers:
+                    if isinstance(l, dict):
+                        lsid = int(l.get('stock_item_id')) if str(l.get('stock_item_id') or '').strip().isdigit() else None
+                        if lsid:
+                            clean_layers.append({
+                                "stock_item_id": lsid,
+                                "cut_w": float(to_dec(l.get('cut_w') or 0)),
+                                "cut_h": float(to_dec(l.get('cut_h') or 0)),
+                                "unit": (l.get('unit') or item.get('unit') or 'ft').strip(),
+                                "print_rate": float(to_dec(l.get('print_rate') or 0)),
+                                "ink_rate": float(to_dec(l.get('ink_rate') or 0)),
+                            })
+                    elif str(l or '').strip().isdigit():
+                        clean_layers.append({"stock_item_id": int(l), "cut_w": 0, "cut_h": 0, "unit": item.get('unit', 'ft'), "print_rate": 0, "ink_rate": 0})
+                if not st_id and clean_layers:
+                    st_id = clean_layers[0]["stock_item_id"]
                 db.session.add(FlexOrderItem(
                     order_id=order.id,
                     stock_item_id=st_id,
@@ -791,7 +819,8 @@ def new_order():
                     rivet_charges=float(round2(item.get('rivet_charges', 0))),
                     framing_charges=float(round2(item.get('framing_charges', 0))),
                     other_charges=float(round2(item.get('other_charges', 0))),
-                    total_amount=calc['total_amount']
+                    total_amount=calc['total_amount'],
+                    recipe_rolls_json=json.dumps(clean_layers) if clean_layers else ''
                 ))
 
             for item, q, r, des, tot in parsed_digital:
@@ -1008,30 +1037,9 @@ def view_order(order_id):
     flex_usage = {}
     co_order = (order.company_id or "CASH").upper()
     for fi in (order.flex_items or []):
-        mats = services._resolve_recipe_materials_for_flex(fi, co_order)
-        if mats:
-            mat_entries = []
-            for st, q_u, w_p, b_v in mats:
-                rw_ft = round(float(st.roll_width_m or 0) * 3.28084, 2) if (st.roll_width_m or 0) > 0 and services.infer_stock_type(st) == "Roll" else 0.0
-                res = services.compute_stock_consumption_for_flex(fi, st, qty_per_unit=q_u, waste_percent=w_p, basis=b_v)
-                mat_entries.append({
-                    "name": st.name,
-                    "stock_type": services.infer_stock_type(st),
-                    "roll_width_ft": rw_ft,
-                    "deduct_qty": float(res["deduct_qty"]),
-                    "canon_unit": res["canon_unit"],
-                    "consumed_sqft": float(res["consumed_sqft"]),
-                    "waste_sqft": float(res["waste_sqft"]),
-                    "cost_amt": float(res["cost_amt"]),
-                })
-            first_m = mat_entries[0]
-            flex_usage[fi.id] = {
-                "roll_name": first_m["name"],
-                "roll_width_ft": first_m["roll_width_ft"],
-                "consumed_sqft": first_m["consumed_sqft"],
-                "waste_sqft": first_m["waste_sqft"],
-                "materials": mat_entries,
-            }
+        usage_info = services.get_flex_usage_breakdown(fi, co_order)
+        if usage_info:
+            flex_usage[fi.id] = usage_info
     order_stock_txns = StockTransaction.query.filter(
         StockTransaction.ref_id == order.id,
         StockTransaction.source.in_(['ORDER_AUTO', 'WALKIN_RETAIL'])
