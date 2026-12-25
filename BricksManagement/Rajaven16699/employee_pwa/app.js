@@ -45,6 +45,7 @@ let currentBundle = null;
 let activeTab = "";
 let deferredPrompt = null;
 let isRefreshing = false;
+let isMutating = false;
 let lastRefreshAt = 0;
 let autoSyncTimer = null;
 
@@ -232,20 +233,38 @@ async function isPcLikelyOnline() {
   }
 }
 
+function stableIdFromTx(txKey) {
+  if (!txKey) return Date.now();
+  let h = 2166136261;
+  const s = String(txKey);
+  for (let i = 0; i < s.length; i++) {
+    h ^= s.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return 100000000 + (Math.abs(h >>> 0) % 900000000);
+}
+
+function pendingTag(r) {
+  return r && r._pending ? `<span class="badge b-amber" style="font-size:10px; margin-left:4px;" title="Admin PC on hote hi automatically laptop DB me sync ho jayega">⏳ Pending</span>` : "";
+}
+
 async function fetchSnapshotBundle(userRec) {
   const allowed = userRec.allowed_pages || [];
   const mods = {};
-  await Promise.all(
-    allowed.map(async (m) => {
+  let cloudQueue = null;
+  await Promise.all([
+    ...allowed.map(async (m) => {
       try {
         const snap = await rtdbFetch(`snapshots/${m}`, "GET");
         if (snap) mods[m] = snap;
       } catch {}
-    })
-  );
-  return {
+    }),
+    rtdbFetch("queue", "GET").then((q) => { cloudQueue = q; }).catch(() => {}),
+  ]);
+  const bundle = {
     ok: true,
     pcOffline: true,
+    pendingCloudCount: 0,
     user: {
       id: userRec.id,
       username: userRec.username,
@@ -258,6 +277,8 @@ async function fetchSnapshotBundle(userRec) {
     date: todayISO(),
     modules: mods,
   };
+  applyQueueOverlayToBundle(bundle, cloudQueue);
+  return bundle;
 }
 
 async function cloudOfflineLogin(username, password) {
@@ -279,42 +300,133 @@ async function cloudOfflineLogin(username, password) {
   return await fetchSnapshotBundle(rec);
 }
 
-function applyOptimisticMutation(action, body) {
-  if (!currentBundle || !currentBundle.modules) return;
-  const mods = currentBundle.modules;
+function applyMutationToBundle(bundle, action, body, txKey = null) {
+  if (!bundle || !bundle.modules) return;
+  const mods = bundle.modules;
+  const dash = mods.dashboard || null;
   const num = (v) => Number(v || 0);
+  const rowId = body.id ? Number(body.id) : stableIdFromTx(txKey);
+  const pending = Boolean(txKey);
 
   if (action === "plant_add" && mods.plant) {
+    mods.plant.entries = mods.plant.entries || [];
+    if (mods.plant.entries.some((x) => Number(x.id) === rowId)) return;
     const made = Math.round(num(body.bricks_made));
     const sold = Math.round(num(body.bricks_sold));
+    const saleAmt = num(body.sale_amount);
+    const costAdd = num(body.labour_charge) + num(body.rakhad_cost) + num(body.cement_cost) + num(body.other_expense);
+    const newStock = num(mods.plant.remaining_stock) + made - sold;
     mods.plant.entries = [{
-      id: body.id || Date.now(),
+      id: rowId,
+      _tx_id: txKey || undefined,
+      _pending: pending,
       entry_date: body.entry_date,
       bricks_made: made,
       labour_charge: num(body.labour_charge),
       rakhad_cost: num(body.rakhad_cost),
       bricks_sold: sold,
-      sale_amount: num(body.sale_amount),
+      sale_amount: saleAmt,
       cement_bags: num(body.cement_bags),
       cement_cost: num(body.cement_cost),
       other_expense: num(body.other_expense),
       other_expense_detail: body.other_expense_detail || "",
+      remaining_stock: newStock,
       notes: body.notes || "",
-    }, ...(mods.plant.entries || [])];
+    }, ...mods.plant.entries];
     mods.plant.bricks_made_total = num(mods.plant.bricks_made_total) + made;
     mods.plant.bricks_sold_total = num(mods.plant.bricks_sold_total) + sold;
-    mods.plant.remaining_stock = num(mods.plant.remaining_stock) + made - sold;
+    mods.plant.remaining_stock = newStock;
+    if (dash) {
+      dash.remaining_stock = newStock;
+      dash.bricks_made_total = num(dash.bricks_made_total) + made;
+      dash.bricks_sold_total = num(dash.bricks_sold_total) + sold;
+      dash.plant_sale_total = num(dash.plant_sale_total) + saleAmt;
+      dash.plant_cost_total = num(dash.plant_cost_total) + costAdd;
+    }
+  } else if (action === "plant_edit" && mods.plant) {
+    const idx = (mods.plant.entries || []).findIndex((x) => Number(x.id) === Number(body.id));
+    if (idx >= 0) {
+      const old = mods.plant.entries[idx];
+      const made = Math.round(num(body.bricks_made));
+      const sold = Math.round(num(body.bricks_sold));
+      const dMade = made - num(old.bricks_made);
+      const dSold = sold - num(old.bricks_sold);
+      const dSale = num(body.sale_amount) - num(old.sale_amount);
+      const oldCost = num(old.labour_charge) + num(old.rakhad_cost) + num(old.cement_cost) + num(old.other_expense);
+      const newCost = num(body.labour_charge) + num(body.rakhad_cost) + num(body.cement_cost) + num(body.other_expense);
+      mods.plant.entries[idx] = {
+        ...old,
+        _pending: pending || old._pending,
+        entry_date: body.entry_date,
+        bricks_made: made,
+        labour_charge: num(body.labour_charge),
+        rakhad_cost: num(body.rakhad_cost),
+        bricks_sold: sold,
+        sale_amount: num(body.sale_amount),
+        cement_bags: num(body.cement_bags),
+        cement_cost: num(body.cement_cost),
+        other_expense: num(body.other_expense),
+        other_expense_detail: body.other_expense_detail || "",
+        notes: body.notes || "",
+      };
+      mods.plant.bricks_made_total = num(mods.plant.bricks_made_total) + dMade;
+      mods.plant.bricks_sold_total = num(mods.plant.bricks_sold_total) + dSold;
+      mods.plant.remaining_stock = num(mods.plant.remaining_stock) + dMade - dSold;
+      if (dash) {
+        dash.remaining_stock = mods.plant.remaining_stock;
+        dash.plant_sale_total = num(dash.plant_sale_total) + dSale;
+        dash.plant_cost_total = num(dash.plant_cost_total) + (newCost - oldCost);
+      }
+    }
+  } else if (action === "plant_delete" && mods.plant) {
+    const idx = (mods.plant.entries || []).findIndex((x) => Number(x.id) === Number(body.id));
+    if (idx >= 0) {
+      const old = mods.plant.entries[idx];
+      mods.plant.entries.splice(idx, 1);
+      mods.plant.bricks_made_total = num(mods.plant.bricks_made_total) - num(old.bricks_made);
+      mods.plant.bricks_sold_total = num(mods.plant.bricks_sold_total) - num(old.bricks_sold);
+      mods.plant.remaining_stock = num(mods.plant.remaining_stock) - num(old.bricks_made) + num(old.bricks_sold);
+      if (dash) dash.remaining_stock = mods.plant.remaining_stock;
+    }
   } else if (action === "labour_att" && mods.labour) {
     const row = (mods.labour.labours || []).find((l) => Number(l.id) === Number(body.labour_id));
     if (row) {
-      row.att_status = body.status;
-      row.advance_paid = num(body.advance_paid);
-      row.att_notes = body.notes || "";
-      row.wage_earned = body.status === "P" ? num(row.daily_rate) : body.status === "H" ? num(row.daily_rate) / 2 : 0;
+      const targetViewDate = (document.getElementById("labDate") && document.getElementById("labDate").value) || mods.labour.date || todayISO();
+      const sameSnapDate = !body.att_date || body.att_date === (mods.labour.date || todayISO());
+      const newWage = body.status === "P" ? num(row.daily_rate) : body.status === "H" ? num(row.daily_rate) / 2 : 0;
+      const newAdv = num(body.advance_paid);
+      if (sameSnapDate || body.att_date === targetViewDate) {
+        const oldWage = sameSnapDate ? num(row.wage_earned) : 0;
+        const oldAdv = sameSnapDate ? num(row.advance_paid) : 0;
+        const oldSt = sameSnapDate ? (row.att_status || "") : "";
+        row.att_status = body.status;
+        row.advance_paid = newAdv;
+        row.att_notes = body.notes || "";
+        row.wage_earned = newWage;
+        row._pending = pending;
+        if (sameSnapDate) {
+          if (oldSt === "P") row.p_days = Math.max(0, num(row.p_days) - 1);
+          if (oldSt === "H") row.h_days = Math.max(0, num(row.h_days) - 1);
+          if (oldSt === "A") row.a_days = Math.max(0, num(row.a_days) - 1);
+        }
+        if (body.status === "P") row.p_days = num(row.p_days) + 1;
+        if (body.status === "H") row.h_days = num(row.h_days) + 1;
+        if (body.status === "A") row.a_days = num(row.a_days) + 1;
+        row.total_earned = num(row.total_earned) + (newWage - oldWage);
+        row.total_paid = num(row.total_paid) + (newAdv - oldAdv);
+        row.balance_due = num(row.total_earned) - num(row.total_paid);
+        if (dash) {
+          dash.labour_balance_due = num(dash.labour_balance_due) + ((newWage - oldWage) - (newAdv - oldAdv));
+        }
+      }
     }
   } else if (action === "labour_add" && mods.labour) {
-    mods.labour.labours = [...(mods.labour.labours || []), {
-      id: Date.now(),
+    mods.labour.labours = mods.labour.labours || [];
+    if (mods.labour.labours.some((x) => Number(x.id) === rowId)) return;
+    mods.labour.labours = [...mods.labour.labours, {
+      id: rowId,
+      _tx_id: txKey || undefined,
+      _pending: pending,
       name: body.name,
       post: body.post || "Labour",
       phone: body.phone || "",
@@ -323,32 +435,105 @@ function applyOptimisticMutation(action, body) {
       wage_earned: 0,
       advance_paid: 0,
       att_notes: "",
+      p_days: 0,
+      h_days: 0,
+      a_days: 0,
+      total_earned: 0,
+      total_paid: 0,
+      balance_due: 0,
     }];
+    if (dash) dash.active_labours = num(dash.active_labours) + 1;
+  } else if (action === "labour_edit" && mods.labour) {
+    const row = (mods.labour.labours || []).find((l) => Number(l.id) === Number(body.id));
+    if (row) {
+      row.name = body.name || row.name;
+      row.post = body.post || row.post;
+      row.phone = body.phone !== undefined ? body.phone : row.phone;
+      row.daily_rate = body.daily_rate !== undefined ? num(body.daily_rate) : row.daily_rate;
+      row._pending = pending || row._pending;
+    }
   } else if (action === "daily_expense_add" && mods.daily_expense) {
+    mods.daily_expense.entries = mods.daily_expense.entries || [];
+    if (mods.daily_expense.entries.some((x) => Number(x.id) === rowId)) return;
     const amt = num(body.amount);
     const etype = body.entry_type === "Cash IN" ? "Cash IN" : "Expense";
+    const itemDet = body.item_detail || (etype === "Cash IN" ? "Cash IN (कैश जमा)" : "");
     mods.daily_expense.entries = [{
-      id: Date.now(),
+      id: rowId,
+      _tx_id: txKey || undefined,
+      _pending: pending,
       exp_date: body.exp_date,
       entry_type: etype,
-      item_detail: body.item_detail || (etype === "Cash IN" ? "Cash IN (कैश जमा)" : ""),
+      item_detail: itemDet,
       amount: amt,
       payment_mode: body.payment_mode || "Cash",
       notes: body.notes || "",
-    }, ...(mods.daily_expense.entries || [])];
+    }, ...mods.daily_expense.entries];
     if (etype === "Cash IN") {
       mods.daily_expense.cash_in_total = num(mods.daily_expense.cash_in_total) + amt;
+      if (dash) dash.daily_cash_in = num(dash.daily_cash_in) + amt;
     } else {
-      mods.daily_expense.expense_total = num(mods.daily_expense.expense_total || mods.daily_expense.recent_total) + amt;
+      mods.daily_expense.expense_total = num(mods.daily_expense.expense_total !== undefined ? mods.daily_expense.expense_total : mods.daily_expense.recent_total) + amt;
       mods.daily_expense.recent_total = mods.daily_expense.expense_total;
+      if (/jcb|जेसीबी/i.test(itemDet)) {
+        mods.daily_expense.recent_jcb_total = num(mods.daily_expense.recent_jcb_total) + amt;
+      }
+      if (dash && body.exp_date === (bundle.date || todayISO())) {
+        dash.daily_expense_today = num(dash.daily_expense_today) + amt;
+      }
     }
-    mods.daily_expense.cash_balance = num(mods.daily_expense.cash_in_total) - num(mods.daily_expense.expense_total || mods.daily_expense.recent_total);
+    mods.daily_expense.cash_balance = num(mods.daily_expense.cash_in_total) - num(mods.daily_expense.expense_total !== undefined ? mods.daily_expense.expense_total : mods.daily_expense.recent_total);
+    if (dash) dash.daily_cash_balance = mods.daily_expense.cash_balance;
+  } else if (action === "daily_expense_edit" && mods.daily_expense) {
+    const idx = (mods.daily_expense.entries || []).findIndex((x) => Number(x.id) === Number(body.id));
+    if (idx >= 0) {
+      const old = mods.daily_expense.entries[idx];
+      const oldType = old.entry_type === "Cash IN" ? "Cash IN" : "Expense";
+      const newType = body.entry_type === "Cash IN" ? "Cash IN" : "Expense";
+      const oldAmt = num(old.amount);
+      const newAmt = num(body.amount);
+      if (oldType === "Cash IN") mods.daily_expense.cash_in_total = num(mods.daily_expense.cash_in_total) - oldAmt;
+      else mods.daily_expense.expense_total = num(mods.daily_expense.expense_total !== undefined ? mods.daily_expense.expense_total : mods.daily_expense.recent_total) - oldAmt;
+      if (newType === "Cash IN") mods.daily_expense.cash_in_total = num(mods.daily_expense.cash_in_total) + newAmt;
+      else mods.daily_expense.expense_total = num(mods.daily_expense.expense_total !== undefined ? mods.daily_expense.expense_total : mods.daily_expense.recent_total) + newAmt;
+      mods.daily_expense.recent_total = mods.daily_expense.expense_total;
+      mods.daily_expense.cash_balance = num(mods.daily_expense.cash_in_total) - num(mods.daily_expense.expense_total);
+      mods.daily_expense.entries[idx] = {
+        ...old,
+        _pending: pending || old._pending,
+        exp_date: body.exp_date,
+        entry_type: newType,
+        item_detail: body.item_detail || (newType === "Cash IN" ? "Cash IN (कैश जमा)" : ""),
+        amount: newAmt,
+        payment_mode: body.payment_mode || "Cash",
+        notes: body.notes || "",
+      };
+      if (dash) {
+        dash.daily_cash_in = mods.daily_expense.cash_in_total;
+        dash.daily_cash_balance = mods.daily_expense.cash_balance;
+      }
+    }
+  } else if (action === "daily_expense_delete" && mods.daily_expense) {
+    const idx = (mods.daily_expense.entries || []).findIndex((x) => Number(x.id) === Number(body.id));
+    if (idx >= 0) {
+      const old = mods.daily_expense.entries[idx];
+      mods.daily_expense.entries.splice(idx, 1);
+      if (old.entry_type === "Cash IN") mods.daily_expense.cash_in_total = num(mods.daily_expense.cash_in_total) - num(old.amount);
+      else mods.daily_expense.expense_total = num(mods.daily_expense.expense_total !== undefined ? mods.daily_expense.expense_total : mods.daily_expense.recent_total) - num(old.amount);
+      mods.daily_expense.recent_total = mods.daily_expense.expense_total;
+      mods.daily_expense.cash_balance = num(mods.daily_expense.cash_in_total) - num(mods.daily_expense.expense_total);
+      if (dash) dash.daily_cash_balance = mods.daily_expense.cash_balance;
+    }
   } else if (action === "transport_add" && mods.transport) {
+    mods.transport.entries = mods.transport.entries || [];
+    if (mods.transport.entries.some((x) => Number(x.id) === rowId)) return;
     const diesel = num(body.diesel_expense);
     const bhada = num(body.bhada_amount);
     const net = bhada - diesel;
     mods.transport.entries = [{
-      id: Date.now(),
+      id: rowId,
+      _tx_id: txKey || undefined,
+      _pending: pending,
       trip_date: body.trip_date,
       vehicle_name: body.vehicle_name,
       vehicle_no: body.vehicle_no || "",
@@ -356,15 +541,56 @@ function applyOptimisticMutation(action, body) {
       bhada_amount: bhada,
       net_saving: net,
       notes: body.notes || "",
-    }, ...(mods.transport.entries || [])];
+    }, ...mods.transport.entries];
     mods.transport.recent_bhada = num(mods.transport.recent_bhada) + bhada;
     mods.transport.recent_diesel = num(mods.transport.recent_diesel) + diesel;
     mods.transport.recent_saving = num(mods.transport.recent_saving) + net;
+    if (dash) {
+      dash.transport_bhada = num(dash.transport_bhada) + bhada;
+      dash.transport_saving = num(dash.transport_saving) + net;
+    }
+  } else if (action === "transport_edit" && mods.transport) {
+    const idx = (mods.transport.entries || []).findIndex((x) => Number(x.id) === Number(body.id));
+    if (idx >= 0) {
+      const old = mods.transport.entries[idx];
+      const diesel = num(body.diesel_expense);
+      const bhada = num(body.bhada_amount);
+      const net = bhada - diesel;
+      mods.transport.recent_bhada = num(mods.transport.recent_bhada) + (bhada - num(old.bhada_amount));
+      mods.transport.recent_diesel = num(mods.transport.recent_diesel) + (diesel - num(old.diesel_expense));
+      mods.transport.recent_saving = num(mods.transport.recent_saving) + (net - num(old.net_saving));
+      mods.transport.entries[idx] = {
+        ...old,
+        _pending: pending || old._pending,
+        trip_date: body.trip_date,
+        vehicle_name: body.vehicle_name,
+        vehicle_no: body.vehicle_no || "",
+        diesel_expense: diesel,
+        bhada_amount: bhada,
+        net_saving: net,
+        notes: body.notes || "",
+      };
+      if (dash) dash.transport_saving = num(dash.transport_saving) + (net - num(old.net_saving));
+    }
+  } else if (action === "transport_delete" && mods.transport) {
+    const idx = (mods.transport.entries || []).findIndex((x) => Number(x.id) === Number(body.id));
+    if (idx >= 0) {
+      const old = mods.transport.entries[idx];
+      mods.transport.entries.splice(idx, 1);
+      mods.transport.recent_bhada = num(mods.transport.recent_bhada) - num(old.bhada_amount);
+      mods.transport.recent_diesel = num(mods.transport.recent_diesel) - num(old.diesel_expense);
+      mods.transport.recent_saving = num(mods.transport.recent_saving) - num(old.net_saving);
+      if (dash) dash.transport_saving = num(dash.transport_saving) - num(old.net_saving);
+    }
   } else if (action === "mada_side_add" && mods.mada_side) {
+    mods.mada_side.entries = mods.mada_side.entries || [];
+    if (mods.mada_side.entries.some((x) => Number(x.id) === rowId)) return;
     const amt = num(body.amount);
     const etype = body.entry_type === "Added" ? "Added" : "Expense";
     mods.mada_side.entries = [{
-      id: Date.now(),
+      id: rowId,
+      _tx_id: txKey || undefined,
+      _pending: pending,
       entry_date: body.entry_date,
       entry_type: etype,
       item_detail: body.item_detail,
@@ -372,11 +598,78 @@ function applyOptimisticMutation(action, body) {
       person_name: body.person_name || "",
       payment_mode: body.payment_mode || "Cash",
       notes: body.notes || "",
-    }, ...(mods.mada_side.entries || [])];
+    }, ...mods.mada_side.entries];
     if (etype === "Added") mods.mada_side.total_added = num(mods.mada_side.total_added) + amt;
     else mods.mada_side.total_expense = num(mods.mada_side.total_expense) + amt;
     mods.mada_side.balance = num(mods.mada_side.total_added) - num(mods.mada_side.total_expense);
+    if (dash) {
+      dash.mada_added = mods.mada_side.total_added;
+      dash.mada_expense = mods.mada_side.total_expense;
+      dash.mada_balance = mods.mada_side.balance;
+    }
+  } else if (action === "mada_side_edit" && mods.mada_side) {
+    const idx = (mods.mada_side.entries || []).findIndex((x) => Number(x.id) === Number(body.id));
+    if (idx >= 0) {
+      const old = mods.mada_side.entries[idx];
+      const amt = num(body.amount);
+      const etype = body.entry_type === "Added" ? "Added" : "Expense";
+      if (old.entry_type === "Added") mods.mada_side.total_added = num(mods.mada_side.total_added) - num(old.amount);
+      else mods.mada_side.total_expense = num(mods.mada_side.total_expense) - num(old.amount);
+      if (etype === "Added") mods.mada_side.total_added = num(mods.mada_side.total_added) + amt;
+      else mods.mada_side.total_expense = num(mods.mada_side.total_expense) + amt;
+      mods.mada_side.balance = num(mods.mada_side.total_added) - num(mods.mada_side.total_expense);
+      mods.mada_side.entries[idx] = {
+        ...old,
+        _pending: pending || old._pending,
+        entry_date: body.entry_date,
+        entry_type: etype,
+        item_detail: body.item_detail,
+        amount: amt,
+        person_name: body.person_name || "",
+        payment_mode: body.payment_mode || "Cash",
+        notes: body.notes || "",
+      };
+      if (dash) {
+        dash.mada_added = mods.mada_side.total_added;
+        dash.mada_expense = mods.mada_side.total_expense;
+        dash.mada_balance = mods.mada_side.balance;
+      }
+    }
+  } else if (action === "mada_side_delete" && mods.mada_side) {
+    const idx = (mods.mada_side.entries || []).findIndex((x) => Number(x.id) === Number(body.id));
+    if (idx >= 0) {
+      const old = mods.mada_side.entries[idx];
+      mods.mada_side.entries.splice(idx, 1);
+      if (old.entry_type === "Added") mods.mada_side.total_added = num(mods.mada_side.total_added) - num(old.amount);
+      else mods.mada_side.total_expense = num(mods.mada_side.total_expense) - num(old.amount);
+      mods.mada_side.balance = num(mods.mada_side.total_added) - num(mods.mada_side.total_expense);
+      if (dash) dash.mada_balance = mods.mada_side.balance;
+    }
   }
+}
+
+function applyQueueOverlayToBundle(bundle, cloudQueueMap) {
+  if (!bundle || !bundle.modules) return;
+  const entries = cloudQueueMap && typeof cloudQueueMap === "object"
+    ? Object.entries(cloudQueueMap)
+        .filter(([, v]) => v && typeof v === "object" && v.action)
+        .sort((a, b) => (Number(a[1]._ts || 0) - Number(b[1]._ts || 0)) || String(a[0]).localeCompare(String(b[0])))
+    : [];
+  bundle.pendingCloudCount = entries.length;
+  for (const [txKey, item] of entries) {
+    applyMutationToBundle(bundle, item.action, item, txKey);
+  }
+  const localQ = getLocalQueue();
+  localQ.forEach((item, idx) => {
+    if (item && item.action) {
+      applyMutationToBundle(bundle, item.action, item, `local_${idx}`);
+    }
+  });
+}
+
+function applyOptimisticMutation(action, body, txKey = null) {
+  if (!currentBundle || !currentBundle.modules) return;
+  applyMutationToBundle(currentBundle, action, body, txKey);
   applyBundle(currentBundle);
 }
 
@@ -428,53 +721,106 @@ function renderQueueBadge() {
   btn.classList.toggle("hidden", q.length === 0);
 }
 
+function isAdminUser() {
+  const role = (currentBundle && currentBundle.user && currentBundle.user.role) || (appSession && appSession.role) || "";
+  return role === "admin";
+}
+
+async function cancelOrDeleteEntry(action, id, txId = "") {
+  if (!isAdminUser()) {
+    showToast("केवल Admin ही entry delete कर सकते हैं।");
+    return false;
+  }
+  if (txId && String(txId).startsWith("tx_") && !isLocalFlaskHost() && getRtdbUrl()) {
+    const online = await isPcLikelyOnline();
+    if (!online) {
+      try {
+        await rtdbFetch(`queue/${txId}`, "DELETE");
+        await refreshData({ silent: true });
+        showToast("Pending entry deleted!");
+        return true;
+      } catch {}
+    }
+  }
+  return await mutateOrQueue(action, { id });
+}
+
+async function runLockedSubmit(formEl, asyncFn) {
+  const btn = formEl ? formEl.querySelector('button[type="submit"]') : null;
+  if (isMutating || (btn && btn.disabled)) return;
+  const origText = btn ? btn.textContent : "";
+  if (btn) {
+    btn.disabled = true;
+    btn.textContent = "⏳ Saving...";
+  }
+  try {
+    await asyncFn();
+  } finally {
+    if (btn) {
+      btn.disabled = false;
+      btn.textContent = origText;
+    }
+  }
+}
+
 async function mutateOrQueue(action, payload) {
-  const body = {
-    action,
-    user_id: appSession.id,
-    token: appSession.token,
-    date: (document.getElementById("labDate") && document.getElementById("labDate").value) || todayISO(),
-    ...payload,
-  };
-  const onlineNow = await isPcLikelyOnline();
-  if (onlineNow) {
-    try {
-      const resp = await rpcCall(body, 6500);
-      if (!resp.ok) {
-        if (resp.auth_error) {
-          logoutUser();
-          showToast(resp.error);
+  if (isMutating) return false;
+  isMutating = true;
+  try {
+    const assignedId = action.endsWith("_add") && !payload.id
+      ? Date.now() * 100 + Math.floor(Math.random() * 100)
+      : payload.id;
+    const body = {
+      action,
+      user_id: appSession.id,
+      token: appSession.token,
+      date: (document.getElementById("labDate") && document.getElementById("labDate").value) || todayISO(),
+      ...payload,
+      ...(assignedId !== undefined ? { id: assignedId } : {}),
+    };
+    const onlineNow = await isPcLikelyOnline();
+    if (onlineNow) {
+      try {
+        const resp = await rpcCall(body, 6500);
+        if (!resp.ok) {
+          if (resp.auth_error) {
+            logoutUser();
+            showToast(resp.error);
+            return false;
+          }
+          showToast(resp.error || "Failed");
           return false;
         }
-        showToast(resp.error || "Failed");
-        return false;
-      }
-      applyBundle(resp);
-      setSyncBadge(true);
-      showToast(resp.message || "Saved!");
-      return true;
-    } catch {}
-  }
+        applyBundle(resp);
+        setSyncBadge(true);
+        showToast(resp.message || "Saved!");
+        return true;
+      } catch {}
+    }
 
-  // Admin PC is OFF: queue safely in Firebase RTDB + update mobile screen immediately
-  const txId = genId("tx");
-  const queued = { ...body, _ts: Math.floor(Date.now() / 1000) };
-  if (!isLocalFlaskHost() && getRtdbUrl()) {
-    try {
-      await rtdbFetch(`queue/${txId}`, "PUT", queued);
-      applyOptimisticMutation(action, body);
-      setSyncBadge(false, "Cloud Mode (Queued ✓)");
-      showToast("Saved! Admin PC on hote hi automatically sync ho jayega.");
-      return true;
-    } catch {}
+    // Admin PC is OFF: queue safely in Firebase RTDB + merge visibly on ALL devices immediately
+    const txId = genId("tx");
+    const queued = { ...body, _ts: Math.floor(Date.now() / 1000) };
+    if (!isLocalFlaskHost() && getRtdbUrl()) {
+      try {
+        await rtdbFetch(`queue/${txId}`, "PUT", queued);
+        applyOptimisticMutation(action, queued, txId);
+        currentBundle.pendingCloudCount = Number(currentBundle.pendingCloudCount || 0) + 1;
+        setSyncBadge(false, `Cloud Live (${currentBundle.pendingCloudCount} Pending)`);
+        showToast("Saved! Mobile par dikh raha hai & Admin PC on hote hi laptop me sync hoga.");
+        return true;
+      } catch {}
+    }
+    const q = getLocalQueue();
+    q.push(queued);
+    saveLocalQueue(q);
+    applyOptimisticMutation(action, queued, `local_${q.length - 1}`);
+    setSyncBadge(false, "Offline Queue");
+    showToast("Saved offline! Internet aane par Sync button dabayen.");
+    return true;
+  } finally {
+    isMutating = false;
   }
-  const q = getLocalQueue();
-  q.push(queued);
-  saveLocalQueue(q);
-  applyOptimisticMutation(action, body);
-  setSyncBadge(false, "Offline Queue");
-  showToast("Saved offline! Internet aane par Sync button dabayen.");
-  return true;
 }
 
 async function flushOfflineQueue() {
@@ -610,7 +956,14 @@ async function refreshData(opts = {}) {
           date: labDate,
         }, 6500);
         if (resp && resp.ok) {
+          if (!isLocalFlaskHost() && getRtdbUrl()) {
+            try {
+              const qMap = await rtdbFetch("queue", "GET");
+              if (qMap && typeof qMap === "object") applyQueueOverlayToBundle(resp, qMap);
+            } catch {}
+          }
           appSession.allowed_pages = resp.user.allowed_pages;
+          appSession.role = resp.user.role;
           setSavedSession(appSession);
           applyBundle(resp);
           setSyncBadge(true);
@@ -625,7 +978,7 @@ async function refreshData(opts = {}) {
       } catch {}
     }
 
-    // Fallback refresh from Firebase snapshot while Admin PC is OFF or RPC timed out
+    // Fallback refresh from Firebase snapshot + live cloud queue while Admin PC is OFF
     if (!isLocalFlaskHost() && getRtdbUrl()) {
       try {
         const rec = await rtdbFetch(`staff_dir/${encodeURIComponent(appSession.username.toLowerCase())}`, "GET");
@@ -636,9 +989,11 @@ async function refreshData(opts = {}) {
         }
         const snapBundle = await fetchSnapshotBundle(rec);
         appSession.allowed_pages = snapBundle.user.allowed_pages;
+        appSession.role = snapBundle.user.role;
         setSavedSession(appSession);
         applyBundle(snapBundle);
-        setSyncBadge(false);
+        const pCnt = Number(snapBundle.pendingCloudCount || 0);
+        setSyncBadge(false, pCnt > 0 ? `Cloud Live (${pCnt} Pending)` : `Cloud Live ✓ ${formatSyncTime()}`);
       } catch {
         if (!silent) setSyncBadge(false, "Offline");
       }
@@ -764,7 +1119,7 @@ function renderPlant() {
   tb.innerHTML = (m.entries || [])
     .map(
       (r) => `<tr>
-      <td>${esc(r.entry_date)}</td>
+      <td>${esc(r.entry_date)}${pendingTag(r)}</td>
       <td>${fmtNum(r.bricks_made)}</td>
       <td>₹${fmtNum(r.labour_charge || 0)}</td>
       <td>₹${fmtNum(r.rakhad_cost || 0)}</td>
@@ -776,7 +1131,7 @@ function renderPlant() {
       <td>${esc(r.notes || "-")}</td>
       <td>
         <button type="button" class="btn btn-outline btn-sm" onclick='editPlant(${JSON.stringify(r)})'>✏</button>
-        <button type="button" class="btn btn-red btn-sm" onclick="delPlant(${r.id})">✕</button>
+        ${isAdminUser() ? `<button type="button" class="btn btn-red btn-sm" onclick='delPlant(${r.id}, ${JSON.stringify(r._tx_id || "")})'>✕</button>` : ""}
       </td>
     </tr>`
     )
@@ -855,28 +1210,30 @@ function resetPlantForm() {
 
 document.getElementById("plantForm").addEventListener("submit", async (e) => {
   e.preventDefault();
-  const id = document.getElementById("pId").value;
-  const payload = {
-    id: id ? Number(id) : undefined,
-    entry_date: document.getElementById("pDate").value,
-    bricks_made: document.getElementById("pMade").value || 0,
-    labour_charge: document.getElementById("pLabour").value || 0,
-    rakhad_cost: document.getElementById("pRakhad").value || 0,
-    bricks_sold: document.getElementById("pSold").value || 0,
-    sale_amount: document.getElementById("pSaleAmt").value || 0,
-    cement_bags: document.getElementById("pBags").value || 0,
-    cement_cost: document.getElementById("pCementCost").value || 0,
-    other_expense: document.getElementById("pOther").value || 0,
-    other_expense_detail: document.getElementById("pOtherDetail").value.trim(),
-    notes: document.getElementById("pNotes").value,
-  };
-  const ok = await mutateOrQueue(id ? "plant_edit" : "plant_add", payload);
-  if (ok) resetPlantForm();
+  await runLockedSubmit(e.target, async () => {
+    const id = document.getElementById("pId").value;
+    const payload = {
+      id: id ? Number(id) : undefined,
+      entry_date: document.getElementById("pDate").value,
+      bricks_made: document.getElementById("pMade").value || 0,
+      labour_charge: document.getElementById("pLabour").value || 0,
+      rakhad_cost: document.getElementById("pRakhad").value || 0,
+      bricks_sold: document.getElementById("pSold").value || 0,
+      sale_amount: document.getElementById("pSaleAmt").value || 0,
+      cement_bags: document.getElementById("pBags").value || 0,
+      cement_cost: document.getElementById("pCementCost").value || 0,
+      other_expense: document.getElementById("pOther").value || 0,
+      other_expense_detail: document.getElementById("pOtherDetail").value.trim(),
+      notes: document.getElementById("pNotes").value,
+    };
+    const ok = await mutateOrQueue(id ? "plant_edit" : "plant_add", payload);
+    if (ok) resetPlantForm();
+  });
 });
 
-async function delPlant(id) {
+async function delPlant(id, txId = "") {
   if (!confirm("Delete this Plant entry?")) return;
-  await mutateOrQueue("plant_delete", { id });
+  await cancelOrDeleteEntry("plant_delete", id, txId);
 }
 
 // ---- LABOUR ----
@@ -890,16 +1247,18 @@ function toggleAddLabour() {
 
 document.getElementById("labourMasterForm").addEventListener("submit", async (e) => {
   e.preventDefault();
-  const id = document.getElementById("lmId").value;
-  const payload = {
-    id: id ? Number(id) : undefined,
-    name: document.getElementById("lmName").value.trim(),
-    post: document.getElementById("lmPost").value.trim() || "Labour",
-    phone: document.getElementById("lmPhone").value.trim(),
-    daily_rate: document.getElementById("lmRate").value || 0,
-  };
-  const ok = await mutateOrQueue(id ? "labour_edit" : "labour_add", payload);
-  if (ok) document.getElementById("addLabourBox").classList.add("hidden");
+  await runLockedSubmit(e.target, async () => {
+    const id = document.getElementById("lmId").value;
+    const payload = {
+      id: id ? Number(id) : undefined,
+      name: document.getElementById("lmName").value.trim(),
+      post: document.getElementById("lmPost").value.trim() || "Labour",
+      phone: document.getElementById("lmPhone").value.trim(),
+      daily_rate: document.getElementById("lmRate").value || 0,
+    };
+    const ok = await mutateOrQueue(id ? "labour_edit" : "labour_add", payload);
+    if (ok) document.getElementById("addLabourBox").classList.add("hidden");
+  });
 });
 
 function editLabourMaster(l) {
@@ -941,7 +1300,7 @@ function renderLabour() {
       <div class="att-row">
         <div class="att-top">
           <div>
-            <strong>${esc(l.name)}</strong>
+            <strong>${esc(l.name)}</strong>${pendingTag(l)}
             <span class="badge b-blue">${esc(l.post)}</span>
             <div style="font-size:11.5px; color:var(--muted);">वेतन: ₹${fmtNum(l.daily_rate)}/दिन &nbsp;|&nbsp; आज: ₹${fmtNum(l.wage_earned)} &nbsp;|&nbsp; कुल दिन P:${l.p_days || 0} H:${l.h_days || 0}</div>
             <div style="font-size:11.5px; color:var(--text);">कुल कमाई: ₹${fmtNum(l.total_earned || 0)} &nbsp;|&nbsp; भुगतान: ₹${fmtNum(l.total_paid || 0)} &nbsp;|&nbsp; <strong>बाकी: ₹${fmtNum(l.balance_due || 0)}</strong></div>
@@ -1007,7 +1366,7 @@ function renderExpenses() {
     .map((r) => {
       const isIn = (r.entry_type || "Expense") === "Cash IN";
       return `<tr>
-      <td>${esc(r.exp_date)}</td>
+      <td>${esc(r.exp_date)}${pendingTag(r)}</td>
       <td><span class="badge ${isIn ? "b-green" : "b-red"}">${isIn ? "+ Cash IN" : "- खर्चा"}</span></td>
       <td>${esc(r.item_detail)}</td>
       <td><strong style="color:${isIn ? "var(--green)" : "var(--red)"};">${isIn ? "+" : "-"}₹${fmtNum(r.amount)}</strong></td>
@@ -1015,7 +1374,7 @@ function renderExpenses() {
       <td>${esc(r.notes || "-")}</td>
       <td>
         <button type="button" class="btn btn-outline btn-sm" onclick='editExp(${JSON.stringify(r)})'>✏</button>
-        <button type="button" class="btn btn-red btn-sm" onclick="delExp(${r.id})">✕</button>
+        ${isAdminUser() ? `<button type="button" class="btn btn-red btn-sm" onclick='delExp(${r.id}, ${JSON.stringify(r._tx_id || "")})'>✕</button>` : ""}
       </td>
     </tr>`;
     })
@@ -1046,22 +1405,24 @@ function resetExpForm() {
 
 document.getElementById("expForm").addEventListener("submit", async (e) => {
   e.preventDefault();
-  const id = document.getElementById("eId").value;
-  const ok = await mutateOrQueue(id ? "daily_expense_edit" : "daily_expense_add", {
-    id: id ? Number(id) : undefined,
-    entry_type: document.getElementById("eType").value,
-    exp_date: document.getElementById("eDate").value,
-    item_detail: document.getElementById("eDetail").value.trim(),
-    amount: document.getElementById("eAmt").value || 0,
-    payment_mode: document.getElementById("eMode").value,
-    notes: document.getElementById("eNotes").value,
+  await runLockedSubmit(e.target, async () => {
+    const id = document.getElementById("eId").value;
+    const ok = await mutateOrQueue(id ? "daily_expense_edit" : "daily_expense_add", {
+      id: id ? Number(id) : undefined,
+      entry_type: document.getElementById("eType").value,
+      exp_date: document.getElementById("eDate").value,
+      item_detail: document.getElementById("eDetail").value.trim(),
+      amount: document.getElementById("eAmt").value || 0,
+      payment_mode: document.getElementById("eMode").value,
+      notes: document.getElementById("eNotes").value,
+    });
+    if (ok) resetExpForm();
   });
-  if (ok) resetExpForm();
 });
 
-async function delExp(id) {
-  if (!confirm("Delete this expense?")) return;
-  await mutateOrQueue("daily_expense_delete", { id });
+async function delExp(id, txId = "") {
+  if (!confirm("Delete this entry?")) return;
+  await cancelOrDeleteEntry("daily_expense_delete", id, txId);
 }
 
 // ---- TRANSPORT (Pickup, Tractor, JCB) ----
@@ -1086,7 +1447,7 @@ function renderTransport() {
   document.getElementById("trTbody").innerHTML = (m.entries || [])
     .map(
       (r) => `<tr>
-      <td>${esc(r.trip_date)}</td>
+      <td>${esc(r.trip_date)}${pendingTag(r)}</td>
       <td>${esc(r.vehicle_name)}</td>
       <td>${esc(r.vehicle_no || "-")}</td>
       <td>₹${fmtNum(r.bhada_amount)}</td>
@@ -1095,7 +1456,7 @@ function renderTransport() {
       <td>${esc(r.notes || "-")}</td>
       <td>
         <button type="button" class="btn btn-outline btn-sm" onclick='editTr(${JSON.stringify(r)})'>✏</button>
-        <button type="button" class="btn btn-red btn-sm" onclick="delTr(${r.id})">✕</button>
+        ${isAdminUser() ? `<button type="button" class="btn btn-red btn-sm" onclick='delTr(${r.id}, ${JSON.stringify(r._tx_id || "")})'>✕</button>` : ""}
       </td>
     </tr>`
     )
@@ -1127,22 +1488,24 @@ function resetTrForm() {
 
 document.getElementById("trForm").addEventListener("submit", async (e) => {
   e.preventDefault();
-  const id = document.getElementById("tId").value;
-  const ok = await mutateOrQueue(id ? "transport_edit" : "transport_add", {
-    id: id ? Number(id) : undefined,
-    trip_date: document.getElementById("tDate").value,
-    vehicle_name: document.getElementById("tVehicle").value.trim(),
-    vehicle_no: document.getElementById("tNo").value.trim(),
-    diesel_expense: document.getElementById("tDiesel").value || 0,
-    bhada_amount: document.getElementById("tBhada").value || 0,
-    notes: document.getElementById("tNotes").value,
+  await runLockedSubmit(e.target, async () => {
+    const id = document.getElementById("tId").value;
+    const ok = await mutateOrQueue(id ? "transport_edit" : "transport_add", {
+      id: id ? Number(id) : undefined,
+      trip_date: document.getElementById("tDate").value,
+      vehicle_name: document.getElementById("tVehicle").value.trim(),
+      vehicle_no: document.getElementById("tNo").value.trim(),
+      diesel_expense: document.getElementById("tDiesel").value || 0,
+      bhada_amount: document.getElementById("tBhada").value || 0,
+      notes: document.getElementById("tNotes").value,
+    });
+    if (ok) resetTrForm();
   });
-  if (ok) resetTrForm();
 });
 
-async function delTr(id) {
+async function delTr(id, txId = "") {
   if (!confirm("Delete this transport entry?")) return;
-  await mutateOrQueue("transport_delete", { id });
+  await cancelOrDeleteEntry("transport_delete", id, txId);
 }
 
 // ---- MADA SIDE HISAB (Random Expense & Cash Book) ----
@@ -1162,7 +1525,7 @@ function renderMadaSide() {
   document.getElementById("madaTbody").innerHTML = (m.entries || [])
     .map(
       (r) => `<tr>
-      <td>${esc(r.entry_date)}</td>
+      <td>${esc(r.entry_date)}${pendingTag(r)}</td>
       <td><span class="badge ${r.entry_type === "Added" ? "b-green" : "b-red"}">${r.entry_type === "Added" ? "+ जमा" : "- खर्चा"}</span></td>
       <td><strong>${esc(r.item_detail)}</strong></td>
       <td>${esc(r.person_name || "-")}</td>
@@ -1171,7 +1534,7 @@ function renderMadaSide() {
       <td>${esc(r.notes || "-")}</td>
       <td>
         <button type="button" class="btn btn-outline btn-sm" onclick='editMada(${JSON.stringify(r)})'>✏</button>
-        <button type="button" class="btn btn-red btn-sm" onclick="delMada(${r.id})">✕</button>
+        ${isAdminUser() ? `<button type="button" class="btn btn-red btn-sm" onclick='delMada(${r.id}, ${JSON.stringify(r._tx_id || "")})'>✕</button>` : ""}
       </td>
     </tr>`
     )
@@ -1202,23 +1565,25 @@ function resetMadaForm() {
 
 document.getElementById("madaForm").addEventListener("submit", async (e) => {
   e.preventDefault();
-  const id = document.getElementById("mId").value;
-  const ok = await mutateOrQueue(id ? "mada_side_edit" : "mada_side_add", {
-    id: id ? Number(id) : undefined,
-    entry_date: document.getElementById("mDate").value,
-    entry_type: document.getElementById("mType").value,
-    item_detail: document.getElementById("mDetail").value.trim(),
-    amount: document.getElementById("mAmt").value || 0,
-    person_name: document.getElementById("mPerson").value.trim(),
-    payment_mode: document.getElementById("mMode").value,
-    notes: document.getElementById("mNotes").value,
+  await runLockedSubmit(e.target, async () => {
+    const id = document.getElementById("mId").value;
+    const ok = await mutateOrQueue(id ? "mada_side_edit" : "mada_side_add", {
+      id: id ? Number(id) : undefined,
+      entry_date: document.getElementById("mDate").value,
+      entry_type: document.getElementById("mType").value,
+      item_detail: document.getElementById("mDetail").value.trim(),
+      amount: document.getElementById("mAmt").value || 0,
+      person_name: document.getElementById("mPerson").value.trim(),
+      payment_mode: document.getElementById("mMode").value,
+      notes: document.getElementById("mNotes").value,
+    });
+    if (ok) resetMadaForm();
   });
-  if (ok) resetMadaForm();
 });
 
-async function delMada(id) {
+async function delMada(id, txId = "") {
   if (!confirm("Delete this Mada साइड entry?")) return;
-  await mutateOrQueue("mada_side_delete", { id });
+  await cancelOrDeleteEntry("mada_side_delete", id, txId);
 }
 
 // ---------------------------------------------------------------------------

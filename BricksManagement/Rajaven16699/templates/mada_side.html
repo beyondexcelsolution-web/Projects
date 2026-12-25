@@ -116,14 +116,14 @@
     <h3 class="card-title">📒 Mada साइड खर्च व जमा रजिस्टर ({{ rows | length }})</h3>
     <div class="flex-gap">
       <input type="text" class="form-control form-control-sm" style="width:200px;" placeholder="🔍 Search item or name..." data-search-table="madaTable">
-      <button type="button" id="madaBulkDelBtn" class="btn btn-danger-outline btn-sm" disabled data-confirm="Delete selected Mada side entries?">🗑 Delete Selected<span class="bulk-count"></span></button>
+      {% if is_admin %}<button type="button" id="madaBulkDelBtn" class="btn btn-danger-outline btn-sm" disabled data-confirm="Delete selected Mada side entries?">🗑 Delete Selected<span class="bulk-count"></span></button>{% endif %}
     </div>
   </div>
   <div class="table-wrap">
     <table id="madaTable" data-bulk-url="{{ url_for('mada_side_bulk_delete') }}" data-bulk-field="mada_ids" data-bulk-btn="#madaBulkDelBtn">
       <thead>
         <tr>
-          <th style="width:34px; text-align:center;"><input type="checkbox" data-select-all title="Select All"></th>
+          {% if is_admin %}<th style="width:34px; text-align:center;"><input type="checkbox" data-select-all title="Select All"></th>{% endif %}
           <th>तारीख (Date)</th>
           <th>प्रकार (Type)</th>
           <th>विवरण (Details)</th>
@@ -137,7 +137,7 @@
       <tbody>
         {% for r in rows %}
           <tr>
-            <td style="text-align:center;"><input type="checkbox" class="row-select-cb" value="{{ r.id }}"></td>
+            {% if is_admin %}<td style="text-align:center;"><input type="checkbox" class="row-select-cb" value="{{ r.id }}"></td>{% endif %}
             <td>{{ r.entry_date }}</td>
             <td>
               {% if r.entry_type == 'Added' %}
@@ -157,14 +157,16 @@
               <div class="flex-gap" style="flex-wrap:nowrap;">
                 <button type="button" class="btn btn-outline btn-sm"
                   onclick="openEditMada({{ r.id }}, '{{ r.entry_date }}', '{{ r.entry_type }}', '{{ r.item_detail | e }}', {{ r.amount }}, '{{ r.person_name | e }}', '{{ r.payment_mode }}', '{{ r.notes | e }}')">✏ Edit</button>
+                {% if is_admin %}
                 <form method="POST" action="{{ url_for('mada_side_delete', entry_id=r.id) }}" onsubmit="return confirm('Delete this entry?');">
                   <button type="submit" class="btn btn-danger-outline btn-sm">✕</button>
                 </form>
+                {% endif %}
               </div>
             </td>
           </tr>
         {% else %}
-          <tr><td colspan="9" class="empty-state">No entries yet. Upar form me koi bhi kharcha ya cash added likh kar save karein.</td></tr>
+          <tr><td colspan="{{ 9 if is_admin else 8 }}" class="empty-state">No entries yet. Upar form me koi bhi kharcha ya cash added likh kar save karein.</td></tr>
         {% endfor %}
       </tbody>
     </table>

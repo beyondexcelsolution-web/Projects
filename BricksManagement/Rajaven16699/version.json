@@ -1,22 +1,28 @@
 {
-  "version": "1.0.8",
-  "version_code": 108,
-  "release_date": "24-Dec-2026",
-  "title": "v1.0.8 — Cash IN System in Daily Expense Account (Cash IN − Kharcha = Balance)",
-  "summary": "Adds a complete Cash IN (+ कैश जमा) system inside 3. Daily Expense Account on Desktop, Mobile PWA, Dashboard, and PDF/Excel reports so incoming cash (e.g. ₹50,000 Cash IN − ₹15,000 Expense = ₹35,000 Balance) tracks automatically.",
+  "version": "1.0.9",
+  "version_code": 109,
+  "release_date": "25-Dec-2026",
+  "title": "v1.0.9 — Admin-Only Delete Protection (Desktop & Mobile PWA)",
+  "summary": "Restricts all record deletions, bulk deletes, and backup clear actions strictly to Admin accounts across both Desktop software and Mobile Staff PWA. Staff users can continue adding and updating entries without deleting records.",
   "highlights": [
     {
-      "category": "feature",
-      "badge": "New",
-      "title": "Cash IN (+ कैश जमा) & Live Cash Balance Card",
-      "detail": "1-click '+ Cash IN' button & Type selector inside Daily Expense Account automatically deducts expenses from total Cash IN and displays live Remaining Cash Balance on Desktop, Mobile PWA, Dashboard, and PDF/Excel exports."
+      "category": "improvement",
+      "badge": "Improved",
+      "title": "Admin-Only Delete Lock (Desktop + Mobile PWA + Firebase Relay)",
+      "detail": "Non-admin Staff accounts can add/edit entries as usual, while Delete buttons, Bulk Delete checkboxes, and server-side delete routes are strictly reserved for Admin."
     }
   ],
-  "download_url": "https://raw.githubusercontent.com/beyondexcelsolution-web/Projects/main/BricksManagement/Rajaven16699/installer_output/BricksPlantManager_Setup_v1.0.8.exe",
-  "filesize_bytes": 14454859,
+  "download_url": "https://raw.githubusercontent.com/beyondexcelsolution-web/Projects/main/BricksManagement/Rajaven16699/installer_output/BricksPlantManager_Setup_v1.0.9.exe",
+  "filesize_bytes": 14458439,
   "filesize_mb": "13.8 MB",
   "mandatory": false,
   "history": [
+    {
+      "version": "1.0.8",
+      "release_date": "24-Dec-2026",
+      "title": "v1.0.8 — Cash IN System in Daily Expense Account (Cash IN − Kharcha = Balance)",
+      "summary": "Adds 1-click Cash IN (+ कैश जमा), live Remaining Cash Balance card, and Cash IN/Expense reporting across Desktop, Mobile PWA, Dashboard, and PDF/Excel exports."
+    },
     {
       "version": "1.0.7",
       "release_date": "24-Dec-2026",

@@ -160,20 +160,22 @@
       <small class="text-muted">Folder: {{ backup_dir }}</small>
     </div>
     <div class="flex-gap">
-      <button type="button" id="bkBulkDelBtn" class="btn btn-danger-outline btn-sm" disabled data-confirm="Delete selected backup files?">🗑 Delete Selected<span class="bulk-count"></span></button>
+      {% if is_admin %}<button type="button" id="bkBulkDelBtn" class="btn btn-danger-outline btn-sm" disabled data-confirm="Delete selected backup files?">🗑 Delete Selected<span class="bulk-count"></span></button>{% endif %}
       <form method="POST" action="{{ url_for('load_demo') }}">
         <button type="submit" class="btn btn-soft btn-sm">✨ Load Sample Demo Data</button>
       </form>
+      {% if is_admin %}
       <form method="POST" action="{{ url_for('backup_clear_all') }}" onsubmit="return confirm('Clear ALL records to start fresh for real client data? A safety backup will be saved first.');">
         <button type="submit" class="btn btn-danger-outline btn-sm">🗑 Clear All Data (Fresh Start)</button>
       </form>
+      {% endif %}
     </div>
   </div>
   <div class="table-wrap">
     <table id="backupTable" data-bulk-url="{{ url_for('backup_bulk_delete') }}" data-bulk-field="backup_files" data-bulk-btn="#bkBulkDelBtn">
       <thead>
         <tr>
-          <th style="width:34px; text-align:center;"><input type="checkbox" data-select-all title="Select All"></th>
+          {% if is_admin %}<th style="width:34px; text-align:center;"><input type="checkbox" data-select-all title="Select All"></th>{% endif %}
           <th>Backup Filename</th>
           <th>Created On</th>
           <th class="num-col">Size</th>
@@ -183,7 +185,7 @@
       <tbody>
         {% for b in backups %}
           <tr>
-            <td style="text-align:center;"><input type="checkbox" class="row-select-cb" value="{{ b.filename }}"></td>
+            {% if is_admin %}<td style="text-align:center;"><input type="checkbox" class="row-select-cb" value="{{ b.filename }}"></td>{% endif %}
             <td class="fw-bold">{{ b.filename }}</td>
             <td>{{ b.created_at }}</td>
             <td class="num-col">{{ b.size_kb }} KB</td>
@@ -193,14 +195,16 @@
                 <form method="POST" action="{{ url_for('backup_restore_local', filename=b.filename) }}" onsubmit="return confirm('Restore from {{ b.filename }}?');">
                   <button type="submit" class="btn btn-soft btn-sm">🔄 Restore</button>
                 </form>
+                {% if is_admin %}
                 <form method="POST" action="{{ url_for('backup_delete', filename=b.filename) }}" onsubmit="return confirm('Delete backup {{ b.filename }}?');">
                   <button type="submit" class="btn btn-danger-outline btn-sm">Delete</button>
                 </form>
+                {% endif %}
               </div>
             </td>
           </tr>
         {% else %}
-          <tr><td colspan="5" class="empty-state">No backups yet. Click "Create Local Backup Now" above.</td></tr>
+          <tr><td colspan="{{ 5 if is_admin else 4 }}" class="empty-state">No backups yet. Click "Create Local Backup Now" above.</td></tr>
         {% endfor %}
       </tbody>
     </table>

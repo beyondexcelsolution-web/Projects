@@ -142,7 +142,9 @@
         <input type="date" name="end" value="{{ end_date if preset != 'all' else '' }}" class="form-control form-control-sm" style="width:135px;">
         <button type="submit" class="btn btn-outline btn-sm">Filter</button>
       </form>
+      {% if is_admin %}
       <button type="button" id="plantBulkDelBtn" class="btn btn-danger-outline btn-sm" disabled data-confirm="Delete selected plant entries? Remaining stock will recalculate.">🗑 Delete Selected<span class="bulk-count"></span></button>
+      {% endif %}
     </div>
   </div>
 
@@ -150,7 +152,7 @@
     <table id="plantTable" data-bulk-url="{{ url_for('plant_bulk_delete') }}" data-bulk-field="entry_ids" data-bulk-btn="#plantBulkDelBtn">
       <thead>
         <tr>
-          <th style="width:34px; text-align:center;"><input type="checkbox" data-select-all title="Select All"></th>
+          {% if is_admin %}<th style="width:34px; text-align:center;"><input type="checkbox" data-select-all title="Select All"></th>{% endif %}
           <th>तारीख (Date)</th>
           <th class="num-col">① ईंट पथा</th>
           <th class="num-col">② लेवर चार्ज</th>
@@ -166,7 +168,7 @@
       <tbody>
         {% for r in rows %}
           <tr>
-            <td style="text-align:center;"><input type="checkbox" class="row-select-cb" value="{{ r.id }}"></td>
+            {% if is_admin %}<td style="text-align:center;"><input type="checkbox" class="row-select-cb" value="{{ r.id }}"></td>{% endif %}
             <td>
               <strong>{{ r.entry_date }}</strong>
               {% if r.notes %}<br><small class="text-muted">{{ r.notes }}</small>{% endif %}
@@ -183,20 +185,22 @@
               <div class="flex-gap" style="flex-wrap:nowrap;">
                 <button type="button" class="btn btn-outline btn-sm"
                   onclick="openEditPlant({{ r.id }}, '{{ r.entry_date }}', {{ r.bricks_made }}, {{ r.labour_charge }}, {{ r.rakhad_cost }}, {{ r.bricks_sold }}, {{ r.sale_amount }}, {{ r.cement_bags }}, {{ r.cement_cost }}, {{ r.other_expense }}, '{{ r.other_expense_detail | e }}', '{{ r.notes | e }}')">✏ Edit</button>
+                {% if is_admin %}
                 <form method="POST" action="{{ url_for('plant_delete', entry_id=r.id) }}" onsubmit="return confirm('Delete this entry? Remaining stock will recalculate automatically.');">
                   <button type="submit" class="btn btn-danger-outline btn-sm">✕</button>
                 </form>
+                {% endif %}
               </div>
             </td>
           </tr>
         {% else %}
-          <tr><td colspan="11" class="empty-state">No plant entries found. Add your first entry above!</td></tr>
+          <tr><td colspan="{{ 11 if is_admin else 10 }}" class="empty-state">No plant entries found. Add your first entry above!</td></tr>
         {% endfor %}
       </tbody>
       {% if rows %}
       <tfoot>
         <tr>
-          <td></td>
+          {% if is_admin %}<td></td>{% endif %}
           <td>TOTAL ({{ rows | length }})</td>
           <td class="num-col text-green">{{ totals.bricks_made | num }}</td>
           <td class="num-col">{{ totals.labour_charge | inr }}</td>

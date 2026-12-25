@@ -14,9 +14,11 @@
     </div>
     <div class="flex-gap">
       <button type="button" class="btn btn-outline btn-sm" data-open-modal="editWorkerModal">✏ Edit Worker</button>
+      {% if is_admin %}
       <form method="POST" action="{{ url_for('labour_delete', labour_id=labour.id) }}" onsubmit="return confirm('Remove worker {{ labour.name | e }} permanently?');">
         <button type="submit" class="btn btn-danger-outline btn-sm">🗑 Remove Worker</button>
       </form>
+      {% endif %}
       <a href="{{ url_for('labour_slip_pdf', labour_id=labour.id, start=start_date, end=end_date) }}" class="btn btn-pdf btn-sm">⬇ Pay Slip PDF</a>
       <button type="button" class="btn btn-success btn-sm" data-open-modal="settleModal">+ Advance / Salary Pay</button>
     </div>
@@ -68,13 +70,13 @@
   <div class="card">
     <div class="card-header">
       <h3 class="card-title">📅 Daily Attendance (A/P) &amp; Daily Advance</h3>
-      <button type="button" id="attBulkDelBtn" class="btn btn-danger-outline btn-sm" disabled data-confirm="Delete selected attendance entries?">🗑 Delete Selected<span class="bulk-count"></span></button>
+      {% if is_admin %}<button type="button" id="attBulkDelBtn" class="btn btn-danger-outline btn-sm" disabled data-confirm="Delete selected attendance entries?">🗑 Delete Selected<span class="bulk-count"></span></button>{% endif %}
     </div>
     <div class="table-wrap">
       <table id="attDetailTable" data-bulk-url="{{ url_for('labour_attendance_bulk_delete', labour_id=labour.id) }}" data-bulk-field="att_ids" data-bulk-btn="#attBulkDelBtn">
         <thead>
           <tr>
-            <th style="width:32px; text-align:center;"><input type="checkbox" data-select-all title="Select All"></th>
+            {% if is_admin %}<th style="width:32px; text-align:center;"><input type="checkbox" data-select-all title="Select All"></th>{% endif %}
             <th>Date</th>
             <th>Status</th>
             <th class="num-col">Rate</th>
@@ -86,7 +88,7 @@
         <tbody>
           {% for a in att_rows %}
             <tr>
-              <td style="text-align:center;"><input type="checkbox" class="row-select-cb" value="{{ a.id }}"></td>
+              {% if is_admin %}<td style="text-align:center;"><input type="checkbox" class="row-select-cb" value="{{ a.id }}"></td>{% endif %}
               <td><a href="{{ url_for('labour_page', date=a.att_date) }}">{{ a.att_date }}</a></td>
               <td>
                 {% if a.status == 'P' %}<span class="badge badge-green">Present (P)</span>
@@ -100,15 +102,17 @@
                 <div class="flex-gap" style="flex-wrap:nowrap;">
                   <button type="button" class="btn btn-outline btn-sm"
                     onclick="openEditAtt({{ a.id }}, '{{ a.att_date }}', '{{ a.status }}', {{ a.daily_rate }}, {{ a.advance_paid }}, '{{ a.notes | e }}')">✏</button>
+                  {% if is_admin %}
                   <form method="POST" action="{{ url_for('labour_attendance_delete', labour_id=labour.id) }}" onsubmit="return confirm('Delete attendance for {{ a.att_date }}?');">
                     <input type="hidden" name="att_id" value="{{ a.id }}">
                     <button type="submit" class="btn btn-danger-outline btn-sm">✕</button>
                   </form>
+                  {% endif %}
                 </div>
               </td>
             </tr>
           {% else %}
-            <tr><td colspan="7" class="empty-state">No attendance records in this period.</td></tr>
+            <tr><td colspan="{{ 7 if is_admin else 6 }}" class="empty-state">No attendance records in this period.</td></tr>
           {% endfor %}
         </tbody>
       </table>
@@ -120,7 +124,7 @@
     <div class="card-header">
       <h3 class="card-title">💵 Extra Advances &amp; Salary Settlements</h3>
       <div class="flex-gap">
-        <button type="button" id="setBulkDelBtn" class="btn btn-danger-outline btn-sm" disabled data-confirm="Delete selected payment entries?">🗑 Delete Selected<span class="bulk-count"></span></button>
+        {% if is_admin %}<button type="button" id="setBulkDelBtn" class="btn btn-danger-outline btn-sm" disabled data-confirm="Delete selected payment entries?">🗑 Delete Selected<span class="bulk-count"></span></button>{% endif %}
         <button type="button" class="btn btn-success btn-sm" data-open-modal="settleModal">+ Add Payment</button>
       </div>
     </div>
@@ -128,7 +132,7 @@
       <table id="settleDetailTable" data-bulk-url="{{ url_for('labour_settlements_bulk_delete', labour_id=labour.id) }}" data-bulk-field="set_ids" data-bulk-btn="#setBulkDelBtn">
         <thead>
           <tr>
-            <th style="width:32px; text-align:center;"><input type="checkbox" data-select-all title="Select All"></th>
+            {% if is_admin %}<th style="width:32px; text-align:center;"><input type="checkbox" data-select-all title="Select All"></th>{% endif %}
             <th>Date</th>
             <th>Type / Mode</th>
             <th class="num-col">Amount</th>
@@ -138,7 +142,7 @@
         <tbody>
           {% for s in set_rows %}
             <tr>
-              <td style="text-align:center;"><input type="checkbox" class="row-select-cb" value="{{ s.id }}"></td>
+              {% if is_admin %}<td style="text-align:center;"><input type="checkbox" class="row-select-cb" value="{{ s.id }}"></td>{% endif %}
               <td>{{ s.pay_date }}</td>
               <td><strong>{{ s.pay_type }}</strong> ({{ s.payment_mode }}){% if s.notes %}<br><small class="text-muted">{{ s.notes }}</small>{% endif %}</td>
               <td class="num-col fw-bold text-green">{{ s.amount | inr }}</td>
@@ -146,14 +150,16 @@
                 <div class="flex-gap" style="flex-wrap:nowrap;">
                   <button type="button" class="btn btn-outline btn-sm"
                     onclick="openEditSettle({{ s.id }}, '{{ s.pay_date }}', {{ s.amount }}, '{{ s.pay_type | e }}', '{{ s.payment_mode | e }}', '{{ s.notes | e }}')">✏</button>
+                  {% if is_admin %}
                   <form method="POST" action="{{ url_for('labour_settlement_delete', set_id=s.id) }}" onsubmit="return confirm('Delete payment entry?');">
                     <button type="submit" class="btn btn-danger-outline btn-sm">✕</button>
                   </form>
+                  {% endif %}
                 </div>
               </td>
             </tr>
           {% else %}
-            <tr><td colspan="5" class="empty-state">No extra settlements in this period.</td></tr>
+            <tr><td colspan="{{ 5 if is_admin else 4 }}" class="empty-state">No extra settlements in this period.</td></tr>
           {% endfor %}
         </tbody>
       </table>

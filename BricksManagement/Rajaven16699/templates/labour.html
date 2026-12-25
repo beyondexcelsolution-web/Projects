@@ -76,7 +76,7 @@
         <button type="button" id="markAllAbsent" class="btn btn-danger-outline btn-sm">✕ All Absent</button>
         <button type="button" class="btn btn-soft btn-sm" data-open-modal="addWorkerModal">+ नाम जोड़ें (Add)</button>
         <button type="button" class="btn btn-outline btn-sm" data-open-modal="bulkWorkerModal">+ Bulk Add (40+)</button>
-        <button type="button" id="labourBulkDelBtn" class="btn btn-danger-outline btn-sm" disabled data-confirm="Remove selected workers and their attendance history?">🗑 Delete Selected<span class="bulk-count"></span></button>
+        {% if is_admin %}<button type="button" id="labourBulkDelBtn" class="btn btn-danger-outline btn-sm" disabled data-confirm="Remove selected workers and their attendance history?">🗑 Delete Selected<span class="bulk-count"></span></button>{% endif %}
         <button type="submit" class="btn btn-primary btn-sm">💾 Save All</button>
       </div>
     </div>
@@ -85,7 +85,7 @@
       <table id="labourAttTable" data-bulk-url="{{ url_for('labour_bulk_delete') }}" data-bulk-field="labour_ids" data-bulk-btn="#labourBulkDelBtn">
         <thead style="position: sticky; top: 0; z-index: 5;">
           <tr>
-            <th style="width:34px; text-align:center;"><input type="checkbox" data-select-all title="Select All"></th>
+            {% if is_admin %}<th style="width:34px; text-align:center;"><input type="checkbox" data-select-all title="Select All"></th>{% endif %}
             <th style="width:38px;">Sr.</th>
             <th>नाम (Name)</th>
             <th>पद (Post)</th>
@@ -94,14 +94,14 @@
             <th class="num-col">आज की कमाई</th>
             <th>एडवांस (Advance ₹)</th>
             <th class="num-col">कुल बाकी</th>
-            <th>Action (Edit / Remove)</th>
+            <th>Action ({% if is_admin %}Edit / Remove{% else %}Hisab / Edit{% endif %})</th>
           </tr>
         </thead>
         <tbody>
           {% for r in rows %}
             {% set l = r.labour %}
             <tr data-labour-id="{{ l.id }}">
-              <td style="text-align:center;"><input type="checkbox" class="row-select-cb" value="{{ l.id }}"></td>
+              {% if is_admin %}<td style="text-align:center;"><input type="checkbox" class="row-select-cb" value="{{ l.id }}"></td>{% endif %}
               <td class="fw-bold text-muted">{{ r.sr_no }}</td>
               <td>
                 <input type="hidden" name="labour_id" value="{{ l.id }}">
@@ -140,14 +140,16 @@
                   <a href="{{ url_for('labour_detail', labour_id=l.id) }}" class="btn btn-outline btn-sm">Hisab</a>
                   <button type="button" class="btn btn-soft btn-sm"
                     onclick="openEditWorkerModal({{ l.id }}, '{{ l.name | e }}', '{{ l.post | e }}', {{ l.daily_rate }}, '{{ l.phone | e }}')">✏</button>
+                  {% if is_admin %}
                   <button type="button" class="btn btn-danger-outline btn-sm" title="Remove worker"
                     onclick="deleteSingleWorker({{ l.id }}, '{{ l.name | e }}')">✕</button>
+                  {% endif %}
                 </div>
               </td>
             </tr>
           {% else %}
             <tr>
-              <td colspan="10" class="empty-state">
+              <td colspan="{{ 10 if is_admin else 9 }}" class="empty-state">
                 No workers added yet! Click <strong>"+ नाम जोड़ें (Add)"</strong> or <strong>"+ Bulk Add (40+)"</strong> to add your team.
               </td>
             </tr>
@@ -279,6 +281,7 @@ function openEditWorkerModal(id, name, post, rate, phone) {
   document.getElementById("editWorkerRowModal").classList.add("open");
 }
 
+{% if is_admin %}
 function deleteSingleWorker(id, name) {
   if (!confirm("Remove worker '" + name + "' and their attendance history?")) return;
   const f = document.createElement("form");
@@ -287,5 +290,6 @@ function deleteSingleWorker(id, name) {
   document.body.appendChild(f);
   f.submit();
 }
+{% endif %}
 </script>
 {% endblock %}

@@ -377,6 +377,9 @@ class FirebaseRelayManager:
             allowed = set(_user_allowed_list(user_row))
             target_date = str(data.get("date") or date.today().isoformat())
 
+            if action.endswith("_delete") and user_row["role"] != "admin":
+                return {"ok": False, "error": "केवल Admin ही entry delete कर सकते हैं (Delete allowed for Admin only)."}
+
             if action == "refresh":
                 return self._build_bundle(conn, user_row, target_date=target_date, include_token=False)
 

@@ -162,6 +162,7 @@ def inject_globals():
         "app_name": APP_NAME,
         "trial": get_trial_status(),
         "current_user": cu,
+        "is_admin": bool(cu and cu["role"] == "admin"),
         "can_access": _has_module_access,
         "all_modules": ALL_PAGE_MODULES,
         "today_iso": date.today().isoformat(),
@@ -234,6 +235,24 @@ def enforce_demo_and_user_access():
             render_template(
                 "access_denied.html",
                 required_module=req_mod,
+                fallback_url=_first_allowed_url(user_row),
+            ),
+            403,
+        )
+
+    # 5. Enforce Admin-only delete across all modules and backups
+    if user_row["role"] != "admin" and (
+        path.endswith("/delete")
+        or path.endswith("/bulk-delete")
+        or "/delete/" in path
+        or path == "/backup/clear-all"
+    ):
+        if path.startswith("/api/"):
+            return jsonify({"success": False, "error": "केवल Admin ही entry delete कर सकते हैं (Delete allowed for Admin only)."}), 403
+        return (
+            render_template(
+                "access_denied.html",
+                required_module="admin_delete (केवल Admin ही Delete कर सकते हैं)",
                 fallback_url=_first_allowed_url(user_row),
             ),
             403,

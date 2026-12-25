@@ -131,7 +131,7 @@
         <input type="date" name="end" value="{{ end_date if preset != 'all' else '' }}" class="form-control form-control-sm" style="width:130px;">
         <button type="submit" class="btn btn-outline btn-sm">Filter</button>
       </form>
-      <button type="button" id="expBulkDelBtn" class="btn btn-danger-outline btn-sm" disabled data-confirm="Delete selected entries?">🗑 Delete Selected<span class="bulk-count"></span></button>
+      {% if is_admin %}<button type="button" id="expBulkDelBtn" class="btn btn-danger-outline btn-sm" disabled data-confirm="Delete selected entries?">🗑 Delete Selected<span class="bulk-count"></span></button>{% endif %}
     </div>
   </div>
 
@@ -139,7 +139,7 @@
     <table id="dailyExpTable" data-bulk-url="{{ url_for('daily_expense_bulk_delete') }}" data-bulk-field="exp_ids" data-bulk-btn="#expBulkDelBtn">
       <thead>
         <tr>
-          <th style="width:34px; text-align:center;"><input type="checkbox" data-select-all title="Select All"></th>
+          {% if is_admin %}<th style="width:34px; text-align:center;"><input type="checkbox" data-select-all title="Select All"></th>{% endif %}
           <th>तारीख (Date)</th>
           <th>प्रकार (Type)</th>
           <th>विवरण (Detail)</th>
@@ -153,7 +153,7 @@
         {% for r in rows %}
           {% set is_in = (r.entry_type or 'Expense') == 'Cash IN' %}
           <tr>
-            <td style="text-align:center;"><input type="checkbox" class="row-select-cb" value="{{ r.id }}"></td>
+            {% if is_admin %}<td style="text-align:center;"><input type="checkbox" class="row-select-cb" value="{{ r.id }}"></td>{% endif %}
             <td class="fw-bold">{{ r.exp_date }}</td>
             <td>
               {% if is_in %}
@@ -170,20 +170,22 @@
               <div class="flex-gap" style="flex-wrap:nowrap;">
                 <button type="button" class="btn btn-outline btn-sm"
                   onclick="openEditExpense({{ r.id }}, '{{ r.exp_date }}', '{{ (r.entry_type or 'Expense') | e }}', '{{ r.item_detail | e }}', {{ r.amount }}, '{{ r.payment_mode | e }}', '{{ r.notes | e }}')">✏ Edit</button>
+                {% if is_admin %}
                 <form method="POST" action="{{ url_for('daily_expense_delete', exp_id=r.id) }}" onsubmit="return confirm('Delete this entry?');">
                   <button type="submit" class="btn btn-danger-outline btn-sm">✕</button>
                 </form>
+                {% endif %}
               </div>
             </td>
           </tr>
         {% else %}
-          <tr><td colspan="8" class="empty-state">No entries recorded yet.</td></tr>
+          <tr><td colspan="{{ 8 if is_admin else 7 }}" class="empty-state">No entries recorded yet.</td></tr>
         {% endfor %}
       </tbody>
       {% if rows %}
       <tfoot>
         <tr>
-          <td></td>
+          {% if is_admin %}<td></td>{% endif %}
           <td colspan="5">
             TOTAL ({{ rows | length }} Entries) &nbsp;|&nbsp;
             <span class="text-green">Cash IN: +{{ cash_in_amount | inr }}</span> &nbsp;|&nbsp;

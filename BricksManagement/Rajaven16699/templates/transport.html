@@ -127,7 +127,7 @@
         <input type="date" name="end" value="{{ end_date if preset != 'all' else '' }}" class="form-control form-control-sm" style="width:130px;">
         <button type="submit" class="btn btn-outline btn-sm">Filter</button>
       </form>
-      <button type="button" id="trBulkDelBtn" class="btn btn-danger-outline btn-sm" disabled data-confirm="Delete selected transport trips?">🗑 Delete Selected<span class="bulk-count"></span></button>
+      {% if is_admin %}<button type="button" id="trBulkDelBtn" class="btn btn-danger-outline btn-sm" disabled data-confirm="Delete selected transport trips?">🗑 Delete Selected<span class="bulk-count"></span></button>{% endif %}
     </div>
   </div>
 
@@ -135,7 +135,7 @@
     <table id="transportTable" data-bulk-url="{{ url_for('transport_bulk_delete') }}" data-bulk-field="trip_ids" data-bulk-btn="#trBulkDelBtn">
       <thead>
         <tr>
-          <th style="width:34px; text-align:center;"><input type="checkbox" data-select-all title="Select All"></th>
+          {% if is_admin %}<th style="width:34px; text-align:center;"><input type="checkbox" data-select-all title="Select All"></th>{% endif %}
           <th>तारीख (Date)</th>
           <th>गाडी (Vehicle)</th>
           <th>Notes / Route</th>
@@ -148,7 +148,7 @@
       <tbody>
         {% for r in rows %}
           <tr>
-            <td style="text-align:center;"><input type="checkbox" class="row-select-cb" value="{{ r.id }}"></td>
+            {% if is_admin %}<td style="text-align:center;"><input type="checkbox" class="row-select-cb" value="{{ r.id }}"></td>{% endif %}
             <td>{{ r.trip_date }}</td>
             <td>
               <strong>{{ r.vehicle_name }}</strong>
@@ -162,20 +162,22 @@
               <div class="flex-gap" style="flex-wrap:nowrap;">
                 <button type="button" class="btn btn-outline btn-sm"
                   onclick="openEditTrip({{ r.id }}, '{{ r.trip_date }}', '{{ r.vehicle_name | e }}', '{{ r.vehicle_no | e }}', {{ r.diesel_expense }}, {{ r.bhada_amount }}, '{{ r.notes | e }}')">✏ Edit</button>
+                {% if is_admin %}
                 <form method="POST" action="{{ url_for('transport_delete', trip_id=r.id) }}" onsubmit="return confirm('Delete this transport entry?');">
                   <button type="submit" class="btn btn-danger-outline btn-sm">✕</button>
                 </form>
+                {% endif %}
               </div>
             </td>
           </tr>
         {% else %}
-          <tr><td colspan="8" class="empty-state">No vehicle transport entries yet.</td></tr>
+          <tr><td colspan="{{ 8 if is_admin else 7 }}" class="empty-state">No vehicle transport entries yet.</td></tr>
         {% endfor %}
       </tbody>
       {% if rows %}
       <tfoot>
         <tr>
-          <td></td>
+          {% if is_admin %}<td></td>{% endif %}
           <td colspan="3">TOTAL ({{ totals.trips }} Trips)</td>
           <td class="num-col text-red">{{ totals.diesel | inr }}</td>
           <td class="num-col text-green">{{ totals.bhada | inr }}</td>
