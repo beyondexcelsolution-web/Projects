@@ -1,0 +1,31 @@
+{
+  "version": "1.0.10",
+  "version_code": 2,
+  "release_date": "25-Dec-2026",
+  "title": "v1.0.10 — Payments Report, Vendor Search & In-App Updater",
+  "summary": "Added Payments Report (Summary Wise + Date-Wise payment details), Vendor Search in Payments Received & Sales, and automatic in-app Android APK updates.",
+  "highlights": [
+    {
+      "title": "Payments Report (Summary + Date-Wise)",
+      "detail": "View total paid per vendor/party (kisko kitna kiya) and exact payment dates (kis-kis date ko kiya) with Print & WhatsApp Share."
+    },
+    {
+      "title": "Vendor Search in Payments Received & Sales",
+      "detail": "Quickly search any vendor or customer in Monthly Received & Sales."
+    },
+    {
+      "title": "In-App APK Updater",
+      "detail": "Check, download & install future Android updates right inside the app without needing manual APK files."
+    }
+  ],
+  "download_url": "https://raw.githubusercontent.com/beyondexcelsolution-web/Projects/main/SilverFreshMushroom/SilverFreshMushroom.apk",
+  "filesize_bytes": 6248374,
+  "filesize_mb": "5.96 MB",
+  "history": [
+    {
+      "version": "1.0.9",
+      "release_date": "24-Dec-2026",
+      "title": "v1.0.9 — First Android APK with Real-Time Firebase Sync & Delivery Date"
+    }
+  ]
+}

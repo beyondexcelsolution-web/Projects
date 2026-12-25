@@ -1,34 +1,40 @@
 {
-  "version": "1.0.9",
-  "version_code": 109,
-  "release_date": "24-Dec-2026",
-  "title": "v1.0.9 — Real-Time Firebase Mobile Sync, Invoice Delivery Date & Safe Migration",
-  "summary": "Added automatic two-way Firebase Realtime Database sync with the Android Mobile App, Delivery Date alongside Invoice Date across Sales UI/PDF/Print/Excel, and non-destructive client data migration.",
+  "version": "1.0.10",
+  "version_code": 110,
+  "release_date": "25-Dec-2026",
+  "title": "v1.0.10 — Payments Report (Summary & Date-Wise), Vendor Search & Android In-App Updater",
+  "summary": "Added dedicated Payments Report in Reports showing party-wise summary totals and exact payment dates, added vendor/customer search on Payments Received & Sales, and added in-app auto-update support to the Android APK.",
   "highlights": [
     {
       "category": "feature",
       "badge": "New",
-      "title": "Real-Time Mobile App Two-Way Sync",
-      "detail": "Desktop app automatically syncs Invoices, Purchases, Expenses, Quotations, Challans, Parties, Ledgers, Avg Sheet, and Bank/QR/Sign Settings live with the Android Mobile App via Firebase Realtime Database."
+      "title": "Payments Report (Summary Wise + Date-Wise Details)",
+      "detail": "New Payments Report tab in Reports displays kisko kitna payment kiya (vendor/party summary totals) along with date-wise payment records (only payment dates), plus Summary & Details PDF, Print & WhatsApp Share."
     },
     {
       "category": "feature",
       "badge": "New",
-      "title": "Invoice Date & Delivery Date",
-      "detail": "Track Delivery Date alongside Invoice Date in Sales Add/Edit forms, Invoices table, A4 HTML Print, ReportLab PDFs, Bulk Excel Import, and Mobile App."
+      "title": "Vendor Search in Payments Received & Sales",
+      "detail": "Search any particular vendor or customer in Monthly Received and Sales to immediately view and export PDF/Print/Excel for just that party."
     },
     {
-      "category": "improvement",
-      "badge": "Safe",
-      "title": "100% Existing Offline Data Preserved",
-      "detail": "Automatic schema upgrade keeps every prior bill, party balance, and uploaded signature/QR intact on AppData and syncs your full history cleanly to mobile."
+      "category": "feature",
+      "badge": "New",
+      "title": "Synced Across Laptop & Android APK (With In-App APK Update)",
+      "detail": "Both Desktop and Android Mobile App include Payments Report + Vendor Search, and the APK now checks, downloads & installs updates directly from the header Update button."
     }
   ],
   "download_url": "https://raw.githubusercontent.com/beyondexcelsolution-web/Projects/main/SilverFreshMushroom/installer_output/Silver_Green_Mushroom_Demo_Setup.exe",
-  "filesize_bytes": 45842216,
+  "filesize_bytes": 45846010,
   "filesize_mb": "43.7 MB",
   "mandatory": false,
   "history": [
+    {
+      "version": "1.0.9",
+      "release_date": "24-Dec-2026",
+      "title": "v1.0.9 — Real-Time Firebase Mobile Sync, Invoice Delivery Date & Safe Migration",
+      "summary": "Added automatic two-way Firebase Realtime Database sync with the Android Mobile App, Delivery Date alongside Invoice Date across Sales UI/PDF/Print/Excel, and non-destructive client data migration."
+    },
     {
       "version": "1.0.8",
       "release_date": "21-Dec-2026",
