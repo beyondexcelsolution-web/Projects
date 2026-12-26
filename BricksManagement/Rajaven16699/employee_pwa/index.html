@@ -8,7 +8,7 @@
   <title>RS Construction — Staff Mobile &amp; Laptop App</title>
   <link rel="manifest" href="./manifest.json">
   <link rel="apple-touch-icon" href="./icons/icon-192.png">
-  <link rel="stylesheet" href="./style.css?v=8">
+  <link rel="stylesheet" href="./style.css?v=9">
 </head>
 <body>
 
@@ -97,14 +97,14 @@
             <input type="hidden" id="pId">
             <div class="form-grid">
               <div class="fg"><label>तारीख (Date) *</label><input type="date" id="pDate" required class="fc"></div>
-              <div class="fg"><label>ईंट पथा (Bricks Made)</label><input type="number" step="1" min="0" id="pMade" value="0" class="fc"></div>
-              <div class="fg"><label>लेवर चार्ज (₹)</label><input type="number" step="any" min="0" id="pLabour" value="0" class="fc"></div>
-              <div class="fg"><label>भस्सी / राखड़ (₹)</label><input type="number" step="any" min="0" id="pRakhad" value="0" class="fc"></div>
-              <div class="fg"><label>ईंट बिका (Sold)</label><input type="number" step="1" min="0" id="pSold" value="0" class="fc"></div>
-              <div class="fg"><label>बिक्री रकम (₹)</label><input type="number" step="any" min="0" id="pSaleAmt" value="0" class="fc"></div>
-              <div class="fg"><label>सिमेंट बोरी (Bags)</label><input type="number" step="any" min="0" id="pBags" value="0" class="fc"></div>
-              <div class="fg"><label>सिमेंट खर्च (₹)</label><input type="number" step="any" min="0" id="pCementCost" value="0" class="fc"></div>
-              <div class="fg"><label>अन्य खर्चा (₹)</label><input type="number" step="any" min="0" id="pOther" value="0" class="fc"></div>
+              <div class="fg"><label>ईंट पथा (Bricks Made)</label><input type="number" step="1" min="0" id="pMade" placeholder="उदा. 4000" class="fc"></div>
+              <div class="fg"><label>लेवर चार्ज (₹) <small style="color:var(--brand);">(Auto ₹<span id="pRateHint">800</span>/1k)</small></label><input type="number" step="any" min="0" id="pLabour" placeholder="Auto or manual ₹" class="fc"></div>
+              <div class="fg"><label>भस्सी / राखड़ (₹)</label><input type="number" step="any" min="0" id="pRakhad" placeholder="0" class="fc"></div>
+              <div class="fg"><label>ईंट बिका (Sold)</label><input type="number" step="1" min="0" id="pSold" placeholder="0" class="fc"></div>
+              <div class="fg"><label>बिक्री रकम (₹)</label><input type="number" step="any" min="0" id="pSaleAmt" placeholder="0" class="fc"></div>
+              <div class="fg"><label>सिमेंट बोरी (Bags)</label><input type="number" step="any" min="0" id="pBags" placeholder="0" class="fc"></div>
+              <div class="fg"><label>सिमेंट खर्च (₹)</label><input type="number" step="any" min="0" id="pCementCost" placeholder="0" class="fc"></div>
+              <div class="fg"><label>अन्य खर्चा (₹)</label><input type="number" step="any" min="0" id="pOther" placeholder="0" class="fc"></div>
               <div class="fg"><label>अन्य खर्च विवरण (क्या खर्च)</label><input type="text" id="pOtherDetail" class="fc" placeholder="3000 भाड़ा, 2000 बनवाई"></div>
               <div class="fg"><label>विवरण (Notes)</label><input type="text" id="pNotes" class="fc" placeholder="Party / remarks"></div>
             </div>
@@ -114,6 +114,10 @@
                 <button type="button" class="btn btn-soft btn-sm" onclick="addPwaOtherItem()">+ Add Item</button>
               </div>
               <div id="pOtherItemsBox" style="display:flex; flex-direction:column; gap:5px;"></div>
+            </div>
+            <div style="margin-top:10px; padding:8px 10px; background:var(--brand-soft, #fff7ed); border:1px solid var(--brand-border); border-radius:8px; display:flex; justify-content:space-between; flex-wrap:wrap; gap:10px;">
+              <div><small style="color:var(--muted); font-weight:700;">⑦ एंट्री के बाद शेष स्टाक:</small> <strong id="pStockPreview" style="color:var(--brand);">0 Bricks</strong></div>
+              <div><small style="color:var(--muted); font-weight:700;">इस एंट्री का कुल खर्च:</small> <strong id="pCostPreview" style="color:var(--red);">₹0</strong></div>
             </div>
             <button type="submit" class="btn btn-primary" style="margin-top:10px;">✓ Save Plant Entry</button>
           </form>
@@ -198,6 +202,10 @@
               </div>
               <div class="fg"><label>नोट (Notes)</label><input type="text" id="eNotes" class="fc"></div>
             </div>
+            <div style="margin-top:10px; padding:8px 10px; background:var(--surface-alt); border:1px solid var(--border); border-radius:8px;">
+              <small style="color:var(--muted); font-weight:700;">💰 इस एंट्री के बाद शेष कैश बैलेंस:</small>
+              <strong id="eBalPreview" style="margin-left:6px;">₹0</strong>
+            </div>
             <button type="submit" class="btn btn-primary" style="margin-top:10px;">✓ Save Entry</button>
           </form>
         </div>
@@ -218,6 +226,7 @@
       <!-- TRANSPORT TAB -->
       <div id="pane-transport" class="pane hidden">
         <div class="kpi-grid" id="trKpis"></div>
+        <div id="trVehSummary" style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:10px;"></div>
         <div class="card">
           <div class="card-header">
             <h3 class="card-title" id="trFormTitle">+ वाहन एवं गाडी ट्रांसपोर्ट (JCB / Pickup / Tractor)</h3>
@@ -235,8 +244,8 @@
               <div class="fg"><label>तारीख (Date) *</label><input type="date" id="tDate" required class="fc"></div>
               <div class="fg"><label>गाडी (Vehicle) *</label><input type="text" id="tVehicle" required class="fc" placeholder="Pickup / Tractor / JCB"></div>
               <div class="fg"><label>गाडी नं.</label><input type="text" id="tNo" class="fc" placeholder="MP09 AB 1234"></div>
-              <div class="fg"><label>डिजल / खर्च (₹)</label><input type="number" step="any" min="0" id="tDiesel" value="0" class="fc" oninput="calcTrNet()"></div>
-              <div class="fg"><label>भाडा (₹)</label><input type="number" step="any" min="0" id="tBhada" value="0" class="fc" oninput="calcTrNet()"></div>
+              <div class="fg"><label>डिजल / खर्च (₹)</label><input type="number" step="any" min="0" id="tDiesel" placeholder="0" class="fc" oninput="calcTrNet()"></div>
+              <div class="fg"><label>भाडा (₹)</label><input type="number" step="any" min="0" id="tBhada" placeholder="0" class="fc" oninput="calcTrNet()"></div>
               <div class="fg"><label>शुद्ध बचत (₹)</label><input type="text" id="tNet" readonly class="fc" value="₹0"></div>
               <div class="fg"><label>विवरण (Notes)</label><input type="text" id="tNotes" class="fc"></div>
             </div>
@@ -295,6 +304,10 @@
               </div>
               <div class="fg"><label>नोट (Notes)</label><input type="text" id="mNotes" class="fc"></div>
             </div>
+            <div style="margin-top:10px; padding:8px 10px; background:var(--surface-alt); border:1px solid var(--border); border-radius:8px;">
+              <small style="color:var(--muted); font-weight:700;">📒 इस एंट्री के बाद Mada बैलेंस:</small>
+              <strong id="mBalPreview" style="margin-left:6px;">₹0</strong>
+            </div>
             <button type="submit" class="btn btn-primary" style="margin-top:10px;">✓ Save Entry</button>
           </form>
         </div>
@@ -316,7 +329,7 @@
 
   <div id="toast" class="toast"></div>
 
-  <script src="./firebase-config.js?v=8"></script>
-  <script src="./app.js?v=8"></script>
+  <script src="./firebase-config.js?v=9"></script>
+  <script src="./app.js?v=9"></script>
 </body>
 </html>

@@ -1136,11 +1136,77 @@ function renderPlant() {
     </tr>`
     )
     .join("");
+  updatePwaPlantPreview();
 }
+
+let pManualLabEdit = false;
+
+function getPlantMakingRate() {
+  return Number(
+    (currentBundle && currentBundle.biz && currentBundle.biz.default_making_rate_per_1000) ||
+    (currentBundle && currentBundle.modules && currentBundle.modules.plant && currentBundle.modules.plant.default_making_rate_per_1000) ||
+    800
+  );
+}
+
+function updatePwaPlantPreview() {
+  const m = currentBundle && currentBundle.modules && currentBundle.modules.plant;
+  const rateHint = document.getElementById("pRateHint");
+  if (rateHint) rateHint.textContent = fmtNum(getPlantMakingRate());
+  const stockPrev = document.getElementById("pStockPreview");
+  const costPrev = document.getElementById("pCostPreview");
+  if (!stockPrev && !costPrev) return;
+
+  const id = (document.getElementById("pId") && document.getElementById("pId").value) || "";
+  const made = Number((document.getElementById("pMade") && document.getElementById("pMade").value) || 0);
+  const sold = Number((document.getElementById("pSold") && document.getElementById("pSold").value) || 0);
+  let baseStock = Number((m && m.remaining_stock) || 0);
+  if (id && m && Array.isArray(m.entries)) {
+    const old = m.entries.find((x) => Number(x.id) === Number(id));
+    if (old) {
+      baseStock = baseStock - Number(old.bricks_made || 0) + Number(old.bricks_sold || 0);
+    }
+  }
+  const nextStock = baseStock + Math.round(made) - Math.round(sold);
+  if (stockPrev) stockPrev.textContent = `${fmtNum(nextStock)} Bricks`;
+
+  const lab = Number((document.getElementById("pLabour") && document.getElementById("pLabour").value) || 0);
+  const rak = Number((document.getElementById("pRakhad") && document.getElementById("pRakhad").value) || 0);
+  const cem = Number((document.getElementById("pCementCost") && document.getElementById("pCementCost").value) || 0);
+  const oth = Number((document.getElementById("pOther") && document.getElementById("pOther").value) || 0);
+  if (costPrev) costPrev.textContent = `₹${fmtNum(lab + rak + cem + oth)}`;
+}
+
+(function initPwaPlantAutoCalc() {
+  const madeEl = document.getElementById("pMade");
+  const labEl = document.getElementById("pLabour");
+  if (!madeEl) return;
+  if (labEl) {
+    labEl.addEventListener("input", () => {
+      pManualLabEdit = true;
+      updatePwaPlantPreview();
+    });
+  }
+  madeEl.addEventListener("input", () => {
+    if (!pManualLabEdit && labEl) {
+      const made = Number(madeEl.value || 0);
+      const calc = (made / 1000) * getPlantMakingRate();
+      labEl.value = made > 0 ? Number(calc.toFixed(2)) : "";
+    }
+    updatePwaPlantPreview();
+  });
+  ["pSold", "pRakhad", "pCementCost", "pOther"].forEach((id) => {
+    const el = document.getElementById(id);
+    if (el) el.addEventListener("input", updatePwaPlantPreview);
+  });
+})();
 
 function syncPwaOtherItems() {
   const rows = document.querySelectorAll("#pOtherItemsBox .pwa-oi-row");
-  if (!rows.length) return;
+  if (!rows.length) {
+    updatePwaPlantPreview();
+    return;
+  }
   let tot = 0;
   const parts = [];
   rows.forEach((row) => {
@@ -1149,8 +1215,9 @@ function syncPwaOtherItems() {
     if (a > 0) tot += a;
     if (a > 0 || d) parts.push((a > 0 ? a : "") + (a > 0 && d ? " " : "") + d);
   });
-  document.getElementById("pOther").value = tot > 0 ? tot : 0;
+  document.getElementById("pOther").value = tot > 0 ? tot : "";
   document.getElementById("pOtherDetail").value = parts.join(", ");
+  updatePwaPlantPreview();
 }
 
 function addPwaOtherItem(initA = "", initD = "") {
@@ -1196,6 +1263,8 @@ function editPlant(r) {
   }
   document.getElementById("plantFormTitle").textContent = "✏ Edit Plant Entry (VR Construction)";
   document.getElementById("plantCancelEdit").classList.remove("hidden");
+  pManualLabEdit = true;
+  updatePwaPlantPreview();
   window.scrollTo({ top: 0, behavior: "smooth" });
 }
 
@@ -1206,6 +1275,8 @@ function resetPlantForm() {
   document.getElementById("pOtherItemsBox").innerHTML = "";
   document.getElementById("plantFormTitle").textContent = "+ ईंट प्लान्ट एंट्री (VR Construction)";
   document.getElementById("plantCancelEdit").classList.add("hidden");
+  pManualLabEdit = false;
+  updatePwaPlantPreview();
 }
 
 document.getElementById("plantForm").addEventListener("submit", async (e) => {
@@ -1278,11 +1349,15 @@ function renderLabour() {
   const hCnt = allLab.filter((l) => l.att_status === "H").length;
   const aCnt = allLab.filter((l) => l.att_status === "A").length;
   const totBal = allLab.reduce((s, l) => s + Number(l.balance_due || 0), 0);
+  const totWageToday = allLab.reduce((s, l) => s + Number(l.wage_earned || 0), 0);
+  const totAdvToday = allLab.reduce((s, l) => s + Number(l.advance_paid || 0), 0);
   const kpiEl = document.getElementById("labourKpis");
   if (kpiEl) {
     kpiEl.innerHTML = `
       <div class="kpi blue"><div class="lbl">कुल लेबर</div><div class="val">${allLab.length}</div></div>
       <div class="kpi green"><div class="lbl">हाजरी (${esc(m.date || todayISO())})</div><div class="val">P:${pCnt} H:${hCnt} A:${aCnt}</div></div>
+      <div class="kpi"><div class="lbl">आज का वेतन</div><div class="val" id="labKpiWage">₹${fmtNum(totWageToday)}</div></div>
+      <div class="kpi"><div class="lbl">आज का एडवांस</div><div class="val" id="labKpiAdv">₹${fmtNum(totAdvToday)}</div></div>
       <div class="kpi"><div class="lbl">कुल बकाया (Balance Due)</div><div class="val">₹${fmtNum(totBal)}</div></div>
     `;
   }
@@ -1311,13 +1386,25 @@ function renderLabour() {
           <button type="button" class="ap-btn ${st === "P" ? "active-P" : ""}" onclick="markAtt(${l.id}, 'P', ${l.daily_rate})">P</button>
           <button type="button" class="ap-btn ${st === "H" ? "active-H" : ""}" onclick="markAtt(${l.id}, 'H', ${l.daily_rate})">H</button>
           <button type="button" class="ap-btn ${st === "A" ? "active-A" : ""}" onclick="markAtt(${l.id}, 'A', ${l.daily_rate})">A</button>
-          <input type="number" step="any" min="0" id="adv-${l.id}" value="${Number(l.advance_paid || 0)}" class="fc" style="width:95px;" placeholder="Advance ₹">
+          <input type="number" step="any" min="0" id="adv-${l.id}" value="${Number(l.advance_paid || 0)}" class="fc" style="width:95px;" placeholder="Advance ₹" oninput="updatePwaLabourLiveAdv()">
           <input type="text" id="note-${l.id}" value="${esc(l.att_notes || "")}" class="fc" style="flex:1; min-width:110px;" placeholder="Note">
           <button type="button" class="btn btn-green btn-sm" onclick="markAtt(${l.id}, '${st || "P"}', ${l.daily_rate})">Save</button>
         </div>
       </div>`;
     })
     .join("");
+}
+
+function updatePwaLabourLiveAdv() {
+  const m = currentBundle && currentBundle.modules && currentBundle.modules.labour;
+  const el = document.getElementById("labKpiAdv");
+  if (!m || !el) return;
+  let sum = 0;
+  (m.labours || []).forEach((l) => {
+    const inp = document.getElementById(`adv-${l.id}`);
+    sum += Number(inp ? inp.value : l.advance_paid) || 0;
+  });
+  el.textContent = `₹${fmtNum(sum)}`;
 }
 
 async function markAtt(labourId, status, dailyRate) {
@@ -1339,6 +1426,7 @@ function setExpPreset(txt) {
   const tp = document.getElementById("eType");
   if (tp) tp.value = "Expense";
   document.getElementById("eDetail").value = txt;
+  updatePwaExpPreview();
 }
 
 function setCashInPwa() {
@@ -1347,8 +1435,31 @@ function setCashInPwa() {
   const am = document.getElementById("eAmt");
   if (tp) tp.value = "Cash IN";
   if (dt) dt.value = "Cash IN (कैश जमा)";
+  updatePwaExpPreview();
   if (am) am.focus();
 }
+
+function updatePwaExpPreview() {
+  const el = document.getElementById("eBalPreview");
+  const m = currentBundle && currentBundle.modules && currentBundle.modules.daily_expense;
+  if (!el) return;
+  let bal = Number(m && (m.cash_balance !== undefined ? m.cash_balance : (Number(m.cash_in_total || 0) - Number(m.recent_total || 0)))) || 0;
+  const id = (document.getElementById("eId") && document.getElementById("eId").value) || "";
+  if (id && m && Array.isArray(m.entries)) {
+    const old = m.entries.find((x) => Number(x.id) === Number(id));
+    if (old) bal += (old.entry_type === "Cash IN" ? -Number(old.amount || 0) : Number(old.amount || 0));
+  }
+  const tp = (document.getElementById("eType") && document.getElementById("eType").value) || "Expense";
+  const amt = Number((document.getElementById("eAmt") && document.getElementById("eAmt").value) || 0);
+  const next = bal + (tp === "Cash IN" ? amt : -amt);
+  el.textContent = `₹${fmtNum(next)}`;
+  el.style.color = next >= 0 ? "var(--green)" : "var(--red)";
+}
+
+["eType", "eAmt"].forEach((id) => {
+  const el = document.getElementById(id);
+  if (el) el.addEventListener(id === "eType" ? "change" : "input", updatePwaExpPreview);
+});
 
 function renderExpenses() {
   const m = currentBundle && currentBundle.modules && currentBundle.modules.daily_expense;
@@ -1379,6 +1490,7 @@ function renderExpenses() {
     </tr>`;
     })
     .join("");
+  updatePwaExpPreview();
 }
 
 function editExp(r) {
@@ -1391,6 +1503,7 @@ function editExp(r) {
   document.getElementById("eNotes").value = r.notes || "";
   document.getElementById("expFormTitle").textContent = "✏ Edit Entry";
   document.getElementById("expCancelEdit").classList.remove("hidden");
+  updatePwaExpPreview();
   window.scrollTo({ top: 0, behavior: "smooth" });
 }
 
@@ -1401,6 +1514,7 @@ function resetExpForm() {
   document.getElementById("eDate").value = todayISO();
   document.getElementById("expFormTitle").textContent = "+ डेली खर्चा / Cash IN (JCB, डिजल व कैश जमा)";
   document.getElementById("expCancelEdit").classList.add("hidden");
+  updatePwaExpPreview();
 }
 
 document.getElementById("expForm").addEventListener("submit", async (e) => {
@@ -1433,7 +1547,13 @@ function setTrVehicle(v) {
 function calcTrNet() {
   const d = Number(document.getElementById("tDiesel").value || 0);
   const b = Number(document.getElementById("tBhada").value || 0);
-  document.getElementById("tNet").value = `₹${fmtNum(b - d)}`;
+  const net = b - d;
+  const el = document.getElementById("tNet");
+  if (el) {
+    el.value = `₹${fmtNum(net)}`;
+    el.style.color = net >= 0 ? "var(--green)" : "var(--red)";
+    el.style.fontWeight = "700";
+  }
 }
 
 function renderTransport() {
@@ -1444,6 +1564,21 @@ function renderTransport() {
     <div class="kpi"><div class="lbl">डिजल / खर्च</div><div class="val">₹${fmtNum(m.recent_diesel)}</div></div>
     <div class="kpi green"><div class="lbl">शुद्ध बचत (Net)</div><div class="val">₹${fmtNum(m.recent_saving)}</div></div>
   `;
+  const vBox = document.getElementById("trVehSummary");
+  if (vBox) {
+    const byVeh = {};
+    (m.entries || []).forEach((r) => {
+      const vn = (r.vehicle_name || "Vehicle").trim();
+      if (!byVeh[vn]) byVeh[vn] = { trips: 0, bhada: 0, diesel: 0, net: 0 };
+      byVeh[vn].trips += 1;
+      byVeh[vn].bhada += Number(r.bhada_amount || 0);
+      byVeh[vn].diesel += Number(r.diesel_expense || 0);
+      byVeh[vn].net += Number(r.net_saving || 0);
+    });
+    vBox.innerHTML = Object.entries(byVeh)
+      .map(([vn, st]) => `<div class="kpi" style="min-width:145px; flex:1;"><div class="lbl">🚚 ${esc(vn)} (${st.trips} Trips)</div><div class="val" style="font-size:15px; color:${st.net >= 0 ? "var(--green)" : "var(--red)"};">₹${fmtNum(st.net)} बचत</div><small style="color:var(--muted); font-size:11px;">भाडा ₹${fmtNum(st.bhada)} − डिजल ₹${fmtNum(st.diesel)}</small></div>`)
+      .join("");
+  }
   document.getElementById("trTbody").innerHTML = (m.entries || [])
     .map(
       (r) => `<tr>
@@ -1512,7 +1647,30 @@ async function delTr(id, txId = "") {
 function presetMadaPwa(type, detail) {
   document.getElementById("mType").value = type;
   document.getElementById("mDetail").value = detail;
+  updatePwaMadaPreview();
 }
+
+function updatePwaMadaPreview() {
+  const el = document.getElementById("mBalPreview");
+  const m = currentBundle && currentBundle.modules && currentBundle.modules.mada_side;
+  if (!el) return;
+  let bal = Number((m && m.balance) || 0);
+  const id = (document.getElementById("mId") && document.getElementById("mId").value) || "";
+  if (id && m && Array.isArray(m.entries)) {
+    const old = m.entries.find((x) => Number(x.id) === Number(id));
+    if (old) bal += (old.entry_type === "Added" ? -Number(old.amount || 0) : Number(old.amount || 0));
+  }
+  const tp = (document.getElementById("mType") && document.getElementById("mType").value) || "Expense";
+  const amt = Number((document.getElementById("mAmt") && document.getElementById("mAmt").value) || 0);
+  const next = bal + (tp === "Added" ? amt : -amt);
+  el.textContent = `₹${fmtNum(next)}`;
+  el.style.color = next >= 0 ? "var(--green)" : "var(--red)";
+}
+
+["mType", "mAmt"].forEach((id) => {
+  const el = document.getElementById(id);
+  if (el) el.addEventListener(id === "mType" ? "change" : "input", updatePwaMadaPreview);
+});
 
 function renderMadaSide() {
   const m = currentBundle && currentBundle.modules && currentBundle.modules.mada_side;
@@ -1539,6 +1697,7 @@ function renderMadaSide() {
     </tr>`
     )
     .join("");
+  updatePwaMadaPreview();
 }
 
 function editMada(r) {
@@ -1552,6 +1711,7 @@ function editMada(r) {
   document.getElementById("mNotes").value = r.notes || "";
   document.getElementById("madaFormTitle").textContent = "✏ Edit Mada साइड Entry";
   document.getElementById("madaCancelEdit").classList.remove("hidden");
+  updatePwaMadaPreview();
   window.scrollTo({ top: 0, behavior: "smooth" });
 }
 
@@ -1561,6 +1721,7 @@ function resetMadaForm() {
   document.getElementById("mDate").value = todayISO();
   document.getElementById("madaFormTitle").textContent = "+ Mada साइड का हिसाब (खर्चा / कैश जमा)";
   document.getElementById("madaCancelEdit").classList.add("hidden");
+  updatePwaMadaPreview();
 }
 
 document.getElementById("madaForm").addEventListener("submit", async (e) => {

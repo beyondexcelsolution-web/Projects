@@ -1,22 +1,28 @@
 {
-  "version": "1.0.9",
-  "version_code": 109,
-  "release_date": "25-Dec-2026",
-  "title": "v1.0.9 — Admin-Only Delete Protection (Desktop & Mobile PWA)",
-  "summary": "Restricts all record deletions, bulk deletes, and backup clear actions strictly to Admin accounts across both Desktop software and Mobile Staff PWA. Staff users can continue adding and updating entries without deleting records.",
+  "version": "1.0.10",
+  "version_code": 110,
+  "release_date": "26-Dec-2026",
+  "title": "v1.0.10 — Mobile PWA Auto-Calculations Matching Desktop",
+  "summary": "Brings Desktop-matching live auto-calculations to Mobile Staff PWA (VR Construction auto Labour Charge + Stock/Cost preview, Labour live Wage/Advance totals, Cash IN & Mada Side live balance previews, and Transport vehicle-wise summaries) while preserving Admin-only delete protection.",
   "highlights": [
     {
-      "category": "improvement",
-      "badge": "Improved",
-      "title": "Admin-Only Delete Lock (Desktop + Mobile PWA + Firebase Relay)",
-      "detail": "Non-admin Staff accounts can add/edit entries as usual, while Delete buttons, Bulk Delete checkboxes, and server-side delete routes are strictly reserved for Admin."
+      "category": "feature",
+      "badge": "New",
+      "title": "Auto Labour Charge, Live Stock & Entry Previews on Mobile",
+      "detail": "Entering Bricks Made in Mobile Plant automatically computes Labour Charge using Admin's per-1000 rate and shows Remaining Stock & Total Cost live, along with live Cash Balance, Mada Balance, Labour Wages/Advance, and Vehicle summary cards."
     }
   ],
-  "download_url": "https://raw.githubusercontent.com/beyondexcelsolution-web/Projects/main/BricksManagement/Rajaven16699/installer_output/BricksPlantManager_Setup_v1.0.9.exe",
-  "filesize_bytes": 14458439,
+  "download_url": "https://raw.githubusercontent.com/beyondexcelsolution-web/Projects/main/BricksManagement/Rajaven16699/installer_output/BricksPlantManager_Setup_v1.0.10.exe",
+  "filesize_bytes": 14458472,
   "filesize_mb": "13.8 MB",
   "mandatory": false,
   "history": [
+    {
+      "version": "1.0.9",
+      "release_date": "25-Dec-2026",
+      "title": "v1.0.9 — Admin-Only Delete Protection (Desktop & Mobile PWA)",
+      "summary": "Restricts all record deletions, bulk deletes, and backup clear actions strictly to Admin accounts across both Desktop software and Mobile Staff PWA."
+    },
     {
       "version": "1.0.8",
       "release_date": "24-Dec-2026",

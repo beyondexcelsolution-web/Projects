@@ -299,6 +299,7 @@ class FirebaseRelayManager:
             biz_meta = {
                 "business_name": biz.get("business_name", "RS Construction"),
                 "plant_business_name": biz.get("plant_business_name", "VR Construction"),
+                "default_making_rate_per_1000": _f(biz.get("default_making_rate_per_1000"), 800.0),
             }
             staff_rows = conn.execute("SELECT * FROM users ORDER BY id ASC").fetchall()
             staff_dir = {}
@@ -703,6 +704,7 @@ class FirebaseRelayManager:
             "biz": {
                 "business_name": biz.get("business_name", "RS Construction"),
                 "plant_business_name": biz.get("plant_business_name", "VR Construction"),
+                "default_making_rate_per_1000": _f(biz.get("default_making_rate_per_1000"), 800.0),
             },
             "date": target_date,
             "modules": self._build_module_snapshots(conn, biz, allowed_set, target_date),
@@ -789,6 +791,7 @@ class FirebaseRelayManager:
                 "bricks_sold_total": tot_sold,
                 "plant_sale_total": round(tot_sale, 2),
                 "plant_cost_total": round(tot_cost, 2),
+                "default_making_rate_per_1000": _f(biz.get("default_making_rate_per_1000"), 800.0),
                 "entries": list(reversed(enriched))[:250],
             }
 
