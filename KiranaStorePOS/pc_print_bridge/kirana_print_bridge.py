@@ -29,7 +29,7 @@ except Exception:
 DEFAULT_PORT = 9191
 DISCOVERY_PORT = 9192
 APP_NAME = "Kirana Print Bridge"
-BRIDGE_VERSION = "1.4.16"
+BRIDGE_VERSION = "1.4.17"
 UPDATE_JSON_URL = "https://raw.githubusercontent.com/beyondexcelsolution-web/Projects/main/KiranaStorePOS/version.json"
 
 
@@ -473,11 +473,11 @@ def build_tspl_for_label(label_info: dict) -> bytes:
     elif est_mods * 2 <= avail_w * 0.88:
         narrow = 2
     bar_x = clamp_x(max(pad_x, min(max(pad_x, dots_w - pad_x - 40), (dots_w - est_mods * narrow) // 2)))
+    safe_h_mm = round(max(16.0, h_mm - 2.0), 1) if h_mm >= 22.0 else h_mm
 
     tspl = (
-        f"SIZE {_fmt_mm(w_mm)} mm,{_fmt_mm(h_mm)} mm\r\n"
+        f"SIZE {_fmt_mm(w_mm)} mm,{_fmt_mm(safe_h_mm)} mm\r\n"
         f"GAP {_fmt_mm(g_mm)} mm,0 mm\r\n"
-        "LIMITFEED 80 mm\r\n"
         "SPEED 3\r\n"
         "DENSITY 12\r\n"
         "DIRECTION 1\r\n"
@@ -619,10 +619,12 @@ def build_tspl_bitmap_for_label(label_info: dict) -> bytes:
     bw = img.convert("1", dither=Image.Dither.NONE)
     raw_bitmap = bw.tobytes()
 
+    # Keep SIZE 2mm below physical sticker height (e.g. 23mm for 25mm) so Gap #1 hits cleanly without RED gap timeout
+    safe_h_mm = round(max(16.0, h_mm - 2.0), 1) if h_mm >= 22.0 else h_mm
+
     header = (
-        f"SIZE {_fmt_mm(w_mm)} mm,{_fmt_mm(h_mm)} mm\r\n"
+        f"SIZE {_fmt_mm(w_mm)} mm,{_fmt_mm(safe_h_mm)} mm\r\n"
         f"GAP {_fmt_mm(g_mm)} mm,0 mm\r\n"
-        "LIMITFEED 80 mm\r\n"
         "SPEED 3\r\n"
         "DENSITY 12\r\n"
         "DIRECTION 1\r\n"

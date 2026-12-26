@@ -1,16 +1,16 @@
 {
   "app_name": "Kirana Store POS",
-  "version": "1.4.16",
-  "version_code": 23,
-  "bridge_version": "1.4.16",
+  "version": "1.4.17",
+  "version_code": 24,
+  "bridge_version": "1.4.17",
   "bridge_url": "https://raw.githubusercontent.com/beyondexcelsolution-web/Projects/main/KiranaStorePOS/pc_print_bridge/KiranaPrintBridge.exe",
-  "release_date": "24-Dec-2026",
+  "release_date": "26-Dec-2026",
   "changes": [
-    "Fixes TSC TE244 Red Light Error & Blank Skip: Restores exact physical SIZE (e.g. 50x25mm) matching the label roll with LIMITFEED 80 mm + SET TEAR OFF so every sticker prints continuously with green LED and zero error stops.",
-    "80mm Thermal Bill Printer Auto-Width: Automatically detects 80mm receipt printers like EPSON TM-T82 when Bill Size is unset so receipts print full-width centered (while preserving manual 58mm/80mm choice).",
-    "Auto-Updating PC Print Bridge v1.4.16: Automatically updates from v1.4.14+ on Bridge startup."
+    "Restores v1.4.15 Upright Orientation & Clean Print: Removes LIMITFEED command that disrupted header orientation, restoring exact upright DIRECTION 1 placement.",
+    "Balanced 23mm Gap Sync (No Red Error + No Blank Skips): Uses safe 23.0mm height (-2mm below 25mm roll) with SET TEAR OFF so TSC TE244 stays green without blank sticker skips.",
+    "Preserves Full-Width 80mm Thermal Receipt Auto-Detection for EPSON TM-T82."
   ],
   "download_url": "https://raw.githubusercontent.com/beyondexcelsolution-web/Projects/main/KiranaStorePOS/installer_output/KiranaStore_Demo.apk",
-  "filesize_bytes": 34118783,
+  "filesize_bytes": 34119176,
   "filesize_mb": "32.54"
 }

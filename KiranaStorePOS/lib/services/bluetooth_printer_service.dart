@@ -814,11 +814,11 @@ class BluetoothPrinterService {
     }
     final estBarW = estModules * narrow;
     final barX = clampX(((dotsW - estBarW) ~/ 2).clamp(padX, (dotsW - padX - 40).clamp(padX, dotsW)));
+    final safeHMm = hMm >= 22.0 ? (hMm - 2.0).clamp(16.0, hMm).toDouble() : hMm;
 
     final tspl = StringBuffer()
-      ..write('SIZE ${_fmtMm(wMm)} mm,${_fmtMm(hMm)} mm\r\n')
+      ..write('SIZE ${_fmtMm(wMm)} mm,${_fmtMm(safeHMm)} mm\r\n')
       ..write('GAP ${_fmtMm(gMm)} mm,0 mm\r\n')
-      ..write('LIMITFEED 80 mm\r\n')
       ..write('SPEED 3\r\n')
       ..write('DENSITY 12\r\n')
       ..write('DIRECTION 1\r\n')
