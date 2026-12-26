@@ -1,13 +1,13 @@
-; Inno Setup 6 Script - RS Construction (15-Day Demo Edition - Client: Rajaven16699)
+; Inno Setup 6 Script - RS Construction (Commercial Edition - Client: Rajaven16699)
 #define MyAppName "BricksPlantManager"
 #define MyAppDisplayName "RS Construction"
-#define MyAppVersion "1.0.10"
+#define MyAppVersion "1.0.11"
 #define MyAppPublisher "Beyond Excel Solution"
 #define MyAppExeName "BricksPlantManager.exe"
 
 [Setup]
 AppId={{9B4E2C17-7F3A-4E81-A5D2-8C31F04E1669}
-AppName={#MyAppDisplayName} (15-Day Demo)
+AppName={#MyAppDisplayName}
 AppVersion={#MyAppVersion}
 AppPublisher={#MyAppPublisher}
 DefaultDirName={autopf}\{#MyAppName}
