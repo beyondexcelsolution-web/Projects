@@ -389,6 +389,9 @@ class CreditWorkEntry(db.Model):
     amount = db.Column(db.Float, default=0.0)
     status = db.Column(db.String(20), default='UNBILLED')  # UNBILLED, BILLED
     billed_order_id = db.Column(db.Integer, db.ForeignKey('orders.id'), nullable=True)
+    is_walkin = db.Column(db.Boolean, default=False, index=True)
+    walkin_customer_name = db.Column(db.String(150), default='')
+    walkin_customer_phone = db.Column(db.String(30), default='')
     notes = db.Column(db.String(255), default='')
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
 

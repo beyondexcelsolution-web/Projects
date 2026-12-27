@@ -3,10 +3,11 @@ from decimal import Decimal
 from urllib.parse import quote
 from flask import session
 from models import (
-    db, Customer, Order, FlexOrderItem, DigitalOrderItem, OffsetOrderItem, OtherOrderItem,
+    db, Customer, CustomerMediaRate, Order, FlexOrderItem, DigitalOrderItem, OffsetOrderItem, OtherOrderItem,
     PaymentReceipt, CustomerPayment, PaymentAllocation, CreditWorkEntry, Quotation,
     StockItem, StockTransaction, PhysicalRoll, RollMediaMapping, MediaMaster, MediaRecipeItem,
-    Supplier, Purchase, SupplierPayment, Expense, CompanyProfile, WhatsAppTemplate, AuditLog
+    Supplier, Purchase, SupplierPayment, Expense, CompanyProfile, WhatsAppTemplate, AuditLog,
+    Employee, SalaryPayout, EmployeeAdvance
 )
 from calculations import (
     D_ZERO, to_dec, round2, round4, f2,
@@ -1438,7 +1439,7 @@ def record_customer_payment(customer_id: int, amount, payment_mode="Cash", payme
 
 
 def reverse_customer_payment(payment_id: int):
-    """Admin-only atomic reversal of a CustomerPayment and all its FIFO allocations."""
+    """Permanently deletes a CustomerPayment/Deposit receipt and restores all linked invoice dues."""
     cp = CustomerPayment.query.get(payment_id)
     if not cp:
         raise ValueError("Payment record not found.")
@@ -1446,16 +1447,15 @@ def reverse_customer_payment(payment_id: int):
     cust_id = cp.customer_id
     rno = cp.receipt_no
 
-    order_adj_allocs = PaymentAllocation.query.filter_by(payment_id=cp.id, allocation_kind="ORDER_ADJUST").all()
-    if order_adj_allocs:
-        raise ValueError("This deposit was already adjusted against an invoice. Void/cancel that invoice first to reverse.")
-
     for alloc in list(cp.allocations):
         if alloc.allocation_target == "ORDER" and alloc.order_id:
             order = Order.query.get(alloc.order_id)
             if order and order.payment_status != "CANCELLED":
                 amt = to_dec(alloc.amount)
-                order.allocated_paid = float(round2(max(D_ZERO, to_dec(order.allocated_paid or 0) - amt)))
+                if alloc.allocation_kind == "ORDER_ADJUST":
+                    order.deposit_adjusted = float(round2(max(D_ZERO, to_dec(order.deposit_adjusted or 0) - amt)))
+                else:
+                    order.allocated_paid = float(round2(max(D_ZERO, to_dec(order.allocated_paid or 0) - amt)))
                 order.advance_paid = float(round2(max(D_ZERO, to_dec(order.advance_paid or 0) - amt)))
                 new_bal = round2(max(D_ZERO, to_dec(order.grand_total) - to_dec(order.advance_paid)))
                 order.balance_amount = float(new_bal)
@@ -1470,7 +1470,7 @@ def reverse_customer_payment(payment_id: int):
     db.session.delete(cp)
     db.session.flush()
     sync_customer_balance(cust_id)
-    log_audit("REVERSE_PAYMENT", "CustomerPayment", rno, f"Reversed payment {rno} for Customer #{cust_id}")
+    log_audit("REVERSE_PAYMENT", "CustomerPayment", rno, f"Permanently deleted payment {rno} for Customer #{cust_id}")
 
 
 def apply_order_advance_adjustment(order: Order, adjust_requested):
@@ -1663,6 +1663,154 @@ def delete_order_permanently(order_id: int) -> str:
     return job_no
 
 
+def delete_customer_permanently(customer_id: int) -> str:
+    """Permanently deletes a customer along with all linked orders (restoring stock), payments, credit work, quotes & rates."""
+    cust = Customer.query.get(customer_id)
+    if not cust:
+        raise ValueError("Customer not found.")
+    cname = cust.name
+
+    for o in list(cust.orders):
+        delete_order_permanently(o.id)
+    PaymentAllocation.query.filter_by(customer_id=cust.id).delete(synchronize_session=False)
+    for cp in list(cust.customer_payments):
+        db.session.delete(cp)
+    for cw in CreditWorkEntry.query.filter_by(customer_id=cust.id).all():
+        db.session.delete(cw)
+    for qt in Quotation.query.filter_by(customer_id=cust.id).all():
+        db.session.delete(qt)
+    CustomerMediaRate.query.filter_by(customer_id=cust.id).delete(synchronize_session=False)
+
+    db.session.delete(cust)
+    db.session.flush()
+    log_audit("DELETE_CUSTOMER", "Customer", cname, f"Permanently deleted customer #{customer_id} ({cname})")
+    return cname
+
+
+def delete_purchase_permanently(purchase_id: int) -> str:
+    """Permanently deletes a Purchase bill and reverses any Stock-IN transactions & PhysicalRoll quantities created by it."""
+    pur = Purchase.query.get(purchase_id)
+    if not pur:
+        raise ValueError("Purchase entry not found.")
+    p_no = pur.purchase_no
+
+    pur_txns = StockTransaction.query.filter(
+        StockTransaction.ref_id == pur.id,
+        StockTransaction.source.in_(["PURCHASE", "PURCHASE_ROLL_BILL"])
+    ).all()
+    affected_sids = {t.stock_item_id for t in pur_txns if t.stock_item_id}
+    for t in pur_txns:
+        db.session.delete(t)
+    db.session.flush()
+    for sid in affected_sids:
+        sync_physical_rolls_remaining(sid)
+
+    for sp in SupplierPayment.query.filter_by(purchase_id=pur.id).all():
+        sp.purchase_id = None
+
+    db.session.delete(pur)
+    db.session.flush()
+    log_audit("DELETE_PURCHASE", "Purchase", p_no, f"Permanently deleted purchase {p_no} and reversed stock IN")
+    return p_no
+
+
+def delete_supplier_payment_permanently(sp_id: int) -> float:
+    """Permanently deletes a SupplierPayment entry."""
+    sp = SupplierPayment.query.get(sp_id)
+    if not sp:
+        raise ValueError("Supplier payment not found.")
+    amt = float(sp.amount or 0)
+    sup_id = sp.supplier_id
+    db.session.delete(sp)
+    db.session.flush()
+    log_audit("DELETE_SUPPLIER_PAYMENT", "SupplierPayment", sp_id, f"Deleted Rs.{amt} for Supplier #{sup_id}")
+    return amt
+
+
+def delete_supplier_permanently(supplier_id: int) -> str:
+    """Permanently deletes a Supplier plus all linked purchases (reversing stock) and supplier payments."""
+    sup = Supplier.query.get(supplier_id)
+    if not sup:
+        raise ValueError("Supplier not found.")
+    sname = sup.name
+    for p in list(sup.purchases):
+        delete_purchase_permanently(p.id)
+    for sp in list(sup.payments):
+        db.session.delete(sp)
+    db.session.delete(sup)
+    db.session.flush()
+    log_audit("DELETE_SUPPLIER", "Supplier", sname, f"Permanently deleted supplier #{supplier_id} ({sname})")
+    return sname
+
+
+def delete_stock_item_permanently(item_id: int) -> str:
+    """Permanently deletes a StockItem and cleans/cascades dependent mappings, rolls & transactions."""
+    it = StockItem.query.get(item_id)
+    if not it:
+        raise ValueError("Stock item not found.")
+    iname = it.name
+    Purchase.query.filter_by(stock_item_id=it.id).update({"stock_item_id": None}, synchronize_session=False)
+    MediaRecipeItem.query.filter_by(stock_item_id=it.id).update({"stock_item_id": None}, synchronize_session=False)
+    FlexOrderItem.query.filter_by(stock_item_id=it.id).update({"stock_item_id": None}, synchronize_session=False)
+    db.session.delete(it)
+    db.session.flush()
+    log_audit("DELETE_STOCK_ITEM", "StockItem", iname, f"Permanently deleted stock item #{item_id}")
+    return iname
+
+
+def delete_stock_transaction_permanently(txn_id: int) -> int:
+    """Permanently deletes a StockTransaction and syncs PhysicalRoll balance."""
+    txn = StockTransaction.query.get(txn_id)
+    if not txn:
+        raise ValueError("Stock transaction not found.")
+    sid = txn.stock_item_id
+    db.session.delete(txn)
+    db.session.flush()
+    if sid:
+        sync_physical_rolls_remaining(sid)
+    log_audit("DELETE_STOCK_TXN", "StockTransaction", txn_id, f"Deleted txn #{txn_id} for StockItem #{sid}")
+    return sid
+
+
+def delete_salary_payout_permanently(payout_id: int) -> str:
+    """Permanently deletes a SalaryPayout and reverses any advance recovery made during that payout."""
+    sp = SalaryPayout.query.get(payout_id)
+    if not sp:
+        raise ValueError("Salary payout not found.")
+    emp_name = sp.employee.name if sp.employee else str(sp.employee_id)
+    adv_adj = round(float(sp.advance_adjusted or 0), 2)
+    if adv_adj > 0:
+        rem = adv_adj
+        advs = EmployeeAdvance.query.filter(
+            EmployeeAdvance.employee_id == sp.employee_id,
+            EmployeeAdvance.recovered_amount > 0
+        ).order_by(EmployeeAdvance.advance_date.desc(), EmployeeAdvance.id.desc()).all()
+        for a in advs:
+            if rem <= 0.005:
+                break
+            rec = float(a.recovered_amount or 0)
+            give_back = round(min(rem, rec), 2)
+            a.recovered_amount = round(rec - give_back, 2)
+            a.status = "PENDING" if a.recovered_amount <= 0.005 else "PARTIAL"
+            rem = round(rem - give_back, 2)
+    db.session.delete(sp)
+    db.session.flush()
+    log_audit("DELETE_SALARY_PAYOUT", "SalaryPayout", payout_id, f"Deleted payout for {emp_name} ({sp.month_year})")
+    return emp_name
+
+
+def delete_employee_permanently(emp_id: int) -> str:
+    """Permanently deletes an Employee along with Attendance, Advances, and SalaryPayouts."""
+    emp = Employee.query.get(emp_id)
+    if not emp:
+        raise ValueError("Employee not found.")
+    ename = emp.name
+    db.session.delete(emp)
+    db.session.flush()
+    log_audit("DELETE_EMPLOYEE", "Employee", ename, f"Permanently deleted employee #{emp_id}")
+    return ename
+
+
 # ----------------- SUPPLIER LEDGER -----------------
 def get_supplier_ledger(supplier_id: int, company_id: str = None) -> dict:
     sup = Supplier.query.get(supplier_id)
@@ -1695,11 +1843,11 @@ def get_supplier_ledger(supplier_id: int, company_id: str = None) -> dict:
     if opening > D_ZERO:
         rows.append({"date": sup.created_at.date() if sup.created_at else date.today(), "ref": f"OPEN-{co}", "particulars": f"Opening Payable ({co})", "credit": float(opening), "debit": 0.0})
     for p in purchases:
-        rows.append({"date": p.purchase_date, "ref": p.purchase_no, "particulars": f"Purchase: {p.description or p.bill_ref or 'Material'}", "credit": float(round2(p.grand_total)), "debit": 0.0})
+        rows.append({"date": p.purchase_date, "ref": p.purchase_no, "particulars": f"Purchase: {p.description or p.bill_ref or 'Material'}", "credit": float(round2(p.grand_total)), "debit": 0.0, "purchase_id": p.id})
         if to_dec(p.paid_amount) > D_ZERO:
             rows.append({"date": p.purchase_date, "ref": f"{p.purchase_no}-INIT", "particulars": "Paid at Purchase", "credit": 0.0, "debit": float(round2(p.paid_amount))})
     for sp in payments:
-        rows.append({"date": sp.payment_date, "ref": f"SPAY-{sp.id:04d}", "particulars": f"Payment ({sp.payment_mode}) {sp.reference_no}", "credit": 0.0, "debit": float(round2(sp.amount))})
+        rows.append({"date": sp.payment_date, "ref": f"SPAY-{sp.id:04d}", "particulars": f"Payment ({sp.payment_mode}) {sp.reference_no}", "credit": 0.0, "debit": float(round2(sp.amount)), "sup_pay_id": sp.id})
 
     rows.sort(key=lambda r: r["date"])
     running = D_ZERO
@@ -1971,7 +2119,7 @@ def compute_gst_registers(start_date=None, end_date=None) -> dict:
 
 
 # ----------------- WHATSAPP TEMPLATES -----------------
-def render_whatsapp_url(template_key: str, phone: str, context: dict) -> str:
+def render_whatsapp_urls(template_key: str, phone: str, context: dict) -> dict:
     tpl = WhatsAppTemplate.query.filter_by(template_key=template_key).first()
     body = tpl.body if tpl else "Hello {customer}, update from {company}."
     book = get_book_profile(context.get("company_id"))
@@ -1994,4 +2142,12 @@ def render_whatsapp_url(template_key: str, phone: str, context: dict) -> str:
     digits = "".join(ch for ch in (phone or "") if ch.isdigit())
     if len(digits) == 10:
         digits = "91" + digits
-    return f"https://wa.me/{digits}?text={quote(text)}" if digits else f"https://wa.me/?text={quote(text)}"
+    enc_text = quote(text)
+    wa_url = f"https://wa.me/{digits}?text={enc_text}" if digits else f"https://wa.me/?text={enc_text}"
+    wa_web_url = f"https://web.whatsapp.com/send?phone={digits}&text={enc_text}" if digits else f"https://web.whatsapp.com/send?text={enc_text}"
+    wa_app_url = f"whatsapp://send?phone={digits}&text={enc_text}" if digits else f"whatsapp://send?text={enc_text}"
+    return {"wa_url": wa_url, "wa_web_url": wa_web_url, "wa_app_url": wa_app_url, "text": text, "phone": digits}
+
+
+def render_whatsapp_url(template_key: str, phone: str, context: dict) -> str:
+    return render_whatsapp_urls(template_key, phone, context)["wa_url"]

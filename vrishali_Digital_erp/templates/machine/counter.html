@@ -108,6 +108,7 @@
                         <th class="py-3 px-4 text-center font-bold text-slate-800">Actual Run</th>
                         <th class="py-3 px-4 text-center font-bold text-indigo-700">Software Billed</th>
                         <th class="py-3 px-4 text-center font-bold text-rose-600">Wastage Sheets</th>
+                        <th class="py-3 px-3 text-right">Del</th>
                     </tr>
                 </thead>
                 <tbody class="divide-y divide-slate-100">
@@ -126,10 +127,15 @@
                             <span class="text-[10px] text-slate-400 font-normal block">({{ "%.1f"|format((l.wastage_impressions / l.actual_run) * 100) }}%)</span>
                             {% endif %}
                         </td>
+                        <td class="py-3 px-3 text-right">
+                            <form method="POST" action="{{ url_for('extra.delete_machine_log', log_id=l.id) }}" onsubmit="return confirm('Delete machine log permanently?');" class="inline">
+                                <button type="submit" class="p-1.5 bg-rose-50 text-rose-600 hover:bg-rose-100 rounded-lg" title="Delete Permanently"><i class="fa-solid fa-trash-can"></i></button>
+                            </form>
+                        </td>
                     </tr>
                     {% else %}
                     <tr>
-                        <td colspan="8" class="py-8 text-center text-slate-400">
+                        <td colspan="9" class="py-8 text-center text-slate-400">
                             No machine meter records found. Log your first reading above.
                         </td>
                     </tr>

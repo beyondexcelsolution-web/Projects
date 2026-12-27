@@ -286,6 +286,12 @@ def api_walkin_quick_bill():
         w_cust_address = (data.get('customer_address') or data.get('walkin_customer_address') or '').strip()
         w_cust_gstin = (data.get('customer_gstin') or data.get('walkin_customer_gstin') or '').strip().upper()
 
+        w_date_str = (data.get('order_date') or '').strip()
+        try:
+            w_date = datetime.strptime(w_date_str, '%Y-%m-%d').date() if w_date_str else date.today()
+        except Exception:
+            w_date = date.today()
+
         if rate <= 0:
             return jsonify({'success': False, 'message': 'Rate must be greater than zero.'}), 400
 
@@ -301,6 +307,60 @@ def api_walkin_quick_bill():
                     }), 400
 
         walkin = services.get_or_create_walkin_ca_customer()
+
+        # Default Walk-in workflow: save entry into Credit Work Register so 50 daily walk-in jobs
+        # can later be pushed together into 1 single consolidated Invoice / Ledger entry.
+        if not data.get('instant_invoice'):
+            sub = float(round2(to_dec(qty) * to_dec(rate)))
+            net_amt = float(round2(max(to_dec(0), to_dec(sub) - to_dec(discount))))
+            note_bits = []
+            if payment_mode:
+                note_bits.append(f"Mode: {payment_mode}")
+            if ref_no:
+                note_bits.append(f"Ref: {ref_no}")
+            if notes and notes != 'Walk-in Quick Counter Sale':
+                note_bits.append(notes)
+            if st_item and stock_qty > 0:
+                note_bits.append(f"Stock: {st_item.name} ({stock_qty} {st_item.unit})")
+
+            cw = CreditWorkEntry(
+                company_id=co,
+                customer_id=walkin.id,
+                work_date=w_date,
+                category='other',
+                media_name=item_name,
+                description=f"Walk-in: {w_cust_name}" if w_cust_name else 'Walk-in Counter Job',
+                size_text=f"Qty {qty}",
+                width=0.0,
+                height=0.0,
+                unit='pcs',
+                quantity=qty,
+                total_sqft=0.0,
+                rate=rate,
+                design_charge=0.0,
+                discount=discount,
+                amount=net_amt,
+                status='UNBILLED',
+                is_walkin=True,
+                walkin_customer_name=w_cust_name,
+                walkin_customer_phone=w_cust_phone,
+                notes=" | ".join(note_bits),
+            )
+            db.session.add(cw)
+            db.session.flush()
+            services.log_audit(
+                "WALKIN_CREDIT_ENTRY",
+                "CreditWorkEntry",
+                cw.id,
+                f"Book:{co}, Item:{item_name}, Buyer:{w_cust_name or walkin.name}, Net:Rs.{net_amt}"
+            )
+            db.session.commit()
+            return jsonify({
+                'success': True,
+                'mode': 'credit_work',
+                'entry_id': cw.id,
+                'redirect_url': url_for('extra.credit_work_list', tab='register', walkin='1')
+            })
 
         sub = float(round2(to_dec(qty) * to_dec(rate)))
         totals = calc_order_totals(sub, discount, gst_percent, 0, company_id=co, gst_treatment=gst_treatment, gst_kind='CGST-SGST')
@@ -412,7 +472,6 @@ def cancel_order(order_id):
 
 
 @extra_bp.route('/orders/<int:order_id>/delete', methods=['POST'])
-@admin_required
 def delete_order(order_id):
     try:
         job_no = services.delete_order_permanently(order_id)
@@ -744,6 +803,18 @@ def export_orders_excel():
     )
 
 
+@extra_bp.route('/customers/<int:cust_id>/delete', methods=['POST'])
+def delete_customer(cust_id):
+    try:
+        cname = services.delete_customer_permanently(cust_id)
+        db.session.commit()
+        flash(f"Customer '{cname}' deleted permanently.", "success")
+    except Exception as e:
+        db.session.rollback()
+        flash(f"Delete failed: {str(e)}", "danger")
+    return redirect(url_for('customers_list'))
+
+
 # =========================================================
 # 4. CUSTOMER LEDGER & PER-MEDIA CUSTOM RATES
 # =========================================================
@@ -1059,15 +1130,16 @@ def print_payment_receipt(payment_id):
 
 
 @extra_bp.route('/payments/<int:payment_id>/reverse', methods=['POST'])
-@admin_required
 def reverse_payment(payment_id):
     try:
         services.reverse_customer_payment(payment_id)
         db.session.commit()
-        flash("Payment reversed cleanly and invoice balances restored!", "warning")
+        flash("Payment/Deposit entry deleted permanently and invoice dues restored!", "success")
     except Exception as e:
         db.session.rollback()
-        flash(f"Reversal failed: {str(e)}", "danger")
+        flash(f"Delete failed: {str(e)}", "danger")
+    if request.args.get('next') == 'deposits' or '/deposits' in (request.referrer or ''):
+        return redirect(url_for('extra.deposits_page'))
     return redirect(url_for('extra.payments_page'))
 
 
@@ -1078,6 +1150,7 @@ def reverse_payment(payment_id):
 def credit_work_list():
     status_filter = request.args.get('status', 'UNBILLED')
     cust_filter = request.args.get('customer_id', type=int)
+    walkin_filter = request.args.get('walkin', '').strip()
     co = services.get_active_company_id()
 
     q = CreditWorkEntry.query.filter_by(company_id=co)
@@ -1085,6 +1158,10 @@ def credit_work_list():
         q = q.filter_by(status=status_filter)
     if cust_filter:
         q = q.filter_by(customer_id=cust_filter)
+    if walkin_filter == '1':
+        q = q.filter_by(is_walkin=True)
+    elif walkin_filter == '0':
+        q = q.filter_by(is_walkin=False)
 
     entries = q.order_by(CreditWorkEntry.work_date.desc(), CreditWorkEntry.id.desc()).all()
     customers = Customer.query.order_by(Customer.name.asc()).all()
@@ -1100,7 +1177,9 @@ def credit_work_list():
     stock_rolls = services.get_active_stock_rolls_list()
     roll_map = {m.media_name: m.stock_item_id for m in RollMediaMapping.query.all()}
     total_unbilled = db.session.query(db.func.sum(CreditWorkEntry.amount)).filter_by(status='UNBILLED', company_id=co).scalar() or 0.0
-    show_register_tab = bool(request.args.get('status') or request.args.get('customer_id') or request.args.get('tab') == 'register')
+    walkin_unbilled = db.session.query(db.func.sum(CreditWorkEntry.amount)).filter_by(status='UNBILLED', company_id=co, is_walkin=True).scalar() or 0.0
+    walkin_unbilled_count = CreditWorkEntry.query.filter_by(status='UNBILLED', company_id=co, is_walkin=True).count()
+    show_register_tab = bool(request.args.get('status') or request.args.get('customer_id') or request.args.get('walkin') or request.args.get('tab') == 'register')
     return render_template(
         'credit_work.html',
         entries=entries,
@@ -1118,7 +1197,11 @@ def credit_work_list():
         roll_map_json=json.dumps(roll_map),
         status_filter=status_filter,
         cust_filter=cust_filter,
+        walkin_filter=walkin_filter,
         total_unbilled=total_unbilled,
+        walkin_unbilled=walkin_unbilled,
+        walkin_unbilled_count=walkin_unbilled_count,
+        walkin_ca_name=services.get_walkin_ca_name(),
         show_register_tab=show_register_tab,
         today=date.today().strftime('%Y-%m-%d')
     )
@@ -1126,9 +1209,18 @@ def credit_work_list():
 
 @extra_bp.route('/credit-work/add', methods=['POST'])
 def add_credit_work():
+    is_walkin = request.form.get('is_walkin') in ('1', 'true', 'on')
     try:
         co = (request.form.get('company_id') or services.get_active_company_id() or 'CASH').upper()
-        cust_id = int(request.form.get('customer_id'))
+        if is_walkin:
+            walkin_cust = services.get_or_create_walkin_ca_customer()
+            cust_id = walkin_cust.id
+            w_cust_name = (request.form.get('walkin_customer_name') or '').strip()
+            w_cust_phone = (request.form.get('walkin_customer_phone') or '').strip()
+        else:
+            cust_id = int(request.form.get('customer_id'))
+            w_cust_name = ''
+            w_cust_phone = ''
         w_date_str = request.form.get('work_date', '')
         w_date = datetime.strptime(w_date_str, '%Y-%m-%d').date() if w_date_str else date.today()
         cat = request.form.get('category', 'flex')
@@ -1186,6 +1278,7 @@ def add_credit_work():
                     "quantity": ot.get("quantity", 1),
                     "rate": ot.get("rate_per_unit", 0),
                     "design_charge": ot.get("design_charges", 0),
+                    "discount": ot.get("discount", 0),
                     "notes": ot.get("specification", ""),
                 })
         elif not raw_rows:
@@ -1218,25 +1311,29 @@ def add_credit_work():
             rate = float(round2(row.get('rate') or 0))
             des_c = float(round2(row.get('design_charge') or row.get('design_charges') or 0))
             extra_c = float(round2(row.get('other_charges') or 0))
+            row_disc = float(round2(row.get('discount') or 0))
             size_text = str(row.get('size_text') or (f"{width:g} x {height:g}" if width > 0 and height > 0 else '')).strip()
             notes = str(row.get('notes') or request.form.get('notes', '')).strip()
 
             if r_cat == 'flex' and width > 0 and height > 0:
                 _, t_sqft = calc_sqft(width, height, unit, qty)
                 sqft_f = float(round2(t_sqft))
-                amt = float(round2(t_sqft * to_dec(rate) + to_dec(des_c) + to_dec(extra_c)))
+                amt = float(round2(max(to_dec(0), t_sqft * to_dec(rate) + to_dec(des_c) + to_dec(extra_c) - to_dec(row_disc))))
             elif 'override_base_amt' in row:
                 sqft_f = 0.0
-                amt = float(round2(to_dec(row['override_base_amt']) + to_dec(des_c)))
+                amt = float(round2(max(to_dec(0), to_dec(row['override_base_amt']) + to_dec(des_c) - to_dec(row_disc))))
             else:
                 sqft_f = 0.0
-                amt = float(round2(to_dec(qty) * to_dec(rate) + to_dec(des_c) + to_dec(extra_c)))
+                amt = float(round2(max(to_dec(0), to_dec(qty) * to_dec(rate) + to_dec(des_c) + to_dec(extra_c) - to_dec(row_disc))))
 
             cw = CreditWorkEntry(
                 company_id=co, customer_id=cust_id, work_date=w_date, category=r_cat,
                 media_name=media_name or desc or 'Print Job', description=desc,
                 size_text=size_text, width=width, height=height, unit=unit, quantity=qty,
-                total_sqft=sqft_f, rate=rate, design_charge=des_c, amount=amt, status='UNBILLED', notes=notes
+                total_sqft=sqft_f, rate=rate, design_charge=des_c, discount=row_disc, amount=amt,
+                status='UNBILLED', is_walkin=is_walkin,
+                walkin_customer_name=w_cust_name, walkin_customer_phone=w_cust_phone,
+                notes=notes
             )
             db.session.add(cw)
             if first_cw is None:
@@ -1263,25 +1360,25 @@ def add_credit_work():
                 company_id=co,
                 notes=f"Advance recorded with Credit Work ({request.form.get('job_name', '').strip() or 'Credit Work'})"
             )
-        services.log_audit("ADD_CREDIT_WORK", "CreditWork", cust_id, f"Book:{co}, {saved_count} entries")
+        services.log_audit("ADD_CREDIT_WORK", "CreditWork", cust_id, f"Book:{co}, {saved_count} entries, Walkin:{is_walkin}")
         db.session.commit()
-        flash(f"{saved_count} credit work entr{'y' if saved_count == 1 else 'ies'} logged successfully!", "success")
+        flash(f"{saved_count} {'Walk-in' if is_walkin else 'credit work'} entr{'y' if saved_count == 1 else 'ies'} logged to Credit Register!", "success")
     except Exception as e:
         db.session.rollback()
         flash(f"Error adding credit work: {str(e)}", "danger")
+    if is_walkin:
+        return redirect(url_for('extra.credit_work_list', tab='register', walkin='1'))
     return redirect(url_for('extra.credit_work_list', tab='register'))
 
 
 @extra_bp.route('/credit-work/<int:entry_id>/delete', methods=['POST'])
 def delete_credit_work(entry_id):
     cw = CreditWorkEntry.query.get_or_404(entry_id)
-    if cw.status == 'BILLED':
-        flash("Billed credit work cannot be deleted. Cancel the linked order first.", "warning")
-    else:
-        db.session.delete(cw)
-        db.session.commit()
-        flash("Credit work entry deleted.", "info")
-    return redirect(url_for('extra.credit_work_list'))
+    db.session.delete(cw)
+    services.log_audit("DELETE_CREDIT_WORK", "CreditWorkEntry", entry_id, f"Deleted entry Rs.{cw.amount}")
+    db.session.commit()
+    flash("Credit work entry deleted permanently.", "success")
+    return redirect(url_for('extra.credit_work_list', tab='register'))
 
 
 @extra_bp.route('/credit-work/bill-selected', methods=['POST'])
@@ -1297,11 +1394,17 @@ def bill_selected_credit_work():
         flash("No valid unbilled entries selected.", "warning")
         return redirect(url_for('extra.credit_work_list'))
 
-    # Single-customer guard
-    cust_ids = {e.customer_id for e in entries}
-    if len(cust_ids) > 1:
-        flash("All selected credit work entries must belong to the SAME customer!", "danger")
-        return redirect(url_for('extra.credit_work_list'))
+    # Single-customer guard (all selected Walk-in entries share Walk-in CA; don't mix Walk-in and Party)
+    all_walkin = all(e.is_walkin for e in entries)
+    any_walkin = any(e.is_walkin for e in entries)
+    if any_walkin and not all_walkin:
+        flash("Please do not mix Walk-in entries and Party credit entries in one invoice.", "danger")
+        return redirect(url_for('extra.credit_work_list', tab='register'))
+    if not all_walkin:
+        cust_ids = {e.customer_id for e in entries}
+        if len(cust_ids) > 1:
+            flash("All selected credit work entries must belong to the SAME customer!", "danger")
+            return redirect(url_for('extra.credit_work_list', tab='register'))
 
     id_csv = ",".join(str(e.id) for e in entries)
     return redirect(url_for('new_order', credit_work_ids=id_csv))
@@ -1593,12 +1696,11 @@ def convert_quotation(quote_id):
 @extra_bp.route('/quotations/<int:quote_id>/delete', methods=['POST'])
 def delete_quotation(quote_id):
     qt = Quotation.query.get_or_404(quote_id)
-    if qt.status == 'CONVERTED':
-        flash("Converted quotation cannot be deleted.", "warning")
-    else:
-        db.session.delete(qt)
-        db.session.commit()
-        flash("Quotation deleted.", "info")
+    qno = qt.quote_number
+    db.session.delete(qt)
+    services.log_audit("DELETE_QUOTATION", "Quotation", qno, f"Permanently deleted quotation {qno}")
+    db.session.commit()
+    flash(f"Quotation {qno} deleted permanently.", "success")
     return redirect(url_for('extra.quotations_list'))
 
 
@@ -2125,6 +2227,42 @@ def supplier_ledger(sup_id):
     return render_template('suppliers/ledger.html', data=data, ledger_book=co)
 
 
+@extra_bp.route('/purchases/<int:pur_id>/delete', methods=['POST'])
+def delete_purchase(pur_id):
+    try:
+        p_no = services.delete_purchase_permanently(pur_id)
+        db.session.commit()
+        flash(f"Purchase {p_no} deleted permanently and added stock reversed.", "success")
+    except Exception as e:
+        db.session.rollback()
+        flash(f"Delete failed: {str(e)}", "danger")
+    return redirect(request.referrer or url_for('extra.purchases_page'))
+
+
+@extra_bp.route('/suppliers/<int:sup_id>/delete', methods=['POST'])
+def delete_supplier(sup_id):
+    try:
+        sname = services.delete_supplier_permanently(sup_id)
+        db.session.commit()
+        flash(f"Supplier '{sname}' and all linked purchases/payments deleted permanently.", "success")
+    except Exception as e:
+        db.session.rollback()
+        flash(f"Delete failed: {str(e)}", "danger")
+    return redirect(url_for('extra.suppliers_list'))
+
+
+@extra_bp.route('/suppliers/payment/<int:sp_id>/delete', methods=['POST'])
+def delete_supplier_payment(sp_id):
+    try:
+        amt = services.delete_supplier_payment_permanently(sp_id)
+        db.session.commit()
+        flash(f"Supplier payment of Rs.{amt:,.2f} deleted permanently.", "success")
+    except Exception as e:
+        db.session.rollback()
+        flash(f"Delete failed: {str(e)}", "danger")
+    return redirect(request.referrer or url_for('extra.suppliers_list'))
+
+
 # =========================================================
 # 9. STOCK & ROLL MANAGEMENT (Full Roll/Sheet/Piece/Liquid Inventory)
 # =========================================================
@@ -2539,11 +2677,41 @@ def quick_add_stock_qty(item_id):
 
 @extra_bp.route('/stock/item/<int:item_id>/delete', methods=['POST'])
 def delete_stock_item(item_id):
-    it = StockItem.query.get_or_404(item_id)
-    it.is_active = False
-    db.session.commit()
-    flash(f"Stock item '{it.name}' deactivated.", "info")
-    return redirect(url_for('extra.stock_page', tab='items'))
+    try:
+        iname = services.delete_stock_item_permanently(item_id)
+        db.session.commit()
+        flash(f"Stock item '{iname}' deleted permanently.", "success")
+    except Exception as e:
+        db.session.rollback()
+        flash(f"Delete failed: {str(e)}", "danger")
+    return redirect(request.referrer or url_for('extra.stock_page', tab='overview'))
+
+
+@extra_bp.route('/stock/txn/<int:txn_id>/delete', methods=['POST'])
+def delete_stock_transaction(txn_id):
+    try:
+        services.delete_stock_transaction_permanently(txn_id)
+        db.session.commit()
+        flash("Stock movement entry deleted permanently.", "success")
+    except Exception as e:
+        db.session.rollback()
+        flash(f"Delete failed: {str(e)}", "danger")
+    return redirect(request.referrer or url_for('extra.stock_page', tab='ledger'))
+
+
+@extra_bp.route('/stock/roll/<int:roll_id>/delete', methods=['POST'])
+def delete_physical_roll(roll_id):
+    try:
+        pr = PhysicalRoll.query.get_or_404(roll_id)
+        rno = pr.roll_no
+        db.session.delete(pr)
+        services.log_audit("DELETE_PHYSICAL_ROLL", "PhysicalRoll", rno, f"Deleted physical roll {rno}")
+        db.session.commit()
+        flash(f"Physical roll '{rno}' deleted permanently.", "success")
+    except Exception as e:
+        db.session.rollback()
+        flash(f"Delete failed: {str(e)}", "danger")
+    return redirect(request.referrer or url_for('extra.stock_page', tab='purchase'))
 
 
 @extra_bp.route('/stock/purchase/add', methods=['POST'])
@@ -3125,13 +3293,12 @@ def edit_expense(exp_id):
 
 
 @extra_bp.route('/expenses/<int:exp_id>/delete', methods=['POST'])
-@admin_required
 def delete_expense(exp_id):
     ex = Expense.query.get_or_404(exp_id)
     db.session.delete(ex)
     services.log_audit("DELETE_EXPENSE", "Expense", exp_id, f"Deleted Rs.{ex.amount}")
     db.session.commit()
-    flash("Expense deleted.", "info")
+    flash("Expense deleted permanently.", "success")
     return redirect(url_for('extra.expenses_page'))
 
 
@@ -3575,19 +3742,58 @@ def add_employee_advance():
 
 
 @extra_bp.route('/hr/advance/<int:adv_id>/delete', methods=['POST'])
-@admin_required
 def delete_employee_advance(adv_id):
     adv = EmployeeAdvance.query.get_or_404(adv_id)
-    if float(adv.recovered_amount or 0) > 0:
-        flash("Cannot delete an advance that has already been adjusted against a Salary Payout.", "warning")
-        return redirect(url_for('extra.hr_page'))
     emp_name = adv.employee.name if adv.employee else str(adv.employee_id)
     amt = float(adv.amount or 0)
     db.session.delete(adv)
     services.log_audit("DELETE_EMPLOYEE_ADVANCE", "Employee", emp_name, f"Deleted advance Rs.{amt:,.2f}")
     db.session.commit()
-    flash(f"Deleted advance entry of Rs.{amt:,.2f} for {emp_name}.", "info")
+    flash(f"Deleted advance entry of Rs.{amt:,.2f} for {emp_name}.", "success")
     return redirect(url_for('extra.hr_page'))
+
+
+@extra_bp.route('/hr/employee/<int:emp_id>/delete', methods=['POST'])
+def delete_employee(emp_id):
+    try:
+        ename = services.delete_employee_permanently(emp_id)
+        db.session.commit()
+        flash(f"Employee '{ename}' and all linked HR records deleted permanently.", "success")
+    except Exception as e:
+        db.session.rollback()
+        flash(f"Delete failed: {str(e)}", "danger")
+    return redirect(url_for('extra.hr_page'))
+
+
+@extra_bp.route('/hr/salary/<int:payout_id>/delete', methods=['POST'])
+def delete_salary_payout(payout_id):
+    try:
+        emp_name = services.delete_salary_payout_permanently(payout_id)
+        db.session.commit()
+        flash(f"Salary payout for '{emp_name}' deleted permanently.", "success")
+    except Exception as e:
+        db.session.rollback()
+        flash(f"Delete failed: {str(e)}", "danger")
+    return redirect(url_for('extra.hr_page'))
+
+
+@extra_bp.route('/hr/attendance/<int:att_id>/delete', methods=['POST'])
+def delete_attendance_record(att_id):
+    rec = Attendance.query.get_or_404(att_id)
+    db.session.delete(rec)
+    db.session.commit()
+    flash("Attendance record deleted permanently.", "success")
+    return redirect(request.referrer or url_for('extra.hr_page'))
+
+
+@extra_bp.route('/machine-counter/<int:log_id>/delete', methods=['POST'])
+def delete_machine_log(log_id):
+    ml = MachineCounterLog.query.get_or_404(log_id)
+    db.session.delete(ml)
+    services.log_audit("DELETE_MACHINE_LOG", "MachineCounterLog", log_id, "Deleted machine counter entry")
+    db.session.commit()
+    flash("Machine counter log deleted permanently.", "success")
+    return redirect(url_for('machine_counter'))
 
 
 @extra_bp.route('/hr/salary/generate', methods=['POST'])
@@ -4219,12 +4425,11 @@ def settings_toggle_media(media_id):
 
 
 @extra_bp.route('/settings/media/<int:media_id>/delete', methods=['POST'])
-@admin_required
 def settings_delete_media(media_id):
     m = MediaMaster.query.get_or_404(media_id)
     db.session.delete(m)
     db.session.commit()
-    flash(f"Media '{m.name}' deleted.", "info")
+    flash(f"Media '{m.name}' deleted permanently.", "success")
     return redirect(url_for('settings'))
 
 
@@ -4246,12 +4451,11 @@ def settings_add_digital_slab():
 
 
 @extra_bp.route('/settings/digital-slab/<int:slab_id>/delete', methods=['POST'])
-@admin_required
 def settings_delete_digital_slab(slab_id):
     s = DigitalSlabRate.query.get_or_404(slab_id)
     db.session.delete(s)
     db.session.commit()
-    flash("Digital slab removed.", "info")
+    flash("Digital slab removed permanently.", "success")
     return redirect(url_for('settings'))
 
 
@@ -4273,12 +4477,11 @@ def settings_add_offset_bulk():
 
 
 @extra_bp.route('/settings/offset-bulk/<int:rate_id>/delete', methods=['POST'])
-@admin_required
 def settings_delete_offset_bulk(rate_id):
     o = OffsetBulkRate.query.get_or_404(rate_id)
     db.session.delete(o)
     db.session.commit()
-    flash("Offset bulk rate removed.", "info")
+    flash("Offset bulk rate removed permanently.", "success")
     return redirect(url_for('settings'))
 
 
@@ -4352,96 +4555,80 @@ def api_bulk_delete(entity):
         if not ids:
             return jsonify({'success': False, 'message': 'No records selected.'}), 400
 
-        is_admin = session.get('user_role', 'ADMIN') == 'ADMIN'
         affected = 0
 
         if entity == 'orders':
-            if not is_admin:
-                return jsonify({'success': False, 'message': 'Admin role required to delete invoices.'}), 403
             for oid in ids:
-                o = Order.query.get(oid)
-                if o:
+                if Order.query.get(oid):
                     services.delete_order_permanently(oid)
                     affected += 1
             msg = f"Permanently deleted {affected} invoice(s). Stock, allocations and credit work restored."
 
         elif entity == 'customers':
-            if not is_admin:
-                return jsonify({'success': False, 'message': 'Admin role required to delete customers.'}), 403
-            skipped = 0
             for cid in ids:
-                c = Customer.query.get(cid)
-                if c:
-                    if len(c.orders) > 0 or len(c.customer_payments) > 0:
-                        skipped += 1
-                    else:
-                        db.session.delete(c)
-                        affected += 1
-            msg = f"Deleted {affected} customer(s)." + (f" Skipped {skipped} with existing orders/payments." if skipped else "")
+                if Customer.query.get(cid):
+                    services.delete_customer_permanently(cid)
+                    affected += 1
+            msg = f"Permanently deleted {affected} customer(s) and their linked records."
 
         elif entity == 'payments':
-            if not is_admin:
-                return jsonify({'success': False, 'message': 'Admin role required to reverse payments.'}), 403
             for pid in ids:
-                services.reverse_customer_payment(pid)
-                affected += 1
-            msg = f"Reversed {affected} payment receipt(s) and restored invoice dues."
+                if CustomerPayment.query.get(pid):
+                    services.reverse_customer_payment(pid)
+                    affected += 1
+            msg = f"Permanently deleted {affected} payment/deposit receipt(s) and restored invoice dues."
 
         elif entity == 'credit_work':
             for wid in ids:
                 cw = CreditWorkEntry.query.get(wid)
-                if cw and cw.status == 'UNBILLED':
+                if cw:
                     db.session.delete(cw)
                     affected += 1
-            msg = f"Deleted {affected} unbilled credit work entry(s)."
+            msg = f"Permanently deleted {affected} credit work entry(s)."
 
         elif entity == 'quotations':
             for qid in ids:
                 qt = Quotation.query.get(qid)
-                if qt and qt.status != 'CONVERTED':
+                if qt:
                     db.session.delete(qt)
                     affected += 1
-            msg = f"Deleted {affected} quotation(s)."
+            msg = f"Permanently deleted {affected} quotation(s)."
 
         elif entity == 'suppliers':
-            if not is_admin:
-                return jsonify({'success': False, 'message': 'Admin role required.'}), 403
             for sid in ids:
-                s = Supplier.query.get(sid)
-                if s and len(s.purchases) == 0 and len(s.payments) == 0:
-                    db.session.delete(s)
+                if Supplier.query.get(sid):
+                    services.delete_supplier_permanently(sid)
                     affected += 1
-            msg = f"Deleted {affected} supplier(s) without linked transactions."
+            msg = f"Permanently deleted {affected} supplier(s) and linked transactions."
+
+        elif entity == 'purchases':
+            for pid in ids:
+                if Purchase.query.get(pid):
+                    services.delete_purchase_permanently(pid)
+                    affected += 1
+            msg = f"Permanently deleted {affected} purchase entry(s) and reversed stock."
 
         elif entity == 'stock':
-            if not is_admin:
-                return jsonify({'success': False, 'message': 'Admin role required.'}), 403
             for st_id in ids:
-                st = StockItem.query.get(st_id)
-                if st:
-                    db.session.delete(st)
+                if StockItem.query.get(st_id):
+                    services.delete_stock_item_permanently(st_id)
                     affected += 1
-            msg = f"Deleted {affected} stock item(s)."
+            msg = f"Permanently deleted {affected} stock item(s)."
 
         elif entity == 'expenses':
-            if not is_admin:
-                return jsonify({'success': False, 'message': 'Admin role required.'}), 403
             for eid in ids:
                 ex = Expense.query.get(eid)
                 if ex:
                     db.session.delete(ex)
                     affected += 1
-            msg = f"Deleted {affected} expense entry(s)."
+            msg = f"Permanently deleted {affected} expense entry(s)."
 
         elif entity == 'hr':
-            if not is_admin:
-                return jsonify({'success': False, 'message': 'Admin role required.'}), 403
             for emp_id in ids:
-                emp = Employee.query.get(emp_id)
-                if emp:
-                    db.session.delete(emp)
+                if Employee.query.get(emp_id):
+                    services.delete_employee_permanently(emp_id)
                     affected += 1
-            msg = f"Deleted {affected} employee record(s)."
+            msg = f"Permanently deleted {affected} employee record(s)."
 
         elif entity == 'machine_counter':
             for mid in ids:
@@ -4449,7 +4636,7 @@ def api_bulk_delete(entity):
                 if ml:
                     db.session.delete(ml)
                     affected += 1
-            msg = f"Deleted {affected} machine counter log(s)."
+            msg = f"Permanently deleted {affected} machine counter log(s)."
 
         else:
             return jsonify({'success': False, 'message': f'Unknown entity: {entity}'}), 400
@@ -4821,12 +5008,11 @@ def add_price_list_item():
 
 
 @extra_bp.route('/price-list/<int:item_id>/delete', methods=['POST'])
-@admin_required
 def delete_price_list_item(item_id):
     it = ProductPriceItem.query.get_or_404(item_id)
     db.session.delete(it)
     db.session.commit()
-    flash(f"Removed '{it.product_name}' from Price List.", "info")
+    flash(f"Removed '{it.product_name}' permanently from Price List.", "success")
     return redirect(url_for('extra.price_list_page'))
 
 
@@ -4913,6 +5099,366 @@ def whatsapp_reveal_pdf():
     return jsonify({"success": False, "message": "Desktop Explorer only on Windows"}), 400
 
 
+def _detect_whatsapp_environment() -> dict:
+    """Detects whether WhatsApp Desktop App is installed/open and whether WhatsApp Web is already open in a browser."""
+    res = {
+        "app_installed": False,
+        "app_open": False,
+        "app_hwnd": 0,
+        "app_title": "",
+        "web_open": False,
+        "web_hwnd": 0,
+        "web_title": "",
+        "web_browser": "",
+        "preferred_target": "web",
+    }
+    if os.name != "nt":
+        return res
+    try:
+        import ctypes
+        from ctypes import wintypes
+        import glob
+        import winreg
+
+        user32 = ctypes.windll.user32
+        kernel32 = ctypes.windll.kernel32
+        browsers = {
+            "chrome.exe": "Chrome",
+            "msedge.exe": "Edge",
+            "brave.exe": "Brave",
+            "firefox.exe": "Firefox",
+            "opera.exe": "Opera",
+        }
+
+        def _proc_name(hwnd):
+            pid = wintypes.DWORD()
+            user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
+            if not pid.value:
+                return ""
+            h = kernel32.OpenProcess(0x1000, False, pid.value)
+            if not h:
+                return ""
+            try:
+                buf = ctypes.create_unicode_buffer(512)
+                sz = wintypes.DWORD(512)
+                if kernel32.QueryFullProcessImageNameW(h, 0, buf, ctypes.byref(sz)):
+                    return os.path.basename(buf.value).lower()
+            finally:
+                kernel32.CloseHandle(h)
+            return ""
+
+        def _enum_cb(hwnd, _):
+            if not user32.IsWindowVisible(hwnd):
+                return True
+            length = user32.GetWindowTextLengthW(hwnd)
+            if length <= 0:
+                return True
+            buf = ctypes.create_unicode_buffer(length + 1)
+            user32.GetWindowTextW(hwnd, buf, length + 1)
+            title = buf.value.strip()
+            tl = title.lower()
+            if "whatsapp" not in tl:
+                return True
+            proc = _proc_name(hwnd)
+            if proc in browsers:
+                if not res["web_open"]:
+                    res["web_open"] = True
+                    res["web_hwnd"] = int(hwnd)
+                    res["web_title"] = title
+                    res["web_browser"] = browsers[proc]
+            elif proc in ("whatsapp.exe", "whatsapp.root.exe", "applicationframehost.exe") or tl == "whatsapp":
+                if not res["app_open"]:
+                    res["app_open"] = True
+                    res["app_hwnd"] = int(hwnd)
+                    res["app_title"] = title
+            return True
+
+        WNDENUMPROC = ctypes.WINFUNCTYPE(ctypes.c_bool, wintypes.HWND, wintypes.LPARAM)
+        user32.EnumWindows(WNDENUMPROC(_enum_cb), 0)
+
+        app_installed = res["app_open"]
+        if not app_installed:
+            for root, sub in (
+                (winreg.HKEY_CLASSES_ROOT, r"whatsapp\shell\open\command"),
+                (winreg.HKEY_CURRENT_USER, r"Software\Classes\whatsapp\shell\open\command"),
+            ):
+                try:
+                    with winreg.OpenKey(root, sub):
+                        app_installed = True
+                        break
+                except OSError:
+                    pass
+        if not app_installed:
+            pkg_hits = glob.glob(os.path.expandvars(r"%LOCALAPPDATA%\Packages\5319275A.WhatsAppDesktop_*"))
+            exe_hit = os.path.exists(os.path.expandvars(r"%LOCALAPPDATA%\WhatsApp\WhatsApp.exe"))
+            app_installed = bool(pkg_hits or exe_hit)
+
+        res["app_installed"] = app_installed
+        if res["app_open"] or res["app_installed"]:
+            res["preferred_target"] = "app"
+        elif res["web_open"]:
+            res["preferred_target"] = "web_focus"
+        else:
+            res["preferred_target"] = "web"
+    except Exception:
+        pass
+    return res
+
+
+def _focus_win32_window(hwnd: int) -> bool:
+    """Restores and brings an already-open WhatsApp or Browser window to the foreground cleanly."""
+    if os.name != "nt" or not hwnd:
+        return False
+    try:
+        import ctypes
+        user32 = ctypes.windll.user32
+        if not user32.IsWindow(hwnd):
+            return False
+        if user32.IsIconic(hwnd):
+            user32.ShowWindow(hwnd, 9)  # SW_RESTORE
+        else:
+            user32.ShowWindow(hwnd, 5)  # SW_SHOW
+        fg = user32.GetForegroundWindow()
+        fg_tid = user32.GetWindowThreadProcessId(fg, None) if fg else 0
+        tgt_tid = user32.GetWindowThreadProcessId(hwnd, None)
+        cur_tid = ctypes.windll.kernel32.GetCurrentThreadId()
+        attached = False
+        if fg_tid and fg_tid != cur_tid:
+            attached = bool(user32.AttachThreadInput(cur_tid, fg_tid, True))
+        try:
+            user32.BringWindowToTop(hwnd)
+            user32.SetForegroundWindow(hwnd)
+        finally:
+            if attached:
+                user32.AttachThreadInput(cur_tid, fg_tid, False)
+        return True
+    except Exception:
+        return False
+
+
+@extra_bp.route('/api/whatsapp/env', methods=['GET'])
+def whatsapp_env():
+    import wa_bridge
+    env = _detect_whatsapp_environment()
+    env.update(wa_bridge.get_bridge_status())
+    return jsonify({"success": True, **env})
+
+
+@extra_bp.route('/api/whatsapp/bridge-connect', methods=['POST'])
+def whatsapp_bridge_connect():
+    import wa_bridge
+    return jsonify(wa_bridge.connect_whatsapp_web_bridge())
+
+
+@extra_bp.route('/api/whatsapp/bridge-status', methods=['GET'])
+def whatsapp_bridge_status():
+    import wa_bridge
+    return jsonify(wa_bridge.check_whatsapp_web_login())
+
+
+@extra_bp.route('/api/whatsapp/bridge-disconnect', methods=['POST'])
+def whatsapp_bridge_disconnect():
+    import wa_bridge
+    return jsonify(wa_bridge.disconnect_whatsapp_web_bridge())
+
+
+@extra_bp.route('/api/whatsapp/auto-attach', methods=['POST'])
+def whatsapp_auto_attach():
+    try:
+        import wa_bridge
+        data = request.get_json(silent=True) or {}
+        fname = os.path.basename((data.get('filename') or '').strip())
+        phone = (data.get('phone') or '').strip()
+        caption = (data.get('wa_text') or data.get('caption') or '').strip()
+        if not fname:
+            return jsonify({"success": False, "message": "Missing PDF filename."}), 400
+        pdf_path = os.path.join(os.path.expanduser("~"), "Downloads", "vrishali_PDFs", fname)
+        if not os.path.isfile(pdf_path):
+            return jsonify({"success": False, "message": "Saved PDF file not found."}), 404
+        _copy_file_to_windows_clipboard(pdf_path)
+        res = wa_bridge.attach_pdf_in_whatsapp_web(phone=phone, pdf_path=pdf_path, caption=caption)
+        return jsonify(res)
+    except Exception as e:
+        return jsonify({"success": False, "fallback": True, "message": f"WhatsApp bridge error: {str(e)}"}), 500
+
+
+def _send_ctrl_v_sendinput():
+    """Sends Ctrl+V cleanly via 64-bit safe Win32 SendInput."""
+    import ctypes
+    from ctypes import wintypes
+
+    class MOUSEINPUT(ctypes.Structure):
+        _fields_ = [
+            ('dx', wintypes.LONG), ('dy', wintypes.LONG), ('mouseData', wintypes.DWORD),
+            ('dwFlags', wintypes.DWORD), ('time', wintypes.DWORD), ('dwExtraInfo', ctypes.c_size_t),
+        ]
+
+    class KEYBDINPUT(ctypes.Structure):
+        _fields_ = [
+            ('wVk', wintypes.WORD), ('wScan', wintypes.WORD), ('dwFlags', wintypes.DWORD),
+            ('time', wintypes.DWORD), ('dwExtraInfo', ctypes.c_size_t),
+        ]
+
+    class HARDWAREINPUT(ctypes.Structure):
+        _fields_ = [('uMsg', wintypes.DWORD), ('wParamL', wintypes.WORD), ('wParamH', wintypes.WORD)]
+
+    class _INPUTunion(ctypes.Union):
+        _fields_ = [('mi', MOUSEINPUT), ('ki', KEYBDINPUT), ('hi', HARDWAREINPUT)]
+
+    class INPUT(ctypes.Structure):
+        _fields_ = [('type', wintypes.DWORD), ('union', _INPUTunion)]
+
+    VK_CONTROL = 0x11
+    VK_V = 0x56
+    KEYEVENTF_KEYUP = 0x0002
+    INPUT_KEYBOARD = 1
+
+    seq = (INPUT * 4)(
+        INPUT(type=INPUT_KEYBOARD, union=_INPUTunion(ki=KEYBDINPUT(wVk=VK_CONTROL, dwFlags=0))),
+        INPUT(type=INPUT_KEYBOARD, union=_INPUTunion(ki=KEYBDINPUT(wVk=VK_V, dwFlags=0))),
+        INPUT(type=INPUT_KEYBOARD, union=_INPUTunion(ki=KEYBDINPUT(wVk=VK_V, dwFlags=KEYEVENTF_KEYUP))),
+        INPUT(type=INPUT_KEYBOARD, union=_INPUTunion(ki=KEYBDINPUT(wVk=VK_CONTROL, dwFlags=KEYEVENTF_KEYUP))),
+    )
+    ctypes.windll.user32.SendInput(4, seq, ctypes.sizeof(INPUT))
+
+
+def _schedule_whatsapp_autopaste(pdf_path: str, was_open: bool = True, target_hwnd: int = 0):
+    """Fallback: focuses WhatsApp window (including UWP ancestor) and sends Ctrl+V via SendInput."""
+    if os.name != "nt" or not pdf_path or not os.path.isfile(pdf_path):
+        return
+    import threading
+
+    def _worker():
+        try:
+            import ctypes
+            user32 = ctypes.windll.user32
+
+            def _fg_title():
+                fg = user32.GetForegroundWindow()
+                if not fg:
+                    return ""
+                root_fg = user32.GetAncestor(fg, 2) or fg  # GA_ROOT = 2 for UWP child windows
+                for h in (fg, root_fg):
+                    n = user32.GetWindowTextLengthW(h)
+                    if n > 0:
+                        buf = ctypes.create_unicode_buffer(n + 1)
+                        user32.GetWindowTextW(h, buf, n + 1)
+                        if buf.value.strip():
+                            return buf.value.lower()
+                return ""
+
+            hwnd = target_hwnd
+            if not was_open or not hwnd:
+                deadline = time.time() + 4.0
+                while time.time() < deadline:
+                    env_now = _detect_whatsapp_environment()
+                    hwnd = env_now.get("app_hwnd") or env_now.get("web_hwnd") or hwnd
+                    if hwnd:
+                        break
+                    time.sleep(0.25)
+                time.sleep(0.8)
+            else:
+                time.sleep(0.4)
+
+            if hwnd:
+                _focus_win32_window(hwnd)
+                time.sleep(0.25)
+
+            title = _fg_title()
+            if "whatsapp" not in title:
+                env_now = _detect_whatsapp_environment()
+                retry_hwnd = env_now.get("app_hwnd") or env_now.get("web_hwnd") or hwnd
+                if retry_hwnd:
+                    _focus_win32_window(retry_hwnd)
+                    time.sleep(0.3)
+                    title = _fg_title()
+            if "whatsapp" not in title:
+                return
+
+            _copy_file_to_windows_clipboard(pdf_path)
+            time.sleep(0.1)
+            _send_ctrl_v_sendinput()
+        except Exception:
+            pass
+
+    threading.Thread(target=_worker, daemon=True).start()
+
+
+@extra_bp.route('/api/whatsapp/launch', methods=['POST'])
+def whatsapp_launch():
+    data = request.get_json(silent=True) or {}
+    target = (data.get('target') or '').strip()
+    fname = os.path.basename((data.get('filename') or '').strip())
+    wa_app_url = (data.get('wa_app_url') or '').strip()
+    auto_paste = bool(data.get('auto_paste', True))
+
+    copied = False
+    pdf_path = ""
+    if fname:
+        candidate = os.path.join(os.path.expanduser("~"), "Downloads", "vrishali_PDFs", fname)
+        if os.path.isfile(candidate):
+            pdf_path = candidate
+            copied = _copy_file_to_windows_clipboard(pdf_path)
+
+    env = _detect_whatsapp_environment()
+    was_open = bool(env.get("app_open"))
+    if not target:
+        target = env["preferred_target"]
+
+    if target == "app":
+        if os.name != "nt":
+            return jsonify({"success": False, "not_installed": True, "message": "Native WhatsApp App launch only on Windows", "env": env})
+        launched = False
+        if wa_app_url.startswith("whatsapp://"):
+            try:
+                os.startfile(wa_app_url)
+                launched = True
+            except OSError:
+                launched = False
+        if not launched:
+            if env["app_hwnd"]:
+                _focus_win32_window(env["app_hwnd"])
+                launched = True
+            else:
+                return jsonify({
+                    "success": False,
+                    "not_installed": True,
+                    "clipboard_copied": copied,
+                    "message": "WhatsApp Desktop App not found on this PC.",
+                    "env": env,
+                })
+
+        pdf_attached = False
+        uia_code = ""
+        if auto_paste and pdf_path:
+            import wa_desktop_attach
+            uia_res = wa_desktop_attach.attach_pdf_via_windows_uia(pdf_path, was_open=was_open, timeout_s=15.0)
+            pdf_attached = bool(uia_res.get("success"))
+            uia_code = uia_res.get("code", "")
+            if not pdf_attached:
+                env2_tmp = _detect_whatsapp_environment()
+                _schedule_whatsapp_autopaste(pdf_path, was_open=True, target_hwnd=env2_tmp.get("app_hwnd") or 0)
+
+        env2 = _detect_whatsapp_environment()
+        if env2["app_hwnd"]:
+            _focus_win32_window(env2["app_hwnd"])
+        return jsonify({
+            "success": True,
+            "launched": "app",
+            "pdf_attached": pdf_attached,
+            "uia_code": uia_code,
+            "auto_paste": auto_paste,
+            "clipboard_copied": copied,
+            "env": env2,
+        })
+
+    if target == "web_focus":
+        focused = _focus_win32_window(env["web_hwnd"]) if env["web_hwnd"] else False
+        return jsonify({"success": focused, "launched": "web_focus", "focused": focused, "clipboard_copied": copied, "env": env})
+
+    return jsonify({"success": True, "launched": "web_chat", "clipboard_copied": copied, "env": env})
+
+
 @extra_bp.route('/orders/<int:order_id>/pdf')
 def download_order_pdf(order_id):
     order = Order.query.get_or_404(order_id)
@@ -4979,6 +5525,7 @@ def download_customer_ledger_pdf(cust_id):
 def prepare_whatsapp_pdf(kind, obj_id):
     try:
         company = CompanyProfile.query.first()
+        buyer_name = "Customer"
         if kind == 'order':
             order = Order.query.get_or_404(obj_id)
             book = services.get_book_profile(order.company_id or 'CASH')
@@ -4987,9 +5534,10 @@ def prepare_whatsapp_pdf(kind, obj_id):
             filename = f"Invoice_{order.job_number}.pdf".replace("/", "-")
             pdf_url = url_for('extra.download_order_pdf', order_id=order.id, download=1, net_only=1 if net_only else None)
             buyer = services.get_order_customer_display(order, for_ca=False)
-            wa_url = services.render_whatsapp_url("INVOICE", buyer["phone"], {
+            buyer_name = buyer["name"] or "Customer"
+            wa_info = services.render_whatsapp_urls("INVOICE", buyer["phone"], {
                 "company_id": order.company_id,
-                "customer": buyer["name"] or "Customer",
+                "customer": buyer_name,
                 "invoice_no": order.job_number,
                 "date": order.order_date.strftime('%d-%b-%Y') if order.order_date else '',
                 "total": f"{order.grand_total:,.2f}",
@@ -5002,8 +5550,9 @@ def prepare_whatsapp_pdf(kind, obj_id):
             pdf_bytes = export_utils.build_quotation_pdf_bytes(qt, company)
             filename = f"Quotation_{qt.quote_number}.pdf".replace("/", "-")
             pdf_url = url_for('extra.download_quotation_pdf', quote_id=qt.id, download=1)
-            wa_url = services.render_whatsapp_url("INVOICE", qt.customer.phone if qt.customer else "", {
-                "customer": qt.customer.name if qt.customer else "Customer",
+            buyer_name = qt.customer.name if qt.customer else "Customer"
+            wa_info = services.render_whatsapp_urls("INVOICE", qt.customer.phone if qt.customer else "", {
+                "customer": buyer_name,
                 "invoice_no": qt.quote_number,
                 "date": qt.quote_date.strftime('%d-%b-%Y') if qt.quote_date else '',
                 "total": f"{qt.grand_total:,.2f}",
@@ -5018,9 +5567,10 @@ def prepare_whatsapp_pdf(kind, obj_id):
             filename = f"Receipt_{cp.receipt_no}.pdf".replace("/", "-")
             pdf_url = url_for('extra.download_payment_pdf', payment_id=cp.id, download=1)
             tpl_key = "ADVANCE_DEPOSIT" if cp.payment_type == "DEPOSIT" else "PAYMENT_RECEIPT"
-            wa_url = services.render_whatsapp_url(tpl_key, cp.customer.phone if cp.customer else "", {
+            buyer_name = cp.customer.name if cp.customer else "Customer"
+            wa_info = services.render_whatsapp_urls(tpl_key, cp.customer.phone if cp.customer else "", {
                 "company_id": cp.company_id,
-                "customer": cp.customer.name if cp.customer else "Customer",
+                "customer": buyer_name,
                 "receipt_no": cp.receipt_no,
                 "date": cp.payment_date.strftime('%d-%b-%Y') if cp.payment_date else '',
                 "amount": f"{cp.amount:,.2f}",
@@ -5036,22 +5586,32 @@ def prepare_whatsapp_pdf(kind, obj_id):
             cust_tag = "".join(c if c.isalnum() or c in "_-" else "_" for c in (cust.name or "Customer"))[:30]
             filename = f"Ledger_{cust_tag}_{cust.id}.pdf"
             pdf_url = url_for('extra.download_customer_ledger_pdf', cust_id=cust.id, download=1)
-            wa_url = services.render_whatsapp_url("PAYMENT_REMINDER", cust.phone or "", {
-                "customer": cust.name or "Customer",
+            buyer_name = cust.name or "Customer"
+            wa_info = services.render_whatsapp_urls("PAYMENT_REMINDER", cust.phone or "", {
+                "customer": buyer_name,
                 "due": f"{summary.get('total_pending', 0):,.2f}",
                 "amount": f"{summary.get('advance_balance', 0):,.2f}",
             })
         else:
             return jsonify({"success": False, "message": "Invalid type"}), 400
 
+        import wa_bridge
         saved_path, clipboard_copied = _save_pdf_and_copy_to_clipboard(filename, pdf_bytes)
+        env = _detect_whatsapp_environment()
+        env.update(wa_bridge.get_bridge_status())
         return jsonify({
             "success": True,
             "filename": filename,
             "saved_path": saved_path,
             "clipboard_copied": clipboard_copied,
             "pdf_url": pdf_url,
-            "wa_url": wa_url,
+            "customer_name": buyer_name,
+            "phone": wa_info["phone"],
+            "wa_url": wa_info["wa_url"],
+            "wa_web_url": wa_info["wa_web_url"],
+            "wa_app_url": wa_info["wa_app_url"],
+            "wa_text": wa_info["text"],
+            "env": env,
         })
     except Exception as e:
         return jsonify({"success": False, "message": str(e)}), 500

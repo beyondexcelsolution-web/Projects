@@ -348,6 +348,9 @@
     const SHOP_INK_COST = {{ book_profile.ink_cost_per_sqft or 0 }};
     const PRELOAD_DATA = {{ preload_json | safe if preload_json else 'null' }};
     const PRELOAD_CUSTOMER_ID = {{ (edit_order.customer_id if edit_order else preload_customer_id) or 'null' }};
+    const PRELOAD_WALKIN = {{ 'true' if preload_walkin else 'false' }};
+    const PRELOAD_WALKIN_NAME = {{ (preload_walkin_name or '') | tojson }};
+    const PRELOAD_WALKIN_PHONE = {{ (preload_walkin_phone or '') | tojson }};
 </script>
 <script src="{{ url_for('static', filename='js/order_calculator.js') }}?v={{ asset_v or app_version }}"></script>
 {% endblock %}

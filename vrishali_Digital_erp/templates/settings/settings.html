@@ -207,6 +207,35 @@
         </form>
     </div>
 
+    <!-- 1A-WA. Connect WhatsApp Mobile (1-Time QR Setup for Direct PDF + Message Auto-Attach) -->
+    <div class="aesthetic-card p-6 border-2 border-emerald-200/80 bg-gradient-to-r from-emerald-50/50 via-white to-teal-50/40 space-y-3 text-xs">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+            <div class="flex items-center space-x-3">
+                <div class="w-10 h-10 rounded-2xl bg-emerald-600 text-white flex items-center justify-center text-lg shadow-md shadow-emerald-500/20">
+                    <i class="fa-brands fa-whatsapp"></i>
+                </div>
+                <div>
+                    <div class="flex items-center gap-2 flex-wrap">
+                        <h2 class="font-extrabold text-slate-900 text-sm">WhatsApp Mobile Connect (1-Time Setup)</h2>
+                        {% set wa_ok = wa_bridge_status and (wa_bridge_status.app_installed or wa_bridge_status.session_saved) %}
+                        <span data-wa-status-badge class="px-2.5 py-0.5 rounded-full text-[10px] font-extrabold uppercase {{ 'bg-emerald-100 text-emerald-800' if wa_ok else 'bg-amber-100 text-amber-800' }}">
+                            {{ 'WhatsApp App Ready ✓' if (wa_bridge_status and wa_bridge_status.app_installed) else ('Connected ✓ (Ready for 1-Click PDF)' if (wa_bridge_status and wa_bridge_status.session_saved) else 'Not Connected (QR Scan Needed)') }}
+                        </span>
+                    </div>
+                    <p class="text-[11px] text-slate-600 mt-0.5">Ek baar apna mobile WhatsApp QR scan karke connect karein — uske baad har bill/quotation par seedha chat khulkar <strong>Message + Invoice PDF dono automatically attach</strong> hokar aayenge (bina Ctrl+V ke).</p>
+                </div>
+            </div>
+            <div class="flex flex-wrap items-center gap-2">
+                <button type="button" onclick="openWaConnectModal()" class="px-4 py-2 bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 text-white font-extrabold rounded-xl shadow-sm transition">
+                    <i class="fa-solid fa-qrcode mr-1.5"></i> {{ 'Open / Manage WhatsApp' if (wa_bridge_status and wa_bridge_status.session_saved) else 'Connect WhatsApp Now' }}
+                </button>
+                <button type="button" onclick="_disconnectWaFromPage(this)" class="px-3 py-2 bg-white hover:bg-rose-50 text-rose-700 border border-rose-200 font-bold rounded-xl transition">
+                    <i class="fa-solid fa-power-off mr-1"></i> Disconnect / Change No.
+                </button>
+            </div>
+        </div>
+    </div>
+
     <!-- 1B. Clear Dummy Data & Fresh Clean Start -->
     <div class="aesthetic-card p-6 border-2 border-amber-200/80 bg-gradient-to-r from-amber-50/40 via-white to-rose-50/30 space-y-4 text-xs">
         <div class="flex items-center space-x-2.5 border-b border-amber-100 pb-3">

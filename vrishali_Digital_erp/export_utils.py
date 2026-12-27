@@ -267,6 +267,20 @@ def get_entity_export_dataset(entity: str, args: dict = None) -> tuple[str, list
             ])
         return "Suppliers & Payables Summary", headers, rows, f"Total Suppliers: {len(rows)}"
 
+    if entity == "purchases":
+        q = Purchase.query.filter_by(company_id=co)
+        if id_set:
+            q = q.filter(Purchase.id.in_(id_set))
+        purs = q.order_by(Purchase.id.desc()).all()
+        headers = ["Pur No", "Date", "Supplier", "Bill Ref", "Items", "Stock Added", "Taxable", "GST", "Grand Total", "Paid", "Due"]
+        rows = [[
+            p.purchase_no, p.purchase_date.strftime("%d-%b-%Y") if p.purchase_date else "",
+            p.supplier.name if p.supplier else "-", p.bill_ref or "-", p.description or "-",
+            f"{p.stock_qty or 0:,.2f}", f"{p.subtotal or 0:,.2f}", f"{p.gst_amount or 0:,.2f}",
+            f"{p.grand_total or 0:,.2f}", f"{p.paid_amount or 0:,.2f}", f"{p.due_amount or 0:,.2f}"
+        ] for p in purs]
+        return f"Purchase Entries ({co} Book)", headers, rows, f"Total Purchases: {len(rows)}"
+
     if entity == "supplier_ledger" and ref_id:
         d = services.get_supplier_ledger(int(ref_id))
         s = d.get("supplier")

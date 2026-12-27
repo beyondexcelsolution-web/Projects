@@ -2066,7 +2066,13 @@ document.addEventListener('DOMContentLoaded', function() {
         document.body.appendChild(dl);
     }
     if (typeof PRELOAD_DATA !== 'undefined' && PRELOAD_DATA) {
-        if (typeof PRELOAD_CUSTOMER_ID !== 'undefined' && PRELOAD_CUSTOMER_ID) {
+        if (typeof PRELOAD_WALKIN !== 'undefined' && PRELOAD_WALKIN && document.getElementById('is_walkin_input')) {
+            toggleWalkinMode(true);
+            const wn = document.getElementById('walkin_customer_name');
+            const wp = document.getElementById('walkin_customer_phone');
+            if (wn && typeof PRELOAD_WALKIN_NAME !== 'undefined' && PRELOAD_WALKIN_NAME) wn.value = PRELOAD_WALKIN_NAME;
+            if (wp && typeof PRELOAD_WALKIN_PHONE !== 'undefined' && PRELOAD_WALKIN_PHONE) wp.value = PRELOAD_WALKIN_PHONE;
+        } else if (typeof PRELOAD_CUSTOMER_ID !== 'undefined' && PRELOAD_CUSTOMER_ID) {
             const sel = document.getElementById('customer_id');
             if (sel) {
                 sel.value = String(PRELOAD_CUSTOMER_ID);
@@ -2101,6 +2107,11 @@ document.addEventListener('DOMContentLoaded', function() {
         renderOffsetRows();
         renderOtherRows();
         recalculateGrandTotal();
+        if (flexRows.length === 0) {
+            if (digitalRows.length > 0) switchSection('digital');
+            else if (offsetRows.length > 0) switchSection('offset');
+            else if (otherRows.length > 0) switchSection('other');
+        }
     } else {
         resetNewBillForm(true);
         if (typeof PRELOAD_CUSTOMER_ID !== 'undefined' && PRELOAD_CUSTOMER_ID) {

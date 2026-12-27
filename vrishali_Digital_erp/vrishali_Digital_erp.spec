@@ -47,6 +47,8 @@ a = Analysis(
         'updater',
         'services',
         'routes_extra',
+        'wa_bridge',
+        'wa_desktop_attach',
         'models',
         'database',
         'app'

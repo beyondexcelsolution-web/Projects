@@ -233,7 +233,7 @@
             </div>
         </div>
 
-        {{ bulk_bar('stock', allow_edit=True, allow_delete=(current_user.role == 'ADMIN')) }}
+        {{ bulk_bar('stock', allow_edit=True, allow_delete=True) }}
 
         <!-- 4 CLEAN GROUPED CLIENT STOCK TABLES -->
         {% set grouped_sections = [
@@ -292,6 +292,9 @@
                                     <button type="submit" class="px-2 py-0.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded text-[10px] font-extrabold" title="Add QTY to Stock">+QTY</button>
                                 </form>
                                 <button type="button" onclick="editQuickClientStock({{ r.item.id }})" class="px-2 py-0.5 bg-indigo-50 text-indigo-700 hover:bg-indigo-100 rounded font-bold text-[11px]" title="Edit"><i class="fa-solid fa-pen"></i></button>
+                                <form method="POST" action="{{ url_for('extra.delete_stock_item', item_id=r.item.id) }}" onsubmit="return confirm('Delete {{ r.item.name }} permanently?')" class="inline">
+                                    <button type="submit" class="px-2 py-0.5 bg-rose-50 text-rose-600 hover:bg-rose-100 rounded font-bold text-[11px]" title="Delete Permanently"><i class="fa-solid fa-trash-can"></i></button>
+                                </form>
                             </td>
                         </tr>
                         {% else %}
@@ -458,8 +461,8 @@
                             <td class="py-2.5 px-3 text-right">{{ r.item.gst_rate or 0 }}%</td>
                             <td class="py-2.5 px-3 text-right space-x-1 whitespace-nowrap">
                                 <button type="button" onclick="editStockItem({{ r.item.id }})" class="px-2 py-1 bg-indigo-50 text-indigo-700 hover:bg-indigo-100 rounded-lg font-bold"><i class="fa-solid fa-pen"></i></button>
-                                <form method="POST" action="{{ url_for('extra.delete_stock_item', item_id=r.item.id) }}" onsubmit="return confirm('Deactivate {{ r.item.name }}?')" class="inline">
-                                    <button type="submit" class="px-2 py-1 bg-rose-50 text-rose-600 hover:bg-rose-100 rounded-lg"><i class="fa-solid fa-trash-can"></i></button>
+                                <form method="POST" action="{{ url_for('extra.delete_stock_item', item_id=r.item.id) }}" onsubmit="return confirm('Delete {{ r.item.name }} permanently?')" class="inline">
+                                    <button type="submit" class="px-2 py-1 bg-rose-50 text-rose-600 hover:bg-rose-100 rounded-lg" title="Delete Permanently"><i class="fa-solid fa-trash-can"></i></button>
                                 </form>
                             </td>
                         </tr>
@@ -631,6 +634,7 @@
                             <th class="py-2 px-3 text-center">Qty</th>
                             <th class="py-2 px-3 text-right">Area Sq.ft.</th>
                             <th class="py-2 px-3 text-right">Rate ₹/Sq.ft.</th>
+                            <th class="py-2 px-3 text-right">Del</th>
                         </tr>
                     </thead>
                     <tbody class="divide-y divide-slate-100">
@@ -646,9 +650,14 @@
                             <td class="py-2 px-3 text-center">{{ pr.qty_rolls }}</td>
                             <td class="py-2 px-3 text-right font-black">{{ "{:,.2f}".format(pr.area_sqft) }}</td>
                             <td class="py-2 px-3 text-right">₹{{ "{:,.2f}".format(pr.rate_per_sqft) }}</td>
+                            <td class="py-2 px-3 text-right">
+                                <form method="POST" action="{{ url_for('extra.delete_physical_roll', roll_id=pr.id) }}" onsubmit="return confirm('Delete roll {{ pr.roll_no }} permanently?')" class="inline">
+                                    <button type="submit" class="p-1 bg-rose-50 text-rose-600 hover:bg-rose-100 rounded" title="Delete Permanently"><i class="fa-solid fa-trash-can"></i></button>
+                                </form>
+                            </td>
                         </tr>
                         {% else %}
-                        <tr><td colspan="10" class="py-6 text-center text-slate-400">No physical rolls logged yet.</td></tr>
+                        <tr><td colspan="11" class="py-6 text-center text-slate-400">No physical rolls logged yet.</td></tr>
                         {% endfor %}
                     </tbody>
                 </table>
@@ -668,6 +677,7 @@
                             <th class="py-2 px-3 text-right">Rate ₹</th>
                             <th class="py-2 px-3 text-right">Amount ₹</th>
                             <th class="py-2 px-3">Supplier &amp; Notes</th>
+                            <th class="py-2 px-3 text-right">Del</th>
                         </tr>
                     </thead>
                     <tbody class="divide-y divide-slate-100">
@@ -680,9 +690,14 @@
                             <td class="py-2 px-3 text-right">₹{{ "{:,.2f}".format(t.unit_cost) }}</td>
                             <td class="py-2 px-3 text-right font-bold">₹{{ "{:,.2f}".format(t.cost_amount) }}</td>
                             <td class="py-2 px-3 text-slate-600">{{ t.notes }}</td>
+                            <td class="py-2 px-3 text-right">
+                                <form method="POST" action="{{ url_for('extra.delete_stock_transaction', txn_id=t.id) }}" onsubmit="return confirm('Delete this stock-in record permanently?')" class="inline">
+                                    <button type="submit" class="p-1 bg-rose-50 text-rose-600 hover:bg-rose-100 rounded" title="Delete Permanently"><i class="fa-solid fa-trash-can"></i></button>
+                                </form>
+                            </td>
                         </tr>
                         {% else %}
-                        <tr><td colspan="7" class="py-6 text-center text-slate-400">No stock purchase entries yet.</td></tr>
+                        <tr><td colspan="8" class="py-6 text-center text-slate-400">No stock purchase entries yet.</td></tr>
                         {% endfor %}
                     </tbody>
                 </table>
@@ -800,6 +815,7 @@
                             <th class="py-2 px-3">Source Qty</th>
                             <th class="py-2 px-3 text-right">Stock Deducted</th>
                             <th class="py-2 px-3">Details / Customer</th>
+                            <th class="py-2 px-3 text-right">Del</th>
                         </tr>
                     </thead>
                     <tbody class="divide-y divide-slate-100">
@@ -811,9 +827,14 @@
                             <td class="py-2 px-3">{% if t.consumption_qty %}{{ t.consumption_qty }} {{ t.consumption_unit }}{% else %}—{% endif %}</td>
                             <td class="py-2 px-3 text-right font-black text-rose-600">-{{ "{:,.2f}".format(t.quantity) }}</td>
                             <td class="py-2 px-3 text-slate-600">{{ t.notes }}</td>
+                            <td class="py-2 px-3 text-right">
+                                <form method="POST" action="{{ url_for('extra.delete_stock_transaction', txn_id=t.id) }}" onsubmit="return confirm('Delete this consumption record permanently?')" class="inline">
+                                    <button type="submit" class="p-1 bg-rose-50 text-rose-600 hover:bg-rose-100 rounded" title="Delete Permanently"><i class="fa-solid fa-trash-can"></i></button>
+                                </form>
+                            </td>
                         </tr>
                         {% else %}
-                        <tr><td colspan="6" class="py-6 text-center text-slate-400">No invoice consumption entries recorded yet.</td></tr>
+                        <tr><td colspan="7" class="py-6 text-center text-slate-400">No invoice consumption entries recorded yet.</td></tr>
                         {% endfor %}
                     </tbody>
                 </table>
@@ -839,6 +860,7 @@
                             <th class="py-2.5 px-3 text-right">Unit Cost</th>
                             <th class="py-2.5 px-3 text-right">Amount ₹</th>
                             <th class="py-2.5 px-3">Notes</th>
+                            <th class="py-2.5 px-3 text-right">Del</th>
                         </tr>
                     </thead>
                     <tbody class="divide-y divide-slate-100">
@@ -858,9 +880,14 @@
                             <td class="py-2.5 px-3 text-right">₹{{ "{:,.2f}".format(t.unit_cost) }}</td>
                             <td class="py-2.5 px-3 text-right font-bold">₹{{ "{:,.2f}".format(t.cost_amount) }}</td>
                             <td class="py-2.5 px-3 text-slate-500">{{ t.notes }}</td>
+                            <td class="py-2.5 px-3 text-right">
+                                <form method="POST" action="{{ url_for('extra.delete_stock_transaction', txn_id=t.id) }}" onsubmit="return confirm('Delete this stock movement entry permanently?')" class="inline">
+                                    <button type="submit" class="p-1 bg-rose-50 text-rose-600 hover:bg-rose-100 rounded" title="Delete Permanently"><i class="fa-solid fa-trash-can"></i></button>
+                                </form>
+                            </td>
                         </tr>
                         {% else %}
-                        <tr><td colspan="8" class="py-6 text-center text-slate-400">No stock movements recorded yet.</td></tr>
+                        <tr><td colspan="9" class="py-6 text-center text-slate-400">No stock movements recorded yet.</td></tr>
                         {% endfor %}
                     </tbody>
                 </table>

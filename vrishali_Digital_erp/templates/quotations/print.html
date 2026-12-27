@@ -138,11 +138,11 @@
         </div>
         {% endif %}
     </div>
-    <script src="{{ url_for('static', filename='js/wa_share.js') }}?v={{ app_version }}"></script>
+    <script src="{{ url_for('static', filename='js/wa_share.js') }}?v={{ asset_v or app_version }}"></script>
     <script>
         document.addEventListener('DOMContentLoaded', () => {
             if (new URLSearchParams(window.location.search).get('auto_wa') === '1') {
-                sendWhatsAppWithPdf('quotation', {{ qt.id }});
+                sendWhatsAppWithPdf('quotation', {{ qt.id }}, '', true);
             }
         });
     </script>

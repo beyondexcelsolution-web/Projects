@@ -19,7 +19,7 @@
             </div>
         </div>
     </div>
-    {{ bulk_bar('suppliers', allow_edit=True, allow_delete=(current_user.role == 'ADMIN')) }}
+    {{ bulk_bar('suppliers', allow_edit=True, allow_delete=True) }}
 
     <!-- 2 Colorful Action Forms Grid: Add Supplier & Pay Supplier -->
     <div class="grid grid-cols-1 lg:grid-cols-2 gap-5 text-xs">
@@ -132,7 +132,12 @@
                         <td class="py-3 px-4 text-right font-bold">₹{{ "{:,.2f}".format(d.total_purchases) }}</td>
                         <td class="py-3 px-4 text-right font-bold text-emerald-600">₹{{ "{:,.2f}".format(d.total_paid) }}</td>
                         <td class="py-3 px-4 text-right font-black {% if d.payable_balance > 0 %}text-rose-600{% else %}text-slate-400{% endif %}">₹{{ "{:,.2f}".format(d.payable_balance) }}</td>
-                        <td class="py-3 px-4 text-right"><a href="{{ url_for('extra.supplier_ledger', sup_id=d.supplier.id) }}" class="px-3 py-1.5 bg-indigo-50 text-indigo-700 rounded-xl font-bold hover:bg-indigo-100">View Ledger</a></td>
+                        <td class="py-3 px-4 text-right whitespace-nowrap space-x-1">
+                            <a href="{{ url_for('extra.supplier_ledger', sup_id=d.supplier.id) }}" class="px-3 py-1.5 bg-indigo-50 text-indigo-700 rounded-xl font-bold hover:bg-indigo-100">View Ledger</a>
+                            <form method="POST" action="{{ url_for('extra.delete_supplier', sup_id=d.supplier.id) }}" onsubmit="return confirm('Delete supplier {{ d.supplier.name }} and all linked purchases/payments permanently?');" class="inline">
+                                <button type="submit" class="p-1.5 bg-rose-50 hover:bg-rose-100 text-rose-600 rounded-lg" title="Delete Supplier Permanently"><i class="fa-solid fa-trash-can"></i></button>
+                            </form>
+                        </td>
                     </tr>
                     {% else %}
                     <tr><td colspan="7" class="py-8 text-center text-slate-400">No suppliers added yet.</td></tr>

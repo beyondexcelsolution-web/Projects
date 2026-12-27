@@ -168,6 +168,9 @@ def _safe_add_columns():
         ("orders", "walkin_customer_phone", "VARCHAR(30) DEFAULT ''"),
         ("orders", "walkin_customer_address", "TEXT DEFAULT ''"),
         ("orders", "walkin_customer_gstin", "VARCHAR(30) DEFAULT ''"),
+        ("credit_work_entries", "is_walkin", "BOOLEAN DEFAULT 0"),
+        ("credit_work_entries", "walkin_customer_name", "VARCHAR(150) DEFAULT ''"),
+        ("credit_work_entries", "walkin_customer_phone", "VARCHAR(30) DEFAULT ''"),
     ]
     for table_name, col_name, col_def in migrations:
         try:

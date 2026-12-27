@@ -1,4 +1,5 @@
 {% extends 'base.html' %}
+{% from '_table_tools.html' import export_buttons, bulk_bar %}
 {% block title %}Purchase Entry &amp; Auto Stock-IN - vrishali_Digital_erp{% endblock %}
 {% block content %}
 <div class="space-y-5">
@@ -276,18 +277,23 @@
     </form>
 
     <!-- Recent Purchase Bills History -->
+    {{ bulk_bar('purchases', allow_edit=False, allow_delete=True) }}
     <div class="aesthetic-card overflow-hidden border-t-4 border-t-indigo-500">
-        <div class="p-4 border-b border-indigo-100 flex items-center justify-between bg-gradient-to-r from-indigo-50/70 to-purple-50/50">
+        <div class="p-4 border-b border-indigo-100 flex flex-wrap items-center justify-between gap-2 bg-gradient-to-r from-indigo-50/70 to-purple-50/50">
             <div>
                 <h2 class="text-sm font-extrabold text-indigo-950">Recent Purchase Bills (Auto-Updated to Stock)</h2>
                 <span class="text-[11px] text-indigo-700">All bills entered above automatically update Supplier Payables &amp; Live Stock Balance.</span>
             </div>
-            <a href="{{ url_for('extra.stock_page') }}" class="text-xs font-bold text-indigo-700 hover:underline">Check Live Stock &rarr;</a>
+            <div class="flex items-center gap-3">
+                {{ export_buttons('purchases') }}
+                <a href="{{ url_for('extra.stock_page') }}" class="text-xs font-bold text-indigo-700 hover:underline">Check Live Stock &rarr;</a>
+            </div>
         </div>
         <div class="overflow-x-auto">
             <table class="w-full text-left text-xs border-collapse">
                 <thead>
                     <tr class="bg-gradient-to-r from-indigo-50 to-purple-50 text-indigo-900 uppercase text-[10px] font-extrabold border-b border-indigo-100">
+                        <th class="py-2.5 px-2 w-8 text-center"><input type="checkbox" id="selectAllCb" onchange="toggleSelectAllRows(this)" class="w-4 h-4 rounded text-pink-600"></th>
                         <th class="py-2.5 px-3">Pur No.</th>
                         <th class="py-2.5 px-3">Date</th>
                         <th class="py-2.5 px-3">Supplier</th>
@@ -299,11 +305,13 @@
                         <th class="py-2.5 px-3 text-right">Grand Total ₹</th>
                         <th class="py-2.5 px-3 text-right">Paid ₹</th>
                         <th class="py-2.5 px-3 text-right">Due ₹</th>
+                        <th class="py-2.5 px-3 text-right">Del</th>
                     </tr>
                 </thead>
                 <tbody class="divide-y divide-slate-100">
                     {% for p in purchases %}
                     <tr class="hover:bg-slate-50">
+                        <td class="py-2.5 px-2 text-center"><input type="checkbox" class="row-select-cb w-4 h-4 rounded text-pink-600" value="{{ p.id }}" onchange="onRowSelectChange(this)"></td>
                         <td class="py-2.5 px-3 font-extrabold text-indigo-700 whitespace-nowrap">{{ p.purchase_no }}</td>
                         <td class="py-2.5 px-3 text-slate-500 whitespace-nowrap">{{ p.purchase_date.strftime('%d-%b-%Y') if p.purchase_date else '' }}</td>
                         <td class="py-2.5 px-3 font-bold text-slate-900">
@@ -317,9 +325,14 @@
                         <td class="py-2.5 px-3 text-right font-black text-slate-900">₹{{ "{:,.2f}".format(p.grand_total or 0) }}</td>
                         <td class="py-2.5 px-3 text-right font-bold text-emerald-700">₹{{ "{:,.2f}".format(p.paid_amount or 0) }}</td>
                         <td class="py-2.5 px-3 text-right font-bold {% if (p.due_amount or 0) > 0 %}text-rose-600{% else %}text-slate-400{% endif %}">₹{{ "{:,.2f}".format(p.due_amount or 0) }}</td>
+                        <td class="py-2.5 px-3 text-right">
+                            <form method="POST" action="{{ url_for('extra.delete_purchase', pur_id=p.id) }}" onsubmit="return confirm('Delete purchase {{ p.purchase_no }} permanently and reverse added stock?');" class="inline">
+                                <button type="submit" class="p-1.5 bg-rose-50 text-rose-600 hover:bg-rose-100 rounded-lg" title="Delete Purchase Permanently"><i class="fa-solid fa-trash-can"></i></button>
+                            </form>
+                        </td>
                     </tr>
                     {% else %}
-                    <tr><td colspan="11" class="py-8 text-center text-slate-400">No purchase entries recorded in {{ active_company }} Book yet.</td></tr>
+                    <tr><td colspan="13" class="py-8 text-center text-slate-400">No purchase entries recorded in {{ active_company }} Book yet.</td></tr>
                     {% endfor %}
                 </tbody>
             </table>

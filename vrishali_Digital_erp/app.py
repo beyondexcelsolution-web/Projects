@@ -91,10 +91,20 @@ def inject_globals():
         return mod_key in perms
 
     try:
-        js_path = os.path.join(app.root_path, 'static', 'js', 'order_calculator.js')
-        asset_v = f"{APP_VERSION}.{int(os.path.getmtime(js_path))}"
+        mtimes = [
+            int(os.path.getmtime(os.path.join(app.root_path, 'static', 'js', f)))
+            for f in ('order_calculator.js', 'wa_share.js', 'table_tools.js')
+            if os.path.exists(os.path.join(app.root_path, 'static', 'js', f))
+        ]
+        asset_v = f"{APP_VERSION}.{max(mtimes) if mtimes else 0}"
     except Exception:
         asset_v = APP_VERSION
+
+    import wa_bridge
+    try:
+        wa_bridge_status = wa_bridge.get_bridge_status()
+    except Exception:
+        wa_bridge_status = {"session_saved": False, "bridge_open": False}
 
     return dict(
         trial=trial_manager.get_trial_status(),
@@ -116,7 +126,8 @@ def inject_globals():
         quick_stocks=quick_stocks,
         low_stock_count=low_stock_count,
         walkin_ca_name=services.get_walkin_ca_name(),
-        order_buyer=services.get_order_customer_display
+        order_buyer=services.get_order_customer_display,
+        wa_bridge_status=wa_bridge_status
     )
 
 
@@ -946,11 +957,22 @@ def new_order():
     credit_work_ids_str = request.args.get('credit_work_ids', '').strip()
     preload_customer_id = request.args.get('customer_id', type=int)
     preload_data = None
+    preload_walkin = False
+    preload_walkin_name = ''
+    preload_walkin_phone = ''
     if credit_work_ids_str:
         cw_ids = [int(x) for x in credit_work_ids_str.split(',') if x.strip().isdigit()]
         entries = CreditWorkEntry.query.filter(CreditWorkEntry.id.in_(cw_ids), CreditWorkEntry.status == 'UNBILLED').all()
         if entries:
             preload_customer_id = entries[0].customer_id
+            if any(e.is_walkin for e in entries):
+                preload_walkin = True
+                w_names = list(dict.fromkeys((e.walkin_customer_name or '').strip() for e in entries if (e.walkin_customer_name or '').strip()))
+                w_phones = list(dict.fromkeys((e.walkin_customer_phone or '').strip() for e in entries if (e.walkin_customer_phone or '').strip()))
+                if len(w_names) == 1:
+                    preload_walkin_name = w_names[0]
+                if len(w_phones) == 1:
+                    preload_walkin_phone = w_phones[0]
             preload_data = {"flex": [], "digital": [], "offset": [], "other": []}
             for e in entries:
                 des_c = float(e.design_charge or 0)
@@ -981,7 +1003,8 @@ def new_order():
                     preload_data["other"].append({
                         "id": e.id * 1000, "item_name": e.media_name, "job_name": e.description,
                         "specification": e.notes or "", "quantity": e.quantity or 1,
-                        "rate_per_unit": e.rate or 0, "design_charges": des_c, "total_amount": e.amount or 0
+                        "rate_per_unit": e.rate or 0, "design_charges": des_c,
+                        "discount": float(e.discount or 0), "total_amount": e.amount or 0
                     })
 
     slabs_data = [
@@ -1003,6 +1026,9 @@ def new_order():
         edit_order=None,
         preload_json=json.dumps(preload_data) if preload_data else "null",
         preload_customer_id=preload_customer_id,
+        preload_walkin=preload_walkin,
+        preload_walkin_name=preload_walkin_name,
+        preload_walkin_phone=preload_walkin_phone,
         credit_work_ids=credit_work_ids_str,
         customers=customers,
         designers=designers,

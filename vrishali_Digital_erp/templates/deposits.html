@@ -1,5 +1,5 @@
 {% extends 'base.html' %}
-{% from '_table_tools.html' import export_buttons %}
+{% from '_table_tools.html' import export_buttons, bulk_bar %}
 {% block title %}Advance Deposits - vrishali_Digital_erp{% endblock %}
 {% block content %}
 <div class="space-y-6">
@@ -20,6 +20,7 @@
             {{ export_buttons('payments') }}
         </div>
     </div>
+    {{ bulk_bar('payments', allow_edit=False, allow_delete=True) }}
 
     <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 text-xs">
         <!-- Left: Record Advance Deposit Form -->
@@ -134,16 +135,18 @@
                     <table class="w-full text-left border-collapse">
                         <thead>
                             <tr>
+                                <th class="py-2.5 px-2 w-8 text-center"><input type="checkbox" id="selectAllCb" onchange="toggleSelectAllRows(this)" class="w-4 h-4 rounded text-pink-600"></th>
                                 <th class="py-2.5 px-3">Receipt No</th>
                                 <th class="py-2.5 px-3">Customer</th>
                                 <th class="py-2.5 px-3 text-right">Amount</th>
                                 <th class="py-2.5 px-3 text-right">Remaining Adv</th>
-                                <th class="py-2.5 px-3 text-right">Print</th>
+                                <th class="py-2.5 px-3 text-right">Actions</th>
                             </tr>
                         </thead>
                         <tbody class="divide-y divide-slate-100">
                             {% for d in deposits %}
                             <tr>
+                                <td class="py-2.5 px-2 text-center"><input type="checkbox" class="row-select-cb w-4 h-4 rounded text-pink-600" value="{{ d.id }}" onchange="onRowSelectChange(this)"></td>
                                 <td class="py-2.5 px-3 font-bold text-indigo-700">
                                     {{ d.receipt_no }}
                                     <span class="block text-[10px] text-slate-500">{{ d.payment_date.strftime('%d-%b-%Y') if d.payment_date else '' }} • {{ d.payment_mode }}</span>
@@ -154,10 +157,13 @@
                                 <td class="py-2.5 px-3 text-right whitespace-nowrap space-x-1">
                                     <button type="button" onclick="sendWhatsAppWithPdf('payment', {{ d.id }})" class="px-2 py-1 bg-emerald-50 text-emerald-700 hover:bg-emerald-100 rounded-lg font-bold text-[11px]" title="WhatsApp + PDF Receipt"><i class="fa-brands fa-whatsapp"></i> WA+PDF</button>
                                     <a href="{{ url_for('extra.print_payment_receipt', payment_id=d.id) }}" target="_blank" class="px-2 py-1 bg-indigo-100 text-indigo-700 rounded-lg font-bold" title="Print Receipt"><i class="fa-solid fa-print"></i></a>
+                                    <form method="POST" action="{{ url_for('extra.reverse_payment', payment_id=d.id, next='deposits') }}" onsubmit="return confirm('Delete deposit receipt {{ d.receipt_no }} permanently?');" class="inline">
+                                        <button type="submit" class="px-2 py-1 bg-rose-50 text-rose-600 hover:bg-rose-100 rounded-lg" title="Delete Deposit Permanently"><i class="fa-solid fa-trash-can"></i></button>
+                                    </form>
                                 </td>
                             </tr>
                             {% else %}
-                            <tr><td colspan="5" class="py-6 text-center text-slate-400">No advance deposits recorded yet.</td></tr>
+                            <tr><td colspan="6" class="py-6 text-center text-slate-400">No advance deposits recorded yet.</td></tr>
                             {% endfor %}
                         </tbody>
                     </table>

@@ -74,7 +74,7 @@
         {% endif %}
     </div>
 
-    {{ bulk_bar('orders', allow_edit=False, allow_delete=(current_user.role == 'ADMIN')) }}
+    {{ bulk_bar('orders', allow_edit=False, allow_delete=True) }}
 
     <!-- Orders / Invoices Table (Matched v0.8.9 Columns) -->
     <div class="aesthetic-card overflow-hidden">
@@ -154,11 +154,9 @@
                             {% endif %}
                             <a href="{{ url_for('extra.edit_order', order_id=order.id) }}" class="p-1.5 bg-amber-50 hover:bg-amber-100 text-amber-700 rounded-lg inline-block" title="Edit Invoice"><i class="fa-solid fa-pen"></i></a>
                             {% endif %}
-                            {% if current_user.role == 'ADMIN' %}
                             <form method="POST" action="{{ url_for('extra.delete_order', order_id=order.id) }}" onsubmit="return confirm('Delete invoice {{ order.job_number }} permanently? Stock &amp; linked records will be restored.');" class="inline">
                                 <button type="submit" class="p-1.5 bg-rose-50 hover:bg-rose-100 text-rose-600 rounded-lg" title="Delete Invoice Permanently"><i class="fa-solid fa-trash-can"></i></button>
                             </form>
-                            {% endif %}
                         </td>
                     </tr>
                     {% else %}

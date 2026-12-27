@@ -92,6 +92,6 @@
             </div>
         </div>
     </div>
-    <script src="{{ url_for('static', filename='js/wa_share.js') }}?v={{ app_version }}"></script>
+    <script src="{{ url_for('static', filename='js/wa_share.js') }}?v={{ asset_v or app_version }}"></script>
 </body>
 </html>

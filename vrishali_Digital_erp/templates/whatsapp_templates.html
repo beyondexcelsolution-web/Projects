@@ -2,6 +2,27 @@
 {% block title %}WhatsApp Message Templates - PRINTER FLEX ERP{% endblock %}
 {% block content %}
 <div class="max-w-4xl mx-auto space-y-6">
+    <div class="aesthetic-card p-5 border-2 border-emerald-200/80 bg-gradient-to-r from-emerald-50/50 via-white to-teal-50/30 flex flex-wrap items-center justify-between gap-3">
+        <div>
+            <div class="flex items-center gap-2 flex-wrap">
+                <h2 class="text-sm font-black text-slate-900"><i class="fa-brands fa-whatsapp text-emerald-600 mr-1.5"></i>WhatsApp Mobile Connection</h2>
+                {% set wa_ok = wa_bridge_status and (wa_bridge_status.app_installed or wa_bridge_status.session_saved) %}
+                <span data-wa-status-badge class="px-2.5 py-0.5 rounded-full text-[10px] font-extrabold uppercase {{ 'bg-emerald-100 text-emerald-800' if wa_ok else 'bg-amber-100 text-amber-800' }}">
+                    {{ 'WhatsApp App Ready ✓' if (wa_bridge_status and wa_bridge_status.app_installed) else ('Connected ✓ (Ready for 1-Click PDF)' if (wa_bridge_status and wa_bridge_status.session_saved) else 'Not Connected (QR Scan Needed)') }}
+                </span>
+            </div>
+            <p class="text-xs text-slate-600 mt-1">1 baar mobile link karne par har bill ke saath PDF + message automatically attach hokar Send screen open hoti hai.</p>
+        </div>
+        <div class="flex items-center gap-2 text-xs">
+            <button type="button" onclick="openWaConnectModal()" class="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold rounded-xl shadow-sm">
+                <i class="fa-solid fa-qrcode mr-1"></i> Connect WhatsApp
+            </button>
+            <button type="button" onclick="_disconnectWaFromPage(this)" class="px-3 py-2 bg-white hover:bg-rose-50 text-rose-700 border border-rose-200 font-bold rounded-xl">
+                Disconnect
+            </button>
+        </div>
+    </div>
+
     <div class="aesthetic-card p-5 bg-gradient-to-r from-white via-emerald-50/30 to-teal-50/20">
         <h1 class="text-2xl font-black text-slate-900"><i class="fa-brands fa-whatsapp text-emerald-600 mr-2"></i>Customizable WhatsApp Templates</h1>
         <p class="text-xs text-slate-500 mt-1">Customize messages opened in <code>wa.me</code> links across Invoices, Receipts, Advance Deposits, Payment Reminders &amp; Credit Work.</p>

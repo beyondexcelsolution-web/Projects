@@ -84,6 +84,6 @@
 
         <p class="text-[10px] text-slate-400 text-center border-t pt-3">Computer-generated statement from {{ company.company_name if company else 'PRINTER FLEX ERP' }}.</p>
     </div>
-    <script src="{{ url_for('static', filename='js/wa_share.js') }}?v={{ app_version }}"></script>
+    <script src="{{ url_for('static', filename='js/wa_share.js') }}?v={{ asset_v or app_version }}"></script>
 </body>
 </html>

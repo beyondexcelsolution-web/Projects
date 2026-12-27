@@ -28,6 +28,7 @@
                     <th class="py-3 px-4 text-right">Purchase (Cr)</th>
                     <th class="py-3 px-4 text-right">Paid (Dr)</th>
                     <th class="py-3 px-4 text-right">Running Payable</th>
+                    <th class="py-3 px-4 text-right">Del</th>
                 </tr>
             </thead>
             <tbody class="divide-y divide-slate-100">
@@ -39,9 +40,20 @@
                     <td class="py-3 px-4 text-right font-bold">{% if r.credit > 0 %}₹{{ "{:,.2f}".format(r.credit) }}{% else %}-{% endif %}</td>
                     <td class="py-3 px-4 text-right font-bold text-emerald-600">{% if r.debit > 0 %}₹{{ "{:,.2f}".format(r.debit) }}{% else %}-{% endif %}</td>
                     <td class="py-3 px-4 text-right font-black text-rose-600">₹{{ "{:,.2f}".format(r.running_balance) }}</td>
+                    <td class="py-3 px-4 text-right">
+                        {% if r.purchase_id %}
+                        <form method="POST" action="{{ url_for('extra.delete_purchase', pur_id=r.purchase_id) }}" onsubmit="return confirm('Delete purchase {{ r.ref }} permanently and reverse stock?');" class="inline">
+                            <button type="submit" class="p-1.5 bg-rose-50 text-rose-600 hover:bg-rose-100 rounded-lg" title="Delete Purchase Permanently"><i class="fa-solid fa-trash-can"></i></button>
+                        </form>
+                        {% elif r.sup_pay_id %}
+                        <form method="POST" action="{{ url_for('extra.delete_supplier_payment', sp_id=r.sup_pay_id) }}" onsubmit="return confirm('Delete payment {{ r.ref }} permanently?');" class="inline">
+                            <button type="submit" class="p-1.5 bg-rose-50 text-rose-600 hover:bg-rose-100 rounded-lg" title="Delete Payment Permanently"><i class="fa-solid fa-trash-can"></i></button>
+                        </form>
+                        {% endif %}
+                    </td>
                 </tr>
                 {% else %}
-                <tr><td colspan="6" class="py-8 text-center text-slate-400">No transactions yet.</td></tr>
+                <tr><td colspan="7" class="py-8 text-center text-slate-400">No transactions yet.</td></tr>
                 {% endfor %}
             </tbody>
         </table>

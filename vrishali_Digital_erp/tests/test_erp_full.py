@@ -477,9 +477,56 @@ def test_08_design_charges_four_tabs_and_whatsapp_pdf(client):
     assert wa_data["success"] is True
     assert wa_data["filename"].endswith(".pdf")
     assert "wa.me" in wa_data["wa_url"]
+    assert "web.whatsapp.com" in wa_data["wa_web_url"]
+    assert wa_data["wa_app_url"].startswith("whatsapp://send")
+    assert "env" in wa_data and "app_installed" in wa_data["env"]
+    assert len(wa_data["wa_text"]) > 5
     assert os.path.exists(wa_data["saved_path"])
     rc_resp = client.post("/api/whatsapp/recopy-pdf", json={"filename": wa_data["filename"]})
     assert rc_resp.status_code == 200 and rc_resp.get_json()["success"] is True
+    env_resp = client.get("/api/whatsapp/env")
+    assert env_resp.status_code == 200 and env_resp.get_json()["success"] is True
+    assert "bridge_open" in env_resp.get_json()
+    ln_resp = client.post("/api/whatsapp/launch", json={"target": "web_chat", "filename": wa_data["filename"]})
+    assert ln_resp.status_code == 200 and ln_resp.get_json()["success"] is True
+
+    import wa_bridge
+    from unittest.mock import patch
+    with patch.object(wa_bridge, "attach_pdf_in_whatsapp_web", return_value={"success": True, "attached": True, "bridge_open": True}) as mk:
+        aa_resp = client.post("/api/whatsapp/auto-attach", json={
+            "filename": wa_data["filename"],
+            "phone": wa_data["phone"],
+            "wa_text": wa_data["wa_text"],
+        })
+        assert aa_resp.status_code == 200 and aa_resp.get_json()["attached"] is True
+        assert mk.called
+        assert mk.call_args.kwargs["pdf_path"].endswith(wa_data["filename"])
+        assert mk.call_args.kwargs["caption"] == wa_data["wa_text"]
+
+    # Dedicated Connect WhatsApp routes & UI badges
+    bs_resp = client.get("/api/whatsapp/bridge-status")
+    assert bs_resp.status_code == 200 and "session_saved" in bs_resp.get_json()
+    with patch.object(wa_bridge, "connect_whatsapp_web_bridge", return_value={"success": False, "needs_qr": True, "bridge_open": True}):
+        bc_resp = client.post("/api/whatsapp/bridge-connect")
+        assert bc_resp.status_code == 200 and bc_resp.get_json()["needs_qr"] is True
+    with patch.object(wa_bridge, "disconnect_whatsapp_web_bridge", return_value={"success": True, "session_saved": False}):
+        bd_resp = client.post("/api/whatsapp/bridge-disconnect")
+        assert bd_resp.status_code == 200 and bd_resp.get_json()["success"] is True
+    assert b"openWaConnectModal()" in client.get("/settings").data
+    assert b"openWaConnectModal()" in client.get("/whatsapp-templates").data
+
+    import wa_desktop_attach
+    with patch("os.startfile", create=True) as mk_start, \
+         patch.object(wa_desktop_attach, "attach_pdf_via_windows_uia", return_value={"success": True, "code": "ATTACHED_OK"}) as mk_uia:
+        app_ln = client.post("/api/whatsapp/launch", json={
+            "target": "app",
+            "filename": wa_data["filename"],
+            "wa_app_url": wa_data["wa_app_url"],
+            "auto_paste": True,
+        })
+        app_d = app_ln.get_json()
+        assert app_ln.status_code == 200 and app_d["success"] is True and app_d["pdf_attached"] is True
+        assert mk_start.called and mk_uia.called
 
     # 4. Quotation using 4-tab layout with per-item Design Charges -> PDF -> Convert
     qt_resp = client.post("/quotations/new", data={
@@ -2261,6 +2308,228 @@ def test_35_combo_material_layers_custom_cut_size_and_rate_guard(client):
         js_src = jf.read()
     assert "function getFlexRateForMedia(mediaName)" in js_src
     assert "/^normal\\s*flex/i.test" in js_src
+
+
+def test_36_permanent_delete_across_all_modules_and_roles(client):
+    """Verify permanent delete works across all modules (Purchase, Stock, Supplier, Customer, Payment/Deposit, Quotation, Credit Work, HR, Machine, PriceList) even for OPERATOR role."""
+    from datetime import date
+    from models import (
+        db, Customer, Supplier, Purchase, SupplierPayment, StockItem, StockTransaction,
+        Quotation, CreditWorkEntry, CustomerPayment, Employee, SalaryPayout,
+        EmployeeAdvance, Attendance, MachineCounterLog, ProductPriceItem, Order
+    )
+
+    with erp_app.app.app_context():
+        cust = Customer(name="Del36 Temp Customer", phone="9123400036")
+        sup = Supplier(name="Del36 Temp Supplier", phone="9876500036")
+        st = StockItem(company_id="CASH", name="Del36 Temp Roll", stock_type="Roll", unit="Sq.ft.", opening_qty=100.0)
+        emp = Employee(name="Del36 Worker", role="Operator", monthly_salary=12000.0)
+        ml = MachineCounterLog(machine_name="Konica Test", start_reading=10, end_reading=20, actual_run=10, billed_impressions=8, wastage_impressions=2)
+        pli = ProductPriceItem(category="Banner", product_name="Del36 Banner", price=99.0)
+        db.session.add_all([cust, sup, st, emp, ml, pli])
+        db.session.flush()
+
+        pur = Purchase(
+            purchase_no="PUR-DEL36-1", company_id="CASH", supplier_id=sup.id,
+            purchase_date=date.today(), subtotal=500.0, grand_total=500.0,
+            stock_item_id=st.id, stock_qty=50.0, description="Del36 roll pur"
+        )
+        db.session.add(pur)
+        db.session.flush()
+        ptxn = StockTransaction(
+            company_id="CASH", stock_item_id=st.id, txn_type="IN", quantity=50.0,
+            unit_cost=10.0, cost_amount=500.0, source="PURCHASE", ref_id=pur.id, txn_date=date.today()
+        )
+        spay = SupplierPayment(company_id="CASH", supplier_id=sup.id, amount=200.0, payment_date=date.today())
+        qt = Quotation(quote_number="QT-DEL36-1", customer_id=cust.id, grand_total=300.0, status="CONVERTED")
+        cw = CreditWorkEntry(company_id="CASH", customer_id=cust.id, description="Del36 CW", amount=250.0, status="BILLED")
+        cp = CustomerPayment(receipt_no="RCP-DEL36-1", company_id="CASH", customer_id=cust.id, payment_type="DEPOSIT", amount=400.0, remaining_advance=400.0)
+        adv = EmployeeAdvance(employee_id=emp.id, amount=500.0, recovered_amount=200.0, status="PARTIAL")
+        sal = SalaryPayout(employee_id=emp.id, month_year="2026-12", present_days=26, base_salary=12000.0, advance_adjusted=200.0, net_payable=10200.0)
+        att = Attendance(employee_id=emp.id, att_date=date.today(), status="LEAVE", notes="Test leave")
+        db.session.add_all([ptxn, spay, qt, cw, cp, adv, sal, att])
+        db.session.commit()
+
+        cid, sid, pid, sp_id = cust.id, sup.id, pur.id, spay.id
+        stid, emp_id, adv_id, sal_id, att_id = st.id, emp.id, adv.id, sal.id, att.id
+        qid, cwid, cpid, ml_id, pli_id = qt.id, cw.id, cp.id, ml.id, pli.id
+
+    # Switch to OPERATOR role — delete actions on every page & bulk API must STILL work!
+    with client.session_transaction() as sess:
+        sess["user_role"] = "OPERATOR"
+
+    try:
+        # Purchase delete reverses its stock IN permanently
+        assert client.post(f"/purchases/{pid}/delete", follow_redirects=True).status_code == 200
+        assert client.post(f"/suppliers/payment/{sp_id}/delete", follow_redirects=True).status_code == 200
+        # Quotation (even CONVERTED) & Credit Work (even BILLED) & Deposit & PriceList & MachineLog delete permanently
+        assert client.post(f"/quotations/{qid}/delete", follow_redirects=True).status_code == 200
+        assert client.post(f"/credit-work/{cwid}/delete", follow_redirects=True).status_code == 200
+        assert client.post(f"/payments/{cpid}/reverse?next=deposits", follow_redirects=True).status_code == 200
+        assert client.post(f"/price-list/{pli_id}/delete", follow_redirects=True).status_code == 200
+        assert client.post(f"/machine-counter/{ml_id}/delete", follow_redirects=True).status_code == 200
+        # HR: Salary payout delete restores advance, Advance delete, Attendance delete, Employee delete
+        assert client.post(f"/hr/salary/{sal_id}/delete", follow_redirects=True).status_code == 200
+        assert client.post(f"/hr/advance/{adv_id}/delete", follow_redirects=True).status_code == 200
+        assert client.post(f"/hr/attendance/{att_id}/delete", follow_redirects=True).status_code == 200
+        assert client.post(f"/hr/employee/{emp_id}/delete", follow_redirects=True).status_code == 200
+        # StockItem permanent delete (NOT just is_active=False!) & Supplier & Customer permanent delete
+        assert client.post(f"/stock/item/{stid}/delete", follow_redirects=True).status_code == 200
+        assert client.post(f"/suppliers/{sid}/delete", follow_redirects=True).status_code == 200
+        assert client.post(f"/customers/{cid}/delete", follow_redirects=True).status_code == 200
+
+        # Also test Purchases Excel export works
+        assert client.get("/export/purchases/excel").status_code == 200
+    finally:
+        with client.session_transaction() as sess:
+            sess["user_role"] = "ADMIN"
+
+    with erp_app.app.app_context():
+        assert db.session.get(Purchase, pid) is None
+        assert db.session.get(SupplierPayment, sp_id) is None
+        assert db.session.get(Quotation, qid) is None
+        assert db.session.get(CreditWorkEntry, cwid) is None
+        assert db.session.get(CustomerPayment, cpid) is None
+        assert db.session.get(ProductPriceItem, pli_id) is None
+        assert db.session.get(MachineCounterLog, ml_id) is None
+        assert db.session.get(SalaryPayout, sal_id) is None
+        assert db.session.get(EmployeeAdvance, adv_id) is None
+        assert db.session.get(Attendance, att_id) is None
+        assert db.session.get(Employee, emp_id) is None
+        assert db.session.get(StockItem, stid) is None
+        assert db.session.get(Supplier, sid) is None
+        assert db.session.get(Customer, cid) is None
+
+
+def test_37_walkin_entries_via_credit_register_single_invoice(client):
+    """All Walk-in entries go to Credit Register first, then selected entries convert into 1 consolidated Invoice/Ledger row."""
+    from models import CreditWorkEntry, Customer, Order
+
+    with erp_app.app.app_context():
+        before_orders = Order.query.count()
+
+    # 1. Log 2 Walk-in entries via quick Walk-in modal API
+    r1 = client.post("/api/orders/walkin", json={
+        "company_id": "CASH",
+        "customer_name": "Aman Walkin 1",
+        "customer_phone": "9811100001",
+        "item_name": "A4 Color Print",
+        "quantity": 10, "rate": 20, "discount": 10, "payment_mode": "Cash"
+    })
+    d1 = r1.get_json()
+    assert r1.status_code == 200 and d1["success"] is True and d1["mode"] == "credit_work"
+
+    r2 = client.post("/api/orders/walkin", json={
+        "company_id": "CASH",
+        "customer_name": "Aman Walkin 2",
+        "customer_phone": "9811100002",
+        "item_name": "ID Card Lamination",
+        "quantity": 5, "rate": 30, "discount": 0, "payment_mode": "UPI"
+    })
+    d2 = r2.get_json()
+    assert r2.status_code == 200 and d2["success"] is True and d2["mode"] == "credit_work"
+
+    # 2. Log 1 Walk-in entry via Credit Work form (flex item, is_walkin=1)
+    rcw = client.post("/credit-work/add", data={
+        "is_walkin": "1",
+        "walkin_customer_name": "Aman Walkin 3",
+        "walkin_customer_phone": "9811100003",
+        "company_id": "CASH",
+        "flex_items_json": json.dumps([{
+            "media_name": "Normal Flex (240 GSM)", "job_name": "Mini Shop Sticker",
+            "width": 3, "height": 2, "unit": "ft", "quantity": 1, "rate_per_sqft": 15, "design_charges": 20
+        }]),
+        "digital_items_json": "[]", "offset_items_json": "[]", "other_items_json": "[]"
+    }, follow_redirects=True)
+    assert rcw.status_code == 200
+
+    with erp_app.app.app_context():
+        # ZERO new Orders/Ledger entries should exist yet for those 3 walk-in activities!
+        assert Order.query.count() == before_orders
+        cw1 = db.session.get(CreditWorkEntry, d1["entry_id"])
+        cw2 = db.session.get(CreditWorkEntry, d2["entry_id"])
+        cw3 = CreditWorkEntry.query.filter_by(is_walkin=True, walkin_customer_name="Aman Walkin 3").first()
+        assert cw1 and cw1.is_walkin and cw1.status == "UNBILLED" and cw1.amount == 190.0 and cw1.discount == 10.0
+        assert cw2 and cw2.is_walkin and cw2.status == "UNBILLED" and cw2.amount == 150.0
+        assert cw3 and cw3.is_walkin and cw3.status == "UNBILLED" and cw3.amount == 110.0
+        eids = [cw1.id, cw2.id, cw3.id]
+
+        # Ensure Walk-in CA Filter view displays them
+        reg_cust = Customer.query.filter_by(phone="0000000000", company_name="CA Walk-in Account").first()
+        party_cust = Customer(name="Party Test37", phone="9900037037")
+        db.session.add(party_cust)
+        db.session.flush()
+        party_cw = CreditWorkEntry(
+            company_id="CASH", customer_id=party_cust.id, category="other",
+            media_name="Party Job", quantity=1, rate=100, amount=100, status="UNBILLED", is_walkin=False
+        )
+        db.session.add(party_cw)
+        db.session.commit()
+        party_cw_id = party_cw.id
+        walkin_ca_id = reg_cust.id
+
+    r_reg = client.get("/credit-work?tab=register&walkin=1")
+    assert r_reg.status_code == 200
+    assert b"Aman Walkin 1" in r_reg.data and b"Aman Walkin 3" in r_reg.data
+
+    # Mixing Walk-in + Party entries must be refused
+    r_mix = client.post("/credit-work/bill-selected", data={
+        "entry_ids": [str(eids[0]), str(party_cw_id)]
+    }, follow_redirects=False)
+    assert r_mix.status_code == 302 and "/credit-work" in r_mix.location
+
+    # 3. Push all 3 selected Walk-in entries into New Invoice preload
+    r_push = client.post("/credit-work/bill-selected", data={
+        "entry_ids": [str(i) for i in eids]
+    }, follow_redirects=False)
+    assert r_push.status_code == 302 and "credit_work_ids=" in r_push.location
+
+    r_get = client.get(r_push.location)
+    assert r_get.status_code == 200
+    assert b"const PRELOAD_WALKIN = true;" in r_get.data
+
+    # 4. Save 1 single consolidated Invoice (450 total) under buyer/batch name
+    r_save = client.post("/orders/new", data={
+        "is_walkin": "1",
+        "walkin_customer_name": "Daily Walk-in Batch (3 Jobs)",
+        "company_id": "CASH",
+        "job_name": "Daily Walkin Consolidated",
+        "credit_work_ids": ",".join(str(i) for i in eids),
+        "flex_items_json": json.dumps([{
+            "media_name": "Normal Flex (240 GSM)", "job_name": "Mini Shop Sticker",
+            "width": 3, "height": 2, "unit": "ft", "quantity": 1, "rate_per_sqft": 15, "design_charges": 20
+        }]),
+        "digital_items_json": "[]",
+        "offset_items_json": "[]",
+        "other_items_json": json.dumps([
+            {"item_name": "A4 Color Print", "job_name": "Walk-in: Aman Walkin 1", "quantity": 10, "rate_per_unit": 20, "discount": 10},
+            {"item_name": "ID Card Lamination", "job_name": "Walk-in: Aman Walkin 2", "quantity": 5, "rate_per_unit": 30, "discount": 0},
+        ]),
+        "gst_percent": "0", "advance_paid": "450", "payment_mode": "Cash"
+    }, follow_redirects=True)
+    assert r_save.status_code == 200
+
+    with erp_app.app.app_context():
+        # Exactly ONE single Order created for all 3 walk-in activities!
+        assert Order.query.count() == before_orders + 1
+        ord_batch = Order.query.filter_by(job_name="Daily Walkin Consolidated").first()
+        assert ord_batch is not None
+        assert ord_batch.is_walkin is True
+        assert ord_batch.customer_id == walkin_ca_id
+        assert ord_batch.walkin_customer_name == "Daily Walk-in Batch (3 Jobs)"
+        assert ord_batch.grand_total == 450.0
+        for eid in eids:
+            e = db.session.get(CreditWorkEntry, eid)
+            assert e.status == "BILLED" and e.billed_order_id == ord_batch.id
+
+        # Walk-in CA Ledger contains that 1 consolidated invoice (not 3 separate entries)
+        ledger = services.get_customer_ledger_summary(walkin_ca_id, "CASH")
+        batch_rows = [row for row in ledger["ledger_rows"] if row["type"] == "ORDER" and row["ref"] == ord_batch.job_number]
+        assert len(batch_rows) == 1
+        assert batch_rows[0]["debit"] == 450.0
+        cid_ledger = walkin_ca_id
+    assert client.get(f"/customers/{cid_ledger}/ledger").status_code == 200
+
 
 
 

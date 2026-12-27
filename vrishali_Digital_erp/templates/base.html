@@ -84,8 +84,14 @@
                             </a>
                         </div>
 
-                        <button type="button" onclick="openWalkinModal()" class="inline-flex items-center px-3 py-1.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-emerald-700 text-xs font-bold transition">
-                            <i class="fa-solid fa-bolt mr-1.5 text-emerald-600"></i> Walk-in Bill
+                        {% set wa_ready = wa_bridge_status and (wa_bridge_status.app_installed or wa_bridge_status.session_saved) %}
+                        <button type="button" onclick="openWaConnectModal()" id="navWaStatusBtn" class="hidden sm:inline-flex items-center px-2.5 py-1.5 rounded-xl border text-[11px] font-extrabold transition {{ 'bg-emerald-50 hover:bg-emerald-100 border-emerald-300 text-emerald-700' if wa_ready else 'bg-amber-50 hover:bg-amber-100 border-amber-300 text-amber-800' }}" title="WhatsApp Desktop App / Web status">
+                            <i class="fa-brands fa-whatsapp mr-1 text-sm"></i>
+                            <span id="navWaStatusText">{{ 'WhatsApp App ✓' if (wa_bridge_status and wa_bridge_status.app_installed) else ('WA Connected ✓' if (wa_bridge_status and wa_bridge_status.session_saved) else 'Connect WhatsApp') }}</span>
+                        </button>
+
+                        <button type="button" onclick="openWalkinModal()" class="inline-flex items-center px-3 py-1.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-emerald-700 text-xs font-bold transition" title="Log Walk-in Entry to Credit Register">
+                            <i class="fa-solid fa-bolt mr-1.5 text-emerald-600"></i> Walk-in Entry
                         </button>
 
                         <a href="{{ url_for('new_order') }}" class="inline-flex items-center px-3.5 py-2 bg-gradient-to-r from-pink-600 via-rose-600 to-indigo-600 hover:from-pink-700 hover:to-indigo-700 text-white text-xs font-bold rounded-xl shadow-md shadow-pink-500/20 transition transform active:scale-95">
@@ -324,8 +330,8 @@
         <div class="bg-white rounded-3xl border border-slate-200 shadow-2xl max-w-md w-full mx-4 overflow-hidden">
             <div class="p-4 bg-gradient-to-r from-emerald-600 via-teal-600 to-indigo-600 text-white flex justify-between items-center">
                 <div>
-                    <h3 class="font-extrabold text-sm flex items-center"><i class="fa-solid fa-bolt mr-2"></i> Walk-in Quick Counter Bill</h3>
-                    <p class="text-[10px] text-emerald-100">Instant Paid sale · Book: <strong>{{ 'GST Book' if active_company == 'GST' else 'Cash / Non-GST Book' }}</strong> · CA Account: <strong>{{ walkin_ca_name }}</strong></p>
+                    <h3 class="font-extrabold text-sm flex items-center"><i class="fa-solid fa-bolt mr-2"></i> Walk-in Credit Register Entry</h3>
+                    <p class="text-[10px] text-emerald-100">Saves to Credit Register · Push selected walk-in entries into 1 Single Invoice · Book: <strong>{{ 'GST Book' if active_company == 'GST' else 'Cash / Non-GST Book' }}</strong></p>
                 </div>
                 <button onclick="closeWalkinModal()" class="text-white/80 hover:text-white"><i class="fa-solid fa-xmark"></i></button>
             </div>
@@ -421,12 +427,17 @@
                     </div>
                 </div>
                 <div class="p-3 bg-slate-900 text-white rounded-2xl flex justify-between items-center">
-                    <span class="text-[11px] font-bold uppercase tracking-wider text-emerald-300">Paid Total</span>
+                    <span class="text-[11px] font-bold uppercase tracking-wider text-emerald-300">Entry Total (To Register)</span>
                     <span id="wk_total_display" class="text-xl font-black text-white">₹0.00</span>
                 </div>
-                <button type="button" onclick="submitWalkinBill()" class="w-full py-3 bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 text-white font-extrabold rounded-xl shadow-md transition">
-                    <i class="fa-solid fa-print mr-1.5"></i> Save as Paid &amp; Print Bill
-                </button>
+                <div class="grid grid-cols-2 gap-2">
+                    <button type="button" onclick="submitWalkinBill(true)" class="py-2.5 bg-slate-800 hover:bg-slate-900 text-white font-extrabold rounded-xl shadow transition text-[11px]">
+                        <i class="fa-solid fa-plus mr-1"></i> Save &amp; Add Next
+                    </button>
+                    <button type="button" onclick="submitWalkinBill(false)" class="py-2.5 bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 text-white font-extrabold rounded-xl shadow-md transition text-[11px]">
+                        <i class="fa-solid fa-list-check mr-1"></i> Save &amp; View Register
+                    </button>
+                </div>
             </div>
         </div>
     </div>
@@ -453,7 +464,7 @@
             }
             document.getElementById('wk_total_display').innerText = '₹' + total.toLocaleString('en-IN', {minimumFractionDigits: 2, maximumFractionDigits: 2});
         }
-        function submitWalkinBill() {
+        function submitWalkinBill(addAnother) {
             const payload = {
                 company_id: '{{ active_company or "CASH" }}',
                 order_date: document.getElementById('wk_date').value || '',
@@ -479,12 +490,31 @@
             .then(r => r.json())
             .then(res => {
                 if (res.success) {
-                    closeWalkinModal();
-                    window.queueErpToast('Quick bill saved successfully!', 'success');
-                    window.open(res.print_url, '_blank');
-                    window.location.href = res.view_url;
+                    if (res.mode === 'credit_work') {
+                        if (addAnother) {
+                            ['wk_cust_name', 'wk_cust_phone', 'wk_item_name', 'wk_ref'].forEach(id => {
+                                const el = document.getElementById(id);
+                                if (el) el.value = '';
+                            });
+                            document.getElementById('wk_qty').value = '1';
+                            document.getElementById('wk_rate').value = '0';
+                            document.getElementById('wk_discount').value = '0';
+                            calcWalkinTotal();
+                            document.getElementById('wk_item_name').focus();
+                            window.showErpToast('Walk-in entry added to Credit Register!', 'success');
+                        } else {
+                            closeWalkinModal();
+                            window.queueErpToast('Walk-in entry saved to Credit Register!', 'success');
+                            window.location.href = res.redirect_url || '/credit-work?tab=register&walkin=1';
+                        }
+                    } else {
+                        closeWalkinModal();
+                        window.queueErpToast('Quick bill saved successfully!', 'success');
+                        if (res.print_url) window.open(res.print_url, '_blank');
+                        window.location.href = res.view_url;
+                    }
                 } else {
-                    window.showErpToast(res.message || 'Error creating quick bill', 'danger');
+                    window.showErpToast(res.message || 'Error saving walk-in entry', 'danger');
                 }
             })
             .catch(err => window.showErpToast('Error: ' + err, 'danger'));
@@ -561,8 +591,8 @@
             } catch (e) {}
         });
     </script>
-    <script src="{{ url_for('static', filename='js/wa_share.js') }}?v={{ app_version }}"></script>
-    <script src="{{ url_for('static', filename='js/table_tools.js') }}?v={{ app_version }}"></script>
+    <script src="{{ url_for('static', filename='js/wa_share.js') }}?v={{ asset_v or app_version }}"></script>
+    <script src="{{ url_for('static', filename='js/table_tools.js') }}?v={{ asset_v or app_version }}"></script>
     {% block extra_js %}{% endblock %}
 </body>
 </html>
