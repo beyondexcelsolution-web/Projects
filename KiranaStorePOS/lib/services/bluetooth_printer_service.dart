@@ -749,7 +749,7 @@ class BluetoothPrinterService {
     final shiftYDots = (offsetYMm * 8.0).round().clamp(-80, 80);
     final padX = (dotsW * 0.035).round().clamp(10, 24);
     final availW = (dotsW - (padX * 2)).clamp(80, dotsW);
-    final padTop = (dotsH * 0.015).round().clamp(2, 8);
+    final padTop = (dotsH * 0.12).round().clamp(16, 32);
 
     int clampX(int x) => (x + shiftX).clamp(2, dotsW - 12);
 
@@ -788,19 +788,19 @@ class BluetoothPrinterService {
     final storeLine = fitCenteredLine(safeStore, preferLarge: true);
     final storeY = padTop;
 
-    // 2) Second Row: Product Name tight below Store Name
+    // 2) Second Row: Product Name below Store Name
     final nameLine = fitCenteredLine(safeName, preferLarge: true);
-    final nameY = storeY + storeLine.charH + 2;
+    final nameY = storeY + storeLine.charH + 4;
 
-    // 3) Compact medium Code 128 Barcode + HRI digits tightly below Name
-    final barY = nameY + nameLine.charH + 3;
+    // 3) Compact medium Code 128 Barcode (1mm gap below Name) + HRI digits
+    final barY = nameY + nameLine.charH + 8;
     final barH = (dotsH * 0.17).round().clamp(22, 58);
-    final hriH = dotsH >= 170 ? 18 : 14;
+    final hriH = dotsH >= 170 ? 22 : 16;
 
-    // 4) Bottom Row: Larger Price tight below Barcode digits
+    // 4) Bottom Row: Larger Price (1mm gap below Barcode digits)
     final fullPrice = '$mrpText  $sksText';
     final priceLine = fitCenteredLine(fullPrice, preferLarge: true);
-    final priceY = (barY + barH + hriH + 3).clamp(barY + barH + hriH + 2, dotsH - priceLine.charH - 3);
+    final priceY = (barY + barH + hriH + 8).clamp(barY + barH + hriH + 4, dotsH - priceLine.charH - 3);
 
     final allDigits = RegExp(r'^\d+$').hasMatch(safeBarcode);
     final estModules = allDigits

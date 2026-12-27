@@ -29,7 +29,7 @@ except Exception:
 DEFAULT_PORT = 9191
 DISCOVERY_PORT = 9192
 APP_NAME = "Kirana Print Bridge"
-BRIDGE_VERSION = "1.4.17"
+BRIDGE_VERSION = "1.4.18"
 UPDATE_JSON_URL = "https://raw.githubusercontent.com/beyondexcelsolution-web/Projects/main/KiranaStorePOS/version.json"
 
 
@@ -429,7 +429,7 @@ def build_tspl_for_label(label_info: dict) -> bytes:
     shift_y_dots = max(-80, min(80, int(round(oy_mm * 8.0))))
     pad_x = max(10, min(24, int(round(dots_w * 0.035))))
     avail_w = max(80, dots_w - pad_x * 2)
-    pad_top = max(2, min(8, int(round(dots_h * 0.015))))
+    pad_top = max(16, min(32, int(round(dots_h * 0.12))))
 
     def clamp_x(v: int) -> int:
         return max(2, min(dots_w - 12, v + shift_x))
@@ -454,14 +454,14 @@ def build_tspl_for_label(label_info: dict) -> bytes:
     store_y = pad_top
 
     n_font, _, n_ch, n_txt, n_x = fit_line(name, True)
-    name_y = store_y + s_ch + 2
+    name_y = store_y + s_ch + 4
 
-    bar_y = name_y + n_ch + 3
+    bar_y = name_y + n_ch + 8
     bar_h = max(22, min(58, int(round(dots_h * 0.17))))
     hri_h = 18 if dots_h >= 170 else 14
 
     p_font, _, p_ch, p_txt, p_x = fit_line(full_price, True)
-    price_y = min(dots_h - p_ch - 3, bar_y + bar_h + hri_h + 3)
+    price_y = min(dots_h - p_ch - 3, bar_y + bar_h + hri_h + 8)
 
     if barcode_val.isdigit():
         est_mods = 11 * ((len(barcode_val) + 1) // 2) + 46
@@ -507,6 +507,7 @@ def render_barcode_label_image(
     w = max(160, int(width_px))
     h = max(96, int(height_px))
     w_mm = _safe_float(label_info.get("width_mm"), 50.0, 20.0, 120.0)
+    h_mm = _safe_float(label_info.get("height_mm"), 25.0, 12.0, 120.0)
     ox_mm = _safe_float(label_info.get("offset_x_mm"), 0.0, -10.0, 10.0)
     font_style = (label_info.get("font_style") or "MODERN").strip().upper()
     shift_x = int(round((ox_mm / w_mm) * w))
@@ -524,9 +525,10 @@ def render_barcode_label_image(
     mrp_text = (label_info.get("mrp_text") or "").strip()
     sks_text = (label_info.get("sks_text") or "").strip()
 
+    mm1 = max(6, int(round(h / max(12.0, h_mm))))  # 8 px per 1mm at 203 DPI (50x25 -> 8)
     pad_x = max(8, int(w * 0.03))
     avail_w = max(60, w - pad_x * 2)
-    pad_top = max(2, int(h * 0.015))
+    pad_top = max(12, int(round(3.0 * mm1)))  # Start 3mm below top edge
     cx = (w // 2) + shift_x
 
     def _fit_font_and_text(txt: str, start_sz: int, min_sz: int, bold: bool = True):
@@ -554,25 +556,25 @@ def render_barcode_label_image(
         draw.text((tx, ty), txt, fill="black", font=font)
         return top_y + h_txt
 
-    f_store, s_txt, s_bb = _fit_font_and_text(store, max(16, int(h * 0.105)), 12, bold=True)
-    f_name, n_txt, n_bb = _fit_font_and_text(name, max(16, int(h * 0.105)), 12, bold=True)
-    f_code, c_txt, c_bb = _fit_font_and_text(barcode_val or " ", max(12, int(h * 0.072)), 10, bold=True)
+    f_store, s_txt, s_bb = _fit_font_and_text(store, max(16, int(h * 0.10)), 12, bold=True)
+    f_name, n_txt, n_bb = _fit_font_and_text(name, max(16, int(h * 0.10)), 12, bold=True)
+    f_code, c_txt, c_bb = _fit_font_and_text(barcode_val or " ", max(12, int(h * 0.07)), 10, bold=True)
     price_line = f"{mrp_text}   {sks_text}".strip()
-    f_price, p_txt, p_bb = _fit_font_and_text(price_line or " ", max(16, int(h * 0.108)), 12, bold=True)
+    f_price, p_txt, p_bb = _fit_font_and_text(price_line or " ", max(16, int(h * 0.104)), 12, bold=True)
 
     y = pad_top
     y = _draw_tight_line(cx, y, s_txt, f_store, s_bb)
-    y += max(2, int(h * 0.012))
+    y += max(3, int(round(0.6 * mm1)))  # Clean gap between Store Name & Product Name
     y = _draw_tight_line(cx, y, n_txt, f_name, n_bb)
 
     if barcode_val:
-        y += max(3, int(h * 0.018))
+        y += mm1  # 1mm gap before Barcode
         modules = _encode_code128b_modules(barcode_val)
         total_modules = sum(modules)
         c_h = max(8, c_bb[3] - c_bb[1])
         p_h = max(10, p_bb[3] - p_bb[1]) if price_line else 0
-        code_gap = max(2, int(h * 0.01))
-        price_gap = max(3, int(h * 0.018)) if price_line else 0
+        code_gap = mm1  # 1mm gap between Barcode & Barcode Number
+        price_gap = mm1 if price_line else 0  # 1mm gap between Barcode Number & Price
         remaining_for_bar = (h - 4) - y - code_gap - c_h - price_gap - p_h
         bar_h = max(22, min(max(34, int(h * 0.17)), remaining_for_bar))
         quiet_w = max(8, int(avail_w * 0.04))
@@ -591,10 +593,10 @@ def render_barcode_label_image(
         y = _draw_tight_line(cx, y, c_txt, f_code, c_bb)
 
     if price_line:
-        y += max(3, int(h * 0.018))
+        y += mm1  # 1mm gap between Number & Price
         y = _draw_tight_line(cx, y, p_txt, f_price, p_bb)
 
-    content_bottom = min(h, y + max(2, int(h * 0.015)))
+    content_bottom = min(h, y + max(3, int(round(0.5 * mm1))))
     if crop_to_content and content_bottom < h:
         return img.crop((0, 0, w, max(48, content_bottom)))
     return img
