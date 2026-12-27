@@ -1,8 +1,20 @@
 {% extends "base.html" %}
 {% block title %}{{ bill.bill_no }}{% endblock %}
-{% block page_title %}Tax Invoice / Sale Bill &mdash; {{ bill.bill_no }}{% endblock %}
+{% block page_title %}Official Tax Invoice &mdash; {{ bill.bill_no }}{% endblock %}
 
 {% block content %}
+{% set subtotal = bill.subtotal|float %}
+{% set discount = bill.discount|float %}
+{% set taxable = (subtotal - discount) if subtotal > discount else 0 %}
+{% set tax_amt = bill.tax_amount|float %}
+{% set half_tax = tax_amt / 2.0 %}
+{% set total_amt = bill.total_amount|float %}
+{% set paid_amt = bill.paid_amount|float %}
+{% set due_amt = (total_amt - paid_amt) if total_amt > paid_amt else 0 %}
+{% set eff_gst = ((tax_amt / taxable) * 100)|round(1) if taxable > 0 else 18 %}
+{% set half_rate = (eff_gst / 2.0)|round(2) %}
+{% set half_rate_str = ('%g'|format(half_rate)) %}
+
 <div class="card">
   <div class="card-header no-print">
     <a href="{{ url_for('sales_list') }}" class="btn btn-sm btn-outline">&larr; All Sales</a>
@@ -20,87 +32,159 @@
         <a href="{{ dispatch.sms_url }}" class="btn btn-sm btn-outline">Company SIM SMS</a>
       {% endif %}
       <button onclick="window.print()" class="btn btn-sm btn-outline">Print</button>
-      <a href="{{ url_for('sale_pdf', sale_id=bill.id) }}" class="btn btn-sm btn-primary">Download PDF</a>
+      <a href="{{ url_for('sale_pdf', sale_id=bill.id) }}" class="btn btn-sm btn-primary">&#128196; Download Official PDF</a>
     </div>
   </div>
-  <div class="card-body">
-    <div style="display:flex; justify-content:space-between; flex-wrap:wrap; gap:16px; border-bottom:2px solid var(--primary); padding-bottom:14px; margin-bottom:16px;">
+
+  <div class="card-body" style="max-width:900px; margin:0 auto; background:#fff; color:#111;">
+    <!-- Official Header -->
+    <div style="display:flex; gap:16px; align-items:center; padding-bottom:10px;">
+      <div style="width:74px; height:74px; border-radius:50%; background:linear-gradient(135deg,#0f4b8f,#1c64b0); color:#fff; display:flex; flex-direction:column; align-items:center; justify-content:center; font-weight:800; flex-shrink:0; border:3px solid #75b4e8;">
+        <span style="font-size:24px; line-height:1;">PM</span>
+        <span style="font-size:7px; letter-spacing:0.6px; margin-top:2px;">PRAJAMACH</span>
+      </div>
+      <div style="flex:1;">
+        <div style="font-size:22px; font-weight:800; color:#111; letter-spacing:0.3px;">{{ comp_prof.company_name }}</div>
+        <div style="font-size:12.5px; color:#222; margin-top:2px;">{{ comp_prof.address }}</div>
+        <div style="font-size:12.5px; color:#222; margin-top:2px;">
+          <strong>Mobile:</strong> {{ comp_prof.mobile }} &nbsp;&nbsp;
+          <strong>GSTIN:</strong> {{ comp_prof.gstin }} &nbsp;&nbsp;
+          <strong>PAN Number:</strong> {{ comp_prof.pan }}
+        </div>
+      </div>
+    </div>
+
+    <!-- Top Gold Bar -->
+    <div style="height:5px; background:#ba921a; margin:8px 0;"></div>
+
+    <!-- Meta Strip -->
+    <div style="display:flex; justify-content:space-between; align-items:center; background:#efefef; padding:8px 14px; font-weight:700; font-size:13.5px; margin-bottom:14px;">
+      <div>Invoice No.: {{ bill.bill_no }}</div>
+      <div>Date: {{ bill.bill_date|dmy }}</div>
+    </div>
+
+    <!-- BILL TO / SHIP TO -->
+    <div style="display:grid; grid-template-columns:1fr 1fr; gap:20px; margin-bottom:14px;">
       <div>
-        <h2 style="margin:0; color:var(--primary-dark);">{{ company_name }}</h2>
-        <div style="font-size:13px; color:var(--text-muted);">{{ bill.branch_name }} ({{ bill.branch_code }})</div>
-        <div style="font-size:12.5px; color:var(--text-muted);">{{ bill.branch_address }} {{ bill.branch_city }} &middot; Phone: {{ bill.branch_phone }} &middot; GSTIN: {{ bill.branch_gstin }}</div>
+        <div style="font-size:12px; font-weight:800; color:#111; text-transform:uppercase;">BILL TO</div>
+        <div style="font-size:15px; font-weight:700; margin-top:3px;">{{ bill.customer_name }}</div>
+        <div style="font-size:12.5px; color:#333; margin-top:2px;">{{ bill.customer_address }}{% if bill.customer_city %}, {{ bill.customer_city }}{% endif %}</div>
+        {% if bill.customer_phone %}<div style="font-size:12.5px; color:#333;">Mobile: {{ bill.customer_phone }}</div>{% endif %}
+        {% if bill.customer_gstin %}<div style="font-size:12.5px; color:#333;">GSTIN: {{ bill.customer_gstin }}</div>{% endif %}
       </div>
-      <div style="text-align:right;">
-        <div class="badge badge-success" style="font-size:13px;">TAX INVOICE / SALE BILL</div>
-        <div style="font-size:18px; font-weight:700; margin-top:4px;">{{ bill.bill_no }}</div>
-        <div style="font-size:13px; color:var(--text-muted);">Date: {{ bill.bill_date }} &middot; Sales By: {{ bill.employee_name }} &middot; Dispatch: <strong>{{ bill.whatsapp_status or 'Not Sent' }}</strong></div>
-      </div>
-    </div>
-
-    <div class="grid-2" style="margin-bottom:16px;">
-      <div style="background:var(--bg-subtle); padding:12px; border-radius:8px; border:1px solid var(--border);">
-        <div style="font-size:11px; font-weight:700; color:var(--primary); text-transform:uppercase;">Billed To (Customer)</div>
-        <div style="font-weight:700; font-size:15px;">{{ bill.customer_name }}</div>
-        <div style="font-size:12.5px; color:var(--text-muted);">{{ bill.customer_address }} {{ bill.customer_city }}</div>
-        <div style="font-size:12.5px; color:var(--text-muted);">Phone: {{ bill.customer_phone or '-' }} | GSTIN: {{ bill.customer_gstin or '-' }}</div>
-      </div>
-      <div style="background:var(--bg-subtle); padding:12px; border-radius:8px; border:1px solid var(--border);">
-        <div style="font-size:11px; font-weight:700; color:var(--primary); text-transform:uppercase;">Payment Summary</div>
-        <div>Status: <span class="badge {% if bill.payment_status == 'Paid' %}badge-success{% elif bill.payment_status == 'Partial' %}badge-warning{% else %}badge-danger{% endif %}">{{ bill.payment_status }}</span> ({{ bill.payment_mode }})</div>
-        <div style="margin-top:4px;">Received: <strong>&#8377;{{ "%.2f"|format(bill.paid_amount) }}</strong> &nbsp;|&nbsp; Balance Due: <strong style="color:var(--danger);">&#8377;{{ "%.2f"|format(bill.total_amount - bill.paid_amount) }}</strong></div>
+      <div>
+        <div style="font-size:12px; font-weight:800; color:#111; text-transform:uppercase;">SHIP TO</div>
+        <div style="font-size:15px; font-weight:700; margin-top:3px;">{{ bill.ship_to_name or bill.customer_name }}</div>
+        <div style="font-size:12.5px; color:#333; margin-top:2px;">{{ bill.ship_to_address or ((bill.customer_address or '') ~ (', ' ~ bill.customer_city if bill.customer_city else '')) }}</div>
+        <div class="no-print" style="margin-top:6px; font-size:11.5px; color:var(--text-muted);">
+          Sales By: <strong>{{ bill.employee_name }}</strong> &middot; Status:
+          <span class="badge {% if bill.payment_status == 'Paid' %}badge-success{% elif bill.payment_status == 'Partial' %}badge-warning{% else %}badge-danger{% endif %}">{{ bill.payment_status }}</span>
+          &middot; Dispatch: <strong>{{ bill.whatsapp_status or 'Not Sent' }}</strong>
+        </div>
       </div>
     </div>
 
-    <div class="table-wrap" style="margin-bottom:16px;">
-      <table>
+    <!-- Gold Table Header & Items -->
+    <div style="border-top:2px solid #ba921a; border-bottom:2px solid #ba921a;">
+      <table style="width:100%; border-collapse:collapse;">
         <thead>
-          <tr>
-            <th>#</th>
-            <th>Product</th>
-            <th>HSN</th>
-            <th class="num">Qty</th>
-            <th class="num">Rate (&#8377;)</th>
-            <th class="num">GST %</th>
-            <th class="num">Tax (&#8377;)</th>
-            <th class="num">Line Total (&#8377;)</th>
+          <tr style="border-bottom:2px solid #ba921a; background:#fff;">
+            <th style="text-align:left; padding:8px 6px; font-size:12.5px;">ITEMS</th>
+            <th style="text-align:center; padding:8px 6px; font-size:12.5px;">HSN</th>
+            <th style="text-align:center; padding:8px 6px; font-size:12.5px;">QTY</th>
+            <th style="text-align:right; padding:8px 6px; font-size:12.5px;">PRICE</th>
+            <th style="text-align:right; padding:8px 6px; font-size:12.5px;">AMOUNT</th>
           </tr>
         </thead>
         <tbody>
           {% for it in items %}
           <tr>
-            <td>{{ loop.index }}</td>
-            <td><strong>{{ it.product_name }}</strong></td>
-            <td>{{ it.hsn_code or '-' }}</td>
-            <td class="num">{{ "%g"|format(it.quantity) }} {{ it.unit_name }}</td>
-            <td class="num">{{ "%.2f"|format(it.unit_price) }}</td>
-            <td class="num">{{ "%g"|format(it.gst_rate) }}%</td>
-            <td class="num">{{ "%.2f"|format(it.tax_amount) }}</td>
-            <td class="num"><strong>{{ "%.2f"|format(it.line_total) }}</strong></td>
+            <td style="padding:10px 6px; font-weight:600; font-size:13px;">{{ it.product_name }}</td>
+            <td style="text-align:center; padding:10px 6px; font-size:13px;">{{ it.hsn_code or '-' }}</td>
+            <td style="text-align:center; padding:10px 6px; font-size:13px;">{{ "%g"|format(it.quantity) }} {{ it.unit_name or 'PC' }}</td>
+            <td style="text-align:right; padding:10px 6px; font-size:13px;">{{ it.unit_price|inr }}</td>
+            <td style="text-align:right; padding:10px 6px; font-size:13px; font-weight:600;">{{ (it.quantity * it.unit_price)|inr }}</td>
           </tr>
           {% endfor %}
         </tbody>
       </table>
     </div>
 
-    <div style="display:flex; justify-content:space-between; flex-wrap:wrap; gap:16px;">
-      <div style="max-width:420px; font-size:13px; color:var(--text-muted);">
-        {% if bill.notes %}<strong>Notes:</strong> {{ bill.notes }}{% endif %}
+    <!-- Total & Discount Rows -->
+    <div style="display:flex; justify-content:space-between; padding:8px 6px; font-weight:700; font-size:13.5px; border-bottom:2px solid #ba921a;">
+      <span>Total</span>
+      <span>{{ subtotal|inr }}</span>
+    </div>
+    <div style="display:flex; justify-content:space-between; padding:8px 6px; font-weight:700; font-size:13.5px; border-bottom:2px solid #ba921a;">
+      <span>Discount</span>
+      <span>{{ discount|inr }}</span>
+    </div>
+
+    <!-- Terms & Tax Summary Split -->
+    <div style="display:grid; grid-template-columns:1.15fr 0.85fr; gap:24px; margin-top:14px; padding-bottom:16px; border-bottom:1px solid #ddd;">
+      <div style="font-size:12.5px; line-height:1.55;">
+        <div style="font-weight:800; font-size:13px; margin-bottom:4px;">TERMS AND CONDITIONS</div>
+        <div style="white-space:pre-line; color:#222;">{{ bill.terms or comp_prof.default_terms }}</div>
+        {% if bill.warranty or comp_prof.default_warranty %}
+          <div style="font-weight:800; font-size:13px; margin-top:12px; margin-bottom:4px;">Warranty &amp; Guarantee</div>
+          <div style="white-space:pre-line; color:#222;">{{ bill.warranty or comp_prof.default_warranty }}</div>
+        {% endif %}
       </div>
-      <div style="min-width:260px; background:var(--bg-subtle); border:1px solid var(--border); border-radius:8px; padding:12px;">
-        <div style="display:flex; justify-content:space-between;"><span>Subtotal:</span><span>&#8377; {{ "%.2f"|format(bill.subtotal) }}</span></div>
-        <div style="display:flex; justify-content:space-between;"><span>GST / Tax:</span><span>&#8377; {{ "%.2f"|format(bill.tax_amount) }}</span></div>
-        <div style="display:flex; justify-content:space-between;"><span>Discount:</span><span>- &#8377; {{ "%.2f"|format(bill.discount) }}</span></div>
-        <div style="display:flex; justify-content:space-between; font-size:16px; font-weight:700; border-top:1px solid var(--border-strong); margin-top:6px; padding-top:6px; color:var(--success);">
-          <span>Grand Total:</span><span>&#8377; {{ "%.2f"|format(bill.total_amount) }}</span>
+      <div style="font-size:13px;">
+        <div style="display:flex; justify-content:space-between; padding:4px 0;">
+          <span>Taxable Amount</span>
+          <strong>{{ taxable|inr }}</strong>
+        </div>
+        <div style="display:flex; justify-content:space-between; padding:4px 0;">
+          <span>CGST @{{ half_rate_str }}%</span>
+          <span>{{ half_tax|inr }}</span>
+        </div>
+        <div style="display:flex; justify-content:space-between; padding:4px 0;">
+          <span>SGST @{{ half_rate_str }}%</span>
+          <span>{{ half_tax|inr }}</span>
+        </div>
+        <div style="display:flex; justify-content:space-between; padding:8px 0; margin-top:6px; border-top:2px solid #ba921a; border-bottom:2px solid #ba921a; font-size:15px; font-weight:800;">
+          <span>Total Amount</span>
+          <span>{{ total_amt|inr }}</span>
+        </div>
+        <div style="text-align:right; margin-top:8px;">
+          <div style="font-size:11.5px; font-weight:700; color:#444;">Total Amount (in words)</div>
+          <div style="font-size:12.5px; font-weight:600; color:#111; margin-top:2px;">{{ total_amt|inr_words }}</div>
         </div>
       </div>
     </div>
 
-    {% if bill.total_amount - bill.paid_amount > 0.01 %}
-    <form method="POST" class="no-print" style="margin-top:20px; padding:14px; background:var(--success-soft); border:1px solid #a7f3d0; border-radius:8px; display:flex; gap:10px; align-items:flex-end; flex-wrap:wrap;">
+    <!-- Footer: Bank Details | Paid/Date/Due Box | Signatory -->
+    <div style="display:grid; grid-template-columns:1.1fr 0.75fr 0.95fr; gap:16px; margin-top:18px; align-items:end;">
+      <div style="font-size:12.5px; line-height:1.55;">
+        <div style="font-weight:800; margin-bottom:4px;">Bank Details:</div>
+        <div>Name : <strong>{{ comp_prof.bank_holder }}</strong></div>
+        <div>Account No : <strong>{{ comp_prof.bank_acc }}</strong></div>
+        <div>IFSC : <strong>{{ comp_prof.bank_ifsc }}</strong></div>
+        <div>Bank : <strong>{{ comp_prof.bank_name }}</strong></div>
+        <div>Branch : {{ comp_prof.bank_branch }}</div>
+      </div>
+      <div style="border:1.5px solid #222; border-radius:4px; padding:10px 12px; font-size:13px; line-height:1.7;">
+        <div><strong>Paid:</strong> {{ paid_amt|inr }}</div>
+        <div><strong>Date:</strong> {{ (bill.paid_date or bill.bill_date)|dmy }}</div>
+        <div><strong>Due:</strong> <strong style="color:#b91c1c;">{{ due_amt|inr }}</strong></div>
+      </div>
+      <div style="text-align:center;">
+        <div style="width:82px; height:82px; border-radius:50%; border:2px dashed #1c4b9e; color:#1c4b9e; margin:0 auto 8px; display:flex; flex-direction:column; align-items:center; justify-content:center; font-size:8px; font-weight:700; line-height:1.2; padding:6px;">
+          <span>PRAJAMACH</span>
+          <span>GLOBAL PVT LTD</span>
+          <span style="font-size:7px; opacity:0.85;">&#9733; {{ comp_prof.stamp_city }} &#9733;</span>
+        </div>
+        <div style="font-size:11px; font-weight:800; text-transform:uppercase;">AUTHORISED SIGNATORY FOR</div>
+        <div style="font-size:11px; font-weight:700; color:#222;">{{ comp_prof.company_name }}</div>
+      </div>
+    </div>
+
+    {% if due_amt > 0.01 %}
+    <form method="POST" class="no-print" style="margin-top:22px; padding:14px; background:var(--success-soft); border:1px solid #a7f3d0; border-radius:8px; display:flex; gap:10px; align-items:flex-end; flex-wrap:wrap;">
       <div class="form-group" style="max-width:180px;">
         <label>Collect Payment (&#8377;)</label>
-        <input type="number" name="add_payment" step="0.01" min="0.01" max="{{ '%.2f'|format(bill.total_amount - bill.paid_amount) }}" value="{{ '%.2f'|format(bill.total_amount - bill.paid_amount) }}" required>
+        <input type="number" name="add_payment" step="0.01" min="0.01" max="{{ '%.2f'|format(due_amt) }}" value="{{ '%.2f'|format(due_amt) }}" required>
       </div>
       <div class="form-group" style="max-width:180px;">
         <label>Mode</label>

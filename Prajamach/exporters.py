@@ -341,106 +341,21 @@ def build_invoice_pdf(
     bill: Dict[str, Any],
     party: Dict[str, Any],
     items: Sequence[Dict[str, Any]],
+    company_profile: Optional[Dict[str, Any]] = None,
 ) -> io.BytesIO:
-    """Generate a crisp A4 Portrait Tax Invoice / Purchase Bill PDF."""
-    w, h = 595.28, 841.89
-    pdf = _SimplePDF(w, h)
-    m = 34.0
-    uw = w - 2 * m
+    """Generate the official A4 Portrait Quotation / Tax Invoice / Purchase Bill PDF."""
+    from invoice_renderer import build_official_invoice_pdf
 
-    # Top Header Banner
-    pdf.rect(m, h - 98, uw, 64, fill_rgb=(0.12, 0.25, 0.68))
-    pdf.text(m + 14, h - 55, company_name, size=16, bold=True, rgb=(1, 1, 1))
-    pdf.text(m + 14, h - 71, f"{branch.get('name', '')}  |  {branch.get('address', '')} {branch.get('city', '')}", size=8.5, rgb=(0.88, 0.93, 1.0))
-    pdf.text(m + 14, h - 85, f"Phone: {branch.get('phone', '-')}   |   GSTIN: {branch.get('gstin', '-')}", size=8.5, rgb=(0.88, 0.93, 1.0))
-    pdf.text(m + uw - 14, h - 62, doc_type.upper(), size=13, bold=True, rgb=(1, 1, 1), align="right")
-    pdf.text(m + uw - 14, h - 78, f"Bill No: {bill.get('bill_no', '')}", size=9.0, bold=True, rgb=(0.95, 0.97, 1.0), align="right")
-
-    # Party & Bill Meta Boxes
-    box_y = h - 186
-    half = (uw - 12) / 2.0
-    pdf.rect(m, box_y, half, 76, fill_rgb=(0.975, 0.985, 0.998), stroke_rgb=(0.82, 0.86, 0.91))
-    party_label = "BILLED TO (CUSTOMER)" if "SALE" in doc_type.upper() else "SUPPLIER / VENDOR"
-    pdf.text(m + 10, box_y + 60, party_label, size=8.0, bold=True, rgb=(0.12, 0.25, 0.68))
-    pdf.text(m + 10, box_y + 46, _truncate(party.get("name", ""), 38), size=10.0, bold=True)
-    pdf.text(m + 10, box_y + 32, _truncate(f"{party.get('address', '')} {party.get('city', '')}", 44), size=8.2)
-    pdf.text(m + 10, box_y + 19, f"Phone: {party.get('phone', '-')}  |  GSTIN: {party.get('gstin', '-')}", size=8.0)
-
-    rx = m + half + 12
-    pdf.rect(rx, box_y, half, 76, fill_rgb=(0.975, 0.985, 0.998), stroke_rgb=(0.82, 0.86, 0.91))
-    pdf.text(rx + 10, box_y + 60, "INVOICE DETAILS", size=8.0, bold=True, rgb=(0.12, 0.25, 0.68))
-    pdf.text(rx + 10, box_y + 46, f"Bill No: {bill.get('bill_no', '')}", size=8.8, bold=True)
-    pdf.text(rx + 10, box_y + 33, f"Date: {bill.get('bill_date', '')}", size=8.5)
-    pdf.text(rx + 10, box_y + 20, f"Payment: {bill.get('payment_status', '')} ({bill.get('payment_mode', '')})", size=8.5)
-    if bill.get("vendor_bill_no"):
-        pdf.text(rx + 10, box_y + 8, f"Vendor Ref: {bill.get('vendor_bill_no')}", size=8.0)
-
-    # Items Table Header
-    y = box_y - 28
-    cols = [("#", 26, False), ("Product / Item", 172, False), ("HSN", 52, False), ("Qty", 46, True), ("Rate", 66, True), ("GST%", 42, True), ("Tax", 56, True), ("Amount", 67.28, True)]
-    pdf.rect(m, y, uw, 20, fill_rgb=(0.90, 0.93, 0.97), stroke_rgb=(0.78, 0.83, 0.89))
-    cx = m
-    for title_c, cw, is_num in cols:
-        if is_num:
-            pdf.text(cx + cw - 5, y + 6.5, title_c, size=8.0, bold=True, align="right")
-        else:
-            pdf.text(cx + 5, y + 6.5, title_c, size=8.0, bold=True)
-        cx += cw
-
-    row_h = 19.0
-    for i, it in enumerate(items, start=1):
-        if y - row_h < 155:
-            pdf.new_page()
-            y = h - 60
-        y -= row_h
-        bg = (0.985, 0.99, 0.998) if i % 2 == 0 else (1, 1, 1)
-        pdf.rect(m, y, uw, row_h, fill_rgb=bg, stroke_rgb=(0.88, 0.90, 0.93), line_w=0.4)
-        vals = [
-            str(i),
-            _truncate(it.get("product_name", ""), 34),
-            str(it.get("hsn_code", "") or "-"),
-            f"{float(it.get('quantity', 0)):g} {it.get('unit_name', '')}".strip(),
-            f"{float(it.get('unit_price', 0)):,.2f}",
-            f"{float(it.get('gst_rate', 0)):g}%",
-            f"{float(it.get('tax_amount', 0)):,.2f}",
-            f"{float(it.get('line_total', 0)):,.2f}",
-        ]
-        cx = m
-        for (_, cw, is_num), val in zip(cols, vals):
-            if is_num:
-                pdf.text(cx + cw - 5, y + 6.0, val, size=8.0, align="right")
-            else:
-                pdf.text(cx + 5, y + 6.0, val, size=8.0)
-            cx += cw
-
-    # Totals Summary Box (Right aligned)
-    y_sum = y - 16
-    sum_w = 210.0
-    sx = m + uw - sum_w
-    summary_rows = [
-        ("Subtotal", f"Rs. {float(bill.get('subtotal', 0)):,.2f}", False),
-        ("GST / Tax", f"Rs. {float(bill.get('tax_amount', 0)):,.2f}", False),
-        ("Discount", f"- Rs. {float(bill.get('discount', 0)):,.2f}", False),
-        ("Grand Total", f"Rs. {float(bill.get('total_amount', 0)):,.2f}", True),
-        ("Paid Amount", f"Rs. {float(bill.get('paid_amount', 0)):,.2f}", False),
-        ("Balance Due", f"Rs. {max(0.0, float(bill.get('total_amount', 0)) - float(bill.get('paid_amount', 0))):,.2f}", True),
-    ]
-    for label, val, is_bold in summary_rows:
-        y_sum -= 18
-        bg = (0.88, 0.93, 1.0) if label == "Grand Total" else (0.98, 0.99, 1.0)
-        pdf.rect(sx, y_sum, sum_w, 18, fill_rgb=bg, stroke_rgb=(0.82, 0.86, 0.91), line_w=0.5)
-        pdf.text(sx + 8, y_sum + 5.5, label, size=8.5, bold=is_bold)
-        pdf.text(sx + sum_w - 8, y_sum + 5.5, val, size=8.5, bold=is_bold, align="right")
-
-    # Notes & Signatory Box on left
-    if bill.get("notes"):
-        pdf.text(m + 4, y - 30, "Notes:", size=8.5, bold=True)
-        pdf.text(m + 4, y - 44, _truncate(bill.get("notes", ""), 56), size=8.2)
-
-    pdf.line(m + uw - 160, 66, m + uw, 66, rgb=(0.45, 0.50, 0.58), line_w=0.8)
-    pdf.text(m + uw - 80, 52, f"Authorized Signatory ({branch.get('code', '')})", size=8.0, bold=True, align="center")
-
-    return pdf.to_bytes()
+    comp = dict(company_profile or {})
+    if not comp.get("company_name"):
+        comp["company_name"] = company_name or "PRAJAMACH GLOBAL PRIVATE LIMITED"
+    if not comp.get("address") and branch:
+        comp["address"] = ", ".join([x for x in [branch.get("address", ""), branch.get("city", "")] if x])
+    if not comp.get("mobile") and branch:
+        comp["mobile"] = branch.get("phone", "")
+    if not comp.get("gstin") and branch:
+        comp["gstin"] = branch.get("gstin", "")
+    return build_official_invoice_pdf(doc_type, comp, bill, party, items)
 
 
 def build_payslip_pdf(

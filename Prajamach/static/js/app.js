@@ -131,13 +131,26 @@ function initInvoiceBuilder(productsList, mode, initialItems) {
       taxTotal += tax;
     });
     const disc = parseFloat(document.getElementById("bill-discount")?.value) || 0;
-    const grand = Math.max(0, subtotal + taxTotal - disc);
+    let taxable = subtotal;
+    let adjTax = taxTotal;
+    let grand = Math.max(0, subtotal + taxTotal - disc);
+    if (mode === "sale") {
+      taxable = Math.max(0, subtotal - disc);
+      adjTax = subtotal > 0 ? taxTotal * (taxable / subtotal) : 0;
+      grand = taxable + adjTax;
+    }
 
     const elSub = document.getElementById("sum-subtotal");
+    const elTaxable = document.getElementById("sum-taxable");
+    const elCgst = document.getElementById("sum-cgst");
+    const elSgst = document.getElementById("sum-sgst");
     const elTax = document.getElementById("sum-tax");
     const elGrand = document.getElementById("sum-grand");
     if (elSub) elSub.textContent = subtotal.toFixed(2);
-    if (elTax) elTax.textContent = taxTotal.toFixed(2);
+    if (elTaxable) elTaxable.textContent = taxable.toFixed(2);
+    if (elCgst) elCgst.textContent = (adjTax / 2).toFixed(2);
+    if (elSgst) elSgst.textContent = (adjTax / 2).toFixed(2);
+    if (elTax) elTax.textContent = adjTax.toFixed(2);
     if (elGrand) elGrand.textContent = grand.toFixed(2);
   }
 

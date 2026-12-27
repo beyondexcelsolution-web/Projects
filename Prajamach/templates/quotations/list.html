@@ -1,0 +1,98 @@
+{% extends "base.html" %}
+{% block title %}Quotations{% endblock %}
+{% block page_title %}Quotations &amp; Estimates{% endblock %}
+
+{% block content %}
+<div class="kpi-grid">
+  <div class="kpi-card">
+    <div class="kpi-label">Total Quoted Value</div>
+    <div class="kpi-value">{{ total_amt|inr }}</div>
+  </div>
+  <div class="kpi-card green">
+    <div class="kpi-label">Advance / Paid Received</div>
+    <div class="kpi-value">{{ paid_amt|inr }}</div>
+  </div>
+  <div class="kpi-card amber">
+    <div class="kpi-label">Pending Balance</div>
+    <div class="kpi-value">{{ (total_amt - paid_amt)|inr }}</div>
+  </div>
+</div>
+
+<div class="card">
+  <div class="card-header">
+    <form method="GET" style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+      <input type="date" name="date_from" value="{{ date_from }}" style="width:145px;">
+      <input type="date" name="date_to" value="{{ date_to }}" style="width:145px;">
+      <select name="status" style="width:140px;">
+        <option value="">All Status</option>
+        <option value="Draft" {% if status == 'Draft' %}selected{% endif %}>Draft</option>
+        <option value="Sent" {% if status == 'Sent' %}selected{% endif %}>Sent</option>
+        <option value="Approved" {% if status == 'Approved' %}selected{% endif %}>Approved</option>
+        <option value="Converted" {% if status == 'Converted' %}selected{% endif %}>Converted</option>
+        <option value="Rejected" {% if status == 'Rejected' %}selected{% endif %}>Rejected</option>
+      </select>
+      <button type="submit" class="btn btn-outline btn-sm">Filter</button>
+    </form>
+    <div style="display:flex; gap:8px; flex-wrap:wrap;">
+      <button type="button" class="btn btn-sm btn-danger btn-bulk-delete" data-entity="quotations" style="display:none;">Delete Selected (<span class="sel-count">0</span>)</button>
+      <a href="{{ url_for('export_quotations_excel') }}" class="btn btn-outline btn-sm">Export Excel</a>
+      <a href="{{ url_for('quotation_new') }}" class="btn btn-primary btn-sm">+ New Quotation</a>
+    </div>
+  </div>
+  <div class="table-wrap">
+    <table data-bulk-entity="quotations">
+      <thead>
+        <tr>
+          <th style="width:34px;"><input type="checkbox" class="select-all-cb" title="Select All"></th>
+          <th>Date</th>
+          <th>Qtn No</th>
+          <th>Branch</th>
+          <th>Customer</th>
+          <th>Sales Emp</th>
+          <th class="num">Total (&#8377;)</th>
+          <th class="num">Paid (&#8377;)</th>
+          <th class="num">Due (&#8377;)</th>
+          <th>Status</th>
+          <th>Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for q in quotations %}
+        <tr>
+          <td><input type="checkbox" class="row-cb" value="{{ q.id }}"></td>
+          <td>{{ q.qtn_date|dmy }}</td>
+          <td><a href="{{ url_for('quotation_view', qtn_id=q.id) }}"><strong>{{ q.qtn_no }}</strong></a></td>
+          <td><span class="badge badge-primary">{{ q.branch_code }}</span></td>
+          <td>
+            <strong>{{ q.customer_name }}</strong>
+            {% if q.customer_phone %}<div style="font-size:11.5px; color:var(--text-muted);">{{ q.customer_phone }}</div>{% endif %}
+          </td>
+          <td>{{ q.employee_name }}</td>
+          <td class="num"><strong>{{ q.total_amount|inr }}</strong></td>
+          <td class="num">{{ q.paid_amount|inr }}</td>
+          <td class="num" style="color:var(--danger);">{{ (q.total_amount - q.paid_amount)|inr }}</td>
+          <td>
+            <span class="badge {% if q.status == 'Converted' %}badge-success{% elif q.status == 'Approved' %}badge-info{% elif q.status == 'Rejected' %}badge-danger{% else %}badge-warning{% endif %}">{{ q.status }}</span>
+          </td>
+          <td style="white-space:nowrap;">
+            <a href="{{ url_for('quotation_view', qtn_id=q.id) }}" class="btn btn-sm btn-outline">View</a>
+            <a href="{{ url_for('quotation_pdf', qtn_id=q.id) }}" class="btn btn-sm btn-soft">PDF</a>
+            <a href="{{ url_for('quotation_edit', qtn_id=q.id) }}" class="btn btn-sm btn-warning">Edit</a>
+            {% if q.status != 'Converted' %}
+              <form method="POST" action="{{ url_for('quotation_convert_to_invoice', qtn_id=q.id) }}" style="display:inline;" onsubmit="return confirm('Convert Quotation {{ q.qtn_no }} into a Tax Invoice and deduct stock?');">
+                <button type="submit" class="btn btn-sm btn-success">To Invoice</button>
+              </form>
+            {% elif q.converted_sale_id %}
+              <a href="{{ url_for('sale_view', sale_id=q.converted_sale_id) }}" class="btn btn-sm btn-primary">View Invoice</a>
+            {% endif %}
+            <button type="button" class="btn btn-sm btn-danger" onclick='deleteSingleRecord("quotations", {{ q.id|tojson }})'>Delete</button>
+          </td>
+        </tr>
+        {% else %}
+        <tr><td colspan="11" style="text-align:center; padding:26px; color:var(--text-muted);">No quotations created yet. Click <strong>+ New Quotation</strong> to create one in the official Prajamach format.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

@@ -424,6 +424,51 @@ CREATE TABLE IF NOT EXISTS payslips (
     FOREIGN KEY (employee_id) REFERENCES employees(id)
 );
 
+CREATE TABLE IF NOT EXISTS quotations (
+    id TEXT PRIMARY KEY,
+    qtn_no TEXT UNIQUE NOT NULL,
+    branch_id TEXT NOT NULL,
+    customer_id TEXT NOT NULL,
+    employee_id TEXT,
+    qtn_date TEXT NOT NULL,
+    ship_to_name TEXT DEFAULT '',
+    ship_to_address TEXT DEFAULT '',
+    subtotal REAL DEFAULT 0,
+    discount REAL DEFAULT 0,
+    taxable_amount REAL DEFAULT 0,
+    tax_amount REAL DEFAULT 0,
+    total_amount REAL DEFAULT 0,
+    paid_amount REAL DEFAULT 0,
+    paid_date TEXT DEFAULT '',
+    terms TEXT DEFAULT '',
+    warranty TEXT DEFAULT '',
+    status TEXT DEFAULT 'Draft',
+    converted_sale_id TEXT DEFAULT '',
+    notes TEXT DEFAULT '',
+    created_by TEXT DEFAULT '',
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    sync_status TEXT DEFAULT 'pending',
+    FOREIGN KEY (branch_id) REFERENCES branches(id),
+    FOREIGN KEY (customer_id) REFERENCES customers(id),
+    FOREIGN KEY (employee_id) REFERENCES employees(id)
+);
+
+CREATE TABLE IF NOT EXISTS quotation_items (
+    id TEXT PRIMARY KEY,
+    quotation_id TEXT NOT NULL,
+    product_id TEXT,
+    product_name TEXT NOT NULL,
+    hsn_code TEXT DEFAULT '',
+    unit_name TEXT DEFAULT 'PCS',
+    quantity REAL NOT NULL,
+    unit_price REAL NOT NULL,
+    gst_rate REAL DEFAULT 18,
+    tax_amount REAL DEFAULT 0,
+    line_total REAL NOT NULL,
+    FOREIGN KEY (quotation_id) REFERENCES quotations(id) ON DELETE CASCADE
+);
+
 CREATE TABLE IF NOT EXISTS app_settings (
     key TEXT PRIMARY KEY,
     value TEXT DEFAULT '',
@@ -444,6 +489,7 @@ CREATE INDEX IF NOT EXISTS idx_stock_branch ON branch_stock(branch_id);
 CREATE INDEX IF NOT EXISTS idx_mov_branch ON stock_movements(branch_id, movement_date);
 CREATE INDEX IF NOT EXISTS idx_pur_branch ON purchases(branch_id, bill_date);
 CREATE INDEX IF NOT EXISTS idx_sal_branch ON sales(branch_id, bill_date);
+CREATE INDEX IF NOT EXISTS idx_qtn_branch ON quotations(branch_id, qtn_date);
 CREATE INDEX IF NOT EXISTS idx_exp_branch ON expenses(branch_id, expense_date);
 CREATE INDEX IF NOT EXISTS idx_exp_emp ON expenses(employee_id, expense_date);
 CREATE INDEX IF NOT EXISTS idx_adv_emp ON employee_advances(employee_id, advance_date);
@@ -498,9 +544,15 @@ def init_db():
         _ensure_column(conn, "employees", "last_location", "TEXT DEFAULT ''")
         _ensure_column(conn, "employees", "last_seen_at", "TEXT DEFAULT ''")
         _ensure_column(conn, "expenses", "gps_accuracy", "REAL DEFAULT 0")
+        _ensure_column(conn, "sales", "ship_to_name", "TEXT DEFAULT ''")
+        _ensure_column(conn, "sales", "ship_to_address", "TEXT DEFAULT ''")
+        _ensure_column(conn, "sales", "paid_date", "TEXT DEFAULT ''")
+        _ensure_column(conn, "sales", "terms", "TEXT DEFAULT ''")
+        _ensure_column(conn, "sales", "warranty", "TEXT DEFAULT ''")
         conn.commit()
 
         seed_defaults(conn)
+        ensure_invoice_defaults(conn)
         apply_firebase_preset(conn)
     finally:
         conn.close()
@@ -764,6 +816,50 @@ def set_setting(conn: sqlite3.Connection, key: str, value: str):
            ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at""",
         (key, value, utc_now()),
     )
+
+
+def ensure_invoice_defaults(conn: sqlite3.Connection):
+    """Ensure official PRAJAMACH GLOBAL PRIVATE LIMITED quotation/invoice profile defaults exist."""
+    now = utc_now()
+    defaults = [
+        ("invoice_company_name", "PRAJAMACH GLOBAL PRIVATE LIMITED"),
+        ("invoice_company_address", "3-48A, Weavers Colony Rd No 2, Akuthotapally SV Puram , Anantapur , Andhra Pradesh, 515003"),
+        ("invoice_company_mobile", "6303288256"),
+        ("invoice_company_gstin", "37AAOCP1741L1ZZ"),
+        ("invoice_company_pan", "AAOCP1741L"),
+        ("invoice_stamp_city", "Anantapur"),
+        ("invoice_bank_name_holder", "Prajamach Global Private Limited"),
+        ("invoice_bank_acc_no", "4148965634"),
+        ("invoice_bank_ifsc", "KKBK0007814"),
+        ("invoice_bank_name", "Kotak Mahindra Bank"),
+        ("invoice_bank_branch", "Ramchandra Nagar, Anantapur."),
+        ("invoice_default_terms", "1. No Exchange or Returns.\n2. All disputes are subject to Anantapur jurisdiction only"),
+        ("invoice_default_warranty", "- 1 Year Guarantee & 5 Years Warranty"),
+    ]
+    for k, v in defaults:
+        conn.execute(
+            "INSERT OR IGNORE INTO app_settings (key, value, updated_at) VALUES (?, ?, ?)",
+            (k, v, now),
+        )
+    conn.commit()
+
+
+def get_company_profile(conn: sqlite3.Connection) -> dict:
+    return {
+        "company_name": get_setting(conn, "invoice_company_name", "PRAJAMACH GLOBAL PRIVATE LIMITED"),
+        "address": get_setting(conn, "invoice_company_address", "3-48A, Weavers Colony Rd No 2, Akuthotapally SV Puram , Anantapur , Andhra Pradesh, 515003"),
+        "mobile": get_setting(conn, "invoice_company_mobile", "6303288256"),
+        "gstin": get_setting(conn, "invoice_company_gstin", "37AAOCP1741L1ZZ"),
+        "pan": get_setting(conn, "invoice_company_pan", "AAOCP1741L"),
+        "stamp_city": get_setting(conn, "invoice_stamp_city", "Anantapur"),
+        "bank_holder": get_setting(conn, "invoice_bank_name_holder", "Prajamach Global Private Limited"),
+        "bank_acc": get_setting(conn, "invoice_bank_acc_no", "4148965634"),
+        "bank_ifsc": get_setting(conn, "invoice_bank_ifsc", "KKBK0007814"),
+        "bank_name": get_setting(conn, "invoice_bank_name", "Kotak Mahindra Bank"),
+        "bank_branch": get_setting(conn, "invoice_bank_branch", "Ramchandra Nagar, Anantapur."),
+        "default_terms": get_setting(conn, "invoice_default_terms", "1. No Exchange or Returns.\n2. All disputes are subject to Anantapur jurisdiction only"),
+        "default_warranty": get_setting(conn, "invoice_default_warranty", "- 1 Year Guarantee & 5 Years Warranty"),
+    }
 
 
 def verify_user_password(password_hash: str, raw_password: str) -> bool:

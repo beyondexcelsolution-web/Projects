@@ -1,0 +1,175 @@
+{% extends "base.html" %}
+{% block title %}Quotation {{ qtn.qtn_no }}{% endblock %}
+{% block page_title %}Official Quotation &mdash; {{ qtn.qtn_no }}{% endblock %}
+
+{% block content %}
+{% set subtotal = qtn.subtotal|float %}
+{% set discount = qtn.discount|float %}
+{% set taxable = qtn.taxable_amount|float if qtn.taxable_amount else (subtotal - discount if subtotal > discount else 0) %}
+{% set tax_amt = qtn.tax_amount|float %}
+{% set half_tax = tax_amt / 2.0 %}
+{% set total_amt = qtn.total_amount|float %}
+{% set paid_amt = qtn.paid_amount|float %}
+{% set due_amt = (total_amt - paid_amt) if total_amt > paid_amt else 0 %}
+{% set eff_gst = ((tax_amt / taxable) * 100)|round(1) if taxable > 0 else 18 %}
+{% set half_rate = (eff_gst / 2.0)|round(2) %}
+{% set half_rate_str = ('%g'|format(half_rate)) %}
+
+<div class="card">
+  <div class="card-header no-print">
+    <a href="{{ url_for('quotations_list') }}" class="btn btn-sm btn-outline">&larr; All Quotations</a>
+    <div style="display:flex; gap:8px; flex-wrap:wrap;">
+      <a href="{{ url_for('quotation_edit', qtn_id=qtn.id) }}" class="btn btn-sm btn-warning">Edit Quotation</a>
+      {% if qtn.status != 'Converted' %}
+        <form method="POST" action="{{ url_for('quotation_convert_to_invoice', qtn_id=qtn.id) }}" style="display:inline;" onsubmit="return confirm('Convert Quotation {{ qtn.qtn_no }} into a Tax Invoice and deduct stock?');">
+          <button type="submit" class="btn btn-sm btn-success">&#10003; Convert to Tax Invoice</button>
+        </form>
+      {% elif qtn.converted_sale_id %}
+        <a href="{{ url_for('sale_view', sale_id=qtn.converted_sale_id) }}" class="btn btn-sm btn-success">View Converted Invoice &rarr;</a>
+      {% endif %}
+      <button onclick="window.print()" class="btn btn-sm btn-outline">Print</button>
+      <a href="{{ url_for('quotation_pdf', qtn_id=qtn.id) }}" class="btn btn-sm btn-primary">&#128196; Download Official PDF</a>
+    </div>
+  </div>
+
+  <div class="card-body" style="max-width:900px; margin:0 auto; background:#fff; color:#111;">
+    <!-- Official Header -->
+    <div style="display:flex; gap:16px; align-items:center; padding-bottom:10px;">
+      <div style="width:74px; height:74px; border-radius:50%; background:linear-gradient(135deg,#0f4b8f,#1c64b0); color:#fff; display:flex; flex-direction:column; align-items:center; justify-content:center; font-weight:800; flex-shrink:0; border:3px solid #75b4e8;">
+        <span style="font-size:24px; line-height:1;">PM</span>
+        <span style="font-size:7px; letter-spacing:0.6px; margin-top:2px;">PRAJAMACH</span>
+      </div>
+      <div style="flex:1;">
+        <div style="font-size:22px; font-weight:800; color:#111; letter-spacing:0.3px;">{{ comp_prof.company_name }}</div>
+        <div style="font-size:12.5px; color:#222; margin-top:2px;">{{ comp_prof.address }}</div>
+        <div style="font-size:12.5px; color:#222; margin-top:2px;">
+          <strong>Mobile:</strong> {{ comp_prof.mobile }} &nbsp;&nbsp;
+          <strong>GSTIN:</strong> {{ comp_prof.gstin }} &nbsp;&nbsp;
+          <strong>PAN Number:</strong> {{ comp_prof.pan }}
+        </div>
+      </div>
+    </div>
+
+    <!-- Top Gold Bar -->
+    <div style="height:5px; background:#ba921a; margin:8px 0;"></div>
+
+    <!-- Meta Strip -->
+    <div style="display:flex; justify-content:space-between; align-items:center; background:#efefef; padding:8px 14px; font-weight:700; font-size:13.5px; margin-bottom:14px;">
+      <div>Qtn No.: {{ qtn.qtn_no }}</div>
+      <div>Date: {{ qtn.qtn_date|dmy }}</div>
+    </div>
+
+    <!-- BILL TO / SHIP TO -->
+    <div style="display:grid; grid-template-columns:1fr 1fr; gap:20px; margin-bottom:14px;">
+      <div>
+        <div style="font-size:12px; font-weight:800; color:#111; text-transform:uppercase;">BILL TO</div>
+        <div style="font-size:15px; font-weight:700; margin-top:3px;">{{ qtn.customer_name }}</div>
+        <div style="font-size:12.5px; color:#333; margin-top:2px;">{{ qtn.customer_address }}{% if qtn.customer_city %}, {{ qtn.customer_city }}{% endif %}</div>
+        {% if qtn.customer_phone %}<div style="font-size:12.5px; color:#333;">Mobile: {{ qtn.customer_phone }}</div>{% endif %}
+        {% if qtn.customer_gstin %}<div style="font-size:12.5px; color:#333;">GSTIN: {{ qtn.customer_gstin }}</div>{% endif %}
+      </div>
+      <div>
+        <div style="font-size:12px; font-weight:800; color:#111; text-transform:uppercase;">SHIP TO</div>
+        <div style="font-size:15px; font-weight:700; margin-top:3px;">{{ qtn.ship_to_name or qtn.customer_name }}</div>
+        <div style="font-size:12.5px; color:#333; margin-top:2px;">{{ qtn.ship_to_address or ((qtn.customer_address or '') ~ (', ' ~ qtn.customer_city if qtn.customer_city else '')) }}</div>
+      </div>
+    </div>
+
+    <!-- Gold Table Header & Items -->
+    <div style="border-top:2px solid #ba921a; border-bottom:2px solid #ba921a;">
+      <table style="width:100%; border-collapse:collapse;">
+        <thead>
+          <tr style="border-bottom:2px solid #ba921a; background:#fff;">
+            <th style="text-align:left; padding:8px 6px; font-size:12.5px;">ITEMS</th>
+            <th style="text-align:center; padding:8px 6px; font-size:12.5px;">HSN</th>
+            <th style="text-align:center; padding:8px 6px; font-size:12.5px;">QTY</th>
+            <th style="text-align:right; padding:8px 6px; font-size:12.5px;">PRICE</th>
+            <th style="text-align:right; padding:8px 6px; font-size:12.5px;">AMOUNT</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for it in items %}
+          <tr>
+            <td style="padding:10px 6px; font-weight:600; font-size:13px;">{{ it.product_name }}</td>
+            <td style="text-align:center; padding:10px 6px; font-size:13px;">{{ it.hsn_code or '-' }}</td>
+            <td style="text-align:center; padding:10px 6px; font-size:13px;">{{ "%g"|format(it.quantity) }} {{ it.unit_name or 'PC' }}</td>
+            <td style="text-align:right; padding:10px 6px; font-size:13px;">{{ it.unit_price|inr }}</td>
+            <td style="text-align:right; padding:10px 6px; font-size:13px; font-weight:600;">{{ (it.quantity * it.unit_price)|inr }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+
+    <!-- Total & Discount Rows -->
+    <div style="display:flex; justify-content:space-between; padding:8px 6px; font-weight:700; font-size:13.5px; border-bottom:2px solid #ba921a;">
+      <span>Total</span>
+      <span>{{ subtotal|inr }}</span>
+    </div>
+    <div style="display:flex; justify-content:space-between; padding:8px 6px; font-weight:700; font-size:13.5px; border-bottom:2px solid #ba921a;">
+      <span>Discount</span>
+      <span>{{ discount|inr }}</span>
+    </div>
+
+    <!-- Terms & Tax Summary Split -->
+    <div style="display:grid; grid-template-columns:1.15fr 0.85fr; gap:24px; margin-top:14px; padding-bottom:16px; border-bottom:1px solid #ddd;">
+      <div style="font-size:12.5px; line-height:1.55;">
+        <div style="font-weight:800; font-size:13px; margin-bottom:4px;">TERMS AND CONDITIONS</div>
+        <div style="white-space:pre-line; color:#222;">{{ qtn.terms or comp_prof.default_terms }}</div>
+        {% if qtn.warranty or comp_prof.default_warranty %}
+          <div style="font-weight:800; font-size:13px; margin-top:12px; margin-bottom:4px;">Warranty &amp; Guarantee</div>
+          <div style="white-space:pre-line; color:#222;">{{ qtn.warranty or comp_prof.default_warranty }}</div>
+        {% endif %}
+      </div>
+      <div style="font-size:13px;">
+        <div style="display:flex; justify-content:space-between; padding:4px 0;">
+          <span>Taxable Amount</span>
+          <strong>{{ taxable|inr }}</strong>
+        </div>
+        <div style="display:flex; justify-content:space-between; padding:4px 0;">
+          <span>CGST @{{ half_rate_str }}%</span>
+          <span>{{ half_tax|inr }}</span>
+        </div>
+        <div style="display:flex; justify-content:space-between; padding:4px 0;">
+          <span>SGST @{{ half_rate_str }}%</span>
+          <span>{{ half_tax|inr }}</span>
+        </div>
+        <div style="display:flex; justify-content:space-between; padding:8px 0; margin-top:6px; border-top:2px solid #ba921a; border-bottom:2px solid #ba921a; font-size:15px; font-weight:800;">
+          <span>Total Amount</span>
+          <span>{{ total_amt|inr }}</span>
+        </div>
+        <div style="text-align:right; margin-top:8px;">
+          <div style="font-size:11.5px; font-weight:700; color:#444;">Total Amount (in words)</div>
+          <div style="font-size:12.5px; font-weight:600; color:#111; margin-top:2px;">{{ total_amt|inr_words }}</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Footer: Bank Details | Paid/Date/Due Box | Signatory -->
+    <div style="display:grid; grid-template-columns:1.1fr 0.75fr 0.95fr; gap:16px; margin-top:18px; align-items:end;">
+      <div style="font-size:12.5px; line-height:1.55;">
+        <div style="font-weight:800; margin-bottom:4px;">Bank Details:</div>
+        <div>Name : <strong>{{ comp_prof.bank_holder }}</strong></div>
+        <div>Account No : <strong>{{ comp_prof.bank_acc }}</strong></div>
+        <div>IFSC : <strong>{{ comp_prof.bank_ifsc }}</strong></div>
+        <div>Bank : <strong>{{ comp_prof.bank_name }}</strong></div>
+        <div>Branch : {{ comp_prof.bank_branch }}</div>
+      </div>
+      <div style="border:1.5px solid #222; border-radius:4px; padding:10px 12px; font-size:13px; line-height:1.7;">
+        <div><strong>Paid:</strong> {{ paid_amt|inr }}</div>
+        <div><strong>Date:</strong> {{ (qtn.paid_date or qtn.qtn_date)|dmy }}</div>
+        <div><strong>Due:</strong> <strong style="color:#b91c1c;">{{ due_amt|inr }}</strong></div>
+      </div>
+      <div style="text-align:center;">
+        <div style="width:82px; height:82px; border-radius:50%; border:2px dashed #1c4b9e; color:#1c4b9e; margin:0 auto 8px; display:flex; flex-direction:column; align-items:center; justify-content:center; font-size:8px; font-weight:700; line-height:1.2; padding:6px;">
+          <span>PRAJAMACH</span>
+          <span>GLOBAL PVT LTD</span>
+          <span style="font-size:7px; opacity:0.85;">&#9733; {{ comp_prof.stamp_city }} &#9733;</span>
+        </div>
+        <div style="font-size:11px; font-weight:800; text-transform:uppercase;">AUTHORISED SIGNATORY FOR</div>
+        <div style="font-size:11px; font-weight:700; color:#222;">{{ comp_prof.company_name }}</div>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

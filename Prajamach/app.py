@@ -30,6 +30,7 @@ from database import (
     next_sequence_no,
     get_setting,
     set_setting,
+    get_company_profile,
     get_employee_wallet,
     STAFF_TYPE_PREFIXES,
     generate_employee_code,
@@ -41,6 +42,7 @@ from exporters import (
     build_invoice_pdf,
     build_payslip_pdf,
 )
+from invoice_renderer import format_inr, amount_to_indian_words, format_date_dmy
 from firebase_sync import sync_manager
 from version import APP_VERSION, CURRENT_RELEASE_NOTES
 from updater_service import update_manager
@@ -64,6 +66,9 @@ app = Flask(
     static_folder=str(BUNDLE_DIR / "static"),
 )
 app.config.from_object(Config)
+app.jinja_env.filters["inr"] = format_inr
+app.jinja_env.filters["inr_words"] = amount_to_indian_words
+app.jinja_env.filters["dmy"] = format_date_dmy
 
 
 @app.before_request
@@ -1299,11 +1304,12 @@ def purchase_pdf(purchase_id):
         flash("Access denied to another branch's purchase bill.", "danger")
         return redirect(url_for("purchases_list"))
     items = [dict(r) for r in conn.execute("SELECT * FROM purchase_items WHERE purchase_id = ?", (purchase_id,)).fetchall()]
-    cname = get_setting(conn, "company_name", "Prajamach Global Solution")
+    comp_prof = get_company_profile(conn)
+    cname = comp_prof["company_name"]
     conn.close()
     branch = {"name": bill["b_name"], "code": bill["b_code"], "address": bill["b_address"], "city": bill["b_city"], "phone": bill["b_phone"], "gstin": bill["b_gstin"]}
     party = {"name": bill["v_name"], "phone": bill["v_phone"], "address": bill["v_address"], "city": bill["v_city"], "gstin": bill["v_gstin"]}
-    buf = build_invoice_pdf("Purchase Bill", cname, branch, dict(bill), party, items)
+    buf = build_invoice_pdf("Purchase Bill", cname, branch, dict(bill), party, items, company_profile=comp_prof)
     return send_file(buf, as_attachment=True, download_name=f"{bill['bill_no']}.pdf", mimetype="application/pdf")
 
 
@@ -1399,7 +1405,13 @@ def sale_new():
         sale_id = new_id("sal")
         now = utc_now()
 
-        subtotal, tax_total = 0.0, 0.0
+        ship_to_name = request.form.get("ship_to_name", "").strip()
+        ship_to_address = request.form.get("ship_to_address", "").strip()
+        paid_date = request.form.get("paid_date", "").strip() or bill_date
+        terms = request.form.get("terms", "").strip()
+        warranty = request.form.get("warranty", "").strip()
+
+        subtotal, raw_tax = 0.0, 0.0
         parsed_items = []
         for pid, q_s, r_s, g_s in zip(prod_ids, qtys, rates, gsts):
             if not pid:
@@ -1417,7 +1429,7 @@ def sale_new():
             tax = round(base * gst / 100.0, 2)
             line_tot = round(base + tax, 2)
             subtotal += base
-            tax_total += tax
+            raw_tax += tax
             parsed_items.append((p_row, qty, rate, gst, tax, line_tot))
 
         if not parsed_items:
@@ -1425,7 +1437,10 @@ def sale_new():
             conn.close()
             return redirect(url_for("sale_new"))
 
-        grand_total = round(max(0.0, subtotal + tax_total - discount), 2)
+        taxable_amt = round(max(0.0, subtotal - discount), 2)
+        # Apply GST proportionally on taxable amount (matches PRAJAMACH official format: Total - Discount = Taxable -> CGST + SGST)
+        tax_total = round(raw_tax * (taxable_amt / subtotal), 2) if subtotal > 0 else 0.0
+        grand_total = round(taxable_amt + tax_total, 2)
         if paid_amount >= grand_total:
             pay_status, paid_amount = "Paid", grand_total
         elif paid_amount > 0:
@@ -1434,9 +1449,9 @@ def sale_new():
             pay_status = "Pending"
 
         conn.execute(
-            """INSERT INTO sales (id, bill_no, branch_id, customer_id, employee_id, bill_date, subtotal, tax_amount, discount, total_amount, paid_amount, payment_mode, payment_status, source, whatsapp_status, notes, created_by, created_at, updated_at, sync_status)
-               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'BRANCH_OFFICE', 'Not Sent', ?, ?, ?, ?, 'pending')""",
-            (sale_id, bill_no, branch_id, customer_id, employee_id, bill_date, round(subtotal, 2), round(tax_total, 2), discount, grand_total, round(paid_amount, 2), payment_mode, pay_status, notes, session.get("username", ""), now, now),
+            """INSERT INTO sales (id, bill_no, branch_id, customer_id, employee_id, bill_date, ship_to_name, ship_to_address, subtotal, tax_amount, discount, total_amount, paid_amount, paid_date, payment_mode, payment_status, source, whatsapp_status, terms, warranty, notes, created_by, created_at, updated_at, sync_status)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'BRANCH_OFFICE', 'Not Sent', ?, ?, ?, ?, ?, ?, 'pending')""",
+            (sale_id, bill_no, branch_id, customer_id, employee_id, bill_date, ship_to_name, ship_to_address, round(subtotal, 2), round(tax_total, 2), discount, grand_total, round(paid_amount, 2), paid_date, payment_mode, pay_status, terms, warranty, notes, session.get("username", ""), now, now),
         )
 
         for p_row, qty, rate, gst, tax, line_tot in parsed_items:
@@ -1475,8 +1490,9 @@ def sale_new():
                       (SELECT COALESCE(SUM(quantity), 0) FROM branch_stock WHERE product_id = p.id) AS avail_qty
                FROM products p LEFT JOIN units u ON p.unit_id = u.id WHERE p.is_active = 1 ORDER BY p.name"""
         ).fetchall()
+    comp_prof = get_company_profile(conn)
     conn.close()
-    return render_template("sales/form.html", customers=customers, employees=employees, products=products, products_json=json.dumps([dict(p) for p in products]), edit_bill=None, edit_items_json="[]")
+    return render_template("sales/form.html", customers=customers, employees=employees, products=products, products_json=json.dumps([dict(p) for p in products]), edit_bill=None, edit_items_json="[]", comp_prof=comp_prof)
 
 
 @app.route("/sales/<sale_id>/edit", methods=["GET", "POST"])
@@ -1509,12 +1525,18 @@ def sale_edit(sale_id):
         payment_mode = request.form.get("payment_mode", "Cash")
         notes = request.form.get("notes", "").strip()
 
+        ship_to_name = request.form.get("ship_to_name", "").strip()
+        ship_to_address = request.form.get("ship_to_address", "").strip()
+        paid_date = request.form.get("paid_date", "").strip() or bill_date
+        terms = request.form.get("terms", "").strip()
+        warranty = request.form.get("warranty", "").strip()
+
         prod_ids = request.form.getlist("product_id[]")
         qtys = request.form.getlist("quantity[]")
         rates = request.form.getlist("unit_price[]")
         gsts = request.form.getlist("gst_rate[]")
 
-        subtotal, tax_total = 0.0, 0.0
+        subtotal, raw_tax = 0.0, 0.0
         for pid, q_s, r_s, g_s in zip(prod_ids, qtys, rates, gsts):
             if not pid:
                 continue
@@ -1531,7 +1553,7 @@ def sale_edit(sale_id):
             tax = round(base * gst / 100.0, 2)
             line_tot = round(base + tax, 2)
             subtotal += base
-            tax_total += tax
+            raw_tax += tax
             conn.execute(
                 """INSERT INTO sale_items (id, sale_id, product_id, product_name, hsn_code, unit_name, quantity, unit_price, gst_rate, tax_amount, line_total)
                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
@@ -1543,7 +1565,9 @@ def sale_edit(sale_id):
                 notes=f"Super Admin edited {bill['bill_no']}", created_by=session.get("username", ""), movement_date=bill_date,
             )
 
-        grand_total = round(max(0.0, subtotal + tax_total - discount), 2)
+        taxable_amt = round(max(0.0, subtotal - discount), 2)
+        tax_total = round(raw_tax * (taxable_amt / subtotal), 2) if subtotal > 0 else 0.0
+        grand_total = round(taxable_amt + tax_total, 2)
         if paid_amount >= grand_total:
             pay_status, paid_amount = "Paid", grand_total
         elif paid_amount > 0:
@@ -1552,10 +1576,11 @@ def sale_edit(sale_id):
             pay_status = "Pending"
 
         conn.execute(
-            """UPDATE sales SET branch_id=?, customer_id=?, employee_id=?, bill_date=?, subtotal=?, tax_amount=?, discount=?,
-               total_amount=?, paid_amount=?, payment_mode=?, payment_status=?, notes=?, updated_at=?, sync_status='pending'
+            """UPDATE sales SET branch_id=?, customer_id=?, employee_id=?, bill_date=?, ship_to_name=?, ship_to_address=?,
+               subtotal=?, tax_amount=?, discount=?, total_amount=?, paid_amount=?, paid_date=?, payment_mode=?, payment_status=?,
+               terms=?, warranty=?, notes=?, updated_at=?, sync_status='pending'
                WHERE id=?""",
-            (branch_id, customer_id, employee_id, bill_date, round(subtotal, 2), round(tax_total, 2), discount, grand_total, round(paid_amount, 2), payment_mode, pay_status, notes, utc_now(), sale_id),
+            (branch_id, customer_id, employee_id, bill_date, ship_to_name, ship_to_address, round(subtotal, 2), round(tax_total, 2), discount, grand_total, round(paid_amount, 2), paid_date, payment_mode, pay_status, terms, warranty, notes, utc_now(), sale_id),
         )
         conn.commit()
         conn.close()
@@ -1570,12 +1595,14 @@ def sale_edit(sale_id):
            FROM products p LEFT JOIN units u ON p.unit_id = u.id WHERE p.is_active = 1 ORDER BY p.name"""
     ).fetchall()
     items = conn.execute("SELECT * FROM sale_items WHERE sale_id = ?", (sale_id,)).fetchall()
+    comp_prof = get_company_profile(conn)
     conn.close()
     return render_template(
         "sales/form.html",
         customers=customers, employees=employees, products=products,
         products_json=json.dumps([dict(p) for p in products]),
         edit_bill=bill, edit_items_json=json.dumps([dict(i) for i in items]),
+        comp_prof=comp_prof,
     )
 
 
@@ -1606,8 +1633,8 @@ def sale_view(sale_id):
         new_paid = round(min(float(bill["total_amount"]), float(bill["paid_amount"]) + max(0.0, add_pay)), 2)
         new_status = "Paid" if new_paid >= float(bill["total_amount"]) else ("Partial" if new_paid > 0 else "Pending")
         conn.execute(
-            "UPDATE sales SET paid_amount=?, payment_mode=?, payment_status=?, updated_at=?, sync_status='pending' WHERE id=?",
-            (new_paid, mode, new_status, utc_now(), sale_id),
+            "UPDATE sales SET paid_amount=?, paid_date=?, payment_mode=?, payment_status=?, updated_at=?, sync_status='pending' WHERE id=?",
+            (new_paid, today_str(), mode, new_status, utc_now(), sale_id),
         )
         conn.commit()
         flash("Payment received & updated on Sale Bill.", "success")
@@ -1615,7 +1642,8 @@ def sale_view(sale_id):
         return redirect(url_for("sale_view", sale_id=sale_id))
 
     items = conn.execute("SELECT * FROM sale_items WHERE sale_id = ?", (sale_id,)).fetchall()
-    cname = get_setting(conn, "company_name", "Prajamach Global Solution")
+    comp_prof = get_company_profile(conn)
+    cname = comp_prof["company_name"]
     company_sim = bill["emp_sim"] or get_setting(conn, "company_sim_number", "")
     msg_text = format_spot_invoice_message(
         cname, bill["branch_name"], dict(bill),
@@ -1626,7 +1654,7 @@ def sale_view(sale_id):
     )
     dispatch = build_dispatch_links(bill["customer_phone"], msg_text)
     conn.close()
-    return render_template("sales/view.html", bill=bill, items=items, dispatch=dispatch, invoice_msg=msg_text)
+    return render_template("sales/view.html", bill=bill, items=items, dispatch=dispatch, invoice_msg=msg_text, comp_prof=comp_prof)
 
 
 @app.route("/sales/<sale_id>/send-whatsapp", methods=["POST"])
@@ -1691,12 +1719,351 @@ def sale_pdf(sale_id):
         flash("Access denied to another branch's invoice.", "danger")
         return redirect(url_for("sales_list"))
     items = [dict(r) for r in conn.execute("SELECT * FROM sale_items WHERE sale_id = ?", (sale_id,)).fetchall()]
-    cname = get_setting(conn, "company_name", "Prajamach Global Solution")
+    comp_prof = get_company_profile(conn)
+    cname = comp_prof["company_name"]
     conn.close()
     branch = {"name": bill["b_name"], "code": bill["b_code"], "address": bill["b_address"], "city": bill["b_city"], "phone": bill["b_phone"], "gstin": bill["b_gstin"]}
     party = {"name": bill["c_name"], "phone": bill["c_phone"], "address": bill["c_address"], "city": bill["c_city"], "gstin": bill["c_gstin"]}
-    buf = build_invoice_pdf("Tax Invoice / Sale Bill", cname, branch, dict(bill), party, items)
+    buf = build_invoice_pdf("TAX INVOICE", cname, branch, dict(bill), party, items, company_profile=comp_prof)
     return send_file(buf, as_attachment=True, download_name=f"{bill['bill_no']}.pdf", mimetype="application/pdf")
+
+
+# ---------------------------------------------------------------------------
+# QUOTATIONS MODULE (EXACT OFFICIAL PRAJAMACH QUOTATION FORMAT + CONVERT TO INVOICE)
+# ---------------------------------------------------------------------------
+
+@app.route("/quotations")
+@login_required
+def quotations_list():
+    scope_bid = get_scope_branch_id()
+    status = request.args.get("status", "").strip()
+    date_from = request.args.get("date_from", "").strip()
+    date_to = request.args.get("date_to", "").strip()
+
+    conn = get_db()
+    sql = """SELECT q.*, c.name AS customer_name, c.phone AS customer_phone, b.code AS branch_code,
+                    COALESCE(e.full_name, '-') AS employee_name
+             FROM quotations q JOIN customers c ON q.customer_id = c.id
+             JOIN branches b ON q.branch_id = b.id
+             LEFT JOIN employees e ON q.employee_id = e.id WHERE 1=1"""
+    params = []
+    if scope_bid:
+        sql += " AND q.branch_id = ?"
+        params.append(scope_bid)
+    if status:
+        sql += " AND q.status = ?"
+        params.append(status)
+    if date_from:
+        sql += " AND q.qtn_date >= ?"
+        params.append(date_from)
+    if date_to:
+        sql += " AND q.qtn_date <= ?"
+        params.append(date_to)
+    sql += " ORDER BY q.qtn_date DESC, q.created_at DESC LIMIT 200"
+    quotations = conn.execute(sql, params).fetchall()
+    conn.close()
+
+    total_amt = sum(float(q["total_amount"]) for q in quotations)
+    paid_amt = sum(float(q["paid_amount"]) for q in quotations)
+    return render_template(
+        "quotations/list.html",
+        quotations=quotations, status=status, date_from=date_from, date_to=date_to,
+        total_amt=total_amt, paid_amt=paid_amt,
+    )
+
+
+def _save_quotation_form(conn, existing_qtn=None):
+    branch_id = existing_qtn["branch_id"] if existing_qtn else (
+        request.form.get("branch_id") if session.get("role") == "super_admin" else session.get("branch_id")
+    )
+    if session.get("role") == "super_admin" and request.form.get("branch_id"):
+        branch_id = request.form.get("branch_id")
+    customer_id = request.form.get("customer_id", "").strip()
+    employee_id = request.form.get("employee_id") or None
+    qtn_date = request.form.get("qtn_date") or today_str()
+    ship_to_name = request.form.get("ship_to_name", "").strip()
+    ship_to_address = request.form.get("ship_to_address", "").strip()
+    discount = float(request.form.get("discount") or 0)
+    paid_amount = float(request.form.get("paid_amount") or 0)
+    paid_date = request.form.get("paid_date", "").strip() or qtn_date
+    terms = request.form.get("terms", "").strip()
+    warranty = request.form.get("warranty", "").strip()
+    status = request.form.get("status", "Sent").strip() or "Sent"
+    notes = request.form.get("notes", "").strip()
+
+    prod_ids = request.form.getlist("product_id[]")
+    item_names = request.form.getlist("product_name[]")
+    hsns = request.form.getlist("hsn_code[]")
+    units_in = request.form.getlist("unit_name[]")
+    qtys = request.form.getlist("quantity[]")
+    rates = request.form.getlist("unit_price[]")
+    gsts = request.form.getlist("gst_rate[]")
+
+    subtotal, raw_tax = 0.0, 0.0
+    parsed = []
+    for idx in range(max(len(item_names), len(prod_ids), len(qtys))):
+        pid = (prod_ids[idx] if idx < len(prod_ids) else "").strip() or None
+        pname = (item_names[idx] if idx < len(item_names) else "").strip()
+        hsn = (hsns[idx] if idx < len(hsns) else "").strip()
+        uname = (units_in[idx] if idx < len(units_in) else "PCS").strip() or "PCS"
+        qty = float((qtys[idx] if idx < len(qtys) else 0) or 0)
+        rate = float((rates[idx] if idx < len(rates) else 0) or 0)
+        gst = float((gsts[idx] if idx < len(gsts) else 18) or 0)
+        if pid and not pname:
+            pr = conn.execute("SELECT p.name, p.hsn_code, COALESCE(u.short_name,'PCS') AS u_short FROM products p LEFT JOIN units u ON p.unit_id=u.id WHERE p.id=?", (pid,)).fetchone()
+            if pr:
+                pname = pr["name"]
+                hsn = hsn or pr["hsn_code"]
+                uname = pr["u_short"]
+        if not pname or qty <= 0:
+            continue
+        base = round(qty * rate, 2)
+        tax = round(base * gst / 100.0, 2)
+        line_tot = round(base + tax, 2)
+        subtotal += base
+        raw_tax += tax
+        parsed.append((pid, pname, hsn, uname, qty, rate, gst, tax, line_tot))
+
+    if not parsed:
+        return None, "Please add at least one quotation item."
+
+    taxable = round(max(0.0, subtotal - discount), 2)
+    tax_total = round(raw_tax * (taxable / subtotal), 2) if subtotal > 0 else 0.0
+    grand_total = round(taxable + tax_total, 2)
+    now = utc_now()
+
+    if existing_qtn:
+        qtn_id = existing_qtn["id"]
+        qtn_no = request.form.get("qtn_no", "").strip() or existing_qtn["qtn_no"]
+        conn.execute("DELETE FROM quotation_items WHERE quotation_id = ?", (qtn_id,))
+        conn.execute(
+            """UPDATE quotations SET qtn_no=?, branch_id=?, customer_id=?, employee_id=?, qtn_date=?, ship_to_name=?, ship_to_address=?,
+               subtotal=?, discount=?, taxable_amount=?, tax_amount=?, total_amount=?, paid_amount=?, paid_date=?, terms=?, warranty=?,
+               status=?, notes=?, updated_at=?, sync_status='pending' WHERE id=?""",
+            (qtn_no, branch_id, customer_id, employee_id, qtn_date, ship_to_name, ship_to_address, round(subtotal, 2), discount, taxable, tax_total, grand_total, paid_amount, paid_date, terms, warranty, status, notes, now, qtn_id),
+        )
+    else:
+        br = conn.execute("SELECT code FROM branches WHERE id = ?", (branch_id,)).fetchone()
+        b_code = br["code"] if br else "BR01"
+        qtn_no = request.form.get("qtn_no", "").strip() or next_sequence_no(conn, "quotations", "qtn_no", "QTN", b_code)
+        qtn_id = new_id("qtn")
+        conn.execute(
+            """INSERT INTO quotations (id, qtn_no, branch_id, customer_id, employee_id, qtn_date, ship_to_name, ship_to_address, subtotal, discount, taxable_amount, tax_amount, total_amount, paid_amount, paid_date, terms, warranty, status, notes, created_by, created_at, updated_at, sync_status)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending')""",
+            (qtn_id, qtn_no, branch_id, customer_id, employee_id, qtn_date, ship_to_name, ship_to_address, round(subtotal, 2), discount, taxable, tax_total, grand_total, paid_amount, paid_date, terms, warranty, status, notes, session.get("username", ""), now, now),
+        )
+
+    for pid, pname, hsn, uname, qty, rate, gst, tax, line_tot in parsed:
+        conn.execute(
+            """INSERT INTO quotation_items (id, quotation_id, product_id, product_name, hsn_code, unit_name, quantity, unit_price, gst_rate, tax_amount, line_total)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+            (new_id("qi"), qtn_id, pid, pname, hsn, uname, qty, rate, gst, tax, line_tot),
+        )
+    conn.commit()
+    return (qtn_id, qtn_no), None
+
+
+@app.route("/quotations/new", methods=["GET", "POST"])
+@login_required
+def quotation_new():
+    conn = get_db()
+    if request.method == "POST":
+        res, err = _save_quotation_form(conn, existing_qtn=None)
+        conn.close()
+        if err:
+            flash(err, "danger")
+            return redirect(url_for("quotation_new"))
+        flash(f"Quotation {res[1]} created!", "success")
+        return redirect(url_for("quotation_view", qtn_id=res[0]))
+
+    scope_bid = get_scope_branch_id()
+    if scope_bid:
+        customers = conn.execute("SELECT * FROM customers WHERE branch_id = ? AND is_active = 1 ORDER BY name", (scope_bid,)).fetchall()
+        employees = conn.execute("SELECT * FROM employees WHERE branch_id = ? AND is_active = 1 ORDER BY full_name", (scope_bid,)).fetchall()
+    else:
+        customers = conn.execute("SELECT c.*, b.code AS branch_code FROM customers c JOIN branches b ON c.branch_id = b.id WHERE c.is_active = 1 ORDER BY c.name").fetchall()
+        employees = conn.execute("SELECT e.*, b.code AS branch_code FROM employees e JOIN branches b ON e.branch_id = b.id WHERE e.is_active = 1 ORDER BY e.full_name").fetchall()
+    products = conn.execute("SELECT p.*, COALESCE(u.short_name, 'PCS') AS unit_short FROM products p LEFT JOIN units u ON p.unit_id = u.id WHERE p.is_active = 1 ORDER BY p.name").fetchall()
+    comp_prof = get_company_profile(conn)
+    conn.close()
+    return render_template(
+        "quotations/form.html",
+        customers=customers, employees=employees, products=products,
+        products_json=json.dumps([dict(p) for p in products]),
+        edit_qtn=None, edit_items_json="[]", comp_prof=comp_prof,
+    )
+
+
+@app.route("/quotations/<qtn_id>/edit", methods=["GET", "POST"])
+@login_required
+def quotation_edit(qtn_id):
+    conn = get_db()
+    qtn = conn.execute("SELECT * FROM quotations WHERE id = ?", (qtn_id,)).fetchone()
+    if not qtn:
+        conn.close()
+        flash("Quotation not found.", "danger")
+        return redirect(url_for("quotations_list"))
+    if session.get("role") != "super_admin" and qtn["branch_id"] != session.get("branch_id"):
+        conn.close()
+        flash("Access denied to another branch's quotation.", "danger")
+        return redirect(url_for("quotations_list"))
+
+    if request.method == "POST":
+        res, err = _save_quotation_form(conn, existing_qtn=qtn)
+        conn.close()
+        if err:
+            flash(err, "danger")
+            return redirect(url_for("quotation_edit", qtn_id=qtn_id))
+        flash(f"Quotation {res[1]} updated!", "success")
+        return redirect(url_for("quotation_view", qtn_id=qtn_id))
+
+    customers = conn.execute("SELECT c.*, b.code AS branch_code FROM customers c JOIN branches b ON c.branch_id = b.id WHERE c.is_active = 1 ORDER BY c.name").fetchall()
+    employees = conn.execute("SELECT e.*, b.code AS branch_code FROM employees e JOIN branches b ON e.branch_id = b.id WHERE e.is_active = 1 ORDER BY e.full_name").fetchall()
+    products = conn.execute("SELECT p.*, COALESCE(u.short_name, 'PCS') AS unit_short FROM products p LEFT JOIN units u ON p.unit_id = u.id WHERE p.is_active = 1 ORDER BY p.name").fetchall()
+    items = conn.execute("SELECT * FROM quotation_items WHERE quotation_id = ?", (qtn_id,)).fetchall()
+    comp_prof = get_company_profile(conn)
+    conn.close()
+    return render_template(
+        "quotations/form.html",
+        customers=customers, employees=employees, products=products,
+        products_json=json.dumps([dict(p) for p in products]),
+        edit_qtn=qtn, edit_items_json=json.dumps([dict(i) for i in items]), comp_prof=comp_prof,
+    )
+
+
+@app.route("/quotations/<qtn_id>")
+@login_required
+def quotation_view(qtn_id):
+    conn = get_db()
+    qtn = conn.execute(
+        """SELECT q.*, c.name AS customer_name, c.phone AS customer_phone, c.address AS customer_address, c.city AS customer_city, c.gstin AS customer_gstin,
+                  b.name AS branch_name, b.code AS branch_code, COALESCE(e.full_name, '-') AS employee_name
+           FROM quotations q JOIN customers c ON q.customer_id = c.id JOIN branches b ON q.branch_id = b.id
+           LEFT JOIN employees e ON q.employee_id = e.id WHERE q.id = ?""",
+        (qtn_id,),
+    ).fetchone()
+    if not qtn:
+        conn.close()
+        flash("Quotation not found.", "danger")
+        return redirect(url_for("quotations_list"))
+    if session.get("role") != "super_admin" and qtn["branch_id"] != session.get("branch_id"):
+        conn.close()
+        flash("Access denied.", "danger")
+        return redirect(url_for("quotations_list"))
+    items = [dict(r) for r in conn.execute("SELECT * FROM quotation_items WHERE quotation_id = ?", (qtn_id,)).fetchall()]
+    comp_prof = get_company_profile(conn)
+    conn.close()
+    return render_template("quotations/view.html", qtn=qtn, items=items, comp_prof=comp_prof)
+
+
+@app.route("/quotations/<qtn_id>/pdf")
+@login_required
+def quotation_pdf(qtn_id):
+    conn = get_db()
+    qtn = conn.execute(
+        """SELECT q.*, c.name AS c_name, c.phone AS c_phone, c.address AS c_address, c.city AS c_city, c.gstin AS c_gstin,
+                  b.name AS b_name, b.code AS b_code, b.address AS b_address, b.city AS b_city, b.phone AS b_phone, b.gstin AS b_gstin
+           FROM quotations q JOIN customers c ON q.customer_id = c.id JOIN branches b ON q.branch_id = b.id WHERE q.id = ?""",
+        (qtn_id,),
+    ).fetchone()
+    if not qtn:
+        conn.close()
+        return redirect(url_for("quotations_list"))
+    if session.get("role") != "super_admin" and qtn["branch_id"] != session.get("branch_id"):
+        conn.close()
+        return redirect(url_for("quotations_list"))
+    items = [dict(r) for r in conn.execute("SELECT * FROM quotation_items WHERE quotation_id = ?", (qtn_id,)).fetchall()]
+    comp_prof = get_company_profile(conn)
+    conn.close()
+    branch = {"name": qtn["b_name"], "code": qtn["b_code"], "address": qtn["b_address"], "city": qtn["b_city"], "phone": qtn["b_phone"], "gstin": qtn["b_gstin"]}
+    party = {"name": qtn["c_name"], "phone": qtn["c_phone"], "address": qtn["c_address"], "city": qtn["c_city"], "gstin": qtn["c_gstin"]}
+    buf = build_invoice_pdf("QUOTATION", comp_prof["company_name"], branch, dict(qtn), party, items, company_profile=comp_prof)
+    return send_file(buf, as_attachment=True, download_name=f"Quotation_{qtn['qtn_no']}.pdf", mimetype="application/pdf")
+
+
+@app.route("/quotations/<qtn_id>/convert", methods=["POST"])
+@login_required
+def quotation_convert_to_invoice(qtn_id):
+    """One-click Convert Quotation -> Tax Invoice / Sale Bill (auto deducts stock)."""
+    conn = get_db()
+    qtn = conn.execute("SELECT * FROM quotations WHERE id = ?", (qtn_id,)).fetchone()
+    if not qtn:
+        conn.close()
+        flash("Quotation not found.", "danger")
+        return redirect(url_for("quotations_list"))
+    if session.get("role") != "super_admin" and qtn["branch_id"] != session.get("branch_id"):
+        conn.close()
+        flash("Access denied.", "danger")
+        return redirect(url_for("quotations_list"))
+
+    q_items = conn.execute("SELECT * FROM quotation_items WHERE quotation_id = ?", (qtn_id,)).fetchall()
+    br = conn.execute("SELECT code FROM branches WHERE id = ?", (qtn["branch_id"],)).fetchone()
+    bill_no = next_sequence_no(conn, "sales", "bill_no", "INV", br["code"] if br else "BR01")
+    sale_id = new_id("sal")
+    now = utc_now()
+    bill_date = today_str()
+    grand_total = float(qtn["total_amount"])
+    paid_amt = float(qtn["paid_amount"] or 0)
+    pay_status = "Paid" if paid_amt >= grand_total - 0.01 else ("Partial" if paid_amt > 0 else "Pending")
+
+    conn.execute(
+        """INSERT INTO sales (id, bill_no, branch_id, customer_id, employee_id, bill_date, ship_to_name, ship_to_address, subtotal, tax_amount, discount, total_amount, paid_amount, paid_date, payment_mode, payment_status, source, whatsapp_status, terms, warranty, notes, created_by, created_at, updated_at, sync_status)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'Bank Transfer', ?, 'QUOTATION_CONVERT', 'Not Sent', ?, ?, ?, ?, ?, ?, 'pending')""",
+        (
+            sale_id, bill_no, qtn["branch_id"], qtn["customer_id"], qtn["employee_id"], bill_date,
+            qtn["ship_to_name"], qtn["ship_to_address"], qtn["subtotal"], qtn["tax_amount"], qtn["discount"],
+            grand_total, paid_amt, qtn["paid_date"] or bill_date, pay_status, qtn["terms"], qtn["warranty"],
+            f"Converted from Quotation {qtn['qtn_no']}. {qtn['notes'] or ''}".strip(), session.get("username", ""), now, now,
+        ),
+    )
+
+    for it in q_items:
+        pid = it["product_id"]
+        if not pid:
+            # Auto-create product entry if it was a custom machine/item so sale_items FK stays clean
+            pid = new_id("prd")
+            sku = f"ITEM-{pid[-5:].upper()}"
+            conn.execute(
+                """INSERT INTO products (id, sku, name, hsn_code, purchase_price, sale_price, gst_rate, is_active, created_at, updated_at, sync_status)
+                   VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?, ?, 'pending')""",
+                (pid, sku, it["product_name"], it["hsn_code"], it["unit_price"], it["unit_price"], it["gst_rate"], now, now),
+            )
+        conn.execute(
+            """INSERT INTO sale_items (id, sale_id, product_id, product_name, hsn_code, unit_name, quantity, unit_price, gst_rate, tax_amount, line_total)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+            (new_id("si"), sale_id, pid, it["product_name"], it["hsn_code"], it["unit_name"], it["quantity"], it["unit_price"], it["gst_rate"], it["tax_amount"], it["line_total"]),
+        )
+        adjust_branch_stock(
+            conn, qtn["branch_id"], pid, float(it["quantity"]), "OUT", "SALE",
+            reference_id=sale_id, reference_no=bill_no, unit_price=float(it["unit_price"]),
+            notes=f"Converted from {qtn['qtn_no']}", created_by=session.get("username", ""), movement_date=bill_date,
+        )
+
+    conn.execute("UPDATE quotations SET status='Converted', converted_sale_id=?, updated_at=?, sync_status='pending' WHERE id=?", (sale_id, now, qtn_id))
+    conn.commit()
+    conn.close()
+    flash(f"Quotation {qtn['qtn_no']} converted to Tax Invoice {bill_no}!", "success")
+    return redirect(url_for("sale_view", sale_id=sale_id))
+
+
+@app.route("/quotations/export/excel")
+@login_required
+def export_quotations_excel():
+    scope_bid = get_scope_branch_id()
+    conn = get_db()
+    sql = """SELECT q.qtn_date, q.qtn_no, b.code, c.name, q.subtotal, q.discount, q.taxable_amount, q.tax_amount, q.total_amount, q.paid_amount, (q.total_amount - q.paid_amount), q.status
+             FROM quotations q JOIN customers c ON q.customer_id = c.id JOIN branches b ON q.branch_id = b.id WHERE 1=1"""
+    params = []
+    if scope_bid:
+        sql += " AND q.branch_id = ?"
+        params.append(scope_bid)
+    sql += " ORDER BY q.qtn_date DESC"
+    rows = [list(r) for r in conn.execute(sql, params).fetchall()]
+    conn.close()
+    headers = ["Date", "Qtn No", "Branch", "Customer", "Total", "Discount", "Taxable", "GST", "Grand Total", "Paid", "Due", "Status"]
+    totals = ["TOTAL", "", "", f"{len(rows)} quotes", sum(r[4] for r in rows), sum(r[5] for r in rows), sum(r[6] for r in rows), sum(r[7] for r in rows), sum(r[8] for r in rows), sum(r[9] for r in rows), sum(r[10] for r in rows), ""]
+    buf = build_excel_report("Quotations Register", f"Scope: {session.get('branch_name')}", headers, rows, numeric_cols=[4, 5, 6, 7, 8, 9, 10], totals_row=totals)
+    return send_file(buf, as_attachment=True, download_name="quotations_register.xlsx", mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
 
 
 @app.route("/sales/export/<fmt>")
@@ -2263,6 +2630,17 @@ def sync_settings():
             if rtdb_url or pid:
                 _write_pwa_firebase_config(pid, akey, rtdb_url)
             flash("Zero-Storage RTDB Relay, Google Drive Backup & WhatsApp settings saved.", "success")
+        elif action == "save_invoice_profile":
+            for k in (
+                "invoice_company_name", "invoice_company_address", "invoice_company_mobile",
+                "invoice_company_gstin", "invoice_company_pan", "invoice_stamp_city",
+                "invoice_bank_name_holder", "invoice_bank_acc_no", "invoice_bank_ifsc",
+                "invoice_bank_name", "invoice_bank_branch", "invoice_default_terms",
+                "invoice_default_warranty",
+            ):
+                set_setting(conn, k, request.form.get(k, "").strip())
+            conn.commit()
+            flash("Official Quotation & Tax Invoice company header, bank details & terms saved!", "success")
         elif action == "backup_now":
             conn.close()
             res = run_backup()
@@ -2304,6 +2682,7 @@ def sync_settings():
         "whatsapp_access_token": get_setting(conn, "whatsapp_access_token", ""),
     }
     logs = conn.execute("SELECT * FROM sync_logs ORDER BY created_at DESC LIMIT 20").fetchall()
+    comp_prof = get_company_profile(conn)
     conn.close()
     local_pwa_url = request.host_url.rstrip("/") + "/field-app/"
     detected_gdrive = get_effective_gdrive_dir()
@@ -2311,6 +2690,7 @@ def sync_settings():
     return render_template(
         "settings/sync.html",
         settings=settings,
+        comp_prof=comp_prof,
         logs=logs,
         local_pwa_url=local_pwa_url,
         detected_gdrive=detected_gdrive,
@@ -2894,6 +3274,7 @@ BULK_DELETE_CONFIG = {
     "employees": ("employees", True),
     "purchases": ("purchases", True),
     "sales": ("sales", True),
+    "quotations": ("quotations", True),
     "expenses": ("expenses", True),
     "employee_advances": ("employee_advances", True),
     "employee_attendance": ("employee_attendance", True),

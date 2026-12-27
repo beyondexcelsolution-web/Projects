@@ -133,6 +133,77 @@
   </div>
 </div>
 
+<!-- Official Quotation & Tax Invoice Profile (Header, Bank Details, Terms & Stamp) -->
+<div class="card">
+  <div class="card-header"><h2 class="card-title">&#128196; Official Quotation &amp; Tax Invoice PDF Profile (Header, Bank &amp; Terms)</h2></div>
+  <div class="card-body">
+    <form method="POST">
+      <input type="hidden" name="action" value="save_invoice_profile">
+      <div class="form-grid" style="margin-bottom:12px;">
+        <div class="form-group">
+          <label>Invoice Company Legal Name</label>
+          <input type="text" name="invoice_company_name" value="{{ comp_prof.company_name }}" {% if session.get('role') != 'super_admin' %}readonly{% endif %}>
+        </div>
+        <div class="form-group">
+          <label>Mobile Number (Header)</label>
+          <input type="text" name="invoice_company_mobile" value="{{ comp_prof.mobile }}" {% if session.get('role') != 'super_admin' %}readonly{% endif %}>
+        </div>
+        <div class="form-group">
+          <label>GSTIN</label>
+          <input type="text" name="invoice_company_gstin" value="{{ comp_prof.gstin }}" {% if session.get('role') != 'super_admin' %}readonly{% endif %}>
+        </div>
+        <div class="form-group">
+          <label>PAN Number</label>
+          <input type="text" name="invoice_company_pan" value="{{ comp_prof.pan }}" {% if session.get('role') != 'super_admin' %}readonly{% endif %}>
+        </div>
+        <div class="form-group">
+          <label>Stamp City</label>
+          <input type="text" name="invoice_stamp_city" value="{{ comp_prof.stamp_city }}" {% if session.get('role') != 'super_admin' %}readonly{% endif %}>
+        </div>
+        <div class="form-group" style="grid-column: span 2;">
+          <label>Full Company Address (Header)</label>
+          <input type="text" name="invoice_company_address" value="{{ comp_prof.address }}" {% if session.get('role') != 'super_admin' %}readonly{% endif %}>
+        </div>
+      </div>
+      <div class="form-grid" style="margin-bottom:12px;">
+        <div class="form-group">
+          <label>Bank Account Holder Name</label>
+          <input type="text" name="invoice_bank_name_holder" value="{{ comp_prof.bank_holder }}" {% if session.get('role') != 'super_admin' %}readonly{% endif %}>
+        </div>
+        <div class="form-group">
+          <label>Bank Account Number</label>
+          <input type="text" name="invoice_bank_acc_no" value="{{ comp_prof.bank_acc }}" {% if session.get('role') != 'super_admin' %}readonly{% endif %}>
+        </div>
+        <div class="form-group">
+          <label>IFSC Code</label>
+          <input type="text" name="invoice_bank_ifsc" value="{{ comp_prof.bank_ifsc }}" {% if session.get('role') != 'super_admin' %}readonly{% endif %}>
+        </div>
+        <div class="form-group">
+          <label>Bank Name</label>
+          <input type="text" name="invoice_bank_name" value="{{ comp_prof.bank_name }}" {% if session.get('role') != 'super_admin' %}readonly{% endif %}>
+        </div>
+        <div class="form-group">
+          <label>Bank Branch</label>
+          <input type="text" name="invoice_bank_branch" value="{{ comp_prof.bank_branch }}" {% if session.get('role') != 'super_admin' %}readonly{% endif %}>
+        </div>
+      </div>
+      <div class="grid-2" style="margin-bottom:12px;">
+        <div class="form-group">
+          <label>Default Terms and Conditions</label>
+          <textarea name="invoice_default_terms" rows="4" {% if session.get('role') != 'super_admin' %}readonly{% endif %}>{{ comp_prof.default_terms }}</textarea>
+        </div>
+        <div class="form-group">
+          <label>Default Warranty &amp; Guarantee</label>
+          <textarea name="invoice_default_warranty" rows="4" {% if session.get('role') != 'super_admin' %}readonly{% endif %}>{{ comp_prof.default_warranty }}</textarea>
+        </div>
+      </div>
+      {% if session.get('role') == 'super_admin' %}
+        <button type="submit" class="btn btn-primary btn-sm">Save Official Invoice &amp; Bank Profile</button>
+      {% endif %}
+    </form>
+  </div>
+</div>
+
 <!-- Recent Relay Activity Logs -->
 <div class="card">
   <div class="card-header"><h2 class="card-title">Recent Mobile Relay Sync Logs</h2></div>

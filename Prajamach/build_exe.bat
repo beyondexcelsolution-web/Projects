@@ -33,6 +33,7 @@ pyinstaller ^
   --hidden-import "backup_service" ^
   --hidden-import "updater_service" ^
   --hidden-import "license_service" ^
+  --hidden-import "invoice_renderer" ^
   --hidden-import "version" ^
   launcher.py
 

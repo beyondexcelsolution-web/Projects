@@ -66,6 +66,9 @@
         <a href="{{ url_for('purchases_list') }}" class="nav-link {% if request.endpoint in ('purchases_list', 'purchase_new', 'purchase_view') %}active{% endif %}">
           <span class="nav-link-left">&#128722; Purchase & Bills</span>
         </a>
+        <a href="{{ url_for('quotations_list') }}" class="nav-link {% if request.endpoint in ('quotations_list', 'quotation_new', 'quotation_edit', 'quotation_view') %}active{% endif %}">
+          <span class="nav-link-left">&#128196; Quotations</span>
+        </a>
         <a href="{{ url_for('sales_list') }}" class="nav-link {% if request.endpoint in ('sales_list', 'sale_new', 'sale_view') %}active{% endif %}">
           <span class="nav-link-left">&#129534; Sales & Sale Bills</span>
         </a>
