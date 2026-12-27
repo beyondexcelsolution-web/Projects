@@ -1895,7 +1895,7 @@ def quotation_new():
 
 
 @app.route("/quotations/<qtn_id>/edit", methods=["GET", "POST"])
-@login_required
+@super_admin_required
 def quotation_edit(qtn_id):
     conn = get_db()
     qtn = conn.execute("SELECT * FROM quotations WHERE id = ?", (qtn_id,)).fetchone()
@@ -3280,6 +3280,7 @@ BULK_DELETE_CONFIG = {
     "employee_attendance": ("employee_attendance", True),
     "payslips": ("payslips", True),
     "stock_movements": ("stock_movements", True),
+    "branch_stock": ("branch_stock", True),
     "branches": ("branches", False),
     "users": ("users", False),
     "product_categories": ("product_categories", False),
@@ -3301,38 +3302,48 @@ QUICK_EDIT_WHITELIST = {
     "product_categories": (["name", "description"], False),
     "units": (["name", "short_name"], False),
     "expense_categories": (["name", "description"], False),
-    "stock_movements": (["notes", "movement_date"], True),
+    "stock_movements": (["notes", "movement_date", "quantity", "unit_price"], True),
+    "branch_stock": (["quantity"], True),
 }
 
 
 @app.route("/api/records/bulk-delete", methods=["POST"])
 @login_required
 def api_bulk_delete():
+    if session.get("role") != "super_admin":
+        return jsonify({"ok": False, "error": "Permission denied: Only Admin (Super Admin) can delete records."}), 403
+
     data = request.get_json(silent=True) or {}
     entity = str(data.get("entity") or "").strip()
     ids = [str(x).strip() for x in (data.get("ids") or []) if str(x).strip()]
     if entity not in BULK_DELETE_CONFIG or not ids:
         return jsonify({"ok": False, "error": "Invalid entity or empty selection."}), 400
 
-    table, has_branch_col = BULK_DELETE_CONFIG[entity]
-    is_super = (session.get("role") == "super_admin")
-    user_branch = session.get("branch_id") or ""
-
-    if entity in ("branches", "users", "products", "product_categories", "units", "expense_categories") and not is_super:
-        return jsonify({"ok": False, "error": "Only Super Admin can delete master records."}), 403
-
+    table, _has_branch_col = BULK_DELETE_CONFIG[entity]
     conn = get_db()
     deleted = 0
     try:
         for rec_id in ids:
             if entity == "users" and rec_id == session.get("user_id"):
                 continue  # Never allow deleting own logged-in account
-            if has_branch_col and not is_super:
-                row = conn.execute(f"SELECT branch_id FROM {table} WHERE id = ?", (rec_id,)).fetchone()
-                if not row or row["branch_id"] != user_branch:
-                    continue
 
-            # Reverse branch stock safely before deleting Purchase or Sale bills
+            if entity == "branch_stock":
+                # Composite key: "branch_id|product_id" -> reset stock row cleanly
+                if "|" in rec_id:
+                    bid, pid = rec_id.split("|", 1)
+                    cur = conn.execute("DELETE FROM branch_stock WHERE branch_id = ? AND product_id = ?", (bid, pid))
+                    if cur.rowcount > 0:
+                        deleted += 1
+                    else:
+                        conn.execute(
+                            "INSERT OR IGNORE INTO branch_stock (id, branch_id, product_id, quantity, updated_at, sync_status) VALUES (?, ?, ?, 0, ?, 'pending')",
+                            (new_id("bs"), bid, pid, utc_now()),
+                        )
+                        conn.execute("DELETE FROM branch_stock WHERE branch_id = ? AND product_id = ?", (bid, pid))
+                        deleted += 1
+                continue
+
+            # Reverse branch stock safely before deleting Purchase, Sale, or Stock Movement
             if entity == "purchases":
                 p = conn.execute("SELECT id, branch_id, bill_no FROM purchases WHERE id = ?", (rec_id,)).fetchone()
                 if p:
@@ -3343,6 +3354,14 @@ def api_bulk_delete():
                 if s:
                     for it in conn.execute("SELECT product_id, quantity, unit_price FROM sale_items WHERE sale_id = ?", (rec_id,)).fetchall():
                         adjust_branch_stock(conn, s["branch_id"], it["product_id"], it["quantity"], "IN", "SALE_DELETE", reference_id=rec_id, reference_no=s["bill_no"], unit_price=it["unit_price"], notes="Reversed deleted sale", created_by=session.get("username", ""))
+            elif entity == "stock_movements":
+                sm = conn.execute("SELECT branch_id, product_id, movement_type, quantity FROM stock_movements WHERE id = ?", (rec_id,)).fetchone()
+                if sm:
+                    delta = -float(sm["quantity"] or 0) if sm["movement_type"] == "IN" else float(sm["quantity"] or 0)
+                    conn.execute(
+                        "UPDATE branch_stock SET quantity = MAX(0, quantity + ?), updated_at = ?, sync_status = 'pending' WHERE branch_id = ? AND product_id = ?",
+                        (delta, utc_now(), sm["branch_id"], sm["product_id"]),
+                    )
             elif entity == "employees":
                 conn.execute("DELETE FROM employee_location_logs WHERE employee_id = ?", (rec_id,))
                 conn.execute("DELETE FROM employee_attendance WHERE employee_id = ?", (rec_id,))
@@ -3350,6 +3369,7 @@ def api_bulk_delete():
                 conn.execute("DELETE FROM payslips WHERE employee_id = ?", (rec_id,))
                 conn.execute("UPDATE expenses SET employee_id = NULL WHERE employee_id = ?", (rec_id,))
                 conn.execute("UPDATE sales SET employee_id = NULL WHERE employee_id = ?", (rec_id,))
+                conn.execute("UPDATE quotations SET employee_id = NULL WHERE employee_id = ?", (rec_id,))
             elif entity == "products":
                 conn.execute("DELETE FROM branch_stock WHERE product_id = ?", (rec_id,))
                 conn.execute("DELETE FROM stock_movements WHERE product_id = ?", (rec_id,))
@@ -3377,6 +3397,9 @@ def api_bulk_delete():
 @app.route("/api/records/quick-edit", methods=["POST"])
 @login_required
 def api_quick_edit():
+    if session.get("role") != "super_admin":
+        return jsonify({"ok": False, "error": "Permission denied: Only Admin (Super Admin) can edit records."}), 403
+
     data = request.get_json(silent=True) or {}
     entity = str(data.get("entity") or "").strip()
     rec_id = str(data.get("id") or "").strip()
@@ -3384,25 +3407,41 @@ def api_quick_edit():
     if entity not in QUICK_EDIT_WHITELIST or not rec_id:
         return jsonify({"ok": False, "error": "Invalid edit target."}), 400
 
-    allowed_cols, has_branch_col = QUICK_EDIT_WHITELIST[entity]
-    is_super = (session.get("role") == "super_admin")
-    user_branch = session.get("branch_id") or ""
-
-    if entity in ("branches", "users", "products", "product_categories", "units", "expense_categories") and not is_super:
-        return jsonify({"ok": False, "error": "Only Super Admin can edit master records."}), 403
-
+    allowed_cols, _has_branch_col = QUICK_EDIT_WHITELIST[entity]
     conn = get_db()
     try:
-        if has_branch_col and not is_super:
-            row = conn.execute(f"SELECT branch_id FROM {entity} WHERE id = ?", (rec_id,)).fetchone()
-            if not row or row["branch_id"] != user_branch:
-                return jsonify({"ok": False, "error": "Access denied for another branch's record."}), 403
+        if entity == "branch_stock" and "|" in rec_id:
+            bid, pid = rec_id.split("|", 1)
+            new_qty = max(0.0, float(fields.get("quantity") or 0))
+            now = utc_now()
+            existing = conn.execute("SELECT id, quantity FROM branch_stock WHERE branch_id = ? AND product_id = ?", (bid, pid)).fetchone()
+            if existing:
+                conn.execute("UPDATE branch_stock SET quantity = ?, updated_at = ?, sync_status = 'pending' WHERE id = ?", (new_qty, now, existing["id"]))
+            else:
+                conn.execute(
+                    "INSERT INTO branch_stock (id, branch_id, product_id, quantity, updated_at, sync_status) VALUES (?, ?, ?, ?, ?, 'pending')",
+                    (new_id("bs"), bid, pid, new_qty, now),
+                )
+            conn.commit()
+            flash("Stock quantity updated successfully (Super Admin).", "success")
+            return jsonify({"ok": True})
 
         numeric_cols = {
             "purchase_price", "sale_price", "gst_rate", "reorder_level", "opening_balance",
-            "monthly_budget", "base_salary", "incentive_percent", "amount",
+            "monthly_budget", "base_salary", "incentive_percent", "amount", "quantity", "unit_price",
             "working_days", "present_days", "half_days", "reimbursement", "deductions",
         }
+        # If editing stock_movements quantity, adjust branch_stock difference cleanly
+        if entity == "stock_movements" and "quantity" in fields:
+            old_sm = conn.execute("SELECT branch_id, product_id, movement_type, quantity FROM stock_movements WHERE id = ?", (rec_id,)).fetchone()
+            if old_sm:
+                diff = float(fields.get("quantity") or 0) - float(old_sm["quantity"] or 0)
+                delta = diff if old_sm["movement_type"] == "IN" else -diff
+                conn.execute(
+                    "UPDATE branch_stock SET quantity = MAX(0, quantity + ?), updated_at = ?, sync_status = 'pending' WHERE branch_id = ? AND product_id = ?",
+                    (delta, utc_now(), old_sm["branch_id"], old_sm["product_id"]),
+                )
+
         sets = []
         vals = []
         for col in allowed_cols:
@@ -3440,7 +3479,7 @@ def api_quick_edit():
         vals.append(rec_id)
         conn.execute(f"UPDATE {entity} SET {', '.join(sets)} WHERE id = ?", vals)
         conn.commit()
-        flash("Record updated successfully.", "success")
+        flash("Record updated successfully (Super Admin).", "success")
         return jsonify({"ok": True})
     except Exception as exc:
         conn.rollback()

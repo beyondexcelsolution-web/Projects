@@ -10,15 +10,17 @@
       <button type="submit" class="btn btn-outline btn-sm">Search</button>
     </form>
     <div style="display:flex; gap:8px; flex-wrap:wrap;">
-      <button type="button" class="btn btn-sm btn-danger btn-bulk-delete" data-entity="vendors" style="display:none;">Delete Selected (<span class="sel-count">0</span>)</button>
+      {% if session.get('role') == 'super_admin' %}
+        <button type="button" class="btn btn-sm btn-danger btn-bulk-delete" data-entity="vendors" style="display:none;">Delete Selected (<span class="sel-count">0</span>)</button>
+      {% endif %}
       <button class="btn btn-primary btn-sm" onclick="openAddVendor()">+ Add Supplier / Vendor</button>
     </div>
   </div>
   <div class="table-wrap">
-    <table data-bulk-entity="vendors">
+    <table {% if session.get('role') == 'super_admin' %}data-bulk-entity="vendors"{% endif %}>
       <thead>
         <tr>
-          <th style="width:34px;"><input type="checkbox" class="select-all-cb" title="Select All"></th>
+          {% if session.get('role') == 'super_admin' %}<th style="width:34px;"><input type="checkbox" class="select-all-cb" title="Select All"></th>{% endif %}
           <th>Branch</th>
           <th>Vendor Name</th>
           <th>Phone</th>
@@ -26,13 +28,13 @@
           <th>GSTIN</th>
           <th>City &amp; Address</th>
           <th class="num">Opening Bal.</th>
-          <th>Actions</th>
+          {% if session.get('role') == 'super_admin' %}<th>Actions</th>{% endif %}
         </tr>
       </thead>
       <tbody>
         {% for v in vendors %}
         <tr>
-          <td><input type="checkbox" class="row-cb" value="{{ v.id }}"></td>
+          {% if session.get('role') == 'super_admin' %}<td><input type="checkbox" class="row-cb" value="{{ v.id }}"></td>{% endif %}
           <td><span class="badge badge-primary">{{ v.branch_code }}</span></td>
           <td><strong>{{ v.name }}</strong></td>
           <td>{{ v.phone or '-' }}</td>
@@ -40,22 +42,15 @@
           <td><code>{{ v.gstin or '-' }}</code></td>
           <td>{{ v.address }}{% if v.city %}, {{ v.city }}{% endif %}</td>
           <td class="num">&#8377;{{ "%.2f"|format(v.opening_balance) }}</td>
+          {% if session.get('role') == 'super_admin' %}
           <td style="white-space:nowrap;">
-            {% if session.get('role') == 'super_admin' %}
-              <button type="button" class="btn btn-sm btn-warning" onclick='openEditVendor({{ v.id|tojson }}, {{ v.branch_id|tojson }}, {{ v.name|tojson }}, {{ (v.phone or "")|tojson }}, {{ (v.email or "")|tojson }}, {{ (v.gstin or "")|tojson }}, {{ (v.city or "")|tojson }}, {{ (v.address or "")|tojson }}, {{ v.opening_balance }})'>Edit</button>
-            {% else %}
-              <button type="button" class="btn btn-sm btn-outline" onclick='openQuickEdit("vendors", {{ v.id|tojson }}, "Edit Supplier", [
-                {name:"name", label:"Name", type:"text", value:{{ v.name|tojson }}},
-                {name:"phone", label:"Phone", type:"text", value:{{ (v.phone or "")|tojson }}},
-                {name:"city", label:"City", type:"text", value:{{ (v.city or "")|tojson }}},
-                {name:"address", label:"Address", type:"text", value:{{ (v.address or "")|tojson }}}
-              ])'>Edit</button>
-            {% endif %}
+            <button type="button" class="btn btn-sm btn-warning" onclick='openEditVendor({{ v.id|tojson }}, {{ v.branch_id|tojson }}, {{ v.name|tojson }}, {{ (v.phone or "")|tojson }}, {{ (v.email or "")|tojson }}, {{ (v.gstin or "")|tojson }}, {{ (v.city or "")|tojson }}, {{ (v.address or "")|tojson }}, {{ v.opening_balance }})'>Edit</button>
             <button type="button" class="btn btn-sm btn-danger" onclick='deleteSingleRecord("vendors", {{ v.id|tojson }})'>Delete</button>
           </td>
+          {% endif %}
         </tr>
         {% else %}
-        <tr><td colspan="9" style="text-align:center; padding:26px; color:var(--text-muted);">No suppliers added yet.</td></tr>
+        <tr><td colspan="{{ 9 if session.get('role') == 'super_admin' else 7 }}" style="text-align:center; padding:26px; color:var(--text-muted);">No suppliers added yet.</td></tr>
         {% endfor %}
       </tbody>
     </table>
@@ -104,6 +99,7 @@ function openAddVendor() {
   document.getElementById("vmBal").value = "0";
   openModal("vendorModal");
 }
+{% if session.get('role') == 'super_admin' %}
 function openEditVendor(id, br, name, phone, email, gst, city, addr, bal) {
   document.getElementById("vndModalTitle").textContent = "Edit Supplier (Super Admin Only)";
   document.getElementById("vmId").value = id;
@@ -117,5 +113,6 @@ function openEditVendor(id, br, name, phone, email, gst, city, addr, bal) {
   document.getElementById("vmBal").value = bal;
   openModal("vendorModal");
 }
+{% endif %}
 </script>
 {% endblock %}

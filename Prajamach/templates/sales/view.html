@@ -20,7 +20,8 @@
     <a href="{{ url_for('sales_list') }}" class="btn btn-sm btn-outline">&larr; All Sales</a>
     <div style="display:flex; gap:8px; flex-wrap:wrap;">
       {% if session.get('role') == 'super_admin' %}
-        <a href="{{ url_for('sale_edit', sale_id=bill.id) }}" class="btn btn-sm btn-warning">Edit Bill (Super Admin)</a>
+        <a href="{{ url_for('sale_edit', sale_id=bill.id) }}" class="btn btn-sm btn-warning">Edit Bill</a>
+        <button type="button" class="btn btn-sm btn-danger" onclick='deleteAndRedirect("sales", {{ bill.id|tojson }}, {{ url_for("sales_list")|tojson }})'>Delete</button>
       {% endif %}
       <form method="POST" action="{{ url_for('sale_send_whatsapp', sale_id=bill.id) }}" style="display:inline;">
         <button type="submit" class="btn btn-sm btn-success">&#128172; Send via WhatsApp API</button>

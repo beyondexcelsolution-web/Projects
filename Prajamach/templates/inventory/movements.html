@@ -62,7 +62,9 @@
   <div class="card-header">
     <h2 class="card-title">Stock Movement Ledger</h2>
     <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
-      <button type="button" class="btn btn-sm btn-danger btn-bulk-delete" data-entity="stock_movements" style="display:none;">Delete Selected (<span class="sel-count">0</span>)</button>
+      {% if session.get('role') == 'super_admin' %}
+        <button type="button" class="btn btn-sm btn-danger btn-bulk-delete" data-entity="stock_movements" style="display:none;">Delete Selected (<span class="sel-count">0</span>)</button>
+      {% endif %}
       <form method="GET" style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
         <select name="type" style="width:140px;">
           <option value="">All Types</option>
@@ -76,10 +78,10 @@
     </div>
   </div>
   <div class="table-wrap">
-    <table data-bulk-entity="stock_movements">
+    <table {% if session.get('role') == 'super_admin' %}data-bulk-entity="stock_movements"{% endif %}>
       <thead>
         <tr>
-          <th style="width:34px;"><input type="checkbox" class="select-all-cb" title="Select All"></th>
+          {% if session.get('role') == 'super_admin' %}<th style="width:34px;"><input type="checkbox" class="select-all-cb" title="Select All"></th>{% endif %}
           <th>Date</th>
           <th>Branch</th>
           <th>Product</th>
@@ -89,13 +91,13 @@
           <th>Source</th>
           <th>Ref No</th>
           <th>Notes</th>
-          <th>Actions</th>
+          {% if session.get('role') == 'super_admin' %}<th>Actions</th>{% endif %}
         </tr>
       </thead>
       <tbody>
         {% for m in movements %}
         <tr>
-          <td><input type="checkbox" class="row-cb" value="{{ m.id }}"></td>
+          {% if session.get('role') == 'super_admin' %}<td><input type="checkbox" class="row-cb" value="{{ m.id }}"></td>{% endif %}
           <td>{{ m.movement_date }}</td>
           <td><span class="badge badge-primary">{{ m.branch_code }}</span></td>
           <td><strong>{{ m.product_name }}</strong> <span style="font-size:11.5px;color:var(--text-muted);">({{ m.sku }})</span></td>
@@ -111,16 +113,20 @@
           <td><span class="badge badge-muted">{{ m.reference_type }}</span></td>
           <td><code>{{ m.reference_no or '-' }}</code></td>
           <td>{{ m.notes or '-' }}</td>
+          {% if session.get('role') == 'super_admin' %}
           <td style="white-space:nowrap;">
-            <button type="button" class="btn btn-sm btn-outline" onclick='openQuickEdit("stock_movements", {{ m.id|tojson }}, "Edit Movement", [
+            <button type="button" class="btn btn-sm btn-warning" onclick='openQuickEdit("stock_movements", {{ m.id|tojson }}, "Edit Stock Movement", [
               {name:"movement_date", label:"Date", type:"date", value:{{ m.movement_date|tojson }}},
+              {name:"quantity", label:"Quantity", type:"number", value:{{ m.quantity }}},
+              {name:"unit_price", label:"Unit Rate (Rs)", type:"number", value:{{ m.unit_price }}},
               {name:"notes", label:"Notes", type:"text", value:{{ (m.notes or "")|tojson }}}
             ])'>Edit</button>
             <button type="button" class="btn btn-sm btn-danger" onclick='deleteSingleRecord("stock_movements", {{ m.id|tojson }})'>Delete</button>
           </td>
+          {% endif %}
         </tr>
         {% else %}
-        <tr><td colspan="11" style="text-align:center; padding:26px; color:var(--text-muted);">No stock movements recorded yet.</td></tr>
+        <tr><td colspan="{{ 11 if session.get('role') == 'super_admin' else 9 }}" style="text-align:center; padding:26px; color:var(--text-muted);">No stock movements recorded yet.</td></tr>
         {% endfor %}
       </tbody>
     </table>

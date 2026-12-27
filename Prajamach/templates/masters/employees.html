@@ -48,15 +48,17 @@
       </form>
     </div>
     <div style="display:flex; gap:8px; flex-wrap:wrap;">
-      <button type="button" class="btn btn-sm btn-danger btn-bulk-delete" data-entity="employees" style="display:none;">Delete Selected (<span class="sel-count">0</span>)</button>
+      {% if session.get('role') == 'super_admin' %}
+        <button type="button" class="btn btn-sm btn-danger btn-bulk-delete" data-entity="employees" style="display:none;">Delete Selected (<span class="sel-count">0</span>)</button>
+      {% endif %}
       <button class="btn btn-primary btn-sm" onclick="openAddEmp()">+ Add New Staff</button>
     </div>
   </div>
   <div class="table-wrap">
-    <table data-bulk-entity="employees">
+    <table {% if session.get('role') == 'super_admin' %}data-bulk-entity="employees"{% endif %}>
       <thead>
         <tr>
-          <th style="width:34px;"><input type="checkbox" class="select-all-cb" title="Select All"></th>
+          {% if session.get('role') == 'super_admin' %}<th style="width:34px;"><input type="checkbox" class="select-all-cb" title="Select All"></th>{% endif %}
           <th>Branch</th>
           <th>Auto Emp ID</th>
           <th>Name &amp; Staff Type</th>
@@ -65,14 +67,14 @@
           <th class="num">Balance in Hand</th>
           <th>Live Location</th>
           <th>Share Login</th>
-          <th>Actions</th>
+          {% if session.get('role') == 'super_admin' %}<th>Actions</th>{% endif %}
         </tr>
       </thead>
       <tbody>
         {% for e in employees %}
         {% set bal = (e.total_adv or 0) - (e.total_exp or 0) %}
         <tr>
-          <td><input type="checkbox" class="row-cb" value="{{ e.id }}"></td>
+          {% if session.get('role') == 'super_admin' %}<td><input type="checkbox" class="row-cb" value="{{ e.id }}"></td>{% endif %}
           <td><span class="badge badge-primary">{{ e.branch_code }}</span></td>
           <td><strong><code>{{ e.emp_code }}</code></strong></td>
           <td>
@@ -105,29 +107,22 @@
           <td>
             <button type="button" class="btn btn-sm btn-success" onclick='openShareLogin({{ e.emp_code|tojson }}, {{ e.full_name|tojson }}, {{ (e.staff_type or "Staff")|tojson }}, {{ e.branch_code|tojson }}, {{ (e.phone or "")|tojson }}, {{ (e.app_pass_hint or "emp123")|tojson }})'>&#128242; Share Login</button>
           </td>
+          {% if session.get('role') == 'super_admin' %}
           <td>
             <div style="display:flex; gap:4px; flex-wrap:wrap; align-items:center;">
-              {% if session.get('role') == 'super_admin' %}
-                <button type="button" class="btn btn-sm btn-warning" onclick='openEditEmp({{ e.id|tojson }}, {{ e.branch_id|tojson }}, {{ (e.staff_type or "Field Sales Executive")|tojson }}, {{ e.emp_code|tojson }}, {{ e.full_name|tojson }}, {{ (e.phone or "")|tojson }}, {{ (e.email or "")|tojson }}, {{ (e.designation or "")|tojson }}, {{ e.monthly_budget or 0 }}, {{ e.base_salary or 18000 }}, {{ e.incentive_percent or 0 }}, {{ (e.assigned_sim_number or "")|tojson }})'>Edit</button>
-                <form method="POST" style="display:flex; gap:4px; max-width:140px;">
-                  <input type="hidden" name="action" value="reset_password"><input type="hidden" name="emp_id" value="{{ e.id }}">
-                  <input type="text" name="new_password" placeholder="New pass" required style="padding:3px 6px; font-size:11.5px;">
-                  <button type="submit" class="btn btn-sm btn-outline">Set</button>
-                </form>
-              {% else %}
-                <button type="button" class="btn btn-sm btn-outline" onclick='openQuickEdit("employees", {{ e.id|tojson }}, "Edit Staff {{ e.emp_code }}", [
-                  {name:"full_name", label:"Full Name", type:"text", value:{{ e.full_name|tojson }}},
-                  {name:"phone", label:"Phone", type:"text", value:{{ (e.phone or "")|tojson }}},
-                  {name:"designation", label:"Designation", type:"text", value:{{ (e.designation or "")|tojson }}},
-                  {name:"base_salary", label:"Base Salary", type:"number", value:{{ e.base_salary or 18000 }}}
-                ])'>Edit</button>
-              {% endif %}
+              <button type="button" class="btn btn-sm btn-warning" onclick='openEditEmp({{ e.id|tojson }}, {{ e.branch_id|tojson }}, {{ (e.staff_type or "Field Sales Executive")|tojson }}, {{ e.emp_code|tojson }}, {{ e.full_name|tojson }}, {{ (e.phone or "")|tojson }}, {{ (e.email or "")|tojson }}, {{ (e.designation or "")|tojson }}, {{ e.monthly_budget or 0 }}, {{ e.base_salary or 18000 }}, {{ e.incentive_percent or 0 }}, {{ (e.assigned_sim_number or "")|tojson }})'>Edit</button>
+              <form method="POST" style="display:flex; gap:4px; max-width:140px;">
+                <input type="hidden" name="action" value="reset_password"><input type="hidden" name="emp_id" value="{{ e.id }}">
+                <input type="text" name="new_password" placeholder="New pass" required style="padding:3px 6px; font-size:11.5px;">
+                <button type="submit" class="btn btn-sm btn-outline">Set</button>
+              </form>
               <button type="button" class="btn btn-sm btn-danger" onclick='deleteSingleRecord("employees", {{ e.id|tojson }})'>Delete</button>
             </div>
           </td>
+          {% endif %}
         </tr>
         {% else %}
-        <tr><td colspan="10" style="text-align:center; padding:26px; color:var(--text-muted);">No staff added yet. Click "+ Add New Staff" to create your first employee!</td></tr>
+        <tr><td colspan="{{ 10 if session.get('role') == 'super_admin' else 8 }}" style="text-align:center; padding:26px; color:var(--text-muted);">No staff added yet. Click "+ Add New Staff" to create your first employee!</td></tr>
         {% endfor %}
       </tbody>
     </table>
@@ -285,6 +280,7 @@ function openAddEmp() {
   refreshAutoEmpCode();
 }
 
+{% if session.get('role') == 'super_admin' %}
 function openEditEmp(id, br, stype, code, name, phone, email, desig, bud, sal, inc, sim) {
   document.getElementById("empModalTitle").textContent = "Edit Staff (Super Admin Only)";
   document.getElementById("emId").value = id;
@@ -304,5 +300,6 @@ function openEditEmp(id, br, stype, code, name, phone, email, desig, bud, sal, i
   document.getElementById("emPassWrap").style.display = "none";
   openModal("empModal");
 }
+{% endif %}
 </script>
 {% endblock %}

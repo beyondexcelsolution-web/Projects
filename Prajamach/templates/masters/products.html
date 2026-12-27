@@ -10,17 +10,19 @@
       <button type="submit" class="btn btn-outline btn-sm">Search</button>
     </form>
     <div style="display:flex; gap:8px; flex-wrap:wrap;">
-      <button type="button" class="btn btn-sm btn-danger btn-bulk-delete" data-entity="products" style="display:none;">Delete Selected (<span class="sel-count">0</span>)</button>
+      {% if session.get('role') == 'super_admin' %}
+        <button type="button" class="btn btn-sm btn-danger btn-bulk-delete" data-entity="products" style="display:none;">Delete Selected (<span class="sel-count">0</span>)</button>
+      {% endif %}
       <a href="{{ url_for('export_products', fmt='excel') }}" class="btn btn-outline btn-sm">Export Excel</a>
       <a href="{{ url_for('export_products', fmt='pdf') }}" class="btn btn-outline btn-sm">Export PDF</a>
       <button class="btn btn-primary btn-sm" onclick="openAddProduct()">+ Add Product</button>
     </div>
   </div>
   <div class="table-wrap">
-    <table data-bulk-entity="products">
+    <table {% if session.get('role') == 'super_admin' %}data-bulk-entity="products"{% endif %}>
       <thead>
         <tr>
-          <th style="width:34px;"><input type="checkbox" class="select-all-cb" title="Select All"></th>
+          {% if session.get('role') == 'super_admin' %}<th style="width:34px;"><input type="checkbox" class="select-all-cb" title="Select All"></th>{% endif %}
           <th>SKU</th>
           <th>Product Name</th>
           <th>Category</th>
@@ -30,13 +32,13 @@
           <th class="num">Sale Rate</th>
           <th class="num">GST %</th>
           <th class="num">Reorder</th>
-          <th>Actions</th>
+          {% if session.get('role') == 'super_admin' %}<th>Actions</th>{% endif %}
         </tr>
       </thead>
       <tbody>
         {% for p in products %}
         <tr>
-          <td><input type="checkbox" class="row-cb" value="{{ p.id }}"></td>
+          {% if session.get('role') == 'super_admin' %}<td><input type="checkbox" class="row-cb" value="{{ p.id }}"></td>{% endif %}
           <td><code>{{ p.sku }}</code></td>
           <td><strong>{{ p.name }}</strong></td>
           <td>{{ p.category_name or '-' }}</td>
@@ -46,17 +48,15 @@
           <td class="num" style="font-weight:600; color:var(--primary-dark);">&#8377;{{ "%.2f"|format(p.sale_price) }}</td>
           <td class="num">{{ "%g"|format(p.gst_rate) }}%</td>
           <td class="num">{{ "%g"|format(p.reorder_level) }}</td>
+          {% if session.get('role') == 'super_admin' %}
           <td style="white-space:nowrap;">
-            {% if session.get('role') == 'super_admin' %}
-              <button type="button" class="btn btn-sm btn-warning" onclick='openEditProduct({{ p.id|tojson }}, {{ p.sku|tojson }}, {{ p.name|tojson }}, {{ (p.category_id or "")|tojson }}, {{ (p.unit_id or "")|tojson }}, {{ (p.hsn_code or "")|tojson }}, {{ p.purchase_price }}, {{ p.sale_price }}, {{ p.gst_rate }}, {{ p.reorder_level }}, {{ (p.description or "")|tojson }})'>Edit</button>
-              <button type="button" class="btn btn-sm btn-danger" onclick='deleteSingleRecord("products", {{ p.id|tojson }})'>Delete</button>
-            {% else %}
-              <span class="badge badge-muted" style="font-size:11px;">Super Admin</span>
-            {% endif %}
+            <button type="button" class="btn btn-sm btn-warning" onclick='openEditProduct({{ p.id|tojson }}, {{ p.sku|tojson }}, {{ p.name|tojson }}, {{ (p.category_id or "")|tojson }}, {{ (p.unit_id or "")|tojson }}, {{ (p.hsn_code or "")|tojson }}, {{ p.purchase_price }}, {{ p.sale_price }}, {{ p.gst_rate }}, {{ p.reorder_level }}, {{ (p.description or "")|tojson }})'>Edit</button>
+            <button type="button" class="btn btn-sm btn-danger" onclick='deleteSingleRecord("products", {{ p.id|tojson }})'>Delete</button>
           </td>
+          {% endif %}
         </tr>
         {% else %}
-        <tr><td colspan="11" style="text-align:center; padding:26px; color:var(--text-muted);">No products added yet.</td></tr>
+        <tr><td colspan="{{ 11 if session.get('role') == 'super_admin' else 9 }}" style="text-align:center; padding:26px; color:var(--text-muted);">No products added yet.</td></tr>
         {% endfor %}
       </tbody>
     </table>
@@ -127,6 +127,7 @@ function openAddProduct() {
   if (document.getElementById("pmBrWrap")) document.getElementById("pmBrWrap").style.display = "flex";
   openModal("productModal");
 }
+{% if session.get('role') == 'super_admin' %}
 function openEditProduct(id, sku, name, cat, unit, hsn, buy, sell, gst, reord, desc) {
   document.getElementById("prodModalTitle").textContent = "Edit Product (Super Admin Only)";
   document.getElementById("pmId").value = id;
@@ -144,5 +145,6 @@ function openEditProduct(id, sku, name, cat, unit, hsn, buy, sell, gst, reord, d
   if (document.getElementById("pmBrWrap")) document.getElementById("pmBrWrap").style.display = "none";
   openModal("productModal");
 }
+{% endif %}
 </script>
 {% endblock %}

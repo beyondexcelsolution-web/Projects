@@ -32,17 +32,19 @@
       <button type="submit" class="btn btn-outline btn-sm">Filter</button>
     </form>
     <div style="display:flex; gap:8px; flex-wrap:wrap;">
-      <button type="button" class="btn btn-sm btn-danger btn-bulk-delete" data-entity="purchases" style="display:none;">Delete Selected (<span class="sel-count">0</span>)</button>
+      {% if session.get('role') == 'super_admin' %}
+        <button type="button" class="btn btn-sm btn-danger btn-bulk-delete" data-entity="purchases" style="display:none;">Delete Selected (<span class="sel-count">0</span>)</button>
+      {% endif %}
       <a href="{{ url_for('export_purchases', fmt='excel') }}" class="btn btn-outline btn-sm">Export Excel</a>
       <a href="{{ url_for('export_purchases', fmt='pdf') }}" class="btn btn-outline btn-sm">Export PDF</a>
       <a href="{{ url_for('purchase_new') }}" class="btn btn-primary btn-sm">+ New Purchase Bill</a>
     </div>
   </div>
   <div class="table-wrap">
-    <table data-bulk-entity="purchases">
+    <table {% if session.get('role') == 'super_admin' %}data-bulk-entity="purchases"{% endif %}>
       <thead>
         <tr>
-          <th style="width:34px;"><input type="checkbox" class="select-all-cb" title="Select All"></th>
+          {% if session.get('role') == 'super_admin' %}<th style="width:34px;"><input type="checkbox" class="select-all-cb" title="Select All"></th>{% endif %}
           <th>Date</th>
           <th>Bill No</th>
           <th>Branch</th>
@@ -57,7 +59,7 @@
       <tbody>
         {% for pu in purchases %}
         <tr>
-          <td><input type="checkbox" class="row-cb" value="{{ pu.id }}"></td>
+          {% if session.get('role') == 'super_admin' %}<td><input type="checkbox" class="row-cb" value="{{ pu.id }}"></td>{% endif %}
           <td>{{ pu.bill_date }}</td>
           <td><a href="{{ url_for('purchase_view', purchase_id=pu.id) }}"><strong>{{ pu.bill_no }}</strong></a></td>
           <td><span class="badge badge-primary">{{ pu.branch_code }}</span></td>
@@ -71,12 +73,12 @@
             <a href="{{ url_for('purchase_pdf', purchase_id=pu.id) }}" class="btn btn-sm btn-soft">PDF</a>
             {% if session.get('role') == 'super_admin' %}
               <a href="{{ url_for('purchase_edit', purchase_id=pu.id) }}" class="btn btn-sm btn-warning">Edit</a>
+              <button type="button" class="btn btn-sm btn-danger" onclick='deleteSingleRecord("purchases", {{ pu.id|tojson }})'>Delete</button>
             {% endif %}
-            <button type="button" class="btn btn-sm btn-danger" onclick='deleteSingleRecord("purchases", {{ pu.id|tojson }})'>Delete</button>
           </td>
         </tr>
         {% else %}
-        <tr><td colspan="10" style="text-align:center; padding:26px; color:var(--text-muted);">No purchase bills recorded yet.</td></tr>
+        <tr><td colspan="{{ 10 if session.get('role') == 'super_admin' else 9 }}" style="text-align:center; padding:26px; color:var(--text-muted);">No purchase bills recorded yet.</td></tr>
         {% endfor %}
       </tbody>
     </table>

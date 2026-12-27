@@ -8,7 +8,9 @@
   <div class="card">
     <div class="card-header">
       <h2 class="card-title">Product Categories</h2>
-      <button type="button" class="btn btn-sm btn-danger btn-bulk-delete" data-entity="product_categories" style="display:none;">Del (<span class="sel-count">0</span>)</button>
+      {% if session.get('role') == 'super_admin' %}
+        <button type="button" class="btn btn-sm btn-danger btn-bulk-delete" data-entity="product_categories" style="display:none;">Del (<span class="sel-count">0</span>)</button>
+      {% endif %}
     </div>
     <div class="card-body">
       <form method="POST" style="display:flex; flex-direction:column; gap:8px; margin-bottom:14px;">
@@ -17,17 +19,25 @@
         <input type="text" name="extra" placeholder="Short description">
         <button type="submit" class="btn btn-primary btn-sm">+ Add Product Category</button>
       </form>
-      <table data-bulk-entity="product_categories">
-        <thead><tr><th style="width:28px;"><input type="checkbox" class="select-all-cb"></th><th>Category</th><th>Actions</th></tr></thead>
+      <table {% if session.get('role') == 'super_admin' %}data-bulk-entity="product_categories"{% endif %}>
+        <thead>
+          <tr>
+            {% if session.get('role') == 'super_admin' %}<th style="width:28px;"><input type="checkbox" class="select-all-cb" title="Select All"></th>{% endif %}
+            <th>Category</th>
+            {% if session.get('role') == 'super_admin' %}<th>Actions</th>{% endif %}
+          </tr>
+        </thead>
         <tbody>
           {% for c in p_cats %}
           <tr>
-            <td><input type="checkbox" class="row-cb" value="{{ c.id }}"></td>
+            {% if session.get('role') == 'super_admin' %}<td><input type="checkbox" class="row-cb" value="{{ c.id }}"></td>{% endif %}
             <td><strong>{{ c.name }}</strong><div style="font-size:11.5px;color:var(--text-muted);">{{ c.description }}</div></td>
+            {% if session.get('role') == 'super_admin' %}
             <td style="white-space:nowrap;">
-              <button type="button" class="btn btn-sm btn-outline" style="padding:2px 6px;" onclick='openQuickEdit("product_categories", {{ c.id|tojson }}, "Edit Category", [{name:"name",label:"Name",value:{{ c.name|tojson }}},{name:"description",label:"Description",value:{{ (c.description or "")|tojson }}}])'>Edit</button>
+              <button type="button" class="btn btn-sm btn-warning" style="padding:2px 6px;" onclick='openQuickEdit("product_categories", {{ c.id|tojson }}, "Edit Category", [{name:"name",label:"Name",value:{{ c.name|tojson }}},{name:"description",label:"Description",value:{{ (c.description or "")|tojson }}}])'>Edit</button>
               <button type="button" class="btn btn-sm btn-danger" style="padding:2px 6px;" onclick='deleteSingleRecord("product_categories", {{ c.id|tojson }})'>Del</button>
             </td>
+            {% endif %}
           </tr>
           {% endfor %}
         </tbody>
@@ -39,7 +49,9 @@
   <div class="card">
     <div class="card-header">
       <h2 class="card-title">Measurement Units</h2>
-      <button type="button" class="btn btn-sm btn-danger btn-bulk-delete" data-entity="units" style="display:none;">Del (<span class="sel-count">0</span>)</button>
+      {% if session.get('role') == 'super_admin' %}
+        <button type="button" class="btn btn-sm btn-danger btn-bulk-delete" data-entity="units" style="display:none;">Del (<span class="sel-count">0</span>)</button>
+      {% endif %}
     </div>
     <div class="card-body">
       <form method="POST" style="display:flex; flex-direction:column; gap:8px; margin-bottom:14px;">
@@ -48,17 +60,25 @@
         <input type="text" name="extra" placeholder="Short Code (e.g. CTN) *" required>
         <button type="submit" class="btn btn-primary btn-sm">+ Add Unit</button>
       </form>
-      <table data-bulk-entity="units">
-        <thead><tr><th style="width:28px;"><input type="checkbox" class="select-all-cb"></th><th>Unit</th><th>Actions</th></tr></thead>
+      <table {% if session.get('role') == 'super_admin' %}data-bulk-entity="units"{% endif %}>
+        <thead>
+          <tr>
+            {% if session.get('role') == 'super_admin' %}<th style="width:28px;"><input type="checkbox" class="select-all-cb" title="Select All"></th>{% endif %}
+            <th>Unit</th>
+            {% if session.get('role') == 'super_admin' %}<th>Actions</th>{% endif %}
+          </tr>
+        </thead>
         <tbody>
           {% for u in units %}
           <tr>
-            <td><input type="checkbox" class="row-cb" value="{{ u.id }}"></td>
+            {% if session.get('role') == 'super_admin' %}<td><input type="checkbox" class="row-cb" value="{{ u.id }}"></td>{% endif %}
             <td><strong>{{ u.name }}</strong> <span class="badge badge-muted">{{ u.short_name }}</span></td>
+            {% if session.get('role') == 'super_admin' %}
             <td style="white-space:nowrap;">
-              <button type="button" class="btn btn-sm btn-outline" style="padding:2px 6px;" onclick='openQuickEdit("units", {{ u.id|tojson }}, "Edit Unit", [{name:"name",label:"Unit Name",value:{{ u.name|tojson }}},{name:"short_name",label:"Short Code",value:{{ u.short_name|tojson }}}])'>Edit</button>
+              <button type="button" class="btn btn-sm btn-warning" style="padding:2px 6px;" onclick='openQuickEdit("units", {{ u.id|tojson }}, "Edit Unit", [{name:"name",label:"Unit Name",value:{{ u.name|tojson }}},{name:"short_name",label:"Short Code",value:{{ u.short_name|tojson }}}])'>Edit</button>
               <button type="button" class="btn btn-sm btn-danger" style="padding:2px 6px;" onclick='deleteSingleRecord("units", {{ u.id|tojson }})'>Del</button>
             </td>
+            {% endif %}
           </tr>
           {% endfor %}
         </tbody>
@@ -70,7 +90,9 @@
   <div class="card">
     <div class="card-header">
       <h2 class="card-title">Expense Categories</h2>
-      <button type="button" class="btn btn-sm btn-danger btn-bulk-delete" data-entity="expense_categories" style="display:none;">Del (<span class="sel-count">0</span>)</button>
+      {% if session.get('role') == 'super_admin' %}
+        <button type="button" class="btn btn-sm btn-danger btn-bulk-delete" data-entity="expense_categories" style="display:none;">Del (<span class="sel-count">0</span>)</button>
+      {% endif %}
     </div>
     <div class="card-body">
       <form method="POST" style="display:flex; flex-direction:column; gap:8px; margin-bottom:14px;">
@@ -79,17 +101,25 @@
         <input type="text" name="extra" placeholder="Description">
         <button type="submit" class="btn btn-primary btn-sm">+ Add Expense Category</button>
       </form>
-      <table data-bulk-entity="expense_categories">
-        <thead><tr><th style="width:28px;"><input type="checkbox" class="select-all-cb"></th><th>Category</th><th>Actions</th></tr></thead>
+      <table {% if session.get('role') == 'super_admin' %}data-bulk-entity="expense_categories"{% endif %}>
+        <thead>
+          <tr>
+            {% if session.get('role') == 'super_admin' %}<th style="width:28px;"><input type="checkbox" class="select-all-cb" title="Select All"></th>{% endif %}
+            <th>Category</th>
+            {% if session.get('role') == 'super_admin' %}<th>Actions</th>{% endif %}
+          </tr>
+        </thead>
         <tbody>
           {% for ec in e_cats %}
           <tr>
-            <td><input type="checkbox" class="row-cb" value="{{ ec.id }}"></td>
+            {% if session.get('role') == 'super_admin' %}<td><input type="checkbox" class="row-cb" value="{{ ec.id }}"></td>{% endif %}
             <td><strong>{{ ec.name }}</strong><div style="font-size:11.5px;color:var(--text-muted);">{{ ec.description }}</div></td>
+            {% if session.get('role') == 'super_admin' %}
             <td style="white-space:nowrap;">
-              <button type="button" class="btn btn-sm btn-outline" style="padding:2px 6px;" onclick='openQuickEdit("expense_categories", {{ ec.id|tojson }}, "Edit Expense Category", [{name:"name",label:"Name",value:{{ ec.name|tojson }}},{name:"description",label:"Description",value:{{ (ec.description or "")|tojson }}}])'>Edit</button>
+              <button type="button" class="btn btn-sm btn-warning" style="padding:2px 6px;" onclick='openQuickEdit("expense_categories", {{ ec.id|tojson }}, "Edit Expense Category", [{name:"name",label:"Name",value:{{ ec.name|tojson }}},{name:"description",label:"Description",value:{{ (ec.description or "")|tojson }}}])'>Edit</button>
               <button type="button" class="btn btn-sm btn-danger" style="padding:2px 6px;" onclick='deleteSingleRecord("expense_categories", {{ ec.id|tojson }})'>Del</button>
             </td>
+            {% endif %}
           </tr>
           {% endfor %}
         </tbody>

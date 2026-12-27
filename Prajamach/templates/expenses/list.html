@@ -26,7 +26,9 @@
   <div class="card-header">
     <h2 class="card-title">Expense Register ({{ expenses|length }} entries)</h2>
     <div style="display:flex; gap:8px; flex-wrap:wrap;">
-      <button type="button" class="btn btn-sm btn-danger btn-bulk-delete" data-entity="expenses" style="display:none;">Delete Selected (<span class="sel-count">0</span>)</button>
+      {% if session.get('role') == 'super_admin' %}
+        <button type="button" class="btn btn-sm btn-danger btn-bulk-delete" data-entity="expenses" style="display:none;">Delete Selected (<span class="sel-count">0</span>)</button>
+      {% endif %}
       <a href="{{ url_for('export_expenses', fmt='excel', employee_id=emp_filter, status=status_filter, date_from=date_from, date_to=date_to) }}" class="btn btn-outline btn-sm">Export Excel</a>
       <a href="{{ url_for('export_expenses', fmt='pdf', employee_id=emp_filter, status=status_filter, date_from=date_from, date_to=date_to) }}" class="btn btn-outline btn-sm">Export PDF</a>
       <button class="btn btn-primary btn-sm" onclick="openModal('expModal')">+ Add Office Expense</button>
@@ -74,10 +76,10 @@
     </form>
 
     <div class="table-wrap">
-      <table data-bulk-entity="expenses">
+      <table {% if session.get('role') == 'super_admin' %}data-bulk-entity="expenses"{% endif %}>
         <thead>
           <tr>
-            <th style="width:34px;"><input type="checkbox" class="select-all-cb" title="Select All"></th>
+            {% if session.get('role') == 'super_admin' %}<th style="width:34px;"><input type="checkbox" class="select-all-cb" title="Select All"></th>{% endif %}
             <th>Date / No</th>
             <th>Branch</th>
             <th>Employee &amp; Source</th>
@@ -91,7 +93,7 @@
         <tbody>
           {% for ex in expenses %}
           <tr>
-            <td><input type="checkbox" class="row-cb" value="{{ ex.id }}"></td>
+            {% if session.get('role') == 'super_admin' %}<td><input type="checkbox" class="row-cb" value="{{ ex.id }}"></td>{% endif %}
             <td>
               <strong>{{ ex.expense_date }}</strong>
               <div style="font-size:11.5px; color:var(--text-muted);"><code>{{ ex.expense_no }}</code></div>
@@ -151,20 +153,22 @@
                 {% if ex.status in ('Pending', 'Approved') %}
                   <button type="submit" name="action" value="Paid" class="btn btn-sm btn-primary" style="padding:4px 8px;">Mark Paid</button>
                 {% endif %}
-                <button type="button" class="btn btn-sm btn-outline" style="padding:4px 8px;" onclick='openQuickEdit("expenses", {{ ex.id|tojson }}, "Edit Expense {{ ex.expense_no }}", [
-                  {name:"expense_date", label:"Date", type:"date", value:{{ (ex.expense_date or "")|tojson }}},
-                  {name:"amount", label:"Amount (Rs)", type:"number", value:{{ ex.amount }}},
-                  {name:"payment_mode", label:"Payment Mode", type:"select", value:{{ (ex.payment_mode or "Cash")|tojson }}, options:["Cash","UPI","Card","Online"]},
-                  {name:"location", label:"Location", type:"text", value:{{ (ex.location or "")|tojson }}},
-                  {name:"description", label:"Description", type:"textarea", value:{{ (ex.description or "")|tojson }}},
-                  {name:"status", label:"Status", type:"select", value:{{ ex.status|tojson }}, options:["Pending","Approved","Paid","Rejected"]}
-                ])'>Edit</button>
-                <button type="button" class="btn btn-sm btn-danger" style="padding:4px 8px;" onclick='deleteSingleRecord("expenses", {{ ex.id|tojson }})'>Delete</button>
+                {% if session.get('role') == 'super_admin' %}
+                  <button type="button" class="btn btn-sm btn-warning" style="padding:4px 8px;" onclick='openQuickEdit("expenses", {{ ex.id|tojson }}, "Edit Expense {{ ex.expense_no }}", [
+                    {name:"expense_date", label:"Date", type:"date", value:{{ (ex.expense_date or "")|tojson }}},
+                    {name:"amount", label:"Amount (Rs)", type:"number", value:{{ ex.amount }}},
+                    {name:"payment_mode", label:"Payment Mode", type:"select", value:{{ (ex.payment_mode or "Cash")|tojson }}, options:["Cash","UPI","Card","Online"]},
+                    {name:"location", label:"Location", type:"text", value:{{ (ex.location or "")|tojson }}},
+                    {name:"description", label:"Description", type:"textarea", value:{{ (ex.description or "")|tojson }}},
+                    {name:"status", label:"Status", type:"select", value:{{ ex.status|tojson }}, options:["Pending","Approved","Paid","Rejected"]}
+                  ])'>Edit</button>
+                  <button type="button" class="btn btn-sm btn-danger" style="padding:4px 8px;" onclick='deleteSingleRecord("expenses", {{ ex.id|tojson }})'>Delete</button>
+                {% endif %}
               </form>
             </td>
           </tr>
           {% else %}
-          <tr><td colspan="9" style="text-align:center; padding:28px; color:var(--text-muted);">No expenses recorded yet.</td></tr>
+          <tr><td colspan="{{ 9 if session.get('role') == 'super_admin' else 8 }}" style="text-align:center; padding:28px; color:var(--text-muted);">No expenses recorded yet.</td></tr>
           {% endfor %}
         </tbody>
       </table>

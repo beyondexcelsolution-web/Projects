@@ -24,15 +24,19 @@
       <button type="submit" class="btn btn-outline btn-sm">Filter</button>
     </form>
     <div style="display:flex; gap:8px; flex-wrap:wrap;">
+      {% if session.get('role') == 'super_admin' %}
+        <button type="button" class="btn btn-sm btn-danger btn-bulk-delete" data-entity="branch_stock" style="display:none;">Reset / Delete Selected (<span class="sel-count">0</span>)</button>
+      {% endif %}
       <a href="{{ url_for('export_stock', fmt='excel') }}" class="btn btn-outline btn-sm">Export Excel</a>
       <a href="{{ url_for('export_stock', fmt='pdf') }}" class="btn btn-outline btn-sm">Export PDF</a>
       <a href="{{ url_for('stock_movements') }}" class="btn btn-primary btn-sm">&#8644; Stock-In / Out Entry</a>
     </div>
   </div>
   <div class="table-wrap">
-    <table>
+    <table {% if session.get('role') == 'super_admin' %}data-bulk-entity="branch_stock"{% endif %}>
       <thead>
         <tr>
+          {% if session.get('role') == 'super_admin' %}<th style="width:34px;"><input type="checkbox" class="select-all-cb" title="Select All"></th>{% endif %}
           <th>Branch</th>
           <th>SKU</th>
           <th>Product</th>
@@ -43,11 +47,14 @@
           <th class="num">Sale Rate</th>
           <th class="num">Stock Value</th>
           <th>Health</th>
+          {% if session.get('role') == 'super_admin' %}<th>Actions</th>{% endif %}
         </tr>
       </thead>
       <tbody>
         {% for it in items %}
+        {% set stock_key = it.branch_id ~ '|' ~ it.product_id %}
         <tr>
+          {% if session.get('role') == 'super_admin' %}<td><input type="checkbox" class="row-cb" value="{{ stock_key }}"></td>{% endif %}
           <td><span class="badge badge-primary">{{ it.branch_code }}</span></td>
           <td><code>{{ it.sku }}</code></td>
           <td><strong>{{ it.product_name }}</strong></td>
@@ -66,9 +73,17 @@
               <span class="badge badge-success">Healthy</span>
             {% endif %}
           </td>
+          {% if session.get('role') == 'super_admin' %}
+          <td style="white-space:nowrap;">
+            <button type="button" class="btn btn-sm btn-warning" onclick='openQuickEdit("branch_stock", {{ stock_key|tojson }}, "Edit Stock: {{ it.product_name }} ({{ it.branch_code }})", [
+              {name:"quantity", label:"Current Stock Qty ({{ it.unit_short }})", type:"number", value:{{ it.quantity }}}
+            ])'>Edit</button>
+            <button type="button" class="btn btn-sm btn-danger" onclick='deleteSingleRecord("branch_stock", {{ stock_key|tojson }})'>Delete</button>
+          </td>
+          {% endif %}
         </tr>
         {% else %}
-        <tr><td colspan="10" style="text-align:center; padding:26px; color:var(--text-muted);">No products found. Add products first in Masters &rarr; Products.</td></tr>
+        <tr><td colspan="{{ 12 if session.get('role') == 'super_admin' else 10 }}" style="text-align:center; padding:26px; color:var(--text-muted);">No products found. Add products first in Masters &rarr; Products.</td></tr>
         {% endfor %}
       </tbody>
     </table>

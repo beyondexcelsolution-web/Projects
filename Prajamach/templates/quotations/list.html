@@ -34,16 +34,18 @@
       <button type="submit" class="btn btn-outline btn-sm">Filter</button>
     </form>
     <div style="display:flex; gap:8px; flex-wrap:wrap;">
-      <button type="button" class="btn btn-sm btn-danger btn-bulk-delete" data-entity="quotations" style="display:none;">Delete Selected (<span class="sel-count">0</span>)</button>
+      {% if session.get('role') == 'super_admin' %}
+        <button type="button" class="btn btn-sm btn-danger btn-bulk-delete" data-entity="quotations" style="display:none;">Delete Selected (<span class="sel-count">0</span>)</button>
+      {% endif %}
       <a href="{{ url_for('export_quotations_excel') }}" class="btn btn-outline btn-sm">Export Excel</a>
       <a href="{{ url_for('quotation_new') }}" class="btn btn-primary btn-sm">+ New Quotation</a>
     </div>
   </div>
   <div class="table-wrap">
-    <table data-bulk-entity="quotations">
+    <table {% if session.get('role') == 'super_admin' %}data-bulk-entity="quotations"{% endif %}>
       <thead>
         <tr>
-          <th style="width:34px;"><input type="checkbox" class="select-all-cb" title="Select All"></th>
+          {% if session.get('role') == 'super_admin' %}<th style="width:34px;"><input type="checkbox" class="select-all-cb" title="Select All"></th>{% endif %}
           <th>Date</th>
           <th>Qtn No</th>
           <th>Branch</th>
@@ -59,7 +61,7 @@
       <tbody>
         {% for q in quotations %}
         <tr>
-          <td><input type="checkbox" class="row-cb" value="{{ q.id }}"></td>
+          {% if session.get('role') == 'super_admin' %}<td><input type="checkbox" class="row-cb" value="{{ q.id }}"></td>{% endif %}
           <td>{{ q.qtn_date|dmy }}</td>
           <td><a href="{{ url_for('quotation_view', qtn_id=q.id) }}"><strong>{{ q.qtn_no }}</strong></a></td>
           <td><span class="badge badge-primary">{{ q.branch_code }}</span></td>
@@ -77,7 +79,6 @@
           <td style="white-space:nowrap;">
             <a href="{{ url_for('quotation_view', qtn_id=q.id) }}" class="btn btn-sm btn-outline">View</a>
             <a href="{{ url_for('quotation_pdf', qtn_id=q.id) }}" class="btn btn-sm btn-soft">PDF</a>
-            <a href="{{ url_for('quotation_edit', qtn_id=q.id) }}" class="btn btn-sm btn-warning">Edit</a>
             {% if q.status != 'Converted' %}
               <form method="POST" action="{{ url_for('quotation_convert_to_invoice', qtn_id=q.id) }}" style="display:inline;" onsubmit="return confirm('Convert Quotation {{ q.qtn_no }} into a Tax Invoice and deduct stock?');">
                 <button type="submit" class="btn btn-sm btn-success">To Invoice</button>
@@ -85,11 +86,14 @@
             {% elif q.converted_sale_id %}
               <a href="{{ url_for('sale_view', sale_id=q.converted_sale_id) }}" class="btn btn-sm btn-primary">View Invoice</a>
             {% endif %}
-            <button type="button" class="btn btn-sm btn-danger" onclick='deleteSingleRecord("quotations", {{ q.id|tojson }})'>Delete</button>
+            {% if session.get('role') == 'super_admin' %}
+              <a href="{{ url_for('quotation_edit', qtn_id=q.id) }}" class="btn btn-sm btn-warning">Edit</a>
+              <button type="button" class="btn btn-sm btn-danger" onclick='deleteSingleRecord("quotations", {{ q.id|tojson }})'>Delete</button>
+            {% endif %}
           </td>
         </tr>
         {% else %}
-        <tr><td colspan="11" style="text-align:center; padding:26px; color:var(--text-muted);">No quotations created yet. Click <strong>+ New Quotation</strong> to create one in the official Prajamach format.</td></tr>
+        <tr><td colspan="{{ 11 if session.get('role') == 'super_admin' else 10 }}" style="text-align:center; padding:26px; color:var(--text-muted);">No quotations created yet. Click <strong>+ New Quotation</strong> to create one in the official Prajamach format.</td></tr>
         {% endfor %}
       </tbody>
     </table>

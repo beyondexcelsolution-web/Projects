@@ -8,7 +8,8 @@
     <a href="{{ url_for('purchases_list') }}" class="btn btn-sm btn-outline">&larr; All Purchases</a>
     <div style="display:flex; gap:8px;">
       {% if session.get('role') == 'super_admin' %}
-        <a href="{{ url_for('purchase_edit', purchase_id=bill.id) }}" class="btn btn-sm btn-warning">Edit Bill (Super Admin)</a>
+        <a href="{{ url_for('purchase_edit', purchase_id=bill.id) }}" class="btn btn-sm btn-warning">Edit Bill</a>
+        <button type="button" class="btn btn-sm btn-danger" onclick='deleteAndRedirect("purchases", {{ bill.id|tojson }}, {{ url_for("purchases_list")|tojson }})'>Delete</button>
       {% endif %}
       <button onclick="window.print()" class="btn btn-sm btn-outline">Print Bill</button>
       <a href="{{ url_for('purchase_pdf', purchase_id=bill.id) }}" class="btn btn-sm btn-primary">Download PDF</a>

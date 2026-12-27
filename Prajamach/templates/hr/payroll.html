@@ -10,15 +10,17 @@
       <input type="month" name="month" value="{{ month }}" onchange="this.form.submit()" style="width:170px;">
     </form>
     <div style="display:flex; gap:8px;">
-      <button type="button" class="btn btn-sm btn-danger btn-bulk-delete" data-entity="payslips" style="display:none;">Delete Selected (<span class="sel-count">0</span>)</button>
+      {% if session.get('role') == 'super_admin' %}
+        <button type="button" class="btn btn-sm btn-danger btn-bulk-delete" data-entity="payslips" style="display:none;">Delete Selected (<span class="sel-count">0</span>)</button>
+      {% endif %}
       <a href="{{ url_for('export_payroll_excel', month=month) }}" class="btn btn-outline btn-sm">Export Payroll Excel</a>
     </div>
   </div>
   <div class="table-wrap">
-    <table data-bulk-entity="payslips">
+    <table {% if session.get('role') == 'super_admin' %}data-bulk-entity="payslips"{% endif %}>
       <thead>
         <tr>
-          <th style="width:34px;"><input type="checkbox" class="select-all-cb" title="Select All"></th>
+          {% if session.get('role') == 'super_admin' %}<th style="width:34px;"><input type="checkbox" class="select-all-cb" title="Select All"></th>{% endif %}
           <th>Branch</th>
           <th>Employee</th>
           <th class="num">Present / Half</th>
@@ -33,7 +35,7 @@
       <tbody>
         {% for row in preview_rows %}
         <tr>
-          <td>{% if row.slip %}<input type="checkbox" class="row-cb" value="{{ row.slip.id }}">{% endif %}</td>
+          {% if session.get('role') == 'super_admin' %}<td>{% if row.slip %}<input type="checkbox" class="row-cb" value="{{ row.slip.id }}">{% endif %}</td>{% endif %}
           <td><span class="badge badge-primary">{{ row.branch_code }}</span></td>
           <td>
             <strong>{{ row.full_name }}</strong> <span style="font-size:11.5px;color:var(--text-muted);">({{ row.emp_code }})</span>
@@ -70,15 +72,17 @@
                   <button type="submit" class="btn btn-sm btn-success">Mark Paid</button>
                 </form>
                 {% endif %}
-                <button type="button" class="btn btn-sm btn-outline" onclick='openQuickEdit("payslips", {{ row.slip.id|tojson }}, "Edit Payslip {{ row.slip.payslip_no }}", [
-                  {name:"working_days", label:"Working Days", type:"number", value:{{ row.slip.working_days }}},
-                  {name:"present_days", label:"Present Days", type:"number", value:{{ row.slip.present_days }}},
-                  {name:"half_days", label:"Half Days", type:"number", value:{{ row.slip.half_days }}},
-                  {name:"reimbursement", label:"Reimbursement (Rs)", type:"number", value:{{ row.slip.reimbursement }}},
-                  {name:"deductions", label:"Deductions (Rs)", type:"number", value:{{ row.slip.deductions }}},
-                  {name:"status", label:"Status", type:"select", value:{{ row.slip.status|tojson }}, options:["Generated","Paid"]}
-                ])'>Edit</button>
-                <button type="button" class="btn btn-sm btn-danger" onclick='deleteSingleRecord("payslips", {{ row.slip.id|tojson }})'>Delete</button>
+                {% if session.get('role') == 'super_admin' %}
+                  <button type="button" class="btn btn-sm btn-warning" onclick='openQuickEdit("payslips", {{ row.slip.id|tojson }}, "Edit Payslip {{ row.slip.payslip_no }}", [
+                    {name:"working_days", label:"Working Days", type:"number", value:{{ row.slip.working_days }}},
+                    {name:"present_days", label:"Present Days", type:"number", value:{{ row.slip.present_days }}},
+                    {name:"half_days", label:"Half Days", type:"number", value:{{ row.slip.half_days }}},
+                    {name:"reimbursement", label:"Reimbursement (Rs)", type:"number", value:{{ row.slip.reimbursement }}},
+                    {name:"deductions", label:"Deductions (Rs)", type:"number", value:{{ row.slip.deductions }}},
+                    {name:"status", label:"Status", type:"select", value:{{ row.slip.status|tojson }}, options:["Generated","Paid"]}
+                  ])'>Edit</button>
+                  <button type="button" class="btn btn-sm btn-danger" onclick='deleteSingleRecord("payslips", {{ row.slip.id|tojson }})'>Delete</button>
+                {% endif %}
               {% else %}
                 <form method="POST" style="display:flex; gap:4px; align-items:center;">
                   <input type="hidden" name="month" value="{{ month }}">

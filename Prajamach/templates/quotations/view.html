@@ -19,7 +19,10 @@
   <div class="card-header no-print">
     <a href="{{ url_for('quotations_list') }}" class="btn btn-sm btn-outline">&larr; All Quotations</a>
     <div style="display:flex; gap:8px; flex-wrap:wrap;">
-      <a href="{{ url_for('quotation_edit', qtn_id=qtn.id) }}" class="btn btn-sm btn-warning">Edit Quotation</a>
+      {% if session.get('role') == 'super_admin' %}
+        <a href="{{ url_for('quotation_edit', qtn_id=qtn.id) }}" class="btn btn-sm btn-warning">Edit Quotation</a>
+        <button type="button" class="btn btn-sm btn-danger" onclick='deleteAndRedirect("quotations", {{ qtn.id|tojson }}, {{ url_for("quotations_list")|tojson }})'>Delete</button>
+      {% endif %}
       {% if qtn.status != 'Converted' %}
         <form method="POST" action="{{ url_for('quotation_convert_to_invoice', qtn_id=qtn.id) }}" style="display:inline;" onsubmit="return confirm('Convert Quotation {{ qtn.qtn_no }} into a Tax Invoice and deduct stock?');">
           <button type="submit" class="btn btn-sm btn-success">&#10003; Convert to Tax Invoice</button>

@@ -172,11 +172,12 @@
     </div>
   </div>
 
-  <!-- Reusable Quick Edit Modal (Available on Every Page) -->
+  {% if session.get('role') == 'super_admin' %}
+  <!-- Reusable Quick Edit Modal (Super Admin Only) -->
   <div id="quickEditModal" style="display:none; position:fixed; inset:0; background:rgba(15,23,42,0.55); z-index:9999; align-items:center; justify-content:center; padding:16px;">
     <div style="background:#fff; border-radius:14px; width:100%; max-width:520px; box-shadow:0 20px 50px rgba(0,0,0,0.22); overflow:hidden;">
       <div style="background:linear-gradient(135deg,#2563eb,#1d4ed8); color:#fff; padding:14px 18px; display:flex; justify-content:space-between; align-items:center;">
-        <h3 id="qeTitle" style="margin:0; font-size:16px; font-weight:700;">Edit Record</h3>
+        <h3 id="qeTitle" style="margin:0; font-size:16px; font-weight:700;">Edit Record (Admin)</h3>
         <button type="button" onclick="closeQuickEdit()" style="background:none; border:none; color:#fff; font-size:20px; cursor:pointer;">&times;</button>
       </div>
       <form id="quickEditForm" style="padding:18px; display:flex; flex-direction:column; gap:12px;">
@@ -188,6 +189,7 @@
       </form>
     </div>
   </div>
+  {% endif %}
 
   <script src="{{ url_for('static', filename='js/app.js') }}"></script>
   {% block scripts %}{% endblock %}

@@ -220,6 +220,25 @@ async function deleteSingleRecord(entity, id) {
   await executeBulkDelete(entity, [id]);
 }
 
+async function deleteAndRedirect(entity, id, redirectUrl) {
+  if (!confirm("Delete this record? This cannot be undone.")) return;
+  try {
+    const res = await fetch("/api/records/bulk-delete", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ entity, ids: [id] }),
+    });
+    const d = await res.json();
+    if (!res.ok || !d.ok) {
+      alert(d.error || "Could not delete record.");
+      return;
+    }
+    window.location.href = redirectUrl;
+  } catch (err) {
+    alert("Delete failed: " + err.message);
+  }
+}
+
 async function executeBulkDelete(entity, ids) {
   try {
     const res = await fetch("/api/records/bulk-delete", {
