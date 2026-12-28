@@ -40,10 +40,7 @@
   <div class="card-body" style="max-width:900px; margin:0 auto; background:#fff; color:#111;">
     <!-- Official Header -->
     <div style="display:flex; gap:16px; align-items:center; padding-bottom:10px;">
-      <div style="width:74px; height:74px; border-radius:50%; background:linear-gradient(135deg,#0f4b8f,#1c64b0); color:#fff; display:flex; flex-direction:column; align-items:center; justify-content:center; font-weight:800; flex-shrink:0; border:3px solid #75b4e8;">
-        <span style="font-size:24px; line-height:1;">PM</span>
-        <span style="font-size:7px; letter-spacing:0.6px; margin-top:2px;">PRAJAMACH</span>
-      </div>
+      <img src="{{ url_for('static', filename='icons/prajamach_logo.png') }}" alt="PRAJAMACH Logo" style="width:82px; height:82px; object-fit:contain; flex-shrink:0;">
       <div style="flex:1;">
         <div style="font-size:22px; font-weight:800; color:#111; letter-spacing:0.3px;">{{ comp_prof.company_name }}</div>
         <div style="font-size:12.5px; color:#222; margin-top:2px;">{{ comp_prof.address }}</div>
@@ -170,12 +167,8 @@
         <div><strong>Date:</strong> {{ (bill.paid_date or bill.bill_date)|dmy }}</div>
         <div><strong>Due:</strong> <strong style="color:#b91c1c;">{{ due_amt|inr }}</strong></div>
       </div>
-      <div style="text-align:center;">
-        <div style="width:82px; height:82px; border-radius:50%; border:2px dashed #1c4b9e; color:#1c4b9e; margin:0 auto 8px; display:flex; flex-direction:column; align-items:center; justify-content:center; font-size:8px; font-weight:700; line-height:1.2; padding:6px;">
-          <span>PRAJAMACH</span>
-          <span>GLOBAL PVT LTD</span>
-          <span style="font-size:7px; opacity:0.85;">&#9733; {{ comp_prof.stamp_city }} &#9733;</span>
-        </div>
+      <div style="text-align:right;">
+        <div style="height:84px;"></div>
         <div style="font-size:11px; font-weight:800; text-transform:uppercase;">AUTHORISED SIGNATORY FOR</div>
         <div style="font-size:11px; font-weight:700; color:#222;">{{ comp_prof.company_name }}</div>
       </div>

@@ -281,6 +281,25 @@ def _wrap_lines(draw: ImageDraw.ImageDraw, text: str, font: ImageFont.FreeTypeFo
 # MAIN A4 QUOTATION / TAX INVOICE RENDERER
 # ---------------------------------------------------------------------------
 
+def _load_official_logo(size: int = 230) -> Image.Image:
+    """Load the official transparent PRAJAMACH 3D emblem PNG (works in dev & PyInstaller bundle)."""
+    candidates = []
+    try:
+        from config import BUNDLE_DIR
+        candidates.append(BUNDLE_DIR / "static" / "icons" / "prajamach_logo.png")
+    except Exception:
+        pass
+    candidates.append(Path(__file__).resolve().parent / "static" / "icons" / "prajamach_logo.png")
+    for p in candidates:
+        if p.exists():
+            try:
+                im = Image.open(p).convert("RGBA")
+                return im.resize((size, size), Image.LANCZOS)
+            except Exception:
+                pass
+    return _draw_prajamach_emblem(size)
+
+
 def render_official_document_pages(
     doc_type: str,
     company: Dict[str, Any],
@@ -323,13 +342,8 @@ def render_official_document_pages(
     comp_gst = company.get("gstin") or ""
     comp_pan = company.get("pan") or ""
 
-    # Pre-generate brand assets once
-    logo_img = _draw_prajamach_emblem(222)
-    stamp_img = _draw_company_stamp(
-        company.get("bank_holder") or company.get("company_name") or "Prajamach Global Private Limited",
-        city=company.get("stamp_city") or "Anantapur",
-        size=210,
-    )
+    # Load official PRAJAMACH logo (identical to client PDF & App Logo)
+    logo_img = _load_official_logo(230)
 
     M = 116  # Horizontal margin (matches sample PDF clean framing)
     R = W - M
@@ -579,12 +593,8 @@ def render_official_document_pages(
     d.text((bx1 + 22, by1 + 54), f"Date : {paid_date_str}", font=f_paid, fill=BLACK)
     d.text((bx1 + 22, by1 + 128), f"Due : {format_inr(due_amt, space_after_symbol=True)}", font=f_paid, fill=BLACK)
 
-    # Column 3: Circular Blue Company Stamp + Authorised Signatory
-    stamp_x = R - stamp_img.width - 42
-    stamp_y = fy + 32
-    img.paste(stamp_img, (stamp_x, stamp_y), stamp_img)
-
-    sig_y1 = fy + 242
+    # Column 3: Blank signing area + Authorised Signatory (no printed stamp shape)
+    sig_y1 = fy + 210
     s1 = "AUTHORISED SIGNATORY FOR"
     s2 = comp_name
     d.text((R - d.textlength(s1, font=f_sign), sig_y1), s1, font=f_sign, fill=BLACK)

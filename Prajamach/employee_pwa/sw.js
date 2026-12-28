@@ -1,4 +1,4 @@
-const CACHE_NAME = "prajamach-field-pwa-v4";
+const CACHE_NAME = "prajamach-field-pwa-v5";
 const ASSETS = [
   "./",
   "./index.html",
@@ -6,8 +6,8 @@ const ASSETS = [
   "./app.js",
   "./firebase-config.js",
   "./manifest.json",
-  "./icon-192.svg",
-  "./icon-512.svg"
+  "./icon-192.png",
+  "./icon-512.png"
 ];
 
 self.addEventListener("install", (event) => {
