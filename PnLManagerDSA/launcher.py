@@ -6,26 +6,37 @@ import ctypes
 import logging
 import threading
 import webbrowser
+import json
 import urllib.request
 
 from db import init_db, ensure_seed_db_copied, DB_PATH, INSTANCE_DIR
 from seed_data import seed_database
+from version import APP_VERSION
 from app import app
 
 
 PORT_FILE = os.path.join(INSTANCE_DIR, "active_port.txt")
 
 
-def is_pnl_server_alive(port):
+def get_running_server_version(port):
+    try:
+        with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/version", timeout=0.8) as r:
+            if r.status == 200:
+                data = json.loads(r.read().decode("utf-8"))
+                return data.get("version")
+    except Exception:
+        pass
     try:
         with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/auth/demo-accounts", timeout=0.8) as r:
-            return r.status == 200
+            if r.status == 200:
+                return "OLDER"
     except Exception:
-        return False
+        pass
+    return None
 
 
 def check_existing_instance():
-    """If P&L Manager is already running, just open the browser instead of starting a 2nd server."""
+    """If the SAME version of P&L Manager is already running, open browser; never reuse a stale older server."""
     candidate_ports = []
     if os.path.exists(PORT_FILE):
         try:
@@ -37,8 +48,9 @@ def check_existing_instance():
         candidate_ports.append(5055)
 
     for p in candidate_ports:
-        if is_pnl_server_alive(p):
-            url = f"http://localhost:{p}"
+        running_ver = get_running_server_version(p)
+        if running_ver == APP_VERSION:
+            url = f"http://localhost:{p}/?v={APP_VERSION}"
             if not os.environ.get("NO_BROWSER"):
                 webbrowser.open(url)
             return p
@@ -104,11 +116,11 @@ def main():
     except Exception:
         pass
 
-    local_url = f"http://localhost:{port}"
+    local_url = f"http://localhost:{port}/?v={APP_VERSION}"
 
     print("")
     print("  ==================================================================")
-    print("    P&L MANAGER  —  DSA FINANCE SUITE (LOCAL DESKTOP SERVER)")
+    print(f"    P&L MANAGER v{APP_VERSION}  —  DSA FINANCE SUITE (LOCAL SERVER)")
     print("  ==================================================================")
     print(f"    Status      : RUNNING")
     print(f"    Open App    : {local_url}")

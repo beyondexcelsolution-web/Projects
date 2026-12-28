@@ -3,7 +3,7 @@
 ; ==================== APP METADATA (FIXED ID SO ALWAYS OVERWRITES SAME APP) ====================
 !define APP_NAME "P&L Manager"
 !define APP_FULL_NAME "P&L Manager — DSA Finance Suite"
-!define APP_VERSION "2.3.0"
+!define APP_VERSION "2.3.1"
 !define APP_PUBLISHER "Andromeda DSA Solutions"
 !define APP_EXE "PnL_Manager.exe"
 !define UNINST_KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\PnLManagerDSA"
@@ -41,9 +41,18 @@ Unicode True
 
 ; ==================== INSTALL / IN-PLACE OVERWRITE SECTION ====================
 Section "Install"
-  ; Ensure any running instance is stopped before overwriting files
-  nsExec::ExecToLog 'taskkill /F /IM "${APP_EXE}"'
-  Sleep 600
+  ; Ensure any running older instance is completely stopped before overwriting files
+  nsExec::ExecToLog '"$SYSDIR\taskkill.exe" /F /T /IM "${APP_EXE}"'
+  Sleep 1000
+  nsExec::ExecToLog '"$SYSDIR\taskkill.exe" /F /T /IM "${APP_EXE}"'
+  Sleep 500
+
+  ; Clean old bundled UI & runtime directories so NO stale older files survive
+  ; (PnL_Manager_Data\ database folder is NEVER touched!)
+  RMDir /r "$INSTDIR\static"
+  RMDir /r "$INSTDIR\templates"
+  RMDir /r "$INSTDIR\_internal"
+  Delete "$INSTDIR\${APP_EXE}"
 
   SetOutPath "$INSTDIR"
   SetOverwrite on

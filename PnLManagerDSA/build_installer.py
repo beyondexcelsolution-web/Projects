@@ -71,6 +71,10 @@ def main():
     subprocess.check_call(["makensis", os.path.join(BASE, "installer.nsi")], cwd=BASE)
 
     out_setup = os.path.join(out_dir, "PnL_Manager_Setup.exe")
+    # Also save a clearly versioned copy so sharing on WhatsApp/Email never collides with an old Downloads file!
+    versioned_setup = os.path.join(out_dir, f"PnL_Manager_Setup_v{APP_VERSION}.exe")
+    import shutil as _shutil
+    _shutil.copy2(out_setup, versioned_setup)
     size_mb = round(os.path.getsize(out_setup) / (1024 * 1024), 2)
     digest = sha256_file(out_setup)
 

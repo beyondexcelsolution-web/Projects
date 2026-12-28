@@ -30,7 +30,16 @@ app = Flask(
 app.secret_key = os.environ.get("DSA_PNL_SECRET", "dsa-pnl-pro-secret-key-2026")
 app.config["SESSION_COOKIE_SAMESITE"] = "Lax"
 app.config["SESSION_COOKIE_HTTPONLY"] = True
+app.config["SEND_FILE_MAX_AGE_DEFAULT"] = 0
 app.teardown_appcontext(close_db)
+
+
+@app.after_request
+def add_no_cache_headers(resp):
+    resp.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0"
+    resp.headers["Pragma"] = "no-cache"
+    resp.headers["Expires"] = "0"
+    return resp
 
 MONTH_NAMES = ["", "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
 LIMITED_EDIT_FIELDS = {"disbursal_amount", "bank_payout_pct", "dsa_name", "dsa_code", "dsa_payout_pct"}
@@ -144,7 +153,12 @@ def get_pending_counts(db):
 
 @app.route("/")
 def index():
-    return render_template("index.html")
+    return render_template("index.html", app_version=APP_VERSION)
+
+
+@app.route("/api/version")
+def api_version():
+    return jsonify({"version": APP_VERSION})
 
 
 @app.route("/manifest.json")

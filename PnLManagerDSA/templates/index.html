@@ -10,7 +10,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="/static/css/app.css" />
+  <link rel="stylesheet" href="/static/css/app.css?v={{ app_version }}" />
 </head>
 <body>
   <div id="toastStack" class="toast-stack"></div>
@@ -21,7 +21,7 @@
       <div class="brand-mark">
         <div class="brand-icon">P&amp;L</div>
         <div>
-          <h1 class="brand-title">P&amp;L Manager</h1>
+          <h1 class="brand-title">P&amp;L Manager <span class="badge badge-blue" style="font-size:11px;vertical-align:middle;">v{{ app_version }}</span></h1>
           <p class="brand-sub">Andromeda DSA • 90/10 P&amp;L Model &amp; Hierarchy Suite</p>
         </div>
       </div>
@@ -52,7 +52,7 @@
       <div class="sidebar-header">
         <div class="brand-icon" style="width:36px;height:36px;font-size:14px;">P&amp;L</div>
         <div>
-          <div style="font-weight:800;font-size:15px;color:#0F172A;">P&amp;L Manager</div>
+          <div style="font-weight:800;font-size:15px;color:#0F172A;">P&amp;L Manager <span style="font-size:10.5px;font-weight:700;color:#1D4ED8;">v{{ app_version }}</span></div>
           <div style="font-size:11px;color:#64748B;">90% Pool • 10% Profit</div>
         </div>
       </div>
@@ -138,6 +138,19 @@
     </div>
   </div>
 
-  <script src="/static/js/app.js"></script>
+  <script>
+    // Immediately clear any stale PWA Service Workers & old browser caches so updates show right away
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.getRegistrations().then(function (regs) {
+        regs.forEach(function (r) { r.unregister(); });
+      }).catch(function () {});
+    }
+    if ('caches' in window) {
+      caches.keys().then(function (keys) {
+        keys.forEach(function (k) { caches.delete(k); });
+      }).catch(function () {});
+    }
+  </script>
+  <script src="/static/js/app.js?v={{ app_version }}"></script>
 </body>
 </html>

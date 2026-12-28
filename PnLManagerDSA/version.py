@@ -1,5 +1,5 @@
 APP_NAME = "P&L Manager"
-APP_VERSION = "2.3.0"
+APP_VERSION = "2.3.1"
 RELEASE_DATE = "2026-12-28"
 
 GITHUB_REPO = "beyondexcelsolution-web/Projects"
