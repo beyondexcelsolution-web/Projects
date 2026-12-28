@@ -22,22 +22,13 @@ ROLE_LABELS = {
     "EMPLOYEE": "Employee",
 }
 
-ORG_ROLES = (
-    "SR_VERTICAL_HEAD",
-    "VERTICAL_HEAD",
-    "SOUTH_VERTICAL_HEAD",
-    "HEAD_PNL_MANAGER",
-    "PNL_MANAGER",
-    "EMPLOYEE",
-)
-
 
 def get_settings(conn) -> Dict[str, float]:
     rows = conn.execute("SELECT key, value FROM pnl_settings").fetchall()
     out = {
         "company_profit_pct": 10.0,
         "manager_payout_pct": 90.0,
-        "tds_retention_pct": 10.0,
+        "tds_retention_pct": 5.0,
         "include_salary_incentive": 0.0,
     }
     for r in rows:
@@ -102,16 +93,104 @@ def get_available_months(conn) -> List[str]:
     return [r["report_month"] for r in rows if r["report_month"]]
 
 
+def get_staff_contribution_breakdown(conn, report_month: str, user_ids: Optional[List[int]] = None) -> List[Dict[str, Any]]:
+    """
+    Detailed staff-by-staff salary, justification target (Salary * Multiple), and actual business/revenue contribution.
+    Every row is clickable on the Dashboard for full transparency (#6, #9).
+    """
+    s_clause, s_params = _in_clause("s.user_id", user_ids)
+    sal_rows = conn.execute(
+        f"""
+        SELECT s.*, u.full_name AS mapped_user_name, u.role AS mapped_user_role
+        FROM salary_records s
+        LEFT JOIN users u ON s.user_id = u.id
+        WHERE s.report_month = ? {s_clause}
+        ORDER BY s.actual_ctc_pm DESC, s.employee_name
+        """,
+        [report_month] + s_params,
+    ).fetchall()
+
+    # Pre-fetch direct & subtree business per user_id for fast lookup
+    user_perf_cache = {}
+
+    def get_user_perf(uid):
+        if not uid:
+            return {"cases": 0, "disbursal": 0.0, "billing": 0.0, "dsa_payout": 0.0, "net_rev": 0.0}
+        if uid in user_perf_cache:
+            return user_perf_cache[uid]
+        sub_ids = get_subtree_ids(conn, uid)
+        wc, wp = _in_clause("owner_user_id", sub_ids)
+        r = conn.execute(
+            f"""
+            SELECT COUNT(*) AS cases,
+                   COALESCE(SUM(disbursal_amount), 0) AS disbursal,
+                   COALESCE(SUM(total_billing), 0) AS billing,
+                   COALESCE(SUM(dsa_amount), 0) AS dsa_payout
+            FROM pnl_cases
+            WHERE report_month = ? {wc}
+            """,
+            [report_month] + wp,
+        ).fetchone()
+        billing = round(r["billing"], 2)
+        dsa_p = round(r["dsa_payout"], 2)
+        perf = {
+            "cases": r["cases"] or 0,
+            "disbursal": round(r["disbursal"], 2),
+            "billing": billing,
+            "dsa_payout": dsa_p,
+            "net_rev": round(billing - dsa_p, 2),
+        }
+        user_perf_cache[uid] = perf
+        return perf
+
+    out = []
+    for s in sal_rows:
+        sal = round(float(s["actual_ctc_pm"] or 0), 2)
+        mult = float(s["justification_multiple"] or 0)
+        # Rule #6: Required Target = Salary * Justification Multiple (e.g. 50000 * 2 = 100000)
+        target_amt = round(sal * mult, 2) if mult > 0 else round(float(s["salary_justification_amount"] or 0), 2)
+        perf = get_user_perf(s["user_id"])
+        # Achieved business contribution (Bank Billing / Net Revenue)
+        achieved = perf["billing"]
+        diff = round(achieved - target_amt, 2) if target_amt > 0 else 0.0
+        pct = round((achieved / target_amt) * 100, 1) if target_amt > 0 else 0.0
+        justified = (achieved >= target_amt) if target_amt > 0 else None
+
+        out.append({
+            "salary_id": s["id"],
+            "user_id": s["user_id"],
+            "emp_code": s["emp_code"],
+            "employee_name": s["employee_name"],
+            "designation": s["designation"],
+            "location": s["location"],
+            "mapped_user_name": s["mapped_user_name"] or "-",
+            "mapped_role_label": ROLE_LABELS.get(s["mapped_user_role"], "") if s["mapped_user_role"] else "",
+            "paid_days": s["paid_days"],
+            "salary_ctc": sal,
+            "justification_multiple": mult,
+            "justification_target": target_amt,
+            "justification_month": s["salary_justification_month"] or s["report_month"],
+            "justification_approval_status": s["justification_approval_status"],
+            "cases": perf["cases"],
+            "business_disbursal": perf["disbursal"],
+            "bank_billing": perf["billing"],
+            "dsa_payout": perf["dsa_payout"],
+            "net_revenue": perf["net_rev"],
+            "achieved_vs_target_diff": diff,
+            "achieved_pct": pct,
+            "is_justified": justified,
+        })
+    return out
+
+
 def calculate_pnl(conn, report_month: str, user_ids: Optional[List[int]] = None) -> Dict[str, Any]:
     """
-    90% DSA Payout / 10% Mandatory Company Profit P&L Engine:
+    90% Payout Pool / 10% Mandatory Company Profit P&L Engine (Employee to Super Admin):
     - Mandatory Company Profit = 10% of Bank Billing (Revenue)
-    - 90% Manager / DSA Payout Pool = 90% of Revenue
-    - Separate Salary & Approved Salary Justification under Expenses
-    - Separate Rental, Office, Travel, Other Expenses
-    - Separate Old Adjustments (carry-forward balances)
-    - 5 Separate Adjustment/Recovery lines: Adjustments (Missed), SDSR, PBS, NF, Clash Cases
-    - All costs managed within the 90% Payout Pool
+    - 90% Payout Pool depends on Employee/Manager's Business
+    - ONLY 3 Recovery Formats per Client Excel: SDSR, NF, PBS (no Missed Adj, no Clash!)
+    - Separate Employee Salary (Cash Expense) & Salary Justification Target (Salary * Multiple)
+    - Separate Monthly Expenses (Rent, Office, Travel, Rent Advance, Others) & Old Balance Adjustments
     """
     settings = get_settings(conn)
     comp_profit_pct = settings["company_profit_pct"]
@@ -146,10 +225,10 @@ def calculate_pnl(conn, report_month: str, user_ids: Optional[List[int]] = None)
     dsa_unpaid_amount = round(max(0.0, dsa_payout - dsa_paid_amount), 2)
     case_incentives = round(pnl_row["case_incentives"], 2)
 
-    # 2. Monthly Branch Expenses (RENT, OFFICE, TRAVELLING, OTHER)
+    # 2. Monthly Branch Expenses (RENT, OFFICE, TRAVELLING, RENTAL_ADVANCE, OTHER)
     exp_rows = conn.execute(
         f"""
-        SELECT category, COALESCE(SUM(amount), 0) AS total
+        SELECT category, COUNT(*) AS cnt, COALESCE(SUM(amount), 0) AS total
         FROM expenses
         WHERE report_month = ? {w_clause}
         GROUP BY category
@@ -157,6 +236,7 @@ def calculate_pnl(conn, report_month: str, user_ids: Optional[List[int]] = None)
         [report_month] + w_params,
     ).fetchall()
     exp_map = {r["category"]: round(r["total"], 2) for r in exp_rows}
+    exp_cnt = {r["category"]: r["cnt"] for r in exp_rows}
     rent_amt = exp_map.get("RENT", 0.0)
     office_amt = exp_map.get("OFFICE", 0.0)
     travel_amt = exp_map.get("TRAVELLING", 0.0)
@@ -164,15 +244,15 @@ def calculate_pnl(conn, report_month: str, user_ids: Optional[List[int]] = None)
     other_amt = exp_map.get("OTHER", 0.0)
     total_branch_expenses = round(rent_amt + office_amt + travel_amt + rental_adv_amt + other_amt, 2)
 
-    # 3. Separate Employee Salary & Salary Justification (Super Admin Approved vs Pending)
+    # 3. Employee Salary & Salary Justification Target (Salary * Multiple — Rule #6)
     s_clause, s_params = _in_clause("user_id", user_ids)
     sal_row = conn.execute(
         f"""
         SELECT
             COUNT(*) AS emp_count,
             COALESCE(SUM(actual_ctc_pm), 0) AS salary_ctc,
-            COALESCE(SUM(CASE WHEN justification_approval_status='APPROVED' THEN salary_justification_amount ELSE 0 END), 0) AS sal_just_approved,
-            COALESCE(SUM(CASE WHEN justification_approval_status='PENDING' THEN salary_justification_amount ELSE 0 END), 0) AS sal_just_pending,
+            COALESCE(SUM(CASE WHEN justification_approval_status='APPROVED' THEN salary_justification_amount ELSE 0 END), 0) AS sal_just_target_approved,
+            COALESCE(SUM(CASE WHEN justification_approval_status='PENDING' THEN salary_justification_amount ELSE 0 END), 0) AS sal_just_target_pending,
             SUM(CASE WHEN justification_approval_status='PENDING' AND salary_justification_amount > 0 THEN 1 ELSE 0 END) AS sal_just_pending_cnt,
             GROUP_CONCAT(DISTINCT CASE WHEN salary_justification_amount > 0 THEN COALESCE(NULLIF(salary_justification_month,''), report_month) END) AS sal_just_months,
             COALESCE(SUM(total_incentive), 0) AS payroll_incentive
@@ -183,14 +263,14 @@ def calculate_pnl(conn, report_month: str, user_ids: Optional[List[int]] = None)
     ).fetchone()
 
     salary_ctc = round(sal_row["salary_ctc"], 2)
-    sal_just_approved = round(sal_row["sal_just_approved"], 2)
-    sal_just_pending = round(sal_row["sal_just_pending"], 2)
+    sal_just_target_approved = round(sal_row["sal_just_target_approved"], 2)
+    sal_just_target_pending = round(sal_row["sal_just_target_pending"], 2)
     sal_just_pending_cnt = sal_row["sal_just_pending_cnt"] or 0
     sal_just_months = sal_row["sal_just_months"] or ""
     payroll_incentive = round(sal_row["payroll_incentive"], 2)
     incentive_expense = round(case_incentives + (payroll_incentive if inc_sal_incentive else 0.0), 2)
 
-    # 4. Old Balance Adjustments (Carry-forward balances from previous months)
+    # 4. Old Balance Adjustments (Carry-forward)
     oa_row = conn.execute(
         f"""
         SELECT COUNT(*) AS cnt,
@@ -205,37 +285,35 @@ def calculate_pnl(conn, report_month: str, user_ids: Optional[List[int]] = None)
     old_adj_count = oa_row["cnt"] or 0
     old_adj_months = oa_row["oa_months"] or ""
 
-    # 5. 5 Separate Recovery / Adjustment Columns: ADJUSTMENT (Missed), SDSR, PBS, NF, CLASH
+    # 5. ONLY 3 Recovery Formats: SDSR, NF, PBS (Adj & Clash removed per Req #1 & #2)
     rec_rows = conn.execute(
         f"""
         SELECT
             recovery_type,
             COUNT(*) AS cnt,
-            COALESCE(SUM(retention_amount), 0) AS retention_total,
+            COALESCE(SUM(ABS(retention_amount)), 0) AS retention_total,
             COALESCE(SUM(recovery_from_dsa), 0) AS dsa_recovery_total
         FROM recovery_cases
-        WHERE report_month = ? {w_clause}
+        WHERE report_month = ? AND recovery_type IN ('SDSR','NF','PBS') {w_clause}
         GROUP BY recovery_type
         """,
         [report_month] + w_params,
     ).fetchall()
     rec_map = {r["recovery_type"]: dict(r) for r in rec_rows}
-    missed_adj_amt = round(rec_map.get("ADJUSTMENT", {}).get("retention_total", 0.0), 2)
     sdsr_amt = round(rec_map.get("SDSR", {}).get("retention_total", 0.0), 2)
+    nf_amt = round(rec_map.get("NF", {}).get("retention_total", 0.0), 2)
     pbs_amt = round(rec_map.get("PBS", {}).get("retention_total", 0.0), 2)
     pbs_dsa_rec = round(rec_map.get("PBS", {}).get("dsa_recovery_total", 0.0), 2)
-    nf_amt = round(rec_map.get("NF", {}).get("retention_total", 0.0), 2)
-    clash_amt = round(rec_map.get("CLASH", {}).get("retention_total", 0.0), 2)
-    total_recoveries = round(missed_adj_amt + sdsr_amt + pbs_amt + nf_amt + clash_amt, 2)
+    total_recoveries = round(sdsr_amt + nf_amt + pbs_amt, 2)
 
-    # 6. 90% DSA Payout Pool & 10% Mandatory Company Profit (#11)
+    # 6. 90% Business Payout Pool & 10% Mandatory Company Profit (#3)
     company_profit_10 = round(total_revenue * comp_profit_pct / 100.0, 2)
     payout_pool_90 = round(total_revenue - company_profit_10, 2)
 
+    # Cash Expenses deducted from 90% Pool (Salary Justification Target is a business target, NOT double-deducted as cash!)
     total_pool_expenses = round(
         dsa_payout
         + salary_ctc
-        + sal_just_approved
         + total_branch_expenses
         + incentive_expense
         + old_adjustments
@@ -244,6 +322,10 @@ def calculate_pnl(conn, report_month: str, user_ids: Optional[List[int]] = None)
     )
     total_expenses_with_company_profit = round(company_profit_10 + total_pool_expenses, 2)
     manager_net_profit = round(payout_pool_90 - total_pool_expenses, 2)
+
+    # Salary Justification Achievement (Revenue vs Required Business Target = Salary * Multiple)
+    just_achieved_pct = round((total_revenue / sal_just_target_approved) * 100, 1) if sal_just_target_approved > 0 else 0.0
+    just_shortfall = round(total_revenue - sal_just_target_approved, 2) if sal_just_target_approved > 0 else 0.0
 
     return {
         "report_month": report_month,
@@ -262,40 +344,43 @@ def calculate_pnl(conn, report_month: str, user_ids: Optional[List[int]] = None)
         "dsa_paid_amount": dsa_paid_amount,
         "dsa_unpaid_amount": dsa_unpaid_amount,
         "dsa_paid_count": pnl_row["dsa_paid_count"] or 0,
-        # Separate Salary & Salary Justification
+        # Separate Employee Salary & Salary Justification Target (Salary * Multiple)
         "salary_emp_count": sal_row["emp_count"] or 0,
         "salary_ctc": salary_ctc,
-        "salary_justification": sal_just_approved,
-        "salary_justification_pending": sal_just_pending,
+        "salary_justification": sal_just_target_approved,
+        "salary_justification_pending": sal_just_target_pending,
         "salary_justification_pending_count": sal_just_pending_cnt,
         "salary_justification_months": sal_just_months,
+        "justification_achieved_pct": just_achieved_pct,
+        "justification_shortfall": just_shortfall,
         "incentive_expense": incentive_expense,
         "payroll_incentive_info": payroll_incentive,
         # Separate Monthly Branch Expenses
         "rent": rent_amt,
+        "rent_count": exp_cnt.get("RENT", 0),
         "office_expenses": office_amt,
+        "office_count": exp_cnt.get("OFFICE", 0),
         "travelling_expenses": travel_amt,
+        "travel_count": exp_cnt.get("TRAVELLING", 0),
         "rental_advance": rental_adv_amt,
+        "rental_advance_count": exp_cnt.get("RENTAL_ADVANCE", 0),
         "other_expenses": other_amt,
+        "other_count": exp_cnt.get("OTHER", 0),
         "total_branch_expenses": total_branch_expenses,
-        # Old Adjustments (Carry Forward)
+        # Old Adjustments
         "old_adjustments": old_adjustments,
         "old_adj_count": old_adj_count,
         "old_adjustment_months": old_adj_months,
-        # 5 Separate Adjustment / Recovery Columns
-        "missed_adjustments": missed_adj_amt,
-        "missed_adj_count": rec_map.get("ADJUSTMENT", {}).get("cnt", 0),
+        # 3 Recovery Columns ONLY: SDSR, NF, PBS
         "sdsr_retention": sdsr_amt,
         "sdsr_count": rec_map.get("SDSR", {}).get("cnt", 0),
+        "nf_retention": nf_amt,
+        "nf_count": rec_map.get("NF", {}).get("cnt", 0),
         "pbs_retention": pbs_amt,
         "pbs_count": rec_map.get("PBS", {}).get("cnt", 0),
         "pbs_dsa_recovery": pbs_dsa_rec,
-        "nf_retention": nf_amt,
-        "nf_count": rec_map.get("NF", {}).get("cnt", 0),
-        "clash_cases": clash_amt,
-        "clash_count": rec_map.get("CLASH", {}).get("cnt", 0),
         "total_recoveries": total_recoveries,
-        # Totals & Bottom Line
+        # Totals & Net Profit
         "total_pool_expenses": total_pool_expenses,
         "total_expenses": total_expenses_with_company_profit,
         "manager_net_profit": manager_net_profit,
@@ -303,7 +388,6 @@ def calculate_pnl(conn, report_month: str, user_ids: Optional[List[int]] = None)
 
 
 def get_manager_wise_report(conn, report_month: str, scope_ids: Optional[List[int]] = None, role_filter: str = "") -> List[Dict[str, Any]]:
-    """Manager-wise report for Super Admin & uplines with every single column separated (#8, #15)."""
     u_clause, u_params = _in_clause("u.id", scope_ids)
     role_sql = ""
     if role_filter and role_filter in ROLE_LABELS:
@@ -349,7 +433,6 @@ def get_manager_wise_report(conn, report_month: str, scope_ids: Optional[List[in
 
 
 def get_month_wise_report(conn, scope_ids: Optional[List[int]] = None) -> List[Dict[str, Any]]:
-    """Month-wise P&L summary across all months with separate Business, Salary, Justification, Expenses, Adjustments & Profit."""
     months = get_available_months(conn)
     out = []
     for m in months:

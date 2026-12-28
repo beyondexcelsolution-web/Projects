@@ -14,6 +14,7 @@ from pnl_engine import (
     calculate_pnl,
     get_manager_wise_report,
     get_month_wise_report,
+    get_staff_contribution_breakdown,
     _in_clause,
 )
 from excel_export import export_month_workbook
@@ -32,9 +33,8 @@ app.config["SESSION_COOKIE_HTTPONLY"] = True
 app.teardown_appcontext(close_db)
 
 MONTH_NAMES = ["", "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
-# Req #13: Employees & P&L Managers can edit Loan Amount + Billing %, DSA Name, DSA Code, DSA Payout %
 LIMITED_EDIT_FIELDS = {"disbursal_amount", "bank_payout_pct", "dsa_name", "dsa_code", "dsa_payout_pct"}
-VALID_RECOVERY_TYPES = ("ADJUSTMENT", "SDSR", "PBS", "NF", "CLASH")
+VALID_RECOVERY_TYPES = ("SDSR", "NF", "PBS")
 VALID_EXPENSE_CATS = ("RENT", "OFFICE", "TRAVELLING", "RENTAL_ADVANCE", "OTHER")
 
 
@@ -99,15 +99,16 @@ def serialize_user(u):
             "can_approve_profile": is_super,
             "can_manage_banks": is_admin,
             "can_add_dsa": True,
+            "can_manage_dsas": is_admin,
             "can_manage_settings": is_admin,
-            "can_add_expense": True,                    # Employees, P&L Managers & Admins can add monthly expenses
-            "can_manage_expenses": is_admin,            # Admin can edit/delete & allot expenses across all managers
-            "can_manage_salary": is_admin,              # Req #1 & #5: Admin enters employee salary & justification
-            "can_approve_justification": is_super,      # Req #1: Super Admin approval mandatory
-            "can_manage_recoveries": is_admin,          # Req #14: Only Admin enters SDSR/PBS/NF/Clash/Adj
-            "can_manage_old_adjustments": is_admin,     # Req #10: Only Admin enters Old Adjustments
-            "can_update_dsa_payment": is_admin,         # Req #9: Admin updates Paid/UTR/Date/Paid Amt
-            "can_view_reports": True,                   # Everyone can view Month-wise P&L; managers/admins see Manager-wise too
+            "can_add_expense": True,
+            "can_manage_expenses": is_admin,
+            "can_manage_salary": is_admin,
+            "can_approve_justification": is_super,
+            "can_manage_recoveries": is_admin,
+            "can_manage_old_adjustments": is_admin,
+            "can_update_dsa_payment": is_admin,
+            "can_view_reports": True,
             "can_view_audit": is_admin,
         },
     }
@@ -195,7 +196,6 @@ def api_login():
         return jsonify({"error": f"Profile rejected. Remarks: {u['approval_remarks'] or 'N/A'}"}), 403
     if not u["is_active"]:
         return jsonify({"error": "Account is deactivated"}), 403
-
     session["user_id"] = u["id"]
     return jsonify({"user": serialize_user(u)})
 
@@ -214,7 +214,6 @@ def api_me():
     db = get_db()
     months = get_available_months(db)
     pending = get_pending_counts(db)
-
     scope_ids = resolve_scope_user_ids(db, u)
     u_clause, u_params = _in_clause("id", scope_ids)
     visible_users = db.execute(
@@ -230,7 +229,6 @@ def api_me():
         """,
         u_params,
     ).fetchall()
-
     return jsonify({
         "authenticated": True,
         "app_version": APP_VERSION,
@@ -255,7 +253,7 @@ def api_me():
     })
 
 
-# ==================== DASHBOARD & MANAGER/MONTH REPORTS ====================
+# ==================== DASHBOARD, CLICKABLE BREAKDOWNS & REPORTS ====================
 
 @app.route("/api/dashboard")
 @login_required
@@ -286,7 +284,6 @@ def api_dashboard(u):
         ).fetchall()
     ]
 
-    # Direct downline / manager rollup cards
     if view_uid:
         children = db.execute(
             "SELECT id, full_name, role, branch_name FROM users WHERE parent_id=? AND approval_status='APPROVED' ORDER BY full_name",
@@ -322,13 +319,81 @@ def api_dashboard(u):
             **c_pnl,
         })
 
+    staff_breakdown = get_staff_contribution_breakdown(db, month, scope_ids)
+
     return jsonify({
         "pnl": pnl,
         "products": products,
         "team_rollups": team_rollups,
+        "staff_breakdown": staff_breakdown,
         "month_wise": get_month_wise_report(db, scope_ids),
         "pending_approvals": get_pending_counts(db),
     })
+
+
+@app.route("/api/dashboard/breakdown")
+@login_required
+def api_dashboard_breakdown(u):
+    """Rule #9: Detailed clickable drill-down for every single row of the Dashboard P&L Statement."""
+    db = get_db()
+    month = request.args.get("month", "2026-10")
+    btype = (request.args.get("type") or "").strip()
+    view_uid = request.args.get("view_user_id", type=int)
+    scope_ids = resolve_scope_user_ids(db, u, view_uid)
+    w_clause, w_params = _in_clause("owner_user_id", scope_ids)
+
+    if btype in ("revenue", "dsa_payout"):
+        rows = db.execute(
+            f"""
+            SELECT c.*, u.full_name AS owner_name
+            FROM pnl_cases c LEFT JOIN users u ON c.owner_user_id = u.id
+            WHERE c.report_month=? {w_clause.replace('owner_user_id','c.owner_user_id')}
+            ORDER BY c.disbursal_amount DESC
+            """,
+            [month] + w_params,
+        ).fetchall()
+        return jsonify({"type": btype, "rows": [dict(r) for r in rows]})
+
+    if btype in ("salary", "justification"):
+        return jsonify({"type": btype, "rows": get_staff_contribution_breakdown(db, month, scope_ids)})
+
+    if btype in VALID_EXPENSE_CATS:
+        rows = db.execute(
+            f"""
+            SELECT e.*, u.full_name AS owner_name
+            FROM expenses e LEFT JOIN users u ON e.owner_user_id = u.id
+            WHERE e.report_month=? AND e.category=? {w_clause.replace('owner_user_id','e.owner_user_id')}
+            ORDER BY e.amount DESC
+            """,
+            [month, btype] + w_params,
+        ).fetchall()
+        return jsonify({"type": btype, "rows": [dict(r) for r in rows]})
+
+    if btype == "old_adjustments":
+        rows = db.execute(
+            f"""
+            SELECT oa.*, u.full_name AS owner_name
+            FROM old_adjustments oa LEFT JOIN users u ON oa.owner_user_id = u.id
+            WHERE oa.report_month=? {w_clause.replace('owner_user_id','oa.owner_user_id')}
+            ORDER BY oa.amount DESC
+            """,
+            [month] + w_params,
+        ).fetchall()
+        return jsonify({"type": btype, "rows": [dict(r) for r in rows]})
+
+    if btype in VALID_RECOVERY_TYPES:
+        rows = db.execute(
+            f"""
+            SELECT r.*, u.full_name AS owner_name
+            FROM recovery_cases r LEFT JOIN users u ON r.owner_user_id = u.id
+            WHERE r.report_month=? AND r.recovery_type=? {w_clause.replace('owner_user_id','r.owner_user_id')}
+            ORDER BY r.id DESC
+            """,
+            [month, btype] + w_params,
+        ).fetchall()
+        return jsonify({"type": btype, "rows": [dict(r) for r in rows]})
+
+    return jsonify({"error": "Invalid breakdown type"}), 400
 
 
 @app.route("/api/reports/manager-wise")
@@ -350,7 +415,7 @@ def api_month_wise_report(u):
     return jsonify(get_month_wise_report(db, scope_ids))
 
 
-# ==================== P&L CASES (LOAN MONTH, 5-COL EDIT, DSA PAYMENT) ====================
+# ==================== P&L CASES (PAID LOCK RULE #5 + NO FIXED DEFAULTS #7) ====================
 
 @app.route("/api/cases", methods=["GET"])
 @login_required
@@ -434,9 +499,8 @@ def create_case(u):
 
     brow = db.execute("SELECT bank_code FROM banks WHERE LOWER(bank_name)=LOWER(?)", (bank_name,)).fetchone()
     bank_code = brow["bank_code"] if brow else (d.get("bank_code") or "").strip()
-
     hier = get_hierarchy_names(db, owner_uid)
-    # Req #12: Explicit Loan Case Month selection (YYYY-MM)
+
     report_month = (d.get("report_month") or "2026-10").strip()
     try:
         m_no = int(report_month.split("-")[1])
@@ -483,7 +547,7 @@ def create_case(u):
     new_id = cur.lastrowid
     log_audit(db, "pnl_cases", new_id, "CREATE", u, new_data={
         "report_month": report_month, "customer_name": customer_name,
-        "disbursal_amount": disb_amt, "total_billing": total_billing, "dsa_amount": dsa_amount
+        "disbursal_amount": disb_amt, "bank_payout_pct": bank_pct, "total_billing": total_billing, "dsa_amount": dsa_amount
     })
     db.commit()
     return jsonify(dict(db.execute("SELECT * FROM pnl_cases WHERE id=?", (new_id,)).fetchone())), 201
@@ -498,6 +562,13 @@ def update_case(u, case_id):
         return jsonify({"error": "Case not found"}), 404
 
     is_admin = u["role"] in ("SUPER_ADMIN", "ADMIN")
+
+    # RULE #5: Once DSA payout is PAID, lock entry completely — Employee & P&L CANNOT edit!
+    if not is_admin and existing["payment_status"] == "Paid":
+        return jsonify({
+            "error": "Once DSA payout is Paid, this entry is locked. Employees and P&L Managers cannot edit Paid cases (Admin only)."
+        }), 403
+
     if not is_admin:
         allowed_ids = resolve_scope_user_ids(db, u)
         if existing["owner_user_id"] not in allowed_ids:
@@ -513,24 +584,28 @@ def update_case(u, case_id):
         "dsa_name", "dsa_code", "dsa_payout_pct", "incentives", "payment_status",
         "utr_number", "payment_date", "paid_amount", "erp_remarks"
     ]
+    user_editable_unpaid = [
+        "report_month", "advances_flag", "location", "customer_name", "bank_name", "bank_code", "product",
+        "disbursal_amount", "application_number", "status", "pdd_status",
+        "confirmation_received", "bank_payout_pct", "sourcing_type",
+        "dsa_name", "dsa_code", "dsa_payout_pct", "incentives", "erp_remarks"
+    ]
 
     if not is_admin:
-        # Req #13: Employees/P&L Managers can edit Loan Amount + Billing %, DSA Name, DSA Code, DSA Payout %
+        # Payment fields are strictly Admin-only; other manual entry fields are editable while Unpaid
+        admin_only_fields = {"payment_status", "utr_number", "payment_date", "paid_amount", "owner_user_id"}
         forbidden_changed = []
-        for field in all_editable_by_admin:
-            if field in LIMITED_EDIT_FIELDS:
-                continue
-            if field in d:
-                if str(existing[field] or "").strip() != str(d[field] or "").strip():
-                    forbidden_changed.append(field)
+        for field in admin_only_fields:
+            if field in d and str(existing[field] or "").strip() != str(d[field] or "").strip():
+                forbidden_changed.append(field)
         if forbidden_changed:
             return jsonify({
-                "error": "Locked data cannot be edited. Only Admin / Super Admin can change locked fields. You may only edit Loan Amount, Billing %, DSA Name, DSA Code, and DSA Payout %.",
+                "error": "DSA Payment & Owner fields can only be updated by Admin / Super Admin.",
                 "locked_fields": forbidden_changed,
             }), 403
 
     updated = dict(existing)
-    fields_to_apply = all_editable_by_admin if is_admin else list(LIMITED_EDIT_FIELDS)
+    fields_to_apply = all_editable_by_admin if is_admin else user_editable_unpaid
     old_diff = {}
     new_diff = {}
 
@@ -611,7 +686,6 @@ def update_case(u, case_id):
 @app.route("/api/cases/<int:case_id>/payment", methods=["PUT"])
 @roles_required("SUPER_ADMIN", "ADMIN")
 def update_dsa_payment(u, case_id):
-    """Req #9: Admin updates DSA Payment Status (Paid), UTR Number, Payment Date, Paid Amount."""
     db = get_db()
     existing = db.execute("SELECT * FROM pnl_cases WHERE id=?", (case_id,)).fetchone()
     if not existing:
@@ -623,10 +697,8 @@ def update_dsa_payment(u, case_id):
     utr = (d.get("utr_number") or "").strip()
     pay_date = (d.get("payment_date") or "").strip()
     paid_amt = float(d.get("paid_amount") or 0)
-
     if pay_status == "Paid" and (not utr or not pay_date or paid_amt <= 0):
         return jsonify({"error": "UTR Number, Payment Date, and Paid Amount (> 0) are required when marking Paid"}), 400
-
     ts = now_str()
     db.execute(
         """
@@ -640,7 +712,7 @@ def update_dsa_payment(u, case_id):
     )
     log_audit(
         db, "pnl_cases", case_id, "DSA_PAYMENT_UPDATE", u,
-        old_data={"payment_status": existing["payment_status"], "utr_number": existing["utr_number"], "paid_amount": existing["paid_amount"]},
+        old_data={"payment_status": existing["payment_status"], "utr_number": existing["utr_number"]},
         new_data={"payment_status": pay_status, "utr_number": utr, "payment_date": pay_date, "paid_amount": paid_amt},
         reason=f"DSA Payment marked {pay_status}",
     )
@@ -649,20 +721,103 @@ def update_dsa_payment(u, case_id):
 
 
 @app.route("/api/cases/<int:case_id>", methods=["DELETE"])
-@roles_required("SUPER_ADMIN", "ADMIN")
+@login_required
 def delete_case(u, case_id):
     db = get_db()
     existing = db.execute("SELECT * FROM pnl_cases WHERE id=?", (case_id,)).fetchone()
     if not existing:
         return jsonify({"error": "Case not found"}), 404
+    is_admin = u["role"] in ("SUPER_ADMIN", "ADMIN")
+    if not is_admin:
+        if existing["payment_status"] == "Paid":
+            return jsonify({"error": "Once DSA payout is Paid, this entry is locked and cannot be deleted."}), 403
+        allowed_ids = resolve_scope_user_ids(db, u)
+        if existing["owner_user_id"] not in allowed_ids:
+            return jsonify({"error": "You can only delete your own or downline Unpaid cases"}), 403
     db.execute("DELETE FROM pnl_cases WHERE id=?", (case_id,))
-    log_audit(db, "pnl_cases", case_id, "DELETE", u, old_data=dict(existing), reason="Deleted by Admin")
+    log_audit(db, "pnl_cases", case_id, "DELETE", u, old_data=dict(existing), reason=f"Deleted by {u['full_name']}")
     db.commit()
     return jsonify({"ok": True})
 
 
-# ==================== 5 SEPARATE ADJUSTMENTS / RECOVERIES (REQ #14 & #15) ====================
-# Only ADMIN / SUPER_ADMIN can create/edit/delete; P&L Managers & Employees can VIEW!
+@app.route("/api/cases/bulk-delete", methods=["POST"])
+@login_required
+def bulk_delete_cases(u):
+    db = get_db()
+    d = request.get_json(silent=True) or {}
+    ids = [int(x) for x in (d.get("ids") or []) if str(x).isdigit()]
+    if not ids:
+        return jsonify({"error": "No cases selected"}), 400
+    is_admin = u["role"] in ("SUPER_ADMIN", "ADMIN")
+    allowed_ids = None if is_admin else resolve_scope_user_ids(db, u)
+    deleted = 0
+    skipped_locked = 0
+    for cid in ids:
+        row = db.execute("SELECT * FROM pnl_cases WHERE id=?", (cid,)).fetchone()
+        if not row:
+            continue
+        if not is_admin:
+            if row["payment_status"] == "Paid" or row["owner_user_id"] not in allowed_ids:
+                skipped_locked += 1
+                continue
+        db.execute("DELETE FROM pnl_cases WHERE id=?", (cid,))
+        log_audit(db, "pnl_cases", cid, "BULK_DELETE", u, old_data={"customer_name": row["customer_name"]})
+        deleted += 1
+    db.commit()
+    if deleted == 0 and skipped_locked > 0:
+        return jsonify({"error": "Selected cases are Paid & Locked or outside your scope."}), 403
+    return jsonify({"ok": True, "deleted": deleted, "skipped_locked": skipped_locked})
+
+
+# ==================== 3 EXACT EXCEL FORMATS: SDSR, NF, PBS (ADMIN ENTRY & FULL EDIT) ====================
+
+def _compute_recovery_fields(rtype, d, default_tds_pct):
+    tds_pct = float(d["tds_pct"]) if d.get("tds_pct") not in (None, "") else default_tds_pct
+    est_disb = float(d.get("est_disbursed_amt") or 0)
+    act_disb = float(d.get("actual_disbursed_amt") or 0)
+    est_bill_pct = float(d.get("est_billing_pct") or 0)
+    act_bill_pct = float(d.get("actual_billing_pct") or 0)
+    est_rev = float(d.get("est_revenue") or 0)
+    act_rev = float(d.get("actual_revenue") or 0)
+    est_dsa = float(d.get("est_dsa_payout") or 0)
+    act_dsa = float(d.get("actual_dsa_payout") or 0)
+
+    if rtype == "SDSR":
+        diff_disb = float(d["diff_disbursed_amt"]) if d.get("diff_disbursed_amt") not in (None, "") else round(act_disb - est_disb, 2)
+        if est_rev == 0 and est_disb > 0 and est_bill_pct > 0:
+            est_rev = round(est_disb * est_bill_pct / 100.0, 2)
+        if act_rev == 0 and act_disb > 0 and act_bill_pct > 0:
+            act_rev = round(act_disb * act_bill_pct / 100.0, 2)
+        diff_rev = float(d["diff_revenue"]) if d.get("diff_revenue") not in (None, "") else round(act_rev - est_rev, 2)
+        diff_dsa = float(d["diff_dsa_payout"]) if d.get("diff_dsa_payout") not in (None, "") else round(act_dsa - est_dsa, 2)
+        short_rev = float(d["short_revenue"]) if d.get("short_revenue") not in (None, "") else round(diff_rev - diff_dsa, 2)
+        tds_amt = float(d["tds_amount"]) if d.get("tds_amount") not in (None, "") else round(diff_rev * tds_pct / 100.0, 2)
+        retention = float(d["retention_amount"]) if d.get("retention_amount") not in (None, "") else round(short_rev - tds_amt, 2)
+        rec_dsa = 0.0
+    elif rtype == "PBS":
+        diff_disb = diff_rev = diff_dsa = short_rev = 0.0
+        dsa_paid = act_dsa or est_dsa
+        act_dsa = dsa_paid
+        tds_amt = float(d["tds_amount"]) if d.get("tds_amount") not in (None, "") else round(est_rev * tds_pct / 100.0, 2)
+        retention = float(d["retention_amount"]) if d.get("retention_amount") not in (None, "") else round(est_rev - dsa_paid - tds_amt, 2)
+        rec_dsa = float(d["recovery_from_dsa"]) if d.get("recovery_from_dsa") not in (None, "") else dsa_paid
+    else:  # NF
+        diff_disb = diff_rev = diff_dsa = short_rev = 0.0
+        dsa_paid = est_dsa or act_dsa
+        est_dsa = dsa_paid
+        tds_amt = float(d["tds_amount"]) if d.get("tds_amount") not in (None, "") else round(est_rev * tds_pct / 100.0, 2)
+        retention = float(d["retention_amount"]) if d.get("retention_amount") not in (None, "") else round(est_rev - dsa_paid - tds_amt, 2)
+        rec_dsa = 0.0
+
+    return {
+        "est_disbursed_amt": est_disb, "actual_disbursed_amt": act_disb, "diff_disbursed_amt": diff_disb,
+        "est_billing_pct": est_bill_pct, "actual_billing_pct": act_bill_pct,
+        "est_revenue": est_rev, "actual_revenue": act_rev, "diff_revenue": diff_rev,
+        "est_dsa_payout": est_dsa, "actual_dsa_payout": act_dsa, "diff_dsa_payout": diff_dsa,
+        "short_revenue": short_rev, "tds_pct": tds_pct, "tds_amount": tds_amt,
+        "retention_amount": retention, "recovery_from_dsa": rec_dsa,
+    }
+
 
 @app.route("/api/recoveries", methods=["GET"])
 @login_required
@@ -678,7 +833,7 @@ def list_recoveries(u):
         SELECT r.*, u.full_name AS owner_name
         FROM recovery_cases r
         LEFT JOIN users u ON r.owner_user_id = u.id
-        WHERE r.report_month = ? {w_clause}
+        WHERE r.report_month = ? AND r.recovery_type IN ('SDSR','NF','PBS') {w_clause}
     """
     qparams = [month] + params
     if rtype in VALID_RECOVERY_TYPES:
@@ -691,46 +846,17 @@ def list_recoveries(u):
 @app.route("/api/recoveries", methods=["POST"])
 @roles_required("SUPER_ADMIN", "ADMIN")
 def create_recovery(u):
-    """Req #14 & #15: Only Admin (and Super Admin) can enter ADJUSTMENT, SDSR, PBS, NF, CLASH."""
     db = get_db()
     d = request.get_json(silent=True) or {}
     rtype = (d.get("recovery_type") or "").upper()
     if rtype not in VALID_RECOVERY_TYPES:
-        return jsonify({"error": f"Invalid recovery_type. Must be one of {VALID_RECOVERY_TYPES}"}), 400
+        return jsonify({"error": f"Invalid type. Allowed: {VALID_RECOVERY_TYPES}"}), 400
     customer = (d.get("customer_name") or "").strip()
     if not customer:
         return jsonify({"error": "Customer Name is required"}), 400
 
     settings = get_settings(db)
-    tds_pct = float(d.get("tds_pct") or settings["tds_retention_pct"])
-    est_disb = float(d.get("est_disbursed_amt") or 0)
-    act_disb = float(d.get("actual_disbursed_amt") or 0)
-    est_rev = float(d.get("est_revenue") or 0)
-    act_rev = float(d.get("actual_revenue") or 0)
-    est_dsa = float(d.get("est_dsa_payout") or 0)
-    act_dsa = float(d.get("actual_dsa_payout") or 0)
-
-    if rtype == "SDSR":
-        diff_disb = round(act_disb - est_disb, 2)
-        diff_rev = round(act_rev - est_rev, 2)
-        diff_dsa = round(act_dsa - est_dsa, 2)
-        short_rev = abs(diff_rev - diff_dsa)
-        tds_amt = round(short_rev * tds_pct / 100.0, 2)
-        retention = float(d["retention_amount"]) if d.get("retention_amount") not in (None, "") else round(max(0.0, short_rev - tds_amt), 2)
-        rec_dsa = 0.0
-    elif rtype == "PBS":
-        diff_disb = diff_rev = diff_dsa = 0.0
-        dsa_paid = act_dsa or est_dsa
-        tds_amt = round(est_rev * tds_pct / 100.0, 2)
-        retention = float(d["retention_amount"]) if d.get("retention_amount") not in (None, "") else round(max(0.0, est_rev - tds_amt - dsa_paid), 2)
-        rec_dsa = float(d.get("recovery_from_dsa") or dsa_paid)
-    else:  # ADJUSTMENT, NF, CLASH
-        diff_disb = diff_rev = diff_dsa = 0.0
-        dsa_paid = est_dsa or act_dsa
-        tds_amt = round(est_rev * tds_pct / 100.0, 2)
-        retention = float(d["retention_amount"]) if d.get("retention_amount") not in (None, "") else round(max(0.0, est_rev - tds_amt - dsa_paid), 2)
-        rec_dsa = float(d.get("recovery_from_dsa") or 0.0)
-
+    calc = _compute_recovery_fields(rtype, d, settings["tds_retention_pct"])
     owner_uid = int(d.get("owner_user_id") or u["id"])
     owner_row = db.execute("SELECT full_name FROM users WHERE id=?", (owner_uid,)).fetchone()
     owner_name = owner_row["full_name"] if owner_row else u["full_name"]
@@ -743,27 +869,168 @@ def create_recovery(u):
             head_manager_name, application_number, loan_type, customer_name, bank_name,
             dsa_name, dsa_code, est_disbursed_amt, actual_disbursed_amt, diff_disbursed_amt,
             est_billing_pct, actual_billing_pct, est_revenue, actual_revenue, diff_revenue,
-            est_dsa_payout, actual_dsa_payout, diff_dsa_payout, tds_pct, tds_amount,
-            retention_amount, recovery_from_dsa, dn_adjustment_amount, case_status, remarks,
+            est_dsa_payout, actual_dsa_payout, diff_dsa_payout, short_revenue, tds_pct, tds_amount,
+            retention_amount, recovery_from_dsa, dn_raised, case_status, remarks,
             is_locked, created_by, created_by_name, created_at, updated_at
-        ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,1,?,?,?,?)
+        ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,1,?,?,?,?)
         """,
         (
             rtype, (d.get("report_month") or "2026-10").strip(), (d.get("original_month") or "").strip(),
             owner_uid, (d.get("manager_name") or owner_name).strip(), (d.get("head_manager_name") or owner_name).strip(),
             (d.get("application_number") or "").strip(), (d.get("loan_type") or "LAP").strip(),
             customer, (d.get("bank_name") or "").strip(), (d.get("dsa_name") or "").strip(), (d.get("dsa_code") or "").strip(),
-            est_disb, act_disb, diff_disb, float(d.get("est_billing_pct") or 0), float(d.get("actual_billing_pct") or 0),
-            est_rev, act_rev, diff_rev, est_dsa, act_dsa, diff_dsa,
-            tds_pct, tds_amt, retention, rec_dsa, float(d.get("dn_adjustment_amount") or 0),
-            (d.get("case_status") or rtype).strip(), (d.get("remarks") or "").strip(),
+            calc["est_disbursed_amt"], calc["actual_disbursed_amt"], calc["diff_disbursed_amt"],
+            calc["est_billing_pct"], calc["actual_billing_pct"], calc["est_revenue"], calc["actual_revenue"],
+            calc["diff_revenue"], calc["est_dsa_payout"], calc["actual_dsa_payout"], calc["diff_dsa_payout"],
+            calc["short_revenue"], calc["tds_pct"], calc["tds_amount"], calc["retention_amount"], calc["recovery_from_dsa"],
+            (d.get("dn_raised") or "").strip(), (d.get("case_status") or rtype).strip(), (d.get("remarks") or "").strip(),
             u["id"], u["full_name"], ts, ts,
         ),
     )
     new_id = cur.lastrowid
-    log_audit(db, "recovery_cases", new_id, "CREATE", u, new_data={"type": rtype, "customer": customer, "owner": owner_name, "retention": retention})
+    log_audit(db, "recovery_cases", new_id, "CREATE", u, new_data={"type": rtype, "customer": customer, "retention": calc["retention_amount"]})
     db.commit()
     return jsonify(dict(db.execute("SELECT * FROM recovery_cases WHERE id=?", (new_id,)).fetchone())), 201
+
+
+@app.route("/api/recoveries/<int:rec_id>", methods=["PUT"])
+@roles_required("SUPER_ADMIN", "ADMIN")
+def update_recovery(u, rec_id):
+    """Rule #8: Admin / Super Admin can edit and save ANY field on SDSR / NF / PBS."""
+    db = get_db()
+    existing = db.execute("SELECT * FROM recovery_cases WHERE id=?", (rec_id,)).fetchone()
+    if not existing:
+        return jsonify({"error": "Record not found"}), 404
+    d = request.get_json(silent=True) or {}
+    rtype = existing["recovery_type"]
+    merged = dict(existing)
+    for k, v in d.items():
+        if v is not None:
+            merged[k] = v
+    # Only honor explicit overrides for derived fields; otherwise recalculate from updated inputs
+    for derived_k in ("diff_disbursed_amt", "diff_revenue", "diff_dsa_payout", "short_revenue", "tds_amount", "retention_amount", "recovery_from_dsa"):
+        if derived_k not in d or d.get(derived_k) in (None, ""):
+            merged[derived_k] = None
+    settings = get_settings(db)
+    calc = _compute_recovery_fields(rtype, merged, settings["tds_retention_pct"])
+    owner_uid = int(merged.get("owner_user_id") or existing["owner_user_id"] or u["id"])
+    owner_row = db.execute("SELECT full_name FROM users WHERE id=?", (owner_uid,)).fetchone()
+    owner_name = owner_row["full_name"] if owner_row else existing["head_manager_name"]
+    ts = now_str()
+
+    db.execute(
+        """
+        UPDATE recovery_cases SET
+            report_month=?, original_month=?, owner_user_id=?, manager_name=?, head_manager_name=?,
+            application_number=?, loan_type=?, customer_name=?, bank_name=?, dsa_name=?, dsa_code=?,
+            est_disbursed_amt=?, actual_disbursed_amt=?, diff_disbursed_amt=?,
+            est_billing_pct=?, actual_billing_pct=?, est_revenue=?, actual_revenue=?, diff_revenue=?,
+            est_dsa_payout=?, actual_dsa_payout=?, diff_dsa_payout=?, short_revenue=?,
+            tds_pct=?, tds_amount=?, retention_amount=?, recovery_from_dsa=?,
+            dn_raised=?, case_status=?, remarks=?, updated_by=?, updated_by_name=?, updated_at=?
+        WHERE id=?
+        """,
+        (
+            str(merged.get("report_month") or existing["report_month"]).strip(),
+            str(merged.get("original_month") or "").strip(),
+            owner_uid, owner_name, owner_name,
+            str(merged.get("application_number") or "").strip(),
+            str(merged.get("loan_type") or "").strip(),
+            str(merged.get("customer_name") or existing["customer_name"]).strip(),
+            str(merged.get("bank_name") or "").strip(),
+            str(merged.get("dsa_name") or "").strip(),
+            str(merged.get("dsa_code") or "").strip(),
+            calc["est_disbursed_amt"], calc["actual_disbursed_amt"], calc["diff_disbursed_amt"],
+            calc["est_billing_pct"], calc["actual_billing_pct"], calc["est_revenue"], calc["actual_revenue"],
+            calc["diff_revenue"], calc["est_dsa_payout"], calc["actual_dsa_payout"], calc["diff_dsa_payout"],
+            calc["short_revenue"], calc["tds_pct"], calc["tds_amount"], calc["retention_amount"], calc["recovery_from_dsa"],
+            str(merged.get("dn_raised") or "").strip(),
+            str(merged.get("case_status") or "").strip(),
+            str(merged.get("remarks") or "").strip(),
+            u["id"], u["full_name"], ts, rec_id,
+        ),
+    )
+    log_audit(db, "recovery_cases", rec_id, "UPDATE", u, old_data={"retention": existing["retention_amount"]}, new_data={"retention": calc["retention_amount"], "tds_pct": calc["tds_pct"]})
+    db.commit()
+    return jsonify(dict(db.execute("SELECT * FROM recovery_cases WHERE id=?", (rec_id,)).fetchone()))
+
+
+@app.route("/api/recoveries/bulk", methods=["POST"])
+@roles_required("SUPER_ADMIN", "ADMIN")
+def bulk_create_recoveries(u):
+    """Admin-only Excel-grid multi-row entry for SDSR / NF / PBS."""
+    db = get_db()
+    payload = request.get_json(silent=True) or {}
+    rtype = (payload.get("recovery_type") or "").upper()
+    if rtype not in VALID_RECOVERY_TYPES:
+        return jsonify({"error": f"Invalid type. Allowed: {VALID_RECOVERY_TYPES}"}), 400
+    rows = payload.get("rows") or []
+    if not rows:
+        return jsonify({"error": "Please enter at least one row"}), 400
+
+    settings = get_settings(db)
+    default_month = (payload.get("report_month") or "2026-10").strip()
+    default_owner = int(payload.get("owner_user_id") or u["id"])
+    ts = now_str()
+    created_ids = []
+
+    for idx, d in enumerate(rows, start=1):
+        customer = (d.get("customer_name") or "").strip()
+        if not customer:
+            return jsonify({"error": f"Row {idx}: Customer Name is required"}), 400
+        calc = _compute_recovery_fields(rtype, d, settings["tds_retention_pct"])
+        owner_uid = int(d.get("owner_user_id") or default_owner)
+        orow = db.execute("SELECT full_name FROM users WHERE id=?", (owner_uid,)).fetchone()
+        owner_name = orow["full_name"] if orow else u["full_name"]
+        cur = db.execute(
+            """
+            INSERT INTO recovery_cases (
+                recovery_type, report_month, original_month, owner_user_id, manager_name,
+                head_manager_name, application_number, loan_type, customer_name, bank_name,
+                dsa_name, dsa_code, est_disbursed_amt, actual_disbursed_amt, diff_disbursed_amt,
+                est_billing_pct, actual_billing_pct, est_revenue, actual_revenue, diff_revenue,
+                est_dsa_payout, actual_dsa_payout, diff_dsa_payout, short_revenue, tds_pct, tds_amount,
+                retention_amount, recovery_from_dsa, dn_raised, case_status, remarks,
+                is_locked, created_by, created_by_name, created_at, updated_at
+            ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,1,?,?,?,?)
+            """,
+            (
+                rtype, (d.get("report_month") or default_month).strip(), (d.get("original_month") or "").strip(),
+                owner_uid, owner_name, owner_name,
+                (d.get("application_number") or "").strip(), (d.get("loan_type") or "LAP").strip(),
+                customer, (d.get("bank_name") or "").strip(), (d.get("dsa_name") or "").strip(), (d.get("dsa_code") or "").strip(),
+                calc["est_disbursed_amt"], calc["actual_disbursed_amt"], calc["diff_disbursed_amt"],
+                calc["est_billing_pct"], calc["actual_billing_pct"], calc["est_revenue"], calc["actual_revenue"],
+                calc["diff_revenue"], calc["est_dsa_payout"], calc["actual_dsa_payout"], calc["diff_dsa_payout"],
+                calc["short_revenue"], calc["tds_pct"], calc["tds_amount"], calc["retention_amount"], calc["recovery_from_dsa"],
+                (d.get("dn_raised") or "").strip(), (d.get("case_status") or rtype).strip(), (d.get("remarks") or "").strip(),
+                u["id"], u["full_name"], ts, ts,
+            ),
+        )
+        created_ids.append(cur.lastrowid)
+        log_audit(db, "recovery_cases", cur.lastrowid, "CREATE", u, new_data={"type": rtype, "customer": customer, "retention": calc["retention_amount"]})
+
+    db.commit()
+    return jsonify({"ok": True, "created": len(created_ids), "ids": created_ids}), 201
+
+
+@app.route("/api/recoveries/bulk-delete", methods=["POST"])
+@roles_required("SUPER_ADMIN", "ADMIN")
+def bulk_delete_recoveries(u):
+    db = get_db()
+    d = request.get_json(silent=True) or {}
+    ids = [int(x) for x in (d.get("ids") or []) if str(x).isdigit()]
+    if not ids:
+        return jsonify({"error": "No rows selected"}), 400
+    deleted = 0
+    for rid in ids:
+        row = db.execute("SELECT * FROM recovery_cases WHERE id=?", (rid,)).fetchone()
+        if row:
+            db.execute("DELETE FROM recovery_cases WHERE id=?", (rid,))
+            log_audit(db, "recovery_cases", rid, "BULK_DELETE", u, old_data={"type": row["recovery_type"], "customer": row["customer_name"]})
+            deleted += 1
+    db.commit()
+    return jsonify({"ok": True, "deleted": deleted})
 
 
 @app.route("/api/recoveries/<int:rec_id>", methods=["DELETE"])
@@ -779,7 +1046,7 @@ def delete_recovery(u, rec_id):
     return jsonify({"ok": True})
 
 
-# ==================== MONTHLY BRANCH EXPENSES (REQ #2 — ADMIN ALLOTS PER MANAGER) ====================
+# ==================== MONTHLY BRANCH EXPENSES ====================
 
 @app.route("/api/expenses", methods=["GET"])
 @login_required
@@ -792,8 +1059,7 @@ def list_expenses(u):
     rows = db.execute(
         f"""
         SELECT e.*, u.full_name AS owner_name
-        FROM expenses e
-        LEFT JOIN users u ON e.owner_user_id = u.id
+        FROM expenses e LEFT JOIN users u ON e.owner_user_id = u.id
         WHERE e.report_month=? {w_clause}
         ORDER BY e.category, e.id DESC
         """,
@@ -805,7 +1071,6 @@ def list_expenses(u):
 @app.route("/api/expenses", methods=["POST"])
 @login_required
 def create_expense(u):
-    """Employees, P&L Managers & Admins can add monthly expenses (Rent, Office, Travel, Rent Advance, Other) with Month & Manager allotment."""
     db = get_db()
     d = request.get_json(silent=True) or {}
     cat = (d.get("category") or "OFFICE").upper()
@@ -828,7 +1093,6 @@ def create_expense(u):
     orow = db.execute("SELECT full_name FROM users WHERE id=?", (owner_uid,)).fetchone()
     mgr_name = orow["full_name"] if orow else u["full_name"]
     ts = now_str()
-
     cur = db.execute(
         """
         INSERT INTO expenses (report_month, owner_user_id, category, location, party_or_owner, manager_name, description, amount, is_locked, created_by, created_by_name, created_at, updated_at)
@@ -847,22 +1111,26 @@ def create_expense(u):
 
 
 @app.route("/api/expenses/<int:exp_id>", methods=["PUT"])
-@roles_required("SUPER_ADMIN", "ADMIN")
+@login_required
 def update_expense(u, exp_id):
     db = get_db()
     existing = db.execute("SELECT * FROM expenses WHERE id=?", (exp_id,)).fetchone()
     if not existing:
         return jsonify({"error": "Expense not found"}), 404
+    is_admin = u["role"] in ("SUPER_ADMIN", "ADMIN")
+    if not is_admin:
+        allowed_ids = resolve_scope_user_ids(db, u)
+        if existing["owner_user_id"] not in allowed_ids and existing["created_by"] != u["id"]:
+            return jsonify({"error": "You can only edit your own or downline expenses"}), 403
     d = request.get_json(silent=True) or {}
     cat = (d.get("category") or existing["category"]).upper()
     if cat not in VALID_EXPENSE_CATS:
         return jsonify({"error": "Invalid category"}), 400
     amt = float(d.get("amount") if d.get("amount") is not None else existing["amount"])
-    owner_uid = int(d.get("owner_user_id") or existing["owner_user_id"])
+    owner_uid = int(d.get("owner_user_id") or existing["owner_user_id"]) if is_admin else existing["owner_user_id"]
     orow = db.execute("SELECT full_name FROM users WHERE id=?", (owner_uid,)).fetchone()
     mgr_name = orow["full_name"] if orow else existing["manager_name"]
     ts = now_str()
-
     db.execute(
         """
         UPDATE expenses SET report_month=?, owner_user_id=?, category=?, location=?, party_or_owner=?,
@@ -878,25 +1146,54 @@ def update_expense(u, exp_id):
             amt, u["id"], u["full_name"], ts, exp_id,
         ),
     )
-    log_audit(db, "expenses", exp_id, "UPDATE", u, old_data={"amount": existing["amount"], "category": existing["category"]}, new_data={"amount": amt, "category": cat, "manager": mgr_name})
+    log_audit(db, "expenses", exp_id, "UPDATE", u, old_data={"amount": existing["amount"], "category": existing["category"]}, new_data={"amount": amt, "category": cat})
     db.commit()
     return jsonify(dict(db.execute("SELECT * FROM expenses WHERE id=?", (exp_id,)).fetchone()))
 
 
 @app.route("/api/expenses/<int:exp_id>", methods=["DELETE"])
-@roles_required("SUPER_ADMIN", "ADMIN")
+@login_required
 def delete_expense(u, exp_id):
     db = get_db()
     existing = db.execute("SELECT * FROM expenses WHERE id=?", (exp_id,)).fetchone()
     if not existing:
         return jsonify({"error": "Expense not found"}), 404
+    is_admin = u["role"] in ("SUPER_ADMIN", "ADMIN")
+    if not is_admin:
+        allowed_ids = resolve_scope_user_ids(db, u)
+        if existing["owner_user_id"] not in allowed_ids and existing["created_by"] != u["id"]:
+            return jsonify({"error": "You can only delete your own or downline expenses"}), 403
     db.execute("DELETE FROM expenses WHERE id=?", (exp_id,))
     log_audit(db, "expenses", exp_id, "DELETE", u, old_data=dict(existing))
     db.commit()
     return jsonify({"ok": True})
 
 
-# ==================== OLD ADJUSTMENTS (REQ #10 — ADMIN ONLY CARRY FORWARD) ====================
+@app.route("/api/expenses/bulk-delete", methods=["POST"])
+@login_required
+def bulk_delete_expenses(u):
+    db = get_db()
+    d = request.get_json(silent=True) or {}
+    ids = [int(x) for x in (d.get("ids") or []) if str(x).isdigit()]
+    if not ids:
+        return jsonify({"error": "No expenses selected"}), 400
+    is_admin = u["role"] in ("SUPER_ADMIN", "ADMIN")
+    allowed_ids = None if is_admin else resolve_scope_user_ids(db, u)
+    deleted = 0
+    for eid in ids:
+        row = db.execute("SELECT * FROM expenses WHERE id=?", (eid,)).fetchone()
+        if not row:
+            continue
+        if not is_admin and row["owner_user_id"] not in allowed_ids and row["created_by"] != u["id"]:
+            continue
+        db.execute("DELETE FROM expenses WHERE id=?", (eid,))
+        log_audit(db, "expenses", eid, "BULK_DELETE", u, old_data={"category": row["category"], "amount": row["amount"]})
+        deleted += 1
+    db.commit()
+    return jsonify({"ok": True, "deleted": deleted})
+
+
+# ==================== OLD BALANCE ADJUSTMENTS ====================
 
 @app.route("/api/old-adjustments", methods=["GET"])
 @login_required
@@ -909,8 +1206,7 @@ def list_old_adjustments(u):
     rows = db.execute(
         f"""
         SELECT oa.*, u.full_name AS owner_name, u.role AS owner_role
-        FROM old_adjustments oa
-        LEFT JOIN users u ON oa.owner_user_id = u.id
+        FROM old_adjustments oa LEFT JOIN users u ON oa.owner_user_id = u.id
         WHERE oa.report_month = ? {w_clause}
         ORDER BY oa.id DESC
         """,
@@ -938,8 +1234,7 @@ def create_old_adjustment(u):
         VALUES (?,?,?,?,?,?,?,?,?,?)
         """,
         (
-            (d.get("report_month") or "2026-10").strip(),
-            (d.get("from_month") or "").strip(),
+            (d.get("report_month") or "2026-10").strip(), (d.get("from_month") or "").strip(),
             owner_uid, orow["full_name"], amt, (d.get("remarks") or "").strip(),
             u["id"], u["full_name"], ts, ts,
         ),
@@ -970,6 +1265,24 @@ def update_old_adjustment(u, oa_id):
     return jsonify(dict(db.execute("SELECT * FROM old_adjustments WHERE id=?", (oa_id,)).fetchone()))
 
 
+@app.route("/api/old-adjustments/bulk-delete", methods=["POST"])
+@roles_required("SUPER_ADMIN", "ADMIN")
+def bulk_delete_old_adjustments(u):
+    db = get_db()
+    ids = [int(x) for x in ((request.get_json(silent=True) or {}).get("ids") or []) if str(x).isdigit()]
+    if not ids:
+        return jsonify({"error": "No rows selected"}), 400
+    deleted = 0
+    for oid in ids:
+        row = db.execute("SELECT * FROM old_adjustments WHERE id=?", (oid,)).fetchone()
+        if row:
+            db.execute("DELETE FROM old_adjustments WHERE id=?", (oid,))
+            log_audit(db, "old_adjustments", oid, "BULK_DELETE", u, old_data={"manager": row["manager_name"], "amount": row["amount"]})
+            deleted += 1
+    db.commit()
+    return jsonify({"ok": True, "deleted": deleted})
+
+
 @app.route("/api/old-adjustments/<int:oa_id>", methods=["DELETE"])
 @roles_required("SUPER_ADMIN", "ADMIN")
 def delete_old_adjustment(u, oa_id):
@@ -983,7 +1296,7 @@ def delete_old_adjustment(u, oa_id):
     return jsonify({"ok": True})
 
 
-# ==================== EMPLOYEE SALARY & SALARY JUSTIFICATION APPROVAL (REQ #1, #3, #4, #5) ====================
+# ==================== EMPLOYEE SALARY & JUSTIFICATION (SALARY x MULTIPLE — RULE #6) ====================
 
 @app.route("/api/salaries", methods=["GET"])
 @login_required
@@ -992,43 +1305,37 @@ def list_salaries(u):
     month = request.args.get("month", "2026-10")
     view_uid = request.args.get("view_user_id", type=int)
     scope_ids = resolve_scope_user_ids(db, u, view_uid)
-    s_clause, params = _in_clause("s.user_id", scope_ids)
-    rows = db.execute(
-        f"""
-        SELECT s.*, u.full_name AS manager_or_owner_name
-        FROM salary_records s
-        LEFT JOIN users u ON s.user_id = u.id
-        WHERE s.report_month=? {s_clause}
-        ORDER BY CASE s.justification_approval_status WHEN 'PENDING' THEN 0 ELSE 1 END, s.actual_ctc_pm DESC
-        """,
-        [month] + params,
-    ).fetchall()
-    return jsonify([dict(r) for r in rows])
+    return jsonify(get_staff_contribution_breakdown(db, month, scope_ids))
 
 
 @app.route("/api/salaries", methods=["POST"])
 @roles_required("SUPER_ADMIN", "ADMIN")
 def create_salary_record(u):
-    """Req #1 & #5: Admin enters Employee Salary & Salary Justification (Super Admin approval mandatory for Justification!)."""
+    """Rule #6: Salary Justification Target = Employee Salary * Justification Multiple (e.g. 50000 * 2 = 100000)."""
     db = get_db()
     d = request.get_json(silent=True) or {}
     emp_name = (d.get("employee_name") or "").strip()
     if not emp_name:
         return jsonify({"error": "Employee Name is required"}), 400
     salary_amt = float(d.get("actual_ctc_pm") or 0)
-    just_amt = float(d.get("salary_justification_amount") or 0)
-    if salary_amt < 0 or just_amt < 0:
-        return jsonify({"error": "Salary and Salary Justification cannot be negative"}), 400
+    j_mult = float(d.get("justification_multiple") or 0)
+    if salary_amt < 0 or j_mult < 0:
+        return jsonify({"error": "Salary and Justification Multiple cannot be negative"}), 400
 
-    # Req #1: Whenever Admin enters a Salary Justification amount > 0, Super Admin approval is MANDATORY!
-    if just_amt > 0 and u["role"] != "SUPER_ADMIN":
+    # Auto-calculate Required Business Target = Salary * Justification Multiple
+    if j_mult > 0:
+        just_target = round(salary_amt * j_mult, 2)
+    else:
+        just_target = float(d.get("salary_justification_amount") or 0)
+
+    if just_target > 0 and u["role"] != "SUPER_ADMIN":
         just_status = "PENDING"
         app_by = None
         app_by_name = ""
     else:
         just_status = "APPROVED"
-        app_by = u["id"] if just_amt > 0 else None
-        app_by_name = u["full_name"] if just_amt > 0 else ""
+        app_by = u["id"] if just_target > 0 else None
+        app_by_name = u["full_name"] if just_target > 0 else ""
 
     ts = now_str()
     user_id = int(d["user_id"]) if d.get("user_id") not in (None, "") else None
@@ -1038,23 +1345,23 @@ def create_salary_record(u):
         """
         INSERT INTO salary_records (
             report_month, user_id, emp_code, employee_name, designation, location,
-            actual_ctc_pm, net_salary, salary_justification_amount, salary_justification_month,
-            justification_approval_status, justification_approved_by, justification_approved_by_name,
-            justification_remarks, paid_days, created_by, created_by_name, created_at, updated_at
-        ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+            actual_ctc_pm, net_salary, justification_multiple, salary_justification_amount,
+            salary_justification_month, justification_approval_status, justification_approved_by,
+            justification_approved_by_name, justification_remarks, paid_days,
+            created_by, created_by_name, created_at, updated_at
+        ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
         """,
         (
-            rep_mo, user_id,
-            (d.get("emp_code") or "").strip(), emp_name,
+            rep_mo, user_id, (d.get("emp_code") or "").strip(), emp_name,
             (d.get("designation") or "").strip(), (d.get("location") or "").strip(),
-            salary_amt, float(d.get("net_salary") or salary_amt), just_amt, just_mo,
+            salary_amt, float(d.get("net_salary") or salary_amt), j_mult, just_target, just_mo,
             just_status, app_by, app_by_name, (d.get("justification_remarks") or "").strip(),
             float(d.get("paid_days") or 30), u["id"], u["full_name"], ts, ts,
         ),
     )
     log_audit(db, "salary_records", cur.lastrowid, "CREATE", u, new_data={
-        "employee_name": emp_name, "month": rep_mo, "salary": salary_amt,
-        "salary_justification": just_amt, "justification_month": just_mo, "approval_status": just_status
+        "employee_name": emp_name, "salary": salary_amt, "multiple": j_mult,
+        "required_target": just_target, "approval_status": just_status
     })
     db.commit()
     return jsonify(dict(db.execute("SELECT * FROM salary_records WHERE id=?", (cur.lastrowid,)).fetchone())), 201
@@ -1063,15 +1370,19 @@ def create_salary_record(u):
 @app.route("/api/salaries/<int:sal_id>", methods=["PUT"])
 @roles_required("SUPER_ADMIN", "ADMIN")
 def update_salary_record(u, sal_id):
-    """Req #1, #2, #5: Only Admin & Super Admin can edit monthly Salary & Salary Justification. Admin change to Justification requires Super Admin approval."""
     db = get_db()
     existing = db.execute("SELECT * FROM salary_records WHERE id=?", (sal_id,)).fetchone()
     if not existing:
         return jsonify({"error": "Salary record not found"}), 404
     d = request.get_json(silent=True) or {}
 
+    new_name = (d.get("employee_name") or existing["employee_name"]).strip()
+    new_desig = (d["designation"] if d.get("designation") is not None else existing["designation"]).strip()
+    new_loc = (d["location"] if d.get("location") is not None else existing["location"]).strip()
+    new_uid = int(d["user_id"]) if d.get("user_id") not in (None, "") else existing["user_id"]
     new_sal = float(d["actual_ctc_pm"]) if d.get("actual_ctc_pm") not in (None, "") else existing["actual_ctc_pm"]
-    new_just = float(d["salary_justification_amount"]) if d.get("salary_justification_amount") not in (None, "") else existing["salary_justification_amount"]
+    new_mult = float(d["justification_multiple"]) if d.get("justification_multiple") not in (None, "") else existing["justification_multiple"]
+    new_just_target = round(new_sal * new_mult, 2) if new_mult > 0 else float(d.get("salary_justification_amount") or 0)
     new_just_mo = (d["salary_justification_month"] if d.get("salary_justification_month") not in (None, "") else (existing["salary_justification_month"] or existing["report_month"])).strip()
     new_rem = (d["justification_remarks"] if d.get("justification_remarks") is not None else existing["justification_remarks"]).strip()
     new_days = float(d["paid_days"]) if d.get("paid_days") not in (None, "") else existing["paid_days"]
@@ -1080,31 +1391,33 @@ def update_salary_record(u, sal_id):
     app_by = existing["justification_approved_by"]
     app_by_name = existing["justification_approved_by_name"]
 
-    if new_just != existing["salary_justification_amount"] or new_just_mo != (existing["salary_justification_month"] or existing["report_month"]):
-        if new_just > 0 and u["role"] != "SUPER_ADMIN":
+    if new_mult != existing["justification_multiple"] or new_just_target != existing["salary_justification_amount"] or new_just_mo != (existing["salary_justification_month"] or existing["report_month"]):
+        if new_just_target > 0 and u["role"] != "SUPER_ADMIN":
             just_status = "PENDING"
             app_by = None
             app_by_name = ""
         else:
             just_status = "APPROVED"
-            app_by = u["id"] if new_just > 0 else None
-            app_by_name = u["full_name"] if new_just > 0 else ""
+            app_by = u["id"] if new_just_target > 0 else None
+            app_by_name = u["full_name"] if new_just_target > 0 else ""
 
     ts = now_str()
     db.execute(
         """
         UPDATE salary_records SET
-            actual_ctc_pm=?, paid_days=?, salary_justification_amount=?, salary_justification_month=?,
-            justification_approval_status=?, justification_approved_by=?, justification_approved_by_name=?,
-            justification_remarks=?, updated_by=?, updated_by_name=?, updated_at=?
+            employee_name=?, designation=?, location=?, user_id=?,
+            actual_ctc_pm=?, paid_days=?, justification_multiple=?, salary_justification_amount=?,
+            salary_justification_month=?, justification_approval_status=?, justification_approved_by=?,
+            justification_approved_by_name=?, justification_remarks=?, updated_by=?, updated_by_name=?, updated_at=?
         WHERE id=?
         """,
-        (new_sal, new_days, new_just, new_just_mo, just_status, app_by, app_by_name, new_rem, u["id"], u["full_name"], ts, sal_id),
+        (new_name, new_desig, new_loc, new_uid, new_sal, new_days, new_mult, new_just_target, new_just_mo,
+         just_status, app_by, app_by_name, new_rem, u["id"], u["full_name"], ts, sal_id),
     )
     log_audit(
         db, "salary_records", sal_id, "UPDATE_SALARY_JUSTIFICATION", u,
-        old_data={"salary": existing["actual_ctc_pm"], "salary_justification": existing["salary_justification_amount"], "justification_month": existing["salary_justification_month"]},
-        new_data={"salary": new_sal, "salary_justification": new_just, "justification_month": new_just_mo, "approval_status": just_status},
+        old_data={"salary": existing["actual_ctc_pm"], "multiple": existing["justification_multiple"], "target": existing["salary_justification_amount"]},
+        new_data={"salary": new_sal, "multiple": new_mult, "target": new_just_target, "approval_status": just_status},
         reason=new_rem,
     )
     db.commit()
@@ -1114,7 +1427,6 @@ def update_salary_record(u, sal_id):
 @app.route("/api/salaries/<int:sal_id>/approve-justification", methods=["POST"])
 @roles_required("SUPER_ADMIN")
 def approve_salary_justification(u, sal_id):
-    """Req #1: Mandatory Super Admin approval for Admin-entered Salary Justification amounts."""
     db = get_db()
     existing = db.execute("SELECT * FROM salary_records WHERE id=?", (sal_id,)).fetchone()
     if not existing:
@@ -1126,7 +1438,6 @@ def approve_salary_justification(u, sal_id):
     new_status = "APPROVED" if action == "APPROVE" else "REJECTED"
     remarks = (d.get("remarks") or existing["justification_remarks"] or "").strip()
     ts = now_str()
-
     db.execute(
         """
         UPDATE salary_records SET
@@ -1136,12 +1447,10 @@ def approve_salary_justification(u, sal_id):
         """,
         (new_status, u["id"], u["full_name"], remarks, u["id"], u["full_name"], ts, sal_id),
     )
-    log_audit(
-        db, "salary_records", sal_id, f"JUSTIFICATION_{new_status}", u,
-        old_data={"status": existing["justification_approval_status"], "amount": existing["salary_justification_amount"]},
-        new_data={"status": new_status, "amount": existing["salary_justification_amount"]},
-        reason=remarks,
-    )
+    log_audit(db, "salary_records", sal_id, f"JUSTIFICATION_{new_status}", u,
+              old_data={"status": existing["justification_approval_status"]},
+              new_data={"status": new_status, "multiple": existing["justification_multiple"], "target": existing["salary_justification_amount"]},
+              reason=remarks)
     db.commit()
     return jsonify({"ok": True, "justification_approval_status": new_status})
 
@@ -1149,7 +1458,6 @@ def approve_salary_justification(u, sal_id):
 @app.route("/api/salaries/copy-month", methods=["POST"])
 @roles_required("SUPER_ADMIN", "ADMIN")
 def copy_salaries_to_month(u):
-    """Helper for Req #2: Copy employee salary list from a previous month into a new month so Admin can update branch salaries monthly."""
     db = get_db()
     d = request.get_json(silent=True) or {}
     src_month = (d.get("from_month") or "2026-10").strip()
@@ -1167,20 +1475,39 @@ def copy_salaries_to_month(u):
             INSERT INTO salary_records (
                 report_month, user_id, team_tag, emp_code, employee_name, designation, location, state,
                 bank_name, pan_no, master_ctc_pa, gross_pm, total_earnings, total_deductions, net_salary,
-                actual_ctc_pm, salary_justification_amount, justification_approval_status, paid_days,
-                created_by, created_by_name, created_at, updated_at
-            ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,0,'APPROVED',30,?,?,?,?)
+                actual_ctc_pm, justification_multiple, salary_justification_amount, salary_justification_month,
+                justification_approval_status, paid_days, created_by, created_by_name, created_at, updated_at
+            ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,30,?,?,?,?)
             """,
             (
                 dst_month, r["user_id"], r["team_tag"], r["emp_code"], r["employee_name"], r["designation"],
                 r["location"], r["state"], r["bank_name"], r["pan_no"], r["master_ctc_pa"], r["gross_pm"],
                 r["total_earnings"], r["total_deductions"], r["net_salary"], r["actual_ctc_pm"],
+                r["justification_multiple"], r["salary_justification_amount"], dst_month, "APPROVED",
                 u["id"], u["full_name"], ts, ts,
             ),
         )
     log_audit(db, "salary_records", 0, "COPY_MONTH", u, new_data={"from": src_month, "to": dst_month, "count": len(src_rows)})
     db.commit()
     return jsonify({"ok": True, "copied": len(src_rows)})
+
+
+@app.route("/api/salaries/bulk-delete", methods=["POST"])
+@roles_required("SUPER_ADMIN", "ADMIN")
+def bulk_delete_salaries(u):
+    db = get_db()
+    ids = [int(x) for x in ((request.get_json(silent=True) or {}).get("ids") or []) if str(x).isdigit()]
+    if not ids:
+        return jsonify({"error": "No salary rows selected"}), 400
+    deleted = 0
+    for sid in ids:
+        row = db.execute("SELECT * FROM salary_records WHERE id=?", (sid,)).fetchone()
+        if row:
+            db.execute("DELETE FROM salary_records WHERE id=?", (sid,))
+            log_audit(db, "salary_records", sid, "BULK_DELETE", u, old_data={"employee": row["employee_name"]})
+            deleted += 1
+    db.commit()
+    return jsonify({"ok": True, "deleted": deleted})
 
 
 @app.route("/api/salaries/<int:sal_id>", methods=["DELETE"])
@@ -1196,7 +1523,7 @@ def delete_salary_record(u, sal_id):
     return jsonify({"ok": True})
 
 
-# ==================== PROFILES & SUPER ADMIN APPROVALS ====================
+# ==================== PROFILES (CREATE, FULL EDIT #8, APPROVE) ====================
 
 @app.route("/api/profiles", methods=["GET"])
 @roles_required("SUPER_ADMIN", "ADMIN")
@@ -1234,7 +1561,6 @@ def create_profile(u):
     password = (d.get("password") or "123456").strip()
     full_name = (d.get("full_name") or "").strip()
     role = (d.get("role") or "PNL_MANAGER").strip().upper()
-
     if not username or not full_name:
         return jsonify({"error": "Username and Full Name are required"}), 400
     valid_roles = ("ADMIN", "SR_VERTICAL_HEAD", "VERTICAL_HEAD", "SOUTH_VERTICAL_HEAD", "HEAD_PNL_MANAGER", "PNL_MANAGER", "EMPLOYEE")
@@ -1249,7 +1575,6 @@ def create_profile(u):
     approved_by = u["id"] if u["role"] == "SUPER_ADMIN" else None
     parent_id = int(d["parent_id"]) if d.get("parent_id") not in (None, "") else None
     ts = now_str()
-
     cur = db.execute(
         """
         INSERT INTO users (
@@ -1262,17 +1587,56 @@ def create_profile(u):
             username, generate_password_hash(password), full_name,
             (d.get("emp_code") or "").strip(),
             (d.get("designation") or ROLE_LABELS.get(role, role)).strip(),
-            role, parent_id, (d.get("location") or "TS").strip(),
+            role, parent_id, (d.get("location") or "").strip(),
             (d.get("branch_name") or "").strip(), float(d.get("monthly_ctc") or 0),
-            float(d.get("target_multiple") or 2.0), approval_status,
+            float(d.get("target_multiple") or 0), approval_status,
             u["id"], u["full_name"], approved_by, ts, ts,
         ),
     )
-    new_id = cur.lastrowid
-    log_audit(db, "users", new_id, "CREATE_PROFILE", u, new_data={"username": username, "role": role, "approval_status": approval_status})
+    log_audit(db, "users", cur.lastrowid, "CREATE_PROFILE", u, new_data={"username": username, "role": role, "approval_status": approval_status})
     db.commit()
     msg = "Profile created & sent to Super Admin for approval." if approval_status == "PENDING" else "Profile created & approved."
-    return jsonify({"id": new_id, "approval_status": approval_status, "message": msg}), 201
+    return jsonify({"id": cur.lastrowid, "approval_status": approval_status, "message": msg}), 201
+
+
+@app.route("/api/profiles/<int:profile_id>", methods=["PUT"])
+@roles_required("SUPER_ADMIN", "ADMIN")
+def update_profile(u, profile_id):
+    """Rule #8: Client/Admin can edit and save any user profile."""
+    db = get_db()
+    existing = db.execute("SELECT * FROM users WHERE id=?", (profile_id,)).fetchone()
+    if not existing:
+        return jsonify({"error": "Profile not found"}), 404
+    if existing["role"] == "SUPER_ADMIN" and u["role"] != "SUPER_ADMIN":
+        return jsonify({"error": "Only Super Admin can edit Super Admin profile"}), 403
+    d = request.get_json(silent=True) or {}
+    full_name = (d.get("full_name") or existing["full_name"]).strip()
+    role = (d.get("role") or existing["role"]).strip().upper()
+    parent_id = int(d["parent_id"]) if d.get("parent_id") not in (None, "") else existing["parent_id"]
+    if parent_id == profile_id:
+        parent_id = None
+    emp_code = (d["emp_code"] if d.get("emp_code") is not None else existing["emp_code"]).strip()
+    desig = (d["designation"] if d.get("designation") is not None else existing["designation"]).strip()
+    branch = (d["branch_name"] if d.get("branch_name") is not None else existing["branch_name"]).strip()
+    loc = (d["location"] if d.get("location") is not None else existing["location"]).strip()
+    ctc = float(d["monthly_ctc"]) if d.get("monthly_ctc") not in (None, "") else existing["monthly_ctc"]
+    is_active = int(d["is_active"]) if d.get("is_active") is not None else existing["is_active"]
+    ts = now_str()
+
+    db.execute(
+        """
+        UPDATE users SET full_name=?, role=?, parent_id=?, emp_code=?, designation=?,
+               branch_name=?, location=?, monthly_ctc=?, is_active=?,
+               updated_by=?, updated_by_name=?, updated_at=?
+        WHERE id=?
+        """,
+        (full_name, role, parent_id, emp_code, desig, branch, loc, ctc, is_active, u["id"], u["full_name"], ts, profile_id),
+    )
+    if d.get("password") and str(d["password"]).strip():
+        db.execute("UPDATE users SET password_hash=? WHERE id=?", (generate_password_hash(str(d["password"]).strip()), profile_id))
+    log_audit(db, "users", profile_id, "UPDATE_PROFILE", u, old_data={"full_name": existing["full_name"], "role": existing["role"]}, new_data={"full_name": full_name, "role": role, "branch": branch})
+    db.commit()
+    return jsonify({"ok": True})
 
 
 @app.route("/api/profiles/<int:profile_id>/approve", methods=["POST"])
@@ -1289,19 +1653,16 @@ def approve_profile(u, profile_id):
     new_status = "APPROVED" if action == "APPROVE" else "REJECTED"
     remarks = (d.get("remarks") or "").strip()
     ts = now_str()
-
     db.execute(
         "UPDATE users SET approval_status=?, approved_by=?, approval_remarks=?, updated_by=?, updated_by_name=?, updated_at=? WHERE id=?",
         (new_status, u["id"], remarks, u["id"], u["full_name"], ts, profile_id),
     )
-    log_audit(db, "users", profile_id, f"PROFILE_{new_status}", u,
-              old_data={"approval_status": target["approval_status"]},
-              new_data={"approval_status": new_status}, reason=remarks)
+    log_audit(db, "users", profile_id, f"PROFILE_{new_status}", u, old_data={"approval_status": target["approval_status"]}, new_data={"approval_status": new_status}, reason=remarks)
     db.commit()
     return jsonify({"ok": True, "approval_status": new_status})
 
 
-# ==================== MASTER DATA: BANKS (ADMIN ONLY) & DSAs (ALL ROLES) ====================
+# ==================== MASTER DATA: BANKS & DSAs (FULL EDIT & DELETE #8) ====================
 
 @app.route("/api/masters/banks", methods=["GET"])
 @login_required
@@ -1335,6 +1696,38 @@ def create_bank(u):
     log_audit(db, "banks", cur.lastrowid, "CREATE", u, new_data={"bank_name": bank_name, "bank_code": bank_code})
     db.commit()
     return jsonify(dict(db.execute("SELECT * FROM banks WHERE id=?", (cur.lastrowid,)).fetchone())), 201
+
+
+@app.route("/api/masters/banks/<int:bank_id>", methods=["PUT"])
+@roles_required("SUPER_ADMIN", "ADMIN")
+def update_bank(u, bank_id):
+    db = get_db()
+    existing = db.execute("SELECT * FROM banks WHERE id=?", (bank_id,)).fetchone()
+    if not existing:
+        return jsonify({"error": "Bank not found"}), 404
+    d = request.get_json(silent=True) or {}
+    bname = (d.get("bank_name") or existing["bank_name"]).strip()
+    bcode = (d.get("bank_code") or existing["bank_code"]).strip().upper()
+    bstat = (d.get("billing_status") or existing["billing_status"]).strip().upper()
+    ts = now_str()
+    db.execute("UPDATE banks SET bank_name=?, bank_code=?, billing_status=?, updated_by=?, updated_by_name=?, updated_at=? WHERE id=?",
+               (bname, bcode, bstat, u["id"], u["full_name"], ts, bank_id))
+    log_audit(db, "banks", bank_id, "UPDATE", u, old_data=dict(existing), new_data={"bank_name": bname, "bank_code": bcode, "billing_status": bstat})
+    db.commit()
+    return jsonify(dict(db.execute("SELECT * FROM banks WHERE id=?", (bank_id,)).fetchone()))
+
+
+@app.route("/api/masters/banks/<int:bank_id>", methods=["DELETE"])
+@roles_required("SUPER_ADMIN", "ADMIN")
+def delete_bank(u, bank_id):
+    db = get_db()
+    existing = db.execute("SELECT * FROM banks WHERE id=?", (bank_id,)).fetchone()
+    if not existing:
+        return jsonify({"error": "Bank not found"}), 404
+    db.execute("DELETE FROM banks WHERE id=?", (bank_id,))
+    log_audit(db, "banks", bank_id, "DELETE", u, old_data=dict(existing))
+    db.commit()
+    return jsonify({"ok": True})
 
 
 @app.route("/api/masters/products", methods=["GET"])
@@ -1380,7 +1773,43 @@ def create_dsa(u):
     return jsonify(dict(db.execute("SELECT * FROM dsas WHERE id=?", (cur.lastrowid,)).fetchone())), 201
 
 
-# ==================== SETTINGS, AUDIT LOGS & EXCEL EXPORT ====================
+@app.route("/api/masters/dsas/<int:dsa_id>", methods=["PUT"])
+@roles_required("SUPER_ADMIN", "ADMIN")
+def update_dsa(u, dsa_id):
+    db = get_db()
+    existing = db.execute("SELECT * FROM dsas WHERE id=?", (dsa_id,)).fetchone()
+    if not existing:
+        return jsonify({"error": "DSA not found"}), 404
+    d = request.get_json(silent=True) or {}
+    dname = (d.get("dsa_name") or existing["dsa_name"]).strip()
+    dcode = (d.get("dsa_code") or existing["dsa_code"]).strip().upper()
+    pan = (d["pan_no"] if d.get("pan_no") is not None else existing["pan_no"]).strip().upper()
+    dbill = float(d["default_billing_pct"]) if d.get("default_billing_pct") not in (None, "") else existing["default_billing_pct"]
+    dpay = float(d["default_dsa_payout_pct"]) if d.get("default_dsa_payout_pct") not in (None, "") else existing["default_dsa_payout_pct"]
+    ts = now_str()
+    db.execute(
+        "UPDATE dsas SET dsa_name=?, dsa_code=?, pan_no=?, default_billing_pct=?, default_dsa_payout_pct=?, updated_by=?, updated_by_name=?, updated_at=? WHERE id=?",
+        (dname, dcode, pan, dbill, dpay, u["id"], u["full_name"], ts, dsa_id),
+    )
+    log_audit(db, "dsas", dsa_id, "UPDATE", u, old_data=dict(existing), new_data={"dsa_name": dname, "dsa_code": dcode})
+    db.commit()
+    return jsonify(dict(db.execute("SELECT * FROM dsas WHERE id=?", (dsa_id,)).fetchone()))
+
+
+@app.route("/api/masters/dsas/<int:dsa_id>", methods=["DELETE"])
+@roles_required("SUPER_ADMIN", "ADMIN")
+def delete_dsa(u, dsa_id):
+    db = get_db()
+    existing = db.execute("SELECT * FROM dsas WHERE id=?", (dsa_id,)).fetchone()
+    if not existing:
+        return jsonify({"error": "DSA not found"}), 404
+    db.execute("DELETE FROM dsas WHERE id=?", (dsa_id,))
+    log_audit(db, "dsas", dsa_id, "DELETE", u, old_data=dict(existing))
+    db.commit()
+    return jsonify({"ok": True})
+
+
+# ==================== SETTINGS, AUDIT LOGS, UPDATES & EXCEL EXPORT ====================
 
 @app.route("/api/settings", methods=["GET", "PUT"])
 @roles_required("SUPER_ADMIN", "ADMIN")
@@ -1404,11 +1833,8 @@ def api_settings(u):
 @roles_required("SUPER_ADMIN", "ADMIN")
 def list_audit_logs(u):
     db = get_db()
-    rows = db.execute("SELECT * FROM audit_logs ORDER BY id DESC LIMIT 200").fetchall()
-    return jsonify([dict(r) for r in rows])
+    return jsonify([dict(r) for r in db.execute("SELECT * FROM audit_logs ORDER BY id DESC LIMIT 200").fetchall()])
 
-
-# ==================== IN-APP OTA UPDATES ====================
 
 @app.route("/api/updates/check", methods=["GET"])
 @login_required

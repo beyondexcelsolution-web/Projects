@@ -451,47 +451,57 @@ def seed_database(xlsm_path=None, force=False):
         tag = clean_str(row.get(1))
         ecode = clean_str(row.get(3))
         uid = emp_code_to_uid.get(ecode) or tag_to_parent.get(tag, subbu_id)
-        # Seed 1 sample PENDING Salary Justification amount on row 2 so Super Admin sees the mandatory approval workflow live!
-        sal_just_amt = 15000.0 if rnum == 3 else 0.0
-        just_status = "PENDING" if rnum == 3 else "APPROVED"
-        just_rem = "Admin entered Oct'26 salary justification — awaiting Super Admin approval" if rnum == 3 else ""
+        sal_ctc = to_float(row.get(89))
+        # Seed realistic Salary Justification Multiple (Rule #6: Target = Salary * Multiple)
+        # Row 3 has a sample PENDING justification awaiting Super Admin approval
+        if rnum == 3:
+            j_mult = 2.5
+            just_status = "PENDING"
+            just_rem = "Admin set 2.5x justification target — awaiting Super Admin approval"
+        else:
+            j_mult = 2.0
+            just_status = "APPROVED"
+            just_rem = ""
+        sal_just_target = round(sal_ctc * j_mult, 2)
         conn.execute(
             """
             INSERT INTO salary_records (
                 report_month, user_id, team_tag, emp_code, employee_name, designation,
                 location, state, bank_name, pan_no, master_ctc_pa, gross_pm,
                 total_earnings, total_deductions, net_salary, actual_ctc_pm,
-                salary_justification_amount, salary_justification_month, justification_approval_status, justification_remarks,
+                justification_multiple, salary_justification_amount, salary_justification_month,
+                justification_approval_status, justification_remarks,
                 total_incentive, net_incentive, paid_days, created_by, created_by_name
-            ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+            ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
             """,
             (
                 "2026-10", uid, tag, ecode, ename, clean_str(row.get(20)),
                 clean_str(row.get(31)), clean_str(row.get(29)), clean_str(row.get(9)),
                 clean_str(row.get(15)), to_float(row.get(35)), to_float(row.get(54)),
                 to_float(row.get(66)), to_float(row.get(77)), to_float(row.get(78)),
-                to_float(row.get(89)), sal_just_amt, "2026-10" if sal_just_amt > 0 else "", just_status, just_rem,
+                sal_ctc, j_mult, sal_just_target, "2026-10", just_status, just_rem,
                 to_float(row.get(93)), to_float(row.get(97)), to_float(row.get(42), 30.0),
                 admin_id, "Operations Admin"
             ),
         )
         sal_count += 1
 
-    # 7. Seed Adjustments (Missed) vs NF (Not Found) from 'Adjustment' sheet (#15: 5 separate columns!)
+    # 7. Seed NF (Not Found) rows ONLY from 'Adjustment' sheet (5% TDS per Excel NF FORMAT; no Missed Adj/Clash!)
     for rnum, row in sorted(sheets.get("Adjustment", {}).items()):
         if rnum == 1:
             continue
         cust = clean_str(row.get(7))
         if not cust:
             continue
+        raw_st = clean_str(row.get(16)).upper() or "NF"
+        if raw_st != "NF":
+            continue
         hm = clean_str(row.get(18))
         owner_id = resolve_owner(hm, "")
         est_rev = to_float(row.get(11))
         dsa_pay = to_float(row.get(12))
-        tds_amt = round(est_rev * 0.10, 2)
+        tds_amt = round(est_rev * 0.05, 2)
         ret_amt = round(max(0.0, est_rev - dsa_pay - tds_amt), 2)
-        raw_st = clean_str(row.get(16)).upper() or "NF"
-        rtype = "NF" if raw_st == "NF" else "ADJUSTMENT"
         conn.execute(
             """
             INSERT INTO recovery_cases (
@@ -499,17 +509,17 @@ def seed_database(xlsm_path=None, force=False):
                 head_manager_name, application_number, loan_type, customer_name, bank_name,
                 dsa_name, est_disbursed_amt, est_revenue, est_dsa_payout, tds_pct, tds_amount,
                 retention_amount, case_status, remarks, is_locked, created_by, created_by_name
-            ) VALUES (?,'2026-10',?,?,?,?,?,?,?,?,?,?,?,?,10.0,?,?,?,?,1,?,'Operations Admin')
+            ) VALUES ('NF','2026-10',?,?,?,?,?,?,?,?,?,?,?,?,5.0,?,?,?,?,1,?,'Operations Admin')
             """,
             (
-                rtype, excel_serial_to_month(row.get(2)), owner_id, clean_str(row.get(4)), hm,
+                excel_serial_to_month(row.get(2)), owner_id, clean_str(row.get(4)), hm,
                 clean_str(row.get(5)), clean_str(row.get(6)), cust, clean_str(row.get(9)),
                 clean_str(row.get(10)), to_float(row.get(8)), est_rev, dsa_pay, tds_amt,
                 ret_amt, raw_st, clean_str(row.get(17)), admin_id
             ),
         )
 
-    # 8. Seed SDSR (6 rows)
+    # 8. Seed SDSR (Exact Excel SDSR FORMAT: Diff Rev, DSA Diff, Short Rev = DiffRev - DSADiff, TDS = DiffRev * 5%, Retention = ShortRev - TDS)
     for rnum, row in sorted(sheets.get("SDSR", {}).items()):
         if rnum == 1:
             continue
@@ -518,11 +528,18 @@ def seed_database(xlsm_path=None, force=False):
             continue
         hm = clean_str(row.get(25))
         owner_id = resolve_owner(hm, "")
-        diff_rev = to_float(row.get(16))
-        diff_dsa = to_float(row.get(19))
-        short_rev = abs(diff_rev - diff_dsa)
-        sdsr_tds = round(short_rev * 0.10, 2)
-        sdsr_ret = round(max(0.0, short_rev - sdsr_tds), 2)
+        est_disb = to_float(row.get(9))
+        act_disb = to_float(row.get(10))
+        diff_disb = round(act_disb - est_disb, 2)
+        est_rev = to_float(row.get(14))
+        act_rev = to_float(row.get(15))
+        diff_rev = round(act_rev - est_rev, 2)
+        est_dsa = to_float(row.get(17))
+        act_dsa = to_float(row.get(18))
+        diff_dsa = round(act_dsa - est_dsa, 2)
+        short_rev = round(diff_rev - diff_dsa, 2)
+        sdsr_tds = round(diff_rev * 0.05, 2)
+        sdsr_ret = round(short_rev - sdsr_tds, 2)
         conn.execute(
             """
             INSERT INTO recovery_cases (
@@ -530,23 +547,22 @@ def seed_database(xlsm_path=None, force=False):
                 head_manager_name, application_number, loan_type, customer_name, bank_name,
                 dsa_name, est_disbursed_amt, actual_disbursed_amt, diff_disbursed_amt,
                 est_billing_pct, actual_billing_pct, est_revenue, actual_revenue, diff_revenue,
-                est_dsa_payout, actual_dsa_payout, diff_dsa_payout, tds_pct, tds_amount,
+                est_dsa_payout, actual_dsa_payout, diff_dsa_payout, short_revenue, tds_pct, tds_amount,
                 retention_amount, case_status, remarks, is_locked, created_by, created_by_name
-            ) VALUES ('SDSR','2026-10',?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,10.0,?,?,?,?,1,?,'Operations Admin')
+            ) VALUES ('SDSR','2026-10',?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,5.0,?,?,?,?,1,?,'Operations Admin')
             """,
             (
                 excel_serial_to_month(row.get(3)), owner_id, clean_str(row.get(2)), hm,
                 clean_str(row.get(4)), clean_str(row.get(6)), cust, clean_str(row.get(7)),
-                clean_str(row.get(8)), to_float(row.get(9)), to_float(row.get(10)), to_float(row.get(11)),
+                clean_str(row.get(8)), est_disb, act_disb, diff_disb,
                 round(to_float(row.get(12)) * 100, 4), round(to_float(row.get(13)) * 100, 4),
-                to_float(row.get(14)), to_float(row.get(15)), diff_rev,
-                to_float(row.get(17)), to_float(row.get(18)), diff_dsa,
+                est_rev, act_rev, diff_rev, est_dsa, act_dsa, diff_dsa, short_rev,
                 sdsr_tds, sdsr_ret,
                 clean_str(row.get(26)) or "Adjust", clean_str(row.get(24)), admin_id
             ),
         )
 
-    # 9. Seed PBS (5 rows)
+    # 9. Seed PBS (Exact Excel PBS FORMAT: TDS = EstRev * 5%, Retention = EstRev - DSAPay - TDS, Recovery from DSA = DSAPay, DN RAISED)
     for rnum, row in sorted(sheets.get("PBS", {}).items()):
         if rnum == 1:
             continue
@@ -557,7 +573,7 @@ def seed_database(xlsm_path=None, force=False):
         owner_id = resolve_owner(hm, "")
         est_rev = to_float(row.get(11))
         dsa_pay = to_float(row.get(12))
-        tds_amt = round(est_rev * 0.10, 2)
+        tds_amt = round(est_rev * 0.05, 2)
         ret_amt = round(max(0.0, est_rev - tds_amt - dsa_pay), 2)
         rec_dsa = to_float(row.get(15), dsa_pay)
         conn.execute(
@@ -566,43 +582,15 @@ def seed_database(xlsm_path=None, force=False):
                 recovery_type, report_month, original_month, owner_user_id, manager_name,
                 head_manager_name, application_number, loan_type, customer_name, bank_name,
                 dsa_name, est_disbursed_amt, est_revenue, actual_dsa_payout, tds_pct,
-                tds_amount, retention_amount, recovery_from_dsa, case_status, remarks,
+                tds_amount, retention_amount, recovery_from_dsa, dn_raised, case_status, remarks,
                 is_locked, created_by, created_by_name
-            ) VALUES ('PBS','2026-10',?,?,?,?,?,?,?,?,?,?,?,?,10.0,?,?,?,?,?,1,?,'Operations Admin')
+            ) VALUES ('PBS','2026-10',?,?,?,?,?,?,?,?,?,?,?,?,5.0,?,?,?,?,?,?,1,?,'Operations Admin')
             """,
             (
                 excel_serial_to_month(row.get(3)), owner_id, clean_str(row.get(2)), hm,
                 clean_str(row.get(6)), clean_str(row.get(5)), cust, clean_str(row.get(10)),
                 clean_str(row.get(9)), to_float(row.get(8)), est_rev, dsa_pay, tds_amt,
-                ret_amt, rec_dsa, clean_str(row.get(16)) or "Cancel", clean_str(row.get(18)), admin_id
-            ),
-        )
-
-    # 10. Seed Clash Cases (2 rows)
-    for rnum, row in sorted(sheets.get("Clas Cases", {}).items()):
-        if rnum == 1:
-            continue
-        cust = clean_str(row.get(17))
-        if not cust:
-            continue
-        est_rev = to_float(row.get(30))
-        dsa_pay = to_float(row.get(32))
-        tds_amt = round(est_rev * 0.10, 2)
-        ret_amt = round(max(0.0, est_rev - tds_amt - dsa_pay), 2)
-        conn.execute(
-            """
-            INSERT INTO recovery_cases (
-                recovery_type, report_month, original_month, owner_user_id, manager_name,
-                head_manager_name, application_number, loan_type, customer_name, bank_name,
-                dsa_name, dsa_code, est_disbursed_amt, est_revenue, actual_dsa_payout,
-                tds_pct, tds_amount, retention_amount, case_status, remarks, is_locked, created_by, created_by_name
-            ) VALUES ('CLASH','2026-10',?,?,?,?,?,?,?,?,?,?,?,?,?,10.0,?,?,?,?,1,?,'Operations Admin')
-            """,
-            (
-                excel_serial_to_month(row.get(6)), subbu_id, clean_str(row.get(13)), "Subrahmanyam Jillella",
-                clean_str(row.get(7)), clean_str(row.get(14)), cust, clean_str(row.get(51)),
-                clean_str(row.get(49)), clean_str(row.get(50)), to_float(row.get(18)),
-                est_rev, dsa_pay, tds_amt, ret_amt, "Clash", clean_str(row.get(1)), admin_id
+                ret_amt, rec_dsa, "Pending", clean_str(row.get(16)) or "Cancel", clean_str(row.get(18)), admin_id
             ),
         )
 

@@ -47,60 +47,6 @@ def ensure_seed_db_copied():
     return False
 
 
-def migrate_db(conn):
-    """Non-destructive in-place schema migration so client data stays 100% intact across all app updates."""
-    def ensure_col(table, col, col_def):
-        cols = {r[1] for r in conn.execute(f"PRAGMA table_info({table})").fetchall()}
-        if col not in cols:
-            conn.execute(f"ALTER TABLE {table} ADD COLUMN {col} {col_def}")
-
-    ensure_col("users", "created_by_name", "TEXT DEFAULT 'System'")
-    ensure_col("users", "updated_by", "INTEGER")
-    ensure_col("users", "updated_by_name", "TEXT DEFAULT ''")
-    ensure_col("users", "updated_at", "TEXT DEFAULT ''")
-
-    ensure_col("banks", "created_by_name", "TEXT DEFAULT 'Admin'")
-    ensure_col("banks", "updated_by", "INTEGER")
-    ensure_col("banks", "updated_by_name", "TEXT DEFAULT ''")
-    ensure_col("banks", "updated_at", "TEXT DEFAULT ''")
-
-    ensure_col("dsas", "created_by_name", "TEXT DEFAULT 'Admin'")
-    ensure_col("dsas", "updated_by", "INTEGER")
-    ensure_col("dsas", "updated_by_name", "TEXT DEFAULT ''")
-    ensure_col("dsas", "updated_at", "TEXT DEFAULT ''")
-
-    ensure_col("pnl_cases", "utr_number", "TEXT DEFAULT ''")
-    ensure_col("pnl_cases", "payment_date", "TEXT DEFAULT ''")
-    ensure_col("pnl_cases", "paid_amount", "REAL NOT NULL DEFAULT 0")
-    ensure_col("pnl_cases", "payment_updated_by", "TEXT DEFAULT ''")
-    ensure_col("pnl_cases", "payment_updated_at", "TEXT DEFAULT ''")
-    ensure_col("pnl_cases", "created_by_name", "TEXT DEFAULT ''")
-    ensure_col("pnl_cases", "updated_by", "INTEGER")
-    ensure_col("pnl_cases", "updated_by_name", "TEXT DEFAULT ''")
-
-    ensure_col("recovery_cases", "created_by_name", "TEXT DEFAULT ''")
-    ensure_col("recovery_cases", "updated_by", "INTEGER")
-    ensure_col("recovery_cases", "updated_by_name", "TEXT DEFAULT ''")
-    ensure_col("recovery_cases", "updated_at", "TEXT DEFAULT ''")
-
-    ensure_col("expenses", "created_by_name", "TEXT DEFAULT ''")
-    ensure_col("expenses", "updated_by", "INTEGER")
-    ensure_col("expenses", "updated_by_name", "TEXT DEFAULT ''")
-    ensure_col("expenses", "updated_at", "TEXT DEFAULT ''")
-
-    ensure_col("salary_records", "salary_justification_amount", "REAL NOT NULL DEFAULT 0")
-    ensure_col("salary_records", "salary_justification_month", "TEXT DEFAULT ''")
-    ensure_col("salary_records", "justification_approval_status", "TEXT NOT NULL DEFAULT 'APPROVED'")
-    ensure_col("salary_records", "justification_approved_by", "INTEGER")
-    ensure_col("salary_records", "justification_approved_by_name", "TEXT DEFAULT ''")
-    ensure_col("salary_records", "justification_remarks", "TEXT DEFAULT ''")
-    ensure_col("salary_records", "created_by", "INTEGER")
-    ensure_col("salary_records", "created_by_name", "TEXT DEFAULT 'Admin'")
-    ensure_col("salary_records", "updated_by", "INTEGER")
-    ensure_col("salary_records", "updated_by_name", "TEXT DEFAULT ''")
-    ensure_col("salary_records", "updated_at", "TEXT DEFAULT ''")
-
-
 def get_db():
     if "db" not in g:
         os.makedirs(INSTANCE_DIR, exist_ok=True)
@@ -248,7 +194,7 @@ CREATE INDEX IF NOT EXISTS idx_pnl_owner ON pnl_cases(owner_user_id);
 
 CREATE TABLE IF NOT EXISTS recovery_cases (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
-    recovery_type TEXT NOT NULL CHECK(recovery_type IN ('ADJUSTMENT','SDSR','PBS','NF','CLASH')),
+    recovery_type TEXT NOT NULL CHECK(recovery_type IN ('SDSR','PBS','NF')),
     report_month TEXT NOT NULL DEFAULT '2026-10',
     original_month TEXT DEFAULT '',
     owner_user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
@@ -271,12 +217,13 @@ CREATE TABLE IF NOT EXISTS recovery_cases (
     est_dsa_payout REAL DEFAULT 0,
     actual_dsa_payout REAL DEFAULT 0,
     diff_dsa_payout REAL DEFAULT 0,
-    tds_pct REAL DEFAULT 10.0,
+    short_revenue REAL DEFAULT 0,
+    tds_pct REAL DEFAULT 5.0,
     tds_amount REAL DEFAULT 0,
     retention_amount REAL NOT NULL DEFAULT 0,
     recovery_from_dsa REAL DEFAULT 0,
-    dn_adjustment_amount REAL DEFAULT 0,
-    case_status TEXT DEFAULT 'Adjust',
+    dn_raised TEXT DEFAULT '',
+    case_status TEXT DEFAULT '',
     remarks TEXT DEFAULT '',
     is_locked INTEGER NOT NULL DEFAULT 1,
     created_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
@@ -346,6 +293,7 @@ CREATE TABLE IF NOT EXISTS salary_records (
     total_deductions REAL DEFAULT 0,
     net_salary REAL DEFAULT 0,
     actual_ctc_pm REAL NOT NULL DEFAULT 0,
+    justification_multiple REAL NOT NULL DEFAULT 0,
     salary_justification_amount REAL NOT NULL DEFAULT 0,
     salary_justification_month TEXT DEFAULT '',
     justification_approval_status TEXT NOT NULL DEFAULT 'APPROVED' CHECK(justification_approval_status IN ('APPROVED','PENDING','REJECTED')),
@@ -386,6 +334,66 @@ CREATE TABLE IF NOT EXISTS audit_logs (
 """
 
 
+def migrate_db(conn):
+    """Non-destructive in-place schema migration so client data stays 100% intact across updates."""
+    def ensure_col(table, col, col_def):
+        cols = {r[1] for r in conn.execute(f"PRAGMA table_info({table})").fetchall()}
+        if col not in cols:
+            conn.execute(f"ALTER TABLE {table} ADD COLUMN {col} {col_def}")
+
+    ensure_col("users", "created_by_name", "TEXT DEFAULT 'System'")
+    ensure_col("users", "updated_by", "INTEGER")
+    ensure_col("users", "updated_by_name", "TEXT DEFAULT ''")
+    ensure_col("users", "updated_at", "TEXT DEFAULT ''")
+
+    ensure_col("banks", "created_by_name", "TEXT DEFAULT 'Admin'")
+    ensure_col("banks", "updated_by", "INTEGER")
+    ensure_col("banks", "updated_by_name", "TEXT DEFAULT ''")
+    ensure_col("banks", "updated_at", "TEXT DEFAULT ''")
+
+    ensure_col("dsas", "created_by_name", "TEXT DEFAULT 'Admin'")
+    ensure_col("dsas", "updated_by", "INTEGER")
+    ensure_col("dsas", "updated_by_name", "TEXT DEFAULT ''")
+    ensure_col("dsas", "updated_at", "TEXT DEFAULT ''")
+
+    ensure_col("pnl_cases", "utr_number", "TEXT DEFAULT ''")
+    ensure_col("pnl_cases", "payment_date", "TEXT DEFAULT ''")
+    ensure_col("pnl_cases", "paid_amount", "REAL NOT NULL DEFAULT 0")
+    ensure_col("pnl_cases", "payment_updated_by", "TEXT DEFAULT ''")
+    ensure_col("pnl_cases", "payment_updated_at", "TEXT DEFAULT ''")
+    ensure_col("pnl_cases", "created_by_name", "TEXT DEFAULT ''")
+    ensure_col("pnl_cases", "updated_by", "INTEGER")
+    ensure_col("pnl_cases", "updated_by_name", "TEXT DEFAULT ''")
+
+    ensure_col("recovery_cases", "short_revenue", "REAL DEFAULT 0")
+    ensure_col("recovery_cases", "dn_raised", "TEXT DEFAULT ''")
+    ensure_col("recovery_cases", "created_by_name", "TEXT DEFAULT ''")
+    ensure_col("recovery_cases", "updated_by", "INTEGER")
+    ensure_col("recovery_cases", "updated_by_name", "TEXT DEFAULT ''")
+    ensure_col("recovery_cases", "updated_at", "TEXT DEFAULT ''")
+
+    ensure_col("expenses", "created_by_name", "TEXT DEFAULT ''")
+    ensure_col("expenses", "updated_by", "INTEGER")
+    ensure_col("expenses", "updated_by_name", "TEXT DEFAULT ''")
+    ensure_col("expenses", "updated_at", "TEXT DEFAULT ''")
+
+    ensure_col("salary_records", "justification_multiple", "REAL NOT NULL DEFAULT 0")
+    ensure_col("salary_records", "salary_justification_amount", "REAL NOT NULL DEFAULT 0")
+    ensure_col("salary_records", "salary_justification_month", "TEXT DEFAULT ''")
+    ensure_col("salary_records", "justification_approval_status", "TEXT NOT NULL DEFAULT 'APPROVED'")
+    ensure_col("salary_records", "justification_approved_by", "INTEGER")
+    ensure_col("salary_records", "justification_approved_by_name", "TEXT DEFAULT ''")
+    ensure_col("salary_records", "justification_remarks", "TEXT DEFAULT ''")
+    ensure_col("salary_records", "created_by", "INTEGER")
+    ensure_col("salary_records", "created_by_name", "TEXT DEFAULT 'Admin'")
+    ensure_col("salary_records", "updated_by", "INTEGER")
+    ensure_col("salary_records", "updated_by_name", "TEXT DEFAULT ''")
+    ensure_col("salary_records", "updated_at", "TEXT DEFAULT ''")
+
+    # Remove deprecated ADJUSTMENT / CLASH rows cleanly if migrating from older DB
+    conn.execute("DELETE FROM recovery_cases WHERE recovery_type NOT IN ('SDSR','PBS','NF')")
+
+
 def init_db(conn=None):
     own = conn is None
     if own:
@@ -393,10 +401,10 @@ def init_db(conn=None):
     conn.executescript(SCHEMA_SQL)
     migrate_db(conn)
     defaults = [
-        ("schema_version", "2.2"),
+        ("schema_version", "2.3"),
         ("company_profit_pct", "10.0"),
         ("manager_payout_pct", "90.0"),
-        ("tds_retention_pct", "10.0"),
+        ("tds_retention_pct", "5.0"),
         ("include_salary_incentive", "0"),
     ]
     for k, v in defaults:

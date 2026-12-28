@@ -31,6 +31,7 @@ COPY_FILES = [
     "installer.nsi",
     "test_app.py",
     "requirements.txt",
+    "run.bat",
     "start.bat",
     "CLIENT_TESTING_GUIDE.txt",
 ]
@@ -93,6 +94,7 @@ def git_push():
         return
     msg = f"PnLManagerDSA v{APP_VERSION}: Full P&L Suite + In-App Auto-Updater & Safe DB Backup"
     subprocess.check_call(["git", "commit", "-m", msg], cwd=PROJECTS_REPO)
+    subprocess.check_call(["git", "pull", "--rebase", "--autostash", "origin", "main"], cwd=PROJECTS_REPO)
     subprocess.check_call(["git", "push", "origin", "main"], cwd=PROJECTS_REPO)
     print(f"\nPUSHED TO GITHUB SUCCESSFULLY: {PROJECT_FOLDER} v{APP_VERSION}")
 
