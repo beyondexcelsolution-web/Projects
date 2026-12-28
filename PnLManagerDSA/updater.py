@@ -176,11 +176,12 @@ def start_update_install():
             bat_path = os.path.join(tmp_dir, "pnl_apply_update.bat")
             bat_script = f"""@echo off
 title Updating P&L Manager...
-timeout /t 2 /nobreak >nul
-taskkill /F /PID {cur_pid} >nul 2>&1
-timeout /t 1 /nobreak >nul
-"{setup_tmp}" /S /D={install_dir}
-timeout /t 2 /nobreak >nul
+ping -n 3 127.0.0.1 >nul
+taskkill /F /T /PID {cur_pid} >nul 2>&1
+taskkill /F /T /IM PnL_Manager.exe >nul 2>&1
+ping -n 3 127.0.0.1 >nul
+start "" /wait "{setup_tmp}" /S /D={install_dir}
+ping -n 2 127.0.0.1 >nul
 if exist "{exe_to_launch}" start "" "{exe_to_launch}"
 del /f /q "{setup_tmp}" >nul 2>&1
 del /f /q "%~f0" >nul 2>&1

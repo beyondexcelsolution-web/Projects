@@ -3,7 +3,7 @@
 ; ==================== APP METADATA (FIXED ID SO ALWAYS OVERWRITES SAME APP) ====================
 !define APP_NAME "P&L Manager"
 !define APP_FULL_NAME "P&L Manager — DSA Finance Suite"
-!define APP_VERSION "2.3.1"
+!define APP_VERSION "2.3.2"
 !define APP_PUBLISHER "Andromeda DSA Solutions"
 !define APP_EXE "PnL_Manager.exe"
 !define UNINST_KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\PnLManagerDSA"
@@ -41,9 +41,10 @@ Unicode True
 
 ; ==================== INSTALL / IN-PLACE OVERWRITE SECTION ====================
 Section "Install"
-  ; Ensure any running older instance is completely stopped before overwriting files
+  ; Ensure ANY running older instance (PnL_Manager or older PnL_Manager_Demo) is stopped before overwriting
   nsExec::ExecToLog '"$SYSDIR\taskkill.exe" /F /T /IM "${APP_EXE}"'
-  Sleep 1000
+  nsExec::ExecToLog '"$SYSDIR\taskkill.exe" /F /T /IM "PnL_Manager_Demo.exe"'
+  Sleep 1200
   nsExec::ExecToLog '"$SYSDIR\taskkill.exe" /F /T /IM "${APP_EXE}"'
   Sleep 500
 
@@ -53,6 +54,7 @@ Section "Install"
   RMDir /r "$INSTDIR\templates"
   RMDir /r "$INSTDIR\_internal"
   Delete "$INSTDIR\${APP_EXE}"
+  Delete "$DESKTOP\P&L Manager Demo.lnk"
 
   SetOutPath "$INSTDIR"
   SetOverwrite on
@@ -60,6 +62,9 @@ Section "Install"
   ; Overwrite app binaries & assets ONLY (PnL_Manager_Data\ database is NEVER touched!)
   File /r "dist\PnL_Manager\*.*"
   File "CLIENT_TESTING_GUIDE.txt"
+
+  ; Skip Desktop/Registry hooks ONLY during automated build self-verification
+  IfFileExists "$INSTDIR\.verify_only" skip_sys_hooks
 
   ; Overwrite exact same Desktop & Start Menu shortcuts (never creates duplicate apps)
   CreateShortcut "$DESKTOP\${APP_NAME}.lnk" "$INSTDIR\${APP_EXE}" "" "$INSTDIR\static\icons\app.ico" 0
@@ -79,6 +84,8 @@ Section "Install"
   WriteRegStr HKCU "${UNINST_KEY}" "UninstallString" '"$INSTDIR\Uninstall.exe"'
   WriteRegDWORD HKCU "${UNINST_KEY}" "NoModify" 1
   WriteRegDWORD HKCU "${UNINST_KEY}" "NoRepair" 1
+
+  skip_sys_hooks:
 SectionEnd
 
 ; ==================== UNINSTALL SECTION ====================

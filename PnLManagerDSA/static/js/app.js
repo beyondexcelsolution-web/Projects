@@ -3,7 +3,7 @@
 
   const STATE = {
     user: null,
-    appVersion: '2.3.1',
+    appVersion: '2.3.2',
     month: '2026-10',
     months: ['2026-10'],
     viewUserId: '',
@@ -201,7 +201,7 @@
         return;
       }
       STATE.user = me.user;
-      STATE.appVersion = me.app_version || '2.3.1';
+      STATE.appVersion = me.app_version || '2.3.2';
       STATE.months = me.months.length ? me.months : ['2026-10'];
       STATE.visibleUsers = me.visible_users || [];
       STATE.pending = me.pending_approvals || { profiles: 0, justifications: 0, total: 0 };

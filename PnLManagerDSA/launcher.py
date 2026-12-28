@@ -7,6 +7,7 @@ import logging
 import threading
 import webbrowser
 import json
+import subprocess
 import urllib.request
 
 from db import init_db, ensure_seed_db_copied, DB_PATH, INSTANCE_DIR
@@ -35,8 +36,29 @@ def get_running_server_version(port):
     return None
 
 
+def _kill_stale_listener_on_port(port):
+    """Terminates an older P&L Manager process still holding port 5055 so the new version binds 5055."""
+    if os.name != "nt":
+        return
+    my_pid = os.getpid()
+    try:
+        out = subprocess.check_output(["netstat", "-ano", "-p", "TCP"], text=True, stderr=subprocess.DEVNULL)
+        pids = set()
+        for line in out.splitlines():
+            parts = line.split()
+            if len(parts) >= 5 and parts[3] == "LISTENING" and parts[1].endswith(f":{port}"):
+                if parts[4].isdigit() and int(parts[4]) != my_pid:
+                    pids.add(parts[4])
+        for pid in pids:
+            subprocess.run(["taskkill", "/F", "/T", "/PID", pid], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        if pids:
+            time.sleep(1.0)
+    except Exception:
+        pass
+
+
 def check_existing_instance():
-    """If the SAME version of P&L Manager is already running, open browser; never reuse a stale older server."""
+    """If the SAME version is already running, open browser; if an OLDER version holds port 5055, stop it cleanly."""
     candidate_ports = []
     if os.path.exists(PORT_FILE):
         try:
@@ -54,6 +76,8 @@ def check_existing_instance():
             if not os.environ.get("NO_BROWSER"):
                 webbrowser.open(url)
             return p
+        elif running_ver is not None:
+            _kill_stale_listener_on_port(p)
     return None
 
 

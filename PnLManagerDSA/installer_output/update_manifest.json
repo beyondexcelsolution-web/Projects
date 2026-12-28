@@ -1,8 +1,8 @@
 {
-  "version": "2.3.1",
+  "version": "2.3.2",
   "release_date": "2026-12-28",
   "download_url": "https://raw.githubusercontent.com/beyondexcelsolution-web/Projects/main/PnLManagerDSA/installer_output/PnL_Manager_Setup.exe",
-  "sha256": "2205ef4a38054d8aaf9ae83d7345609b4e1030202a9cc68ba42131375ad08094",
+  "sha256": "dec9d80d4da996d81866eb03df336afb9f8ab26eb819b00d1298d470af92366a",
   "size_mb": 9.53,
   "changes": [
     "Removed Adjustments (Missed) and Clash Cases across P&L, Dashboard, and Excel exports",
