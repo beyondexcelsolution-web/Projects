@@ -4,7 +4,7 @@
 #define MyAppName "Ampack Rigid Pro"
 #define MyAppShortName "Ampack Rigid Pro"
 #define MyAppVersion "1.0.1"
-#define MyAppPublisher "Ampack Rigid Pro"
+#define MyAppPublisher "Ampack Solutions"
 #define MyAppExeName "RigidPro.exe"
 
 [Setup]
@@ -19,14 +19,17 @@ DisableProgramGroupPage=yes
 OutputDir=installer_output
 OutputBaseFilename=Ampack_Rigid_Pro_Setup
 SetupIconFile=app_icon.ico
-SolidCompression=yes
-Compression=lzma2/max
+SolidCompression=no
+Compression=zip
 WizardStyle=modern
 PrivilegesRequired=lowest
+UninstallDisplayName={#MyAppName}
 UninstallDisplayIcon={app}\{#MyAppExeName}
-VersionInfoVersion=1.0.0.0
+VersionInfoVersion=1.0.1.0
 VersionInfoCompany={#MyAppPublisher}
+VersionInfoProductName={#MyAppName}
 VersionInfoDescription=Ampack Rigid Pro - Injection Moulding Costing & Masters ERP
+VersionInfoCopyright=Copyright (c) 2026 Ampack Solutions
 
 [Languages]
 Name: "english"; MessagesFile: "compiler:Default.isl"
