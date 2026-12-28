@@ -11,7 +11,7 @@ def main():
             text = f.read()
         text = re.sub(
             r'#define MyAppVersion "[^"]+"',
-            f'#define MyAppVersion "{APP_VERSION} (15-Day Demo)"',
+            f'#define MyAppVersion "{APP_VERSION}"',
             text,
         )
         with open(iss_path, "w", encoding="utf-8") as f:

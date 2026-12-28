@@ -1,4 +1,3 @@
-New single-glance Control Board: compare Book vs Physical across all SKUs, tick Urgent Large or Small orders in any order with instant live shortfall recalculation, add stock inline, and print 1-click Worker Action Sheets.
-- [New] User-Controlled Live Dispatch Planner (Big vs Small Impact): Tick any Urgent Large or Small party in your priority order and immediately see how remaining stock affects other ready parties (e.g. Now Short -10 box with exact missing SKUs).
-- [New] All SKUs Side-by-Side Book vs Physical Ledger: See Physical Free, Already Packed, Order Book Pending, and Net Shortage/Surplus for every SKU in one aligned panel with instant inline +Stock inputs.
-- [New] 1-Click Lock Selected & Worker Action Sheet (PDF / Excel): Atomically lock selected parties' boxes without double-allocation and generate clean Worker Packing & Dispatch Sheets using Party Codes only.
+Removed all Demo Version badges and setup filenames, upgraded evaluation period to a fresh 30 days, and added a clean Activation Key section on the Setup/Update pages so entering your key removes the lock permanently.
+- [Improvement] Clean Production Branding (No Demo Label): Removed the 15-Day Demo header pill and renamed installer output cleanly to SmartOrderPro_Setup.exe.
+- [New] 30-Day Trial & Simple 1-Key Activation on Last Page: Fresh 30-day window starting cleanly without old expiry locks, plus an Activation Key card on the Setup & Update pages to unlock the software anytime.

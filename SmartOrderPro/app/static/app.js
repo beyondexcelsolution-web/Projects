@@ -238,24 +238,20 @@ function debouncedSearch(val, fn) {
 
 async function checkTrialBanner() {
   const tr = await api("/api/trial/status");
-  const badge = document.getElementById("demoTrialBadge");
-  if (badge) {
-    badge.innerHTML = tr.is_activated ? "&#9989; Licensed" : `&#9203; ${esc(tr.badge_text)}`;
-    badge.className = tr.is_activated ? "pill-tag pill-mint" : tr.is_valid ? "pill-tag pill-amber" : "pill-tag pill-blue";
-  }
+  state.trial = tr;
   if (!tr.is_valid) {
     document.getElementById("navBar").style.display = "none";
     document.querySelector(".header-actions").style.display = "none";
     document.getElementById("appContent").innerHTML = `
       <div class="card" style="max-width:540px;margin:48px auto;text-align:center;padding:30px;">
         <div style="font-size:38px;">&#128274;</div>
-        <h2 style="color:#991b1b;margin-top:8px;">15-Day Demo Trial Expired</h2>
+        <h2 style="color:#991b1b;margin-top:8px;">Software Activation Required</h2>
         <p class="card-sub" style="margin:10px 0 18px;font-size:13.5px;">
-          ${esc(tr.error || "Your 15-day evaluation period has ended. Enter a license key to unlock SmartOrder Pro.")}
+          ${esc(tr.error || "Your 30-day evaluation period has ended. Enter your Activation Key below to unlock SmartOrder Pro.")}
         </p>
         <div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap;">
-          <input class="input" id="trialLicKey" placeholder="Enter License Key (SMRT-...)" style="min-width:240px;" />
-          <button class="btn btn-primary" onclick="submitTrialKey()">Activate License</button>
+          <input class="input" id="trialLicKey" placeholder="Enter Activation Key (SMRT-...)" style="min-width:240px;" />
+          <button class="btn btn-primary" onclick="submitTrialKey()">Unlock Software</button>
         </div>
       </div>`;
     return false;
@@ -263,15 +259,50 @@ async function checkTrialBanner() {
   return true;
 }
 
-async function submitTrialKey() {
-  const key = (document.getElementById("trialLicKey").value || "").trim();
+async function submitTrialKey(inputId = "trialLicKey") {
+  const inp = document.getElementById(inputId);
+  const key = (inp ? inp.value : "").trim();
+  if (!key) return toast("Enter an Activation Key first.", true);
   try {
     const res = await api("/api/trial/activate", { method: "POST", body: JSON.stringify({ license_key: key }) });
     toast(res.message);
-    window.location.reload();
+    state.trial = res.trial;
+    if (inputId === "trialLicKey") window.location.reload();
+    else renderPage();
   } catch (e) {
     toast(e.message, true);
   }
+}
+
+function renderActivationCard(tr) {
+  if (!tr) return "";
+  if (tr.is_activated) {
+    return `
+      <div class="card" style="margin-top:14px;border-left:4px solid #059669;background:linear-gradient(135deg,#ecfdf5 0%,#ffffff 100%);">
+        <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:12px;">
+          <div>
+            <div style="font-size:15px;font-weight:800;color:#065f46;">&#9989; Software Activation — Full License Active</div>
+            <div style="font-size:12.5px;color:#475569;margin-top:2px;">All features are permanently unlocked. No expiry lock is active on this computer.</div>
+          </div>
+          <span class="badge badge-emerald" style="font-size:12px;padding:6px 12px;">Activated</span>
+        </div>
+      </div>`;
+  }
+  return `
+    <div class="card" style="margin-top:14px;border-left:4px solid #2546c7;background:linear-gradient(135deg,#eef4ff 0%,#ffffff 100%);">
+      <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:14px;">
+        <div>
+          <div style="font-size:15px;font-weight:800;color:#1b2a78;">&#128273; 30-Day License &amp; Software Activation</div>
+          <div style="font-size:12.5px;color:#475569;margin-top:3px;">
+            <b>${esc(tr.status_text || `30-Day License Active (${tr.days_remaining}d left)`)}</b> &mdash; Enter your Activation Key anytime to unlock permanently.
+          </div>
+        </div>
+        <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+          <input class="input" id="setupActivationKey" placeholder="Enter Activation Key (SMRT-...)" style="min-width:220px;" />
+          <button class="btn btn-primary" onclick="submitTrialKey('setupActivationKey')">Activate &amp; Unlock</button>
+        </div>
+      </div>
+    </div>`;
 }
 
 async function runSessionUpdateCheck() {
@@ -1900,7 +1931,8 @@ async function renderSetup() {
               .join("")}
           </tbody>
         </table>
-      </div></div>`;
+      </div></div>
+      ${renderActivationCard(state.trial)}`;
   } else {
     const data = await api(`/api/departments${qs}`);
     state.cache.depts = data.departments;
@@ -1948,7 +1980,8 @@ async function renderSetup() {
               .join("")}
           </tbody>
         </table>
-      </div></div>`;
+      </div></div>
+      ${renderActivationCard(state.trial)}`;
   }
 }
 
@@ -2085,6 +2118,7 @@ async function renderUpdates() {
       <button id="btnCheckUpdates" type="button" class="btn btn-soft" onclick="manualCheckUpdates()"><span id="checkSpinner" style="display:none;">&#8987;</span><span>&#128260; Check for Updates</span></button>
     </div>
     ${errBanner}
+    ${renderActivationCard(state.trial)}
     ${mainStatusCard}
     ${highlightsHtml}
     ${historyHtml}

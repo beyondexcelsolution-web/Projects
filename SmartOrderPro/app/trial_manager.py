@@ -7,7 +7,7 @@ from datetime import datetime
 
 TRIAL_FOLDER_NAME = "SmartOrderPro"
 APP_DISPLAY = "SmartOrder Pro"
-TRIAL_DAYS = 15
+TRIAL_DAYS = 30
 DEMO_MODE = True
 
 
@@ -47,7 +47,7 @@ def get_license_file() -> str:
     app_data = os.environ.get("APPDATA") or os.environ.get("LOCALAPPDATA") or get_data_dir()
     base = os.path.join(app_data, TRIAL_FOLDER_NAME)
     os.makedirs(base, exist_ok=True)
-    return os.path.join(base, "license_15d.json")
+    return os.path.join(base, "license_30d.json")
 
 
 def get_trial_status() -> dict:
@@ -66,12 +66,39 @@ def get_trial_status() -> dict:
     now = time.time()
 
     if not os.path.exists(path):
-        data = {"install_time": now, "trial_days": TRIAL_DAYS, "activated": False}
+        legacy_activated = False
+        legacy_key = ""
+        legacy_path = os.path.join(os.path.dirname(path), "license_15d.json")
+        if os.path.exists(legacy_path):
+            try:
+                with open(legacy_path, "r", encoding="utf-8") as lf:
+                    ldata = json.load(lf)
+                if ldata.get("activated"):
+                    legacy_activated = True
+                    legacy_key = ldata.get("license_key", "")
+            except Exception:
+                pass
+        data = {
+            "install_time": now,
+            "trial_days": 3650 if legacy_activated else TRIAL_DAYS,
+            "activated": legacy_activated,
+            **({"license_key": legacy_key} if legacy_key else {}),
+        }
         try:
             with open(path, "w", encoding="utf-8") as f:
                 json.dump(data, f, indent=2)
         except Exception:
             pass
+        if legacy_activated:
+            return {
+                "is_valid": True,
+                "is_activated": True,
+                "days_remaining": 9999,
+                "hours_remaining": 9999,
+                "status_text": "Commercial License Active",
+                "badge_text": "ACTIVATED",
+                "trial_days": TRIAL_DAYS,
+            }
         expiry_str = datetime.fromtimestamp(now + TRIAL_DAYS * 86400).strftime("%d %b %Y")
         return {
             "is_valid": True,
@@ -79,8 +106,8 @@ def get_trial_status() -> dict:
             "days_remaining": TRIAL_DAYS,
             "hours_remaining": TRIAL_DAYS * 24,
             "expiry_date_str": expiry_str,
-            "status_text": f"15-Day Demo: {TRIAL_DAYS}d 0h left",
-            "badge_text": f"15-Day Demo: {TRIAL_DAYS}d left",
+            "status_text": f"30-Day Trial Active ({TRIAL_DAYS}d left · Expires {expiry_str})",
+            "badge_text": f"{TRIAL_DAYS}d left",
             "trial_days": TRIAL_DAYS,
         }
 
@@ -115,11 +142,11 @@ def get_trial_status() -> dict:
             "hours_remaining": 0,
             "expiry_date_str": expiry_str,
             "error": (
-                f"Your {trial_days}-Day Demo Trial for {APP_DISPLAY} expired on {expiry_str}. "
-                f"Please contact Beyond Excel Solution to activate the full commercial license."
+                f"Your {trial_days}-day evaluation period for {APP_DISPLAY} ended on {expiry_str}. "
+                f"Enter your Activation Key below to unlock all features permanently."
             ),
-            "status_text": "15-Day Demo Expired",
-            "badge_text": "DEMO EXPIRED",
+            "status_text": "Activation Required (30-Day Period Ended)",
+            "badge_text": "ACTIVATION REQUIRED",
             "trial_days": trial_days,
         }
 
@@ -135,8 +162,8 @@ def get_trial_status() -> dict:
         "days_remaining": total_days_ceil,
         "hours_remaining": hours_left,
         "expiry_date_str": expiry_str,
-        "status_text": f"15-Day Demo: {days_left}d {hours_left}h left",
-        "badge_text": f"15-Day Demo: {days_left}d {hours_left}h left",
+        "status_text": f"30-Day Trial Active ({days_left}d {hours_left}h left · Expires {expiry_str})",
+        "badge_text": f"{total_days_ceil}d left",
         "trial_days": trial_days,
     }
 

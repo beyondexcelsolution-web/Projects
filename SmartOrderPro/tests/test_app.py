@@ -272,27 +272,28 @@ def test_backup_and_silverfresh_updater(client, tmp_path, monkeypatch):
     assert client.get("/updates").status_code == 200
 
 
-def test_15_day_demo_expiry_and_activation(client, tmp_path, monkeypatch):
+def test_30_day_activation_and_unlock(client, tmp_path, monkeypatch):
     import json, time
     from app import trial_manager
 
-    lic_path = tmp_path / "license_15d.json"
+    lic_path = tmp_path / "license_30d.json"
     monkeypatch.setattr(trial_manager, "get_license_file", lambda: str(lic_path))
 
-    # Day 1: active 15-day demo
+    # Day 1: active 30-day window
     st = client.get("/api/trial/status").json()
     assert st["is_valid"] is True
-    assert st["days_remaining"] == 15
+    assert st["days_remaining"] == 30
+    assert "demo" not in st["status_text"].lower()
 
-    # Simulate 16 days elapsed -> app APIs must lock with 403
-    lic_path.write_text(json.dumps({"install_time": time.time() - (16 * 86400), "trial_days": 15, "activated": False}))
+    # Simulate 31 days elapsed -> app APIs lock with 403
+    lic_path.write_text(json.dumps({"install_time": time.time() - (31 * 86400), "trial_days": 30, "activated": False}))
     st_exp = client.get("/api/trial/status").json()
     assert st_exp["is_valid"] is False
     blocked = client.get("/api/dashboard")
     assert blocked.status_code == 403
     assert blocked.json()["trial_expired"] is True
 
-    # Activate full key -> unlocked
+    # Activate key -> lock permanently removed
     act = client.post("/api/trial/activate", json={"license_key": "SMRT-PRO-FULL-2026"})
     assert act.status_code == 200
     assert client.get("/api/dashboard").status_code == 200

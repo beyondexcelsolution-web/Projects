@@ -1,7 +1,7 @@
-; Inno Setup 6 Script - SmartOrderPro (15-Day Demo Edition)
+; Inno Setup 6 Script - SmartOrderPro
 #define MyAppName "SmartOrderPro"
 #define MyAppDisplayName "SmartOrder Pro ERP"
-#define MyAppVersion "1.0.5 (15-Day Demo)"
+#define MyAppVersion "1.0.6"
 #define MyAppPublisher "Beyond Excel Solution"
 #define MyAppExeName "SmartOrderPro.exe"
 
@@ -17,7 +17,7 @@ DisableDirPage=no
 DisableProgramGroupPage=yes
 DisableReadyPage=no
 OutputDir=installer_output
-OutputBaseFilename=SmartOrderPro_15Day_Demo_Setup
+OutputBaseFilename=SmartOrderPro_Setup
 SetupIconFile=app_icon.ico
 UninstallDisplayIcon={app}\{#MyAppExeName}
 Compression=lzma2/ultra64

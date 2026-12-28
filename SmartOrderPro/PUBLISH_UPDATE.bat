@@ -18,16 +18,16 @@ copy /Y app_icon.ico dist\SmartOrderPro\app_icon.ico
 python ci_prepare_release.py
 "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" installer_script.iss
 
-python -c "import os, json; p='installer_output/SmartOrderPro_15Day_Demo_Setup.exe'; sz=os.path.getsize(p); vj=json.load(open('version.json','r',encoding='utf-8')); vj['filesize_bytes']=sz; vj['filesize_mb']=f'{round(sz/(1024*1024), 1)} MB'; json.dump(vj, open('version.json','w',encoding='utf-8'), indent=2); print('Updated version.json size:', vj['filesize_mb'])"
+python -c "import os, json; p='installer_output/SmartOrderPro_Setup.exe'; sz=os.path.getsize(p); vj=json.load(open('version.json','r',encoding='utf-8')); vj['filesize_bytes']=sz; vj['filesize_mb']=f'{round(sz/(1024*1024), 1)} MB'; json.dump(vj, open('version.json','w',encoding='utf-8'), indent=2); print('Updated version.json size:', vj['filesize_mb'])"
 
 set PROJ_REPO=C:\Users\pramo\PycharmProjects\Projects
 cd /d "%PROJ_REPO%"
 git pull origin main
 robocopy "C:\Users\pramo\PycharmProjects\Order sheet" "%PROJ_REPO%\SmartOrderPro" /MIR /XD .git build dist installer_output backups _update_staging __pycache__ .pytest_cache /XF *.exe *.db *.db-journal *.db-wal *.db-shm *.sqlite .sync_state.json
 if not exist "%PROJ_REPO%\SmartOrderPro\installer_output" mkdir "%PROJ_REPO%\SmartOrderPro\installer_output"
-copy /Y "C:\Users\pramo\PycharmProjects\Order sheet\installer_output\SmartOrderPro_15Day_Demo_Setup.exe" "%PROJ_REPO%\SmartOrderPro\installer_output\SmartOrderPro_15Day_Demo_Setup.exe"
+copy /Y "C:\Users\pramo\PycharmProjects\Order sheet\installer_output\SmartOrderPro_Setup.exe" "%PROJ_REPO%\SmartOrderPro\installer_output\SmartOrderPro_Setup.exe"
 git add SmartOrderPro
-git add -f SmartOrderPro/installer_output/SmartOrderPro_15Day_Demo_Setup.exe
+git add -f SmartOrderPro/installer_output/SmartOrderPro_Setup.exe
 git commit -m "SmartOrderPro v%VER%: %MSG%"
 git push origin main
 

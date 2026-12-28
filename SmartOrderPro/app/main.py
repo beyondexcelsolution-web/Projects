@@ -80,7 +80,7 @@ async def enforce_demo_trial_and_nocache(request: Request, call_next):
         if not st.get("is_valid", True):
             return JSONResponse(
                 status_code=403,
-                content={"detail": st.get("error", "15-Day Demo Expired."), "trial_expired": True},
+                content={"detail": st.get("error", "30-day activation required."), "trial_expired": True},
             )
     response = await call_next(request)
     if path in ("/", "/updates") or path.startswith("/static/"):

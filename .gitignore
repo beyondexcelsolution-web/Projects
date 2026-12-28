@@ -8,7 +8,7 @@ installer_output/*
 !PnLManagerDSA/installer_output/update_manifest.json
 !PnLManagerDSA/installer_output/PnL_Manager_Setup.exe
 !Seatmanagementschool/installer_output/Crescent_Islamic_High_School_Setup.exe
-!SmartOrderPro/installer_output/SmartOrderPro_15Day_Demo_Setup.exe
+!SmartOrderPro/installer_output/*.exe
 !KiranaStorePOS/installer_output/KiranaStore_Demo.apk
 !EmployeeOnboarding/installer_output/Corporate_HR_Onboarding.apk
 !AuraSalonPro/installer_output/Aura_Salon_Pro.apk
