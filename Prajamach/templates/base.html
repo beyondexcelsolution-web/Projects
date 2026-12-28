@@ -109,6 +109,14 @@
         <a href="{{ url_for('sync_settings') }}" class="nav-link {% if request.endpoint == 'sync_settings' %}active{% endif %}">
           <span class="nav-link-left">&#9729; Sync &amp; Backup</span>
         </a>
+        <a href="{{ url_for('license_page') }}" class="nav-link {% if request.endpoint == 'license_page' %}active{% endif %}">
+          <span class="nav-link-left">&#128273; License &amp; Activation</span>
+          {% if license_info and license_info.is_licensed %}
+            <span class="badge badge-success" style="font-size:10px;">Active</span>
+          {% elif license_info %}
+            <span class="badge {% if license_info.days_left <= 5 %}badge-warning{% else %}badge-info{% endif %}" style="font-size:10px;">{{ license_info.days_left }}d</span>
+          {% endif %}
+        </a>
         <a href="{{ url_for('logout') }}" class="nav-link" style="color:var(--danger);">
           <span class="nav-link-left">&#10162; Logout ({{ session.get('username') }})</span>
         </a>
@@ -135,12 +143,6 @@
           </form>
           {% else %}
           <span class="branch-pill">&#127970; {{ session.get('branch_code') }} &middot; {{ session.get('branch_name') }}</span>
-          {% endif %}
-
-          {% if license_info and license_info.is_demo %}
-          <a href="{{ url_for('license_page') }}" class="badge {% if license_info.days_left <= 5 %}badge-warning{% else %}badge-info{% endif %}" style="text-decoration:none; padding:5px 10px; font-size:11.5px;" title="30-Day Demo valid until {{ license_info.expires_on }}. Click to activate Full Version.">
-            Demo: {{ license_info.days_left }}d left
-          </a>
           {% endif %}
 
           <button type="button" class="btn btn-sm btn-soft" onclick="triggerFirebaseSync(this)" title="{{ sync_mode_msg }}">

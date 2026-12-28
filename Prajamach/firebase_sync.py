@@ -246,7 +246,7 @@ class FirebaseRelayManager:
     # ------------------------------------------------------------------
     def _handle_rpc(self, data: Dict[str, Any]) -> Dict[str, Any]:
         if get_license_status().get("expired"):
-            return {"ok": False, "error": "30-Day Demo period has ended. Please activate Full License in Office ERP."}
+            return {"ok": False, "error": "30-day validity period has ended. Please enter your Activation Key in Office ERP."}
         action = str(data.get("action") or "").strip().lower()
         conn = get_db()
         try:

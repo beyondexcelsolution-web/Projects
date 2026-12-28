@@ -141,7 +141,7 @@ def get_license_status() -> Dict[str, Any]:
 def activate_license_key(raw_key: str) -> Dict[str, Any]:
     key = str(raw_key or "").strip().upper()
     if not verify_license_key(key):
-        return {"ok": False, "error": "Invalid License Key. Please contact BeyondExcelSolutions."}
+        return {"ok": False, "error": "Invalid Activation Key. Please contact BeyondExcelSolutions."}
     conn = get_db()
     try:
         set_setting(conn, "license_key", key)
@@ -149,4 +149,4 @@ def activate_license_key(raw_key: str) -> Dict[str, Any]:
     finally:
         conn.close()
     _reg_write("LicenseKey", key)
-    return {"ok": True, "message": "Full Version Activated Successfully! All 30-day demo restrictions removed."}
+    return {"ok": True, "message": "Software Activated & Permanently Unlocked! The 30-day lock has been removed."}

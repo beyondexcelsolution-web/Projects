@@ -79,7 +79,7 @@ def enforce_demo_license():
     lic = get_license_status()
     if lic.get("expired"):
         if p.startswith("/api/"):
-            return jsonify({"ok": False, "error": "30-Day Demo period has ended. Please activate Full License in ERP."}), 403
+            return jsonify({"ok": False, "error": "30-day validity period has ended. Please enter your Activation Key to unlock."}), 403
         return redirect(url_for("license_page"))
     return None
 
@@ -90,9 +90,12 @@ def license_page():
         res = activate_license_key(request.form.get("license_key", ""))
         flash(res.get("message") or res.get("error"), "success" if res.get("ok") else "danger")
         if res.get("ok"):
-            return redirect(url_for("dashboard") if "user_id" in session else url_for("login"))
+            return redirect(url_for("license_page") if "user_id" in session else url_for("login"))
         return redirect(url_for("license_page"))
-    return render_template("settings/license.html", lic=get_license_status())
+    lic = get_license_status()
+    if "user_id" in session and not lic.get("expired"):
+        return render_template("settings/license.html", lic=lic)
+    return render_template("settings/license_lock.html", lic=lic)
 
 
 # ---------------------------------------------------------------------------
