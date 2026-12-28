@@ -3,7 +3,7 @@
 
   const STATE = {
     user: null,
-    appVersion: '2.3.2',
+    appVersion: '2.3.3',
     month: '2026-10',
     months: ['2026-10'],
     viewUserId: '',
@@ -201,7 +201,7 @@
         return;
       }
       STATE.user = me.user;
-      STATE.appVersion = me.app_version || '2.3.2';
+      STATE.appVersion = me.app_version || '2.3.3';
       STATE.months = me.months.length ? me.months : ['2026-10'];
       STATE.visibleUsers = me.visible_users || [];
       STATE.pending = me.pending_approvals || { profiles: 0, justifications: 0, total: 0 };
@@ -453,6 +453,15 @@
                     </td>
                     <td class="num" style="color:var(--indigo);"><strong>${fmtINR(p.salary_justification, 2)}</strong></td>
                   </tr>
+                  <tr style="cursor:pointer;background:#F0FDF4;" onclick="window._openBreakdown('incentive_split', 'Employee Incentive Split (Manager vs Company)')">
+                    <td>
+                      <strong>💼 Employee Incentive Split (After Salary Deduction)</strong>
+                      <div style="font-size:11px;color:#166534;">
+                        Manager Share: <strong>${fmtINR(p.incentive_manager_share || 0, 2)}</strong> • Company Share: <strong>${fmtINR(p.incentive_company_share || 0, 2)}</strong>
+                      </div>
+                    </td>
+                    <td class="num" style="color:var(--emerald);"><strong>${fmtINR(p.incentive_pool_total || 0, 2)}</strong></td>
+                  </tr>
                 </tbody>
               </table>
             </div>
@@ -541,7 +550,8 @@
                   <th class="num">Required Target (Sal × Mult)</th>
                   <th class="num">Cases / Business</th>
                   <th class="num">Bank Billing Achieved</th>
-                  <th class="num">Net Contribution</th>
+                  <th class="num">Surplus Above Salary</th>
+                  <th class="num">Incentive (Mgr / Co.)</th>
                   <th>Justification Status</th>
                 </tr>
               </thead>
@@ -561,14 +571,20 @@
                     <td class="num"><strong style="color:var(--indigo);">${fmtINR(st.justification_target)}</strong></td>
                     <td class="num">${st.cases} <span style="color:#64748B;">(${fmtCr(st.business_disbursal)})</span></td>
                     <td class="num"><strong style="color:var(--primary);">${fmtINR(st.bank_billing)}</strong></td>
-                    <td class="num">${fmtINR(st.net_revenue)}</td>
+                    <td class="num"><strong style="color:var(--emerald);">${fmtINR(st.surplus_above_salary || 0)}</strong></td>
+                    <td class="num">
+                      ${(st.incentive_manager_amt > 0 || st.incentive_company_amt > 0)
+                        ? `<div style="font-size:11px;">Mgr: <strong style="color:var(--primary);">${fmtINR(st.incentive_manager_amt)}</strong> (${st.incentive_manager_pct}%)</div>
+                           <div style="font-size:11px;">Co: <strong style="color:var(--emerald);">${fmtINR(st.incentive_company_amt)}</strong> (${st.incentive_company_pct}%)</div>`
+                        : '<span style="color:#94A3B8;font-size:11px;">Not set</span>'}
+                    </td>
                     <td>
                       ${st.justification_target > 0
                         ? `<span class="badge ${st.is_justified ? 'badge-emerald' : 'badge-rose'}">${st.is_justified ? '✅ Justified' : '⚠ Shortfall'} (${st.achieved_pct}%)</span>`
                         : '<span class="badge badge-slate">No Target</span>'}
                     </td>
                   </tr>
-                `).join('') || `<tr><td colspan="9" style="text-align:center;color:#64748B;padding:20px;">No staff salary records for ${esc(STATE.month)}.</td></tr>`}
+                `).join('') || `<tr><td colspan="10" style="text-align:center;color:#64748B;padding:20px;">No staff salary records for ${esc(STATE.month)}.</td></tr>`}
               </tbody>
             </table>
           </div>
@@ -614,25 +630,31 @@
               `).join('')}
             </tbody>
           </table></div>`;
-      } else if (type === 'salary' || type === 'justification') {
+      } else if (type === 'salary' || type === 'justification' || type === 'incentive_split') {
         const totSal = rows.reduce((s, r) => s + Number(r.salary_ctc || 0), 0);
         const totTarget = rows.reduce((s, r) => s + Number(r.justification_target || 0), 0);
         const totBill = rows.reduce((s, r) => s + Number(r.bank_billing || 0), 0);
+        const totMgrInc = rows.reduce((s, r) => s + Number(r.incentive_manager_amt || 0), 0);
+        const totCompInc = rows.reduce((s, r) => s + Number(r.incentive_company_amt || 0), 0);
         body = `
           <div class="info-banner" style="margin-bottom:12px;">
-            <span><strong>${rows.length} Staff</strong> • Total Salary: <strong>${fmtINR(totSal)}</strong> • Total Required Target (Sal × Mult): <strong>${fmtINR(totTarget)}</strong> • Total Billing: <strong>${fmtINR(totBill)}</strong></span>
+            <span><strong>${rows.length} Staff</strong> • Salary Deduction: <strong>${fmtINR(totSal)}</strong> • Required Target: <strong>${fmtINR(totTarget)}</strong> • Billing: <strong>${fmtINR(totBill)}</strong> • Incentive Split — Manager: <strong style="color:var(--primary);">${fmtINR(totMgrInc)}</strong> / Company: <strong style="color:var(--emerald);">${fmtINR(totCompInc)}</strong></span>
           </div>
           <div class="table-wrap"><table class="data-table">
-            <thead><tr><th>Employee</th><th>Designation &amp; Branch</th><th class="num">Salary (₹)</th><th class="num">Multiple</th><th class="num">Target (Sal × Mult)</th><th class="num">Billing Achieved</th><th>Approval</th><th>Result</th></tr></thead>
+            <thead><tr><th>Employee</th><th>Branch</th><th class="num">Salary (₹)</th><th class="num">Mult / Target</th><th class="num">Billing / Surplus</th><th class="num">Incentive (Mgr / Co.)</th><th>Approval</th><th>Result</th></tr></thead>
             <tbody>
               ${rows.map((st) => `
                 <tr>
                   <td><strong>${esc(st.employee_name)}</strong><div style="font-size:10.5px;color:#64748B;">${esc(st.emp_code || '-')}</div></td>
-                  <td>${esc(st.designation || '-')} • ${esc(st.location || '-')}</td>
+                  <td>${esc(st.location || '-')}</td>
                   <td class="num"><strong>${fmtINR(st.salary_ctc)}</strong></td>
-                  <td class="num"><span class="badge badge-indigo">${st.justification_multiple}x</span></td>
-                  <td class="num"><strong style="color:var(--indigo);">${fmtINR(st.justification_target)}</strong></td>
-                  <td class="num"><strong style="color:var(--primary);">${fmtINR(st.bank_billing)}</strong></td>
+                  <td class="num"><span class="badge badge-indigo">${st.justification_multiple}x</span><div style="font-weight:700;color:var(--indigo);">${fmtINR(st.justification_target)}</div></td>
+                  <td class="num"><strong style="color:var(--primary);">${fmtINR(st.bank_billing)}</strong><div style="font-size:10.5px;color:#059669;">Surplus: ${fmtINR(st.surplus_above_salary || 0)}</div></td>
+                  <td class="num">
+                    ${(st.incentive_manager_amt > 0 || st.incentive_company_amt > 0)
+                      ? `<div style="font-size:11px;">Mgr: <strong>${fmtINR(st.incentive_manager_amt)}</strong> (${st.incentive_manager_pct}%)</div><div style="font-size:11px;color:#059669;">Co: <strong>${fmtINR(st.incentive_company_amt)}</strong> (${st.incentive_company_pct}%)</div>`
+                      : '<span style="color:#94A3B8;font-size:11px;">-</span>'}
+                  </td>
                   <td><span class="badge ${st.justification_approval_status === 'APPROVED' ? 'badge-emerald' : 'badge-amber'}">${esc(st.justification_approval_status)}</span></td>
                   <td>${st.justification_target > 0 ? `<span class="badge ${st.is_justified ? 'badge-emerald' : 'badge-rose'}">${st.is_justified ? 'Justified' : 'Shortfall'} (${st.achieved_pct}%)</span>` : '-'}</td>
                 </tr>
@@ -1744,7 +1766,7 @@
     catch (err) { toast(err.message, 'error'); }
   }
 
-  // ==================== 5. EMPLOYEE SALARY & JUSTIFICATION (SALARY x MULTIPLE — RULE #6) ====================
+  // ==================== 5. EMPLOYEE SALARY, JUSTIFICATION & INCENTIVE SPLIT (ADMIN FULL CONTROL) ====================
   let cachedSalaries = [];
 
   async function renderSalaries() {
@@ -1755,14 +1777,16 @@
       cachedSalaries = await api(`/api/salaries?${scopeParams()}`);
       const totSal = cachedSalaries.reduce((s, r) => s + Number(r.salary_ctc || 0), 0);
       const totTarget = cachedSalaries.filter((r) => r.justification_approval_status === 'APPROVED').reduce((s, r) => s + Number(r.justification_target || 0), 0);
+      const totMgrInc = cachedSalaries.reduce((s, r) => s + Number(r.incentive_manager_amt || 0), 0);
+      const totCompInc = cachedSalaries.reduce((s, r) => s + Number(r.incentive_company_amt || 0), 0);
       const pendingRows = cachedSalaries.filter((r) => r.justification_approval_status === 'PENDING' && r.justification_target > 0);
       const totPend = pendingRows.reduce((s, r) => s + Number(r.justification_target || 0), 0);
 
       $('mainContent').innerHTML = `
         <div class="info-banner" style="background:${canManage ? '#EFF6FF' : '#FFFBEB'};border-color:${canManage ? '#BFDBFE' : '#FDE68A'};color:${canManage ? '#1E3A8A' : '#92400E'};">
           <span>
-            💰 <strong>Formula:</strong> <strong>Required Business Target = Employee Salary × Justification Multiple</strong> (e.g. ₹50,000 × 2 = ₹1,00,000).
-            ${canManage ? ' Any Justification set by Admin requires <strong>mandatory Super Admin approval</strong>.' : ' Read-only view (Admin/Super Admin only edit).'}
+            💰 <strong>Salary Justification &amp; Incentive Split:</strong> Target auto-calculates as <strong>Salary × Multiple</strong> (or Admin can edit any custom target). Above salary deduction, Admin decides how much incentive goes to <strong>Manager vs Company</strong>.
+            ${canManage ? ' Admin can Update, Edit &amp; Delete any record (Justification requires Super Admin approval).' : ' Read-only view (Admin/Super Admin only edit).'}
           </span>
           ${canManage ? `
             <div class="bulk-action-bar">
@@ -1772,14 +1796,15 @@
             </div>` : ''}
         </div>
 
-        <div class="kpi-grid" style="grid-template-columns:repeat(3,1fr);">
-          <div class="kpi-card"><div class="kpi-label">Total Employee Salaries (${cachedSalaries.length} staff)</div><div class="kpi-value">${fmtINR(totSal)}</div></div>
-          <div class="kpi-card"><div class="kpi-label">Total Approved Justification Target (Sal × Mult)</div><div class="kpi-value" style="color:var(--indigo);">${fmtINR(totTarget)}</div></div>
+        <div class="kpi-grid">
+          <div class="kpi-card"><div class="kpi-label">Total Employee Salaries (${cachedSalaries.length} staff)</div><div class="kpi-value">${fmtINR(totSal)}</div><div class="kpi-sub">Salary deduction baseline</div></div>
+          <div class="kpi-card"><div class="kpi-label">Approved Justification Target</div><div class="kpi-value" style="color:var(--indigo);">${fmtINR(totTarget)}</div><div class="kpi-sub">Salary × Multiple / Custom</div></div>
+          <div class="kpi-card"><div class="kpi-label">Incentive Split (Manager / Company)</div><div class="kpi-value" style="color:var(--emerald);">${fmtINR(totMgrInc + totCompInc)}</div><div class="kpi-sub">Mgr: <strong style="color:var(--primary);">${fmtINR(totMgrInc)}</strong> • Co: <strong style="color:var(--emerald);">${fmtINR(totCompInc)}</strong></div></div>
           <div class="kpi-card"><div class="kpi-label">Pending Super Admin Approval</div><div class="kpi-value" style="color:${pendingRows.length ? 'var(--amber)' : 'var(--emerald)'};">${fmtINR(totPend)}</div><div class="kpi-sub">${pendingRows.length} pending</div></div>
         </div>
 
         <div class="card">
-          <div class="card-header"><h3 class="card-title">Employee Salary &amp; Justification Register (${esc(STATE.month)})</h3></div>
+          <div class="card-header"><h3 class="card-title">Employee Salary, Justification &amp; Incentive Register (${esc(STATE.month)})</h3></div>
           <div class="table-wrap">
             <table class="data-table">
               <thead>
@@ -1787,11 +1812,11 @@
                   ${canManage ? '<th style="width:34px;"><input type="checkbox" id="salSelectAll" class="row-check" /></th>' : ''}
                   <th>Employee &amp; Code</th>
                   <th>Branch / Manager</th>
-                  <th class="num">Employee Salary (₹)</th>
-                  <th class="num">Justification ×</th>
-                  <th class="num">Required Target (Sal × Mult)</th>
-                  <th>Justif. Month</th>
-                  <th class="num">Billing Achieved</th>
+                  <th class="num">Salary Deduction (₹)</th>
+                  <th class="num">Justif. × / Target</th>
+                  <th class="num">Billing / Surplus</th>
+                  <th class="num">Incentive → Manager</th>
+                  <th class="num">Incentive → Company</th>
                   <th>Status &amp; Approval</th>
                   ${canManage ? '<th>Action</th>' : ''}
                 </tr>
@@ -1802,18 +1827,29 @@
                     ${canManage ? `<td><input type="checkbox" class="row-check sal-row-chk" value="${s.salary_id}" /></td>` : ''}
                     <td><strong>${esc(s.employee_name)}</strong><div style="font-size:11px;color:#64748B;">${esc(s.designation || '-')} • ${esc(s.emp_code || '-')}</div></td>
                     <td><div>${esc(s.location || '-')}</div><div style="font-size:11px;color:#64748B;">${esc(s.mapped_user_name)}</div></td>
-                    <td class="num"><strong>${fmtINR(s.salary_ctc)}</strong></td>
-                    <td class="num"><span class="badge badge-indigo">${s.justification_multiple}x</span></td>
-                    <td class="num"><strong style="color:var(--indigo);">${fmtINR(s.justification_target)}</strong></td>
-                    <td><span class="badge badge-slate">${esc(s.justification_month)}</span></td>
-                    <td class="num"><strong style="color:var(--primary);">${fmtINR(s.bank_billing)}</strong></td>
+                    <td class="num"><strong>${fmtINR(s.salary_ctc)}</strong><div style="font-size:10.5px;color:#64748B;">${esc(s.justification_month)}</div></td>
+                    <td class="num"><span class="badge badge-indigo">${s.justification_multiple}x</span><div style="font-weight:700;color:var(--indigo);margin-top:2px;">${fmtINR(s.justification_target)}</div></td>
+                    <td class="num">
+                      <strong style="color:var(--primary);">${fmtINR(s.bank_billing)}</strong>
+                      <div style="font-size:10.5px;color:#059669;">Surplus: ${fmtINR(s.surplus_above_salary || 0)}</div>
+                    </td>
+                    <td class="num">
+                      ${s.incentive_manager_amt > 0
+                        ? `<strong style="color:var(--primary);">${fmtINR(s.incentive_manager_amt, 2)}</strong><div style="font-size:10.5px;color:#64748B;">${s.incentive_manager_pct}% of ${fmtINR(s.incentive_pool)}</div>`
+                        : '<span style="color:#94A3B8;font-size:11px;">Not set</span>'}
+                    </td>
+                    <td class="num">
+                      ${s.incentive_company_amt > 0
+                        ? `<strong style="color:var(--emerald);">${fmtINR(s.incentive_company_amt, 2)}</strong><div style="font-size:10.5px;color:#64748B;">${s.incentive_company_pct}% of ${fmtINR(s.incentive_pool)}</div>`
+                        : '<span style="color:#94A3B8;font-size:11px;">Not set</span>'}
+                    </td>
                     <td>
                       <span class="badge ${s.justification_approval_status === 'APPROVED' ? 'badge-emerald' : s.justification_approval_status === 'PENDING' ? 'badge-amber' : 'badge-rose'}">${esc(s.justification_approval_status)}</span>
                       ${s.justification_target > 0 ? `<div style="margin-top:3px;"><span class="badge ${s.is_justified ? 'badge-emerald' : 'badge-rose'}">${s.is_justified ? '✅ Justified' : '⚠ Shortfall'} (${s.achieved_pct}%)</span></div>` : ''}
                     </td>
                     ${canManage ? `
                       <td style="white-space:nowrap;">
-                        <button class="btn btn-soft btn-sm" onclick="window._openEditSalaryModal(${s.salary_id})">Edit</button>
+                        <button class="btn btn-soft btn-sm" onclick="window._openEditSalaryModal(${s.salary_id})">Edit / Split</button>
                         ${canApprove && s.justification_approval_status === 'PENDING' && s.justification_target > 0 ? `
                           <button class="btn btn-success btn-sm" onclick="window._approveSalaryJust(${s.salary_id},'APPROVE')">✓</button>
                           <button class="btn btn-danger btn-sm" onclick="window._approveSalaryJust(${s.salary_id},'REJECT')">✕</button>
@@ -1837,68 +1873,174 @@
     } catch (err) { toast(err.message, 'error'); }
   }
 
-  function wireSalaryJustCalc(salId, multId, previewId) {
-    const upd = () => {
-      const sal = parseFloat($(salId)?.value || 0);
-      const mult = parseFloat($(multId)?.value || 0);
-      const target = sal * mult;
-      if ($(previewId)) {
-        $(previewId).innerHTML = `Required Monthly Business Target: <strong>${fmtINR(sal)} × ${mult} = <span style="color:var(--indigo);font-size:15px;">${fmtINR(target, 2)}</span></strong>`;
+  function wireSalaryAndIncentiveCalc(prefix) {
+    const salEl = $(`${prefix}_sal`);
+    const multEl = $(`${prefix}_mult`);
+    const tgtEl = $(`${prefix}_target`);
+    const poolEl = $(`${prefix}_inc_pool`);
+    const mpctEl = $(`${prefix}_inc_mpct`);
+    const cpctEl = $(`${prefix}_inc_cpct`);
+    const mamtEl = $(`${prefix}_inc_mamt`);
+    const camtEl = $(`${prefix}_inc_camt`);
+    const prevEl = $(`${prefix}_calc_preview`);
+
+    const renderPreview = () => {
+      const sal = parseFloat(salEl?.value || 0);
+      const mult = parseFloat(multEl?.value || 0);
+      const tgt = parseFloat(tgtEl?.value || 0);
+      const pool = parseFloat(poolEl?.value || 0);
+      const mamt = parseFloat(mamtEl?.value || 0);
+      const camt = parseFloat(camtEl?.value || 0);
+      if (prevEl) {
+        prevEl.innerHTML = `
+          <div>
+            <strong>Target:</strong> ${fmtINR(sal)} × ${mult} = <strong style="color:var(--indigo);">${fmtINR(tgt, 2)}</strong> (Editable)
+            ${pool > 0 || mamt > 0 || camt > 0
+              ? ` &nbsp;|&nbsp; <strong>Incentive Split:</strong> Manager <strong style="color:var(--primary);">${fmtINR(mamt, 2)}</strong> + Company <strong style="color:var(--emerald);">${fmtINR(camt, 2)}</strong>`
+              : ''}
+          </div>`;
       }
     };
-    $(salId)?.addEventListener('input', upd);
-    $(multId)?.addEventListener('input', upd);
-    upd();
+
+    const recalcTarget = () => {
+      const sal = parseFloat(salEl?.value || 0);
+      const mult = parseFloat(multEl?.value || 0);
+      if (tgtEl && mult > 0) tgtEl.value = (sal * mult).toFixed(2);
+      renderPreview();
+    };
+
+    const recalcFromPoolOrPct = (source) => {
+      const pool = parseFloat(poolEl?.value || 0);
+      let mp = parseFloat(mpctEl?.value || 0);
+      let cp = parseFloat(cpctEl?.value || 0);
+      if (source === 'mpct' && mp >= 0 && mp <= 100 && cpctEl) {
+        cp = Number((100 - mp).toFixed(2));
+        cpctEl.value = cp;
+      } else if (source === 'cpct' && cp >= 0 && cp <= 100 && mpctEl) {
+        mp = Number((100 - cp).toFixed(2));
+        mpctEl.value = mp;
+      }
+      if (pool > 0 && (mp > 0 || cp > 0)) {
+        if (mamtEl) mamtEl.value = (pool * mp / 100).toFixed(2);
+        if (camtEl) camtEl.value = (pool * cp / 100).toFixed(2);
+      }
+      renderPreview();
+    };
+
+    const recalcFromAmt = (source) => {
+      const pool = parseFloat(poolEl?.value || 0);
+      const ma = parseFloat(mamtEl?.value || 0);
+      const ca = parseFloat(camtEl?.value || 0);
+      if (source === 'mamt' && pool > 0 && camtEl) {
+        camtEl.value = Math.max(0, pool - ma).toFixed(2);
+      } else if (source === 'camt' && pool > 0 && mamtEl) {
+        mamtEl.value = Math.max(0, pool - ca).toFixed(2);
+      }
+      const tot = pool > 0 ? pool : (parseFloat(mamtEl?.value || 0) + parseFloat(camtEl?.value || 0));
+      if (tot > 0) {
+        if (mpctEl) mpctEl.value = ((parseFloat(mamtEl?.value || 0) / tot) * 100).toFixed(2);
+        if (cpctEl) cpctEl.value = ((parseFloat(camtEl?.value || 0) / tot) * 100).toFixed(2);
+      }
+      renderPreview();
+    };
+
+    salEl?.addEventListener('input', recalcTarget);
+    multEl?.addEventListener('input', recalcTarget);
+    tgtEl?.addEventListener('input', renderPreview);
+    poolEl?.addEventListener('input', () => recalcFromPoolOrPct('pool'));
+    mpctEl?.addEventListener('input', () => recalcFromPoolOrPct('mpct'));
+    cpctEl?.addEventListener('input', () => recalcFromPoolOrPct('cpct'));
+    mamtEl?.addEventListener('input', () => recalcFromAmt('mamt'));
+    camtEl?.addEventListener('input', () => recalcFromAmt('camt'));
+    renderPreview();
+  }
+
+  function buildSalaryFormHtml(prefix, s = null) {
+    const userOpts = STATE.visibleUsers.map((vu) =>
+      `<option value="${vu.id}" ${(s && s.user_id === vu.id) ? 'selected' : ''}>${esc(vu.full_name)} (${esc(vu.role_label)})</option>`
+    ).join('');
+    const surplusHint = s
+      ? `<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;font-size:12px;color:#166534;margin-bottom:10px;">
+           <span>Net Revenue: <strong>${fmtINR(s.net_revenue || 0, 2)}</strong> − Salary Deduction: <strong>${fmtINR(s.salary_ctc || 0, 2)}</strong> = Surplus Above Salary: <strong>${fmtINR(s.surplus_above_salary || 0, 2)}</strong></span>
+           ${(s.surplus_above_salary || 0) > 0 ? `<button type="button" class="btn btn-soft btn-sm" id="${prefix}_use_surplus">Use Surplus (${fmtINR(s.surplus_above_salary)})</button>` : ''}
+         </div>`
+      : `<div style="font-size:11.5px;color:#166534;margin-bottom:10px;">Example: Salary ₹50,000, Business Revenue ₹1,50,000 → ₹50,000 salary deduction, ₹1,00,000 incentive split between Manager &amp; Company as decided by Admin.</div>`;
+
+    return `
+      <div class="form-grid-3">
+        <div class="form-group"><label class="form-label">Employee Name *</label><input id="${prefix}_name" class="input" value="${esc(s?.employee_name || '')}" required /></div>
+        <div class="form-group"><label class="form-label">Emp Code</label><input id="${prefix}_code" class="input" value="${esc(s?.emp_code || '')}" /></div>
+        <div class="form-group"><label class="form-label">P&amp;L Salary Month *</label><input id="${prefix}_month" class="input" type="month" value="${esc(s?.report_month || STATE.month)}" required /></div>
+      </div>
+      <div class="form-grid-3">
+        <div class="form-group"><label class="form-label">Designation</label><input id="${prefix}_desig" class="input" value="${esc(s?.designation || '')}" /></div>
+        <div class="form-group"><label class="form-label">Branch / Location</label><input id="${prefix}_loc" class="input" value="${esc(s?.location || '')}" /></div>
+        <div class="form-group"><label class="form-label">Mapped User / Manager</label><select id="${prefix}_uid" class="select"><option value="">-- Select --</option>${userOpts}</select></div>
+      </div>
+      <div class="form-grid-3">
+        <div class="form-group"><label class="form-label">Employee Salary (₹) *</label><input id="${prefix}_sal" class="input" type="number" step="0.01" value="${s ? s.salary_ctc : ''}" placeholder="e.g. 50000" required /></div>
+        <div class="form-group"><label class="form-label">Justification Multiple (e.g. 1.1, 2)</label><input id="${prefix}_mult" class="input" type="number" step="0.01" value="${s ? s.justification_multiple : ''}" placeholder="e.g. 2" /></div>
+        <div class="form-group"><label class="form-label">Required Business Target (₹) — Editable</label><input id="${prefix}_target" class="input" type="number" step="0.01" value="${s ? s.justification_target : ''}" placeholder="Auto Sal × Mult or Custom" /></div>
+      </div>
+
+      <div style="border:1.5px solid #BBF7D0;background:#F0FDF4;border-radius:12px;padding:13px;margin-bottom:14px;">
+        <div style="font-size:12.5px;font-weight:700;color:#166534;margin-bottom:6px;">💼 Incentive Split (Admin Decides Manager vs Company Share)</div>
+        ${surplusHint}
+        <div class="form-grid-3">
+          <div class="form-group"><label class="form-label">Total Incentive Pool (₹)</label><input id="${prefix}_inc_pool" class="input" type="number" step="0.01" value="${s?.incentive_pool || ''}" placeholder="e.g. 100000" /></div>
+          <div class="form-group"><label class="form-label">Manager Share (%)</label><input id="${prefix}_inc_mpct" class="input" type="number" step="0.01" value="${s?.incentive_manager_pct || ''}" placeholder="e.g. 60" /></div>
+          <div class="form-group"><label class="form-label">Company Share (%)</label><input id="${prefix}_inc_cpct" class="input" type="number" step="0.01" value="${s?.incentive_company_pct || ''}" placeholder="e.g. 40" /></div>
+        </div>
+        <div class="form-grid">
+          <div class="form-group" style="margin-bottom:0;"><label class="form-label">Incentive to Manager (₹ — Editable)</label><input id="${prefix}_inc_mamt" class="input" type="number" step="0.01" value="${s?.incentive_manager_amt || ''}" placeholder="Auto or type exact ₹" /></div>
+          <div class="form-group" style="margin-bottom:0;"><label class="form-label">Incentive to Company (₹ — Editable)</label><input id="${prefix}_inc_camt" class="input" type="number" step="0.01" value="${s?.incentive_company_amt || ''}" placeholder="Auto or type exact ₹" /></div>
+        </div>
+      </div>
+
+      <div id="${prefix}_calc_preview" class="info-banner" style="margin-bottom:14px;"></div>
+      <div class="form-grid-3">
+        <div class="form-group"><label class="form-label">Justification Month</label><input id="${prefix}_just_mo" class="input" type="month" value="${esc(s?.justification_month || STATE.month)}" /></div>
+        <div class="form-group"><label class="form-label">Paid Days</label><input id="${prefix}_days" class="input" type="number" step="0.5" value="${s?.paid_days ?? 30}" /></div>
+        <div class="form-group"><label class="form-label">Remarks</label><input id="${prefix}_rem" class="input" value="${esc(s?.justification_remarks || '')}" placeholder="Optional note" /></div>
+      </div>
+    `;
+  }
+
+  function readSalaryFormPayload(prefix) {
+    return {
+      report_month: $(`${prefix}_month`).value || STATE.month,
+      emp_code: $(`${prefix}_code`).value,
+      employee_name: $(`${prefix}_name`).value,
+      designation: $(`${prefix}_desig`).value,
+      location: $(`${prefix}_loc`).value,
+      user_id: $(`${prefix}_uid`).value,
+      actual_ctc_pm: $(`${prefix}_sal`).value,
+      justification_multiple: $(`${prefix}_mult`).value || 0,
+      salary_justification_amount: $(`${prefix}_target`).value !== '' ? $(`${prefix}_target`).value : null,
+      salary_justification_month: $(`${prefix}_just_mo`).value || $(`${prefix}_month`).value || STATE.month,
+      paid_days: $(`${prefix}_days`).value || 30,
+      justification_remarks: $(`${prefix}_rem`).value,
+      incentive_pool: $(`${prefix}_inc_pool`).value || 0,
+      incentive_manager_pct: $(`${prefix}_inc_mpct`).value || 0,
+      incentive_company_pct: $(`${prefix}_inc_cpct`).value || 0,
+      incentive_manager_amt: $(`${prefix}_inc_mamt`).value !== '' ? $(`${prefix}_inc_mamt`).value : null,
+      incentive_company_amt: $(`${prefix}_inc_camt`).value !== '' ? $(`${prefix}_inc_camt`).value : null,
+    };
   }
 
   function openAddSalaryModal() {
     openModal(
-      `Add Employee Salary & Justification (${STATE.month})`,
-      `
-        <div class="form-grid">
-          <div class="form-group"><label class="form-label">Employee Name *</label><input id="as_name" class="input" required /></div>
-          <div class="form-group"><label class="form-label">Emp Code</label><input id="as_code" class="input" /></div>
-        </div>
-        <div class="form-grid-3">
-          <div class="form-group"><label class="form-label">Designation</label><input id="as_desig" class="input" /></div>
-          <div class="form-group"><label class="form-label">Branch / Location</label><input id="as_loc" class="input" /></div>
-          <div class="form-group">
-            <label class="form-label">Mapped User / Manager</label>
-            <select id="as_uid" class="select">
-              ${STATE.visibleUsers.map((vu) => `<option value="${vu.id}">${esc(vu.full_name)} (${esc(vu.role_label)})</option>`).join('')}
-            </select>
-          </div>
-        </div>
-        <div class="form-grid-3">
-          <div class="form-group"><label class="form-label">P&amp;L Salary Month *</label><input id="as_month" class="input" type="month" value="${esc(STATE.month)}" required /></div>
-          <div class="form-group"><label class="form-label">Employee Salary (₹) *</label><input id="as_sal" class="input" type="number" step="0.01" placeholder="e.g. 50000" required /></div>
-          <div class="form-group"><label class="form-label">Justification Multiple (e.g. 1.1, 2, 3)</label><input id="as_mult" class="input" type="number" step="0.01" placeholder="e.g. 2" /></div>
-        </div>
-        <div id="as_calc_preview" class="info-banner" style="margin-bottom:14px;"></div>
-        <div class="form-grid">
-          <div class="form-group"><label class="form-label">Salary Justification Month</label><input id="as_just_mo" class="input" type="month" value="${esc(STATE.month)}" /></div>
-          <div class="form-group"><label class="form-label">Remarks</label><input id="as_rem" class="input" placeholder="Optional note" /></div>
-        </div>
-      `,
-      `<button class="btn btn-outline" onclick="window._closeModal()">Cancel</button><button class="btn btn-primary" id="saveAddSalBtn">Save Employee Salary</button>`
+      `Add Employee Salary, Justification & Incentive Split (${STATE.month})`,
+      buildSalaryFormHtml('as', null),
+      `<button class="btn btn-outline" onclick="window._closeModal()">Cancel</button><button class="btn btn-primary" id="saveAddSalBtn">Save Employee Salary</button>`,
+      true
     );
-    wireSalaryJustCalc('as_sal', 'as_mult', 'as_calc_preview');
+    wireSalaryAndIncentiveCalc('as');
     $('saveAddSalBtn').addEventListener('click', async () => {
       try {
-        await api('/api/salaries', {
-          method: 'POST',
-          body: {
-            report_month: $('as_month').value || STATE.month,
-            employee_name: $('as_name').value, emp_code: $('as_code').value,
-            designation: $('as_desig').value, location: $('as_loc').value,
-            user_id: $('as_uid').value, actual_ctc_pm: $('as_sal').value,
-            justification_multiple: $('as_mult').value || 0,
-            salary_justification_month: $('as_just_mo').value || $('as_month').value || STATE.month,
-            justification_remarks: $('as_rem').value,
-          },
-        });
+        await api('/api/salaries', { method: 'POST', body: readSalaryFormPayload('as') });
         closeModal();
-        toast('Employee salary & justification saved!', 'success');
+        toast('Employee salary, justification & incentive split saved!', 'success');
         if (STATE.currentView === 'dashboard') renderDashboard();
         else renderSalaries();
       } catch (err) { toast(err.message, 'error'); }
@@ -1909,40 +2051,24 @@
     const s = cachedSalaries.find((x) => x.salary_id === salId);
     if (!s) return;
     openModal(
-      `Edit Salary & Justification — ${s.employee_name}`,
-      `
-        <div class="form-grid-3">
-          <div class="form-group"><label class="form-label">Employee Name</label><input id="es_name" class="input" value="${esc(s.employee_name)}" /></div>
-          <div class="form-group"><label class="form-label">Designation</label><input id="es_desig" class="input" value="${esc(s.designation || '')}" /></div>
-          <div class="form-group"><label class="form-label">Branch / Location</label><input id="es_loc" class="input" value="${esc(s.location || '')}" /></div>
-        </div>
-        <div class="form-grid-3">
-          <div class="form-group"><label class="form-label">Employee Salary (₹)</label><input id="es_sal" class="input" type="number" step="0.01" value="${s.salary_ctc}" /></div>
-          <div class="form-group"><label class="form-label">Justification Multiple (e.g. 1.1, 2)</label><input id="es_mult" class="input" type="number" step="0.01" value="${s.justification_multiple}" /></div>
-          <div class="form-group"><label class="form-label">Justification Month</label><input id="es_just_mo" class="input" type="month" value="${esc(s.justification_month)}" /></div>
-        </div>
-        <div id="es_calc_preview" class="info-banner" style="margin-bottom:14px;"></div>
-        <div class="form-grid">
-          <div class="form-group"><label class="form-label">Paid Days</label><input id="es_days" class="input" type="number" step="0.5" value="${s.paid_days}" /></div>
-          <div class="form-group"><label class="form-label">Remarks</label><input id="es_rem" class="input" value="" placeholder="Optional note" /></div>
-        </div>
-      `,
-      `<button class="btn btn-outline" onclick="window._closeModal()">Cancel</button><button class="btn btn-primary" id="saveEditSalBtn">Update Salary</button>`
+      `Edit Salary, Justification & Incentive Split — ${s.employee_name}`,
+      buildSalaryFormHtml('es', s),
+      `<button class="btn btn-outline" onclick="window._closeModal()">Cancel</button><button class="btn btn-primary" id="saveEditSalBtn">Update Salary</button>`,
+      true
     );
-    wireSalaryJustCalc('es_sal', 'es_mult', 'es_calc_preview');
+    wireSalaryAndIncentiveCalc('es');
+    const useSurplusBtn = $('es_use_surplus');
+    if (useSurplusBtn) {
+      useSurplusBtn.addEventListener('click', () => {
+        $('es_inc_pool').value = Number(s.surplus_above_salary || 0).toFixed(2);
+        $('es_inc_pool').dispatchEvent(new Event('input'));
+      });
+    }
     $('saveEditSalBtn').addEventListener('click', async () => {
       try {
-        await api(`/api/salaries/${salId}`, {
-          method: 'PUT',
-          body: {
-            employee_name: $('es_name').value, designation: $('es_desig').value, location: $('es_loc').value,
-            actual_ctc_pm: $('es_sal').value, justification_multiple: $('es_mult').value,
-            salary_justification_month: $('es_just_mo').value, paid_days: $('es_days').value,
-            justification_remarks: $('es_rem').value,
-          },
-        });
+        await api(`/api/salaries/${salId}`, { method: 'PUT', body: readSalaryFormPayload('es') });
         closeModal();
-        toast('Salary & Justification updated!', 'success');
+        toast('Salary, justification & incentive split updated!', 'success');
         renderSalaries();
       } catch (err) { toast(err.message, 'error'); }
     });

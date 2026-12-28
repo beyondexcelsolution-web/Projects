@@ -153,21 +153,43 @@ def run_tests():
     # Admin cannot self-approve
     assert client.post(f"/api/salaries/{sal_obj['id']}/approve-justification", json={"action": "APPROVE"}).status_code == 403
 
-    # Test fractional multiple 1.1 -> 50000 * 1.1 = 55000
-    r_sal_upd = client.put(f"/api/salaries/{sal_obj['id']}", json={"justification_multiple": 1.1})
+    # Test fractional multiple 1.1 -> 50000 * 1.1 = 55000 + Admin Incentive Split (50K salary deduction, 100K incentive -> 60% Mgr = 60000, 40% Co = 40000)
+    r_sal_upd = client.put(f"/api/salaries/{sal_obj['id']}", json={
+        "justification_multiple": 1.1,
+        "incentive_pool": 100000,
+        "incentive_manager_pct": 60,
+        "incentive_company_pct": 40,
+    })
     assert r_sal_upd.status_code == 200
-    assert r_sal_upd.get_json()["salary_justification_amount"] == 55000.0
-    assert r_sal_upd.get_json()["justification_approval_status"] == "PENDING"
+    sal_upd = r_sal_upd.get_json()
+    assert sal_upd["salary_justification_amount"] == 55000.0
+    assert sal_upd["justification_approval_status"] == "PENDING"
+    assert sal_upd["incentive_pool"] == 100000.0
+    assert sal_upd["incentive_manager_amt"] == 60000.0
+    assert sal_upd["incentive_company_amt"] == 40000.0
 
-    # Super Admin approves -> verify target updates in dashboard WITHOUT subtracting 55,000 from net profit as a cash expense!
+    # Test Admin manual override of target & exact rupee incentive split (e.g. 75000 Manager / 25000 Company)
+    r_sal_manual = client.put(f"/api/salaries/{sal_obj['id']}", json={
+        "salary_justification_amount": 80000,
+        "incentive_manager_amt": 75000,
+        "incentive_company_amt": 25000,
+    })
+    assert r_sal_manual.status_code == 200
+    assert r_sal_manual.get_json()["salary_justification_amount"] == 80000.0
+    assert r_sal_manual.get_json()["incentive_manager_amt"] == 75000.0
+    assert r_sal_manual.get_json()["incentive_company_amt"] == 25000.0
+
+    # Super Admin approves -> verify target & incentive split reflect in dashboard WITHOUT subtracting justification target as a cash expense!
     client.post("/api/auth/logout")
     assert login(client, "superadmin").status_code == 200
     before_pnl = client.get("/api/dashboard?month=2026-10").get_json()["pnl"]
     assert client.post(f"/api/salaries/{sal_obj['id']}/approve-justification", json={"action": "APPROVE"}).status_code == 200
     after_pnl = client.get("/api/dashboard?month=2026-10").get_json()["pnl"]
-    assert abs((after_pnl["salary_justification"] - before_pnl["salary_justification"]) - 55000.0) < 0.01
+    assert abs((after_pnl["salary_justification"] - before_pnl["salary_justification"]) - 80000.0) < 0.01
     assert abs(after_pnl["manager_net_profit"] - before_pnl["manager_net_profit"]) < 0.01
-    print("[PASS] Rule #6: Salary * Justification Multiple (50000x2=100000, 50000x1.1=55000) & Super Admin Approval verified")
+    assert after_pnl["incentive_manager_share"] >= 75000.0 and after_pnl["incentive_company_share"] >= 25000.0
+    assert client.get("/api/dashboard/breakdown?month=2026-10&type=incentive_split").status_code == 200
+    print("[PASS] Rule #6 + Flexible Salary Justification & Admin Manager/Company Incentive Split verified")
 
     # 5. Rule #5 (CRITICAL): Once Paid, Employee AND P&L Manager are COMPLETELY LOCKED from editing! Admin can still edit!
     client.post("/api/auth/logout")

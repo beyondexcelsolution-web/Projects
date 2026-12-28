@@ -124,13 +124,15 @@ def export_month_workbook(conn, report_month: str, scope_ids=None) -> io.BytesIO
             c["paid_amount"], c["created_by_name"], c["created_at"], c["updated_by_name"], c["updated_at"]
         ])
 
-    # 5. Staff Salary & Justification (Salary x Multiple = Target vs Achieved)
+    # 5. Staff Salary, Justification & Incentive Split (Manager vs Company)
     ws_sal = wb.create_sheet("Salary & Justification")
     ws_sal.append([
         "Emp Code", "Employee Name", "Designation", "Branch", "Mapped Manager",
-        "Employee Salary (₹)", "Justification Multiple", "Required Target (Salary × Mult)",
+        "Employee Salary (₹)", "Justification Multiple", "Required Target (₹)",
         "Justification Month", "Approval Status", "Cases", "Business Disbursal",
-        "Bank Billing Achieved", "Shortfall / Surplus", "Status"
+        "Bank Billing Achieved", "Net Revenue", "Surplus Above Salary",
+        "Incentive Pool (₹)", "Manager Share %", "Manager Share (₹)",
+        "Company Share %", "Company Share (₹)", "Status"
     ])
     style_headers(ws_sal, 1)
     for st in get_staff_contribution_breakdown(conn, report_month, scope_ids):
@@ -138,7 +140,9 @@ def export_month_workbook(conn, report_month: str, scope_ids=None) -> io.BytesIO
             st["emp_code"], st["employee_name"], st["designation"], st["location"], st["mapped_user_name"],
             st["salary_ctc"], st["justification_multiple"], st["justification_target"],
             st["justification_month"], st["justification_approval_status"], st["cases"],
-            st["business_disbursal"], st["bank_billing"], st["achieved_vs_target_diff"],
+            st["business_disbursal"], st["bank_billing"], st["net_revenue"], st["surplus_above_salary"],
+            st["incentive_pool"], st["incentive_manager_pct"], st["incentive_manager_amt"],
+            st["incentive_company_pct"], st["incentive_company_amt"],
             "Justified" if st["is_justified"] else ("Shortfall" if st["is_justified"] is False else "-")
         ])
 

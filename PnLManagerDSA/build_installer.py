@@ -159,7 +159,7 @@ def verify_built_installer(setup_exe_path):
             "HTML has SDSR / NF / PBS": "SDSR / NF / PBS" in html,
             "JS has Excel row-grid (NF green)": "excel-hdr-green" in js_txt,
             "JS has Paid & Locked": "Paid &amp; Locked" in js_txt,
-            "JS has Salary x Multiple target": "Required Monthly Business Target" in js_txt,
+            "JS has Salary x Multiple & Incentive Split": "Incentive Split (Admin Decides Manager vs Company Share)" in js_txt,
             "JS has renderUpdates": "async function renderUpdates" in js_txt,
         }
         failed = [k for k, ok in checks.items() if not ok]

@@ -302,6 +302,11 @@ CREATE TABLE IF NOT EXISTS salary_records (
     justification_remarks TEXT DEFAULT '',
     total_incentive REAL DEFAULT 0,
     net_incentive REAL DEFAULT 0,
+    incentive_pool REAL NOT NULL DEFAULT 0,
+    incentive_manager_pct REAL NOT NULL DEFAULT 0,
+    incentive_company_pct REAL NOT NULL DEFAULT 0,
+    incentive_manager_amt REAL NOT NULL DEFAULT 0,
+    incentive_company_amt REAL NOT NULL DEFAULT 0,
     paid_days REAL DEFAULT 30,
     created_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
     created_by_name TEXT DEFAULT 'Admin',
@@ -384,6 +389,11 @@ def migrate_db(conn):
     ensure_col("salary_records", "justification_approved_by", "INTEGER")
     ensure_col("salary_records", "justification_approved_by_name", "TEXT DEFAULT ''")
     ensure_col("salary_records", "justification_remarks", "TEXT DEFAULT ''")
+    ensure_col("salary_records", "incentive_pool", "REAL NOT NULL DEFAULT 0")
+    ensure_col("salary_records", "incentive_manager_pct", "REAL NOT NULL DEFAULT 0")
+    ensure_col("salary_records", "incentive_company_pct", "REAL NOT NULL DEFAULT 0")
+    ensure_col("salary_records", "incentive_manager_amt", "REAL NOT NULL DEFAULT 0")
+    ensure_col("salary_records", "incentive_company_amt", "REAL NOT NULL DEFAULT 0")
     ensure_col("salary_records", "created_by", "INTEGER")
     ensure_col("salary_records", "created_by_name", "TEXT DEFAULT 'Admin'")
     ensure_col("salary_records", "updated_by", "INTEGER")

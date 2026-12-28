@@ -368,7 +368,7 @@ def api_dashboard_breakdown(u):
         ).fetchall()
         return jsonify({"type": btype, "rows": [dict(r) for r in rows]})
 
-    if btype in ("salary", "justification"):
+    if btype in ("salary", "justification", "incentive_split"):
         return jsonify({"type": btype, "rows": get_staff_contribution_breakdown(db, month, scope_ids)})
 
     if btype in VALID_EXPENSE_CATS:
@@ -1322,10 +1322,42 @@ def list_salaries(u):
     return jsonify(get_staff_contribution_breakdown(db, month, scope_ids))
 
 
+def _compute_incentive_split(d, existing=None):
+    """Admin decides Incentive Pool & how much goes to Manager vs Company (by % or exact ₹)."""
+    ex = existing or {}
+    pool = float(d["incentive_pool"]) if d.get("incentive_pool") not in (None, "") else float(ex.get("incentive_pool") or 0)
+    mgr_pct = float(d["incentive_manager_pct"]) if d.get("incentive_manager_pct") not in (None, "") else float(ex.get("incentive_manager_pct") or 0)
+    comp_pct = float(d["incentive_company_pct"]) if d.get("incentive_company_pct") not in (None, "") else float(ex.get("incentive_company_pct") or 0)
+
+    if d.get("incentive_manager_amt") not in (None, ""):
+        mgr_amt = round(float(d["incentive_manager_amt"]), 2)
+    elif pool > 0 and mgr_pct > 0:
+        mgr_amt = round(pool * mgr_pct / 100.0, 2)
+    else:
+        mgr_amt = round(float(ex.get("incentive_manager_amt") or 0), 2) if not d.get("incentive_pool") else 0.0
+
+    if d.get("incentive_company_amt") not in (None, ""):
+        comp_amt = round(float(d["incentive_company_amt"]), 2)
+    elif pool > 0 and comp_pct > 0:
+        comp_amt = round(pool * comp_pct / 100.0, 2)
+    elif pool > 0 and mgr_amt > 0:
+        comp_amt = round(max(0.0, pool - mgr_amt), 2)
+    else:
+        comp_amt = round(float(ex.get("incentive_company_amt") or 0), 2) if not d.get("incentive_pool") else 0.0
+
+    if pool == 0 and (mgr_amt > 0 or comp_amt > 0):
+        pool = round(mgr_amt + comp_amt, 2)
+    if pool > 0 and mgr_pct == 0 and comp_pct == 0 and (mgr_amt > 0 or comp_amt > 0):
+        mgr_pct = round((mgr_amt / pool) * 100.0, 2)
+        comp_pct = round((comp_amt / pool) * 100.0, 2)
+
+    return round(pool, 2), round(mgr_pct, 2), round(comp_pct, 2), mgr_amt, comp_amt
+
+
 @app.route("/api/salaries", methods=["POST"])
 @roles_required("SUPER_ADMIN", "ADMIN")
 def create_salary_record(u):
-    """Rule #6: Salary Justification Target = Employee Salary * Justification Multiple (e.g. 50000 * 2 = 100000)."""
+    """Flexible Salary Justification (auto Salary*Mult OR manual target) + Admin Manager/Company Incentive Split."""
     db = get_db()
     d = request.get_json(silent=True) or {}
     emp_name = (d.get("employee_name") or "").strip()
@@ -1336,11 +1368,15 @@ def create_salary_record(u):
     if salary_amt < 0 or j_mult < 0:
         return jsonify({"error": "Salary and Justification Multiple cannot be negative"}), 400
 
-    # Auto-calculate Required Business Target = Salary * Justification Multiple
-    if j_mult > 0:
+    # Allow Admin manual target override if explicitly provided; otherwise auto Salary * Multiple
+    if d.get("salary_justification_amount") not in (None, ""):
+        just_target = round(float(d["salary_justification_amount"]), 2)
+    elif j_mult > 0:
         just_target = round(salary_amt * j_mult, 2)
     else:
-        just_target = float(d.get("salary_justification_amount") or 0)
+        just_target = 0.0
+
+    inc_pool, inc_mgr_pct, inc_comp_pct, inc_mgr_amt, inc_comp_amt = _compute_incentive_split(d)
 
     if just_target > 0 and u["role"] != "SUPER_ADMIN":
         just_status = "PENDING"
@@ -1362,20 +1398,24 @@ def create_salary_record(u):
             actual_ctc_pm, net_salary, justification_multiple, salary_justification_amount,
             salary_justification_month, justification_approval_status, justification_approved_by,
             justification_approved_by_name, justification_remarks, paid_days,
+            incentive_pool, incentive_manager_pct, incentive_company_pct, incentive_manager_amt, incentive_company_amt,
             created_by, created_by_name, created_at, updated_at
-        ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+        ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
         """,
         (
             rep_mo, user_id, (d.get("emp_code") or "").strip(), emp_name,
             (d.get("designation") or "").strip(), (d.get("location") or "").strip(),
             salary_amt, float(d.get("net_salary") or salary_amt), j_mult, just_target, just_mo,
             just_status, app_by, app_by_name, (d.get("justification_remarks") or "").strip(),
-            float(d.get("paid_days") or 30), u["id"], u["full_name"], ts, ts,
+            float(d.get("paid_days") or 30),
+            inc_pool, inc_mgr_pct, inc_comp_pct, inc_mgr_amt, inc_comp_amt,
+            u["id"], u["full_name"], ts, ts,
         ),
     )
     log_audit(db, "salary_records", cur.lastrowid, "CREATE", u, new_data={
         "employee_name": emp_name, "salary": salary_amt, "multiple": j_mult,
-        "required_target": just_target, "approval_status": just_status
+        "required_target": just_target, "incentive_pool": inc_pool,
+        "mgr_share": inc_mgr_amt, "comp_share": inc_comp_amt, "approval_status": just_status
     })
     db.commit()
     return jsonify(dict(db.execute("SELECT * FROM salary_records WHERE id=?", (cur.lastrowid,)).fetchone())), 201
@@ -1390,16 +1430,27 @@ def update_salary_record(u, sal_id):
         return jsonify({"error": "Salary record not found"}), 404
     d = request.get_json(silent=True) or {}
 
+    new_mo = (d.get("report_month") or existing["report_month"]).strip()
+    new_code = (d["emp_code"] if d.get("emp_code") is not None else existing["emp_code"]).strip()
     new_name = (d.get("employee_name") or existing["employee_name"]).strip()
     new_desig = (d["designation"] if d.get("designation") is not None else existing["designation"]).strip()
     new_loc = (d["location"] if d.get("location") is not None else existing["location"]).strip()
     new_uid = int(d["user_id"]) if d.get("user_id") not in (None, "") else existing["user_id"]
     new_sal = float(d["actual_ctc_pm"]) if d.get("actual_ctc_pm") not in (None, "") else existing["actual_ctc_pm"]
     new_mult = float(d["justification_multiple"]) if d.get("justification_multiple") not in (None, "") else existing["justification_multiple"]
-    new_just_target = round(new_sal * new_mult, 2) if new_mult > 0 else float(d.get("salary_justification_amount") or 0)
-    new_just_mo = (d["salary_justification_month"] if d.get("salary_justification_month") not in (None, "") else (existing["salary_justification_month"] or existing["report_month"])).strip()
+
+    if d.get("salary_justification_amount") not in (None, ""):
+        new_just_target = round(float(d["salary_justification_amount"]), 2)
+    elif new_mult > 0:
+        new_just_target = round(new_sal * new_mult, 2)
+    else:
+        new_just_target = 0.0
+
+    new_just_mo = (d["salary_justification_month"] if d.get("salary_justification_month") not in (None, "") else (existing["salary_justification_month"] or new_mo)).strip()
     new_rem = (d["justification_remarks"] if d.get("justification_remarks") is not None else existing["justification_remarks"]).strip()
     new_days = float(d["paid_days"]) if d.get("paid_days") not in (None, "") else existing["paid_days"]
+
+    inc_pool, inc_mgr_pct, inc_comp_pct, inc_mgr_amt, inc_comp_amt = _compute_incentive_split(d, dict(existing))
 
     just_status = existing["justification_approval_status"]
     app_by = existing["justification_approved_by"]
@@ -1419,19 +1470,23 @@ def update_salary_record(u, sal_id):
     db.execute(
         """
         UPDATE salary_records SET
-            employee_name=?, designation=?, location=?, user_id=?,
+            report_month=?, emp_code=?, employee_name=?, designation=?, location=?, user_id=?,
             actual_ctc_pm=?, paid_days=?, justification_multiple=?, salary_justification_amount=?,
             salary_justification_month=?, justification_approval_status=?, justification_approved_by=?,
-            justification_approved_by_name=?, justification_remarks=?, updated_by=?, updated_by_name=?, updated_at=?
+            justification_approved_by_name=?, justification_remarks=?,
+            incentive_pool=?, incentive_manager_pct=?, incentive_company_pct=?, incentive_manager_amt=?, incentive_company_amt=?,
+            updated_by=?, updated_by_name=?, updated_at=?
         WHERE id=?
         """,
-        (new_name, new_desig, new_loc, new_uid, new_sal, new_days, new_mult, new_just_target, new_just_mo,
-         just_status, app_by, app_by_name, new_rem, u["id"], u["full_name"], ts, sal_id),
+        (new_mo, new_code, new_name, new_desig, new_loc, new_uid, new_sal, new_days, new_mult, new_just_target, new_just_mo,
+         just_status, app_by, app_by_name, new_rem,
+         inc_pool, inc_mgr_pct, inc_comp_pct, inc_mgr_amt, inc_comp_amt,
+         u["id"], u["full_name"], ts, sal_id),
     )
     log_audit(
         db, "salary_records", sal_id, "UPDATE_SALARY_JUSTIFICATION", u,
-        old_data={"salary": existing["actual_ctc_pm"], "multiple": existing["justification_multiple"], "target": existing["salary_justification_amount"]},
-        new_data={"salary": new_sal, "multiple": new_mult, "target": new_just_target, "approval_status": just_status},
+        old_data={"salary": existing["actual_ctc_pm"], "multiple": existing["justification_multiple"], "target": existing["salary_justification_amount"], "mgr_inc": existing["incentive_manager_amt"], "comp_inc": existing["incentive_company_amt"]},
+        new_data={"salary": new_sal, "multiple": new_mult, "target": new_just_target, "mgr_inc": inc_mgr_amt, "comp_inc": inc_comp_amt, "approval_status": just_status},
         reason=new_rem,
     )
     db.commit()

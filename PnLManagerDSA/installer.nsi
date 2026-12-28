@@ -3,7 +3,7 @@
 ; ==================== APP METADATA (FIXED ID SO ALWAYS OVERWRITES SAME APP) ====================
 !define APP_NAME "P&L Manager"
 !define APP_FULL_NAME "P&L Manager — DSA Finance Suite"
-!define APP_VERSION "2.3.2"
+!define APP_VERSION "2.3.3"
 !define APP_PUBLISHER "Andromeda DSA Solutions"
 !define APP_EXE "PnL_Manager.exe"
 !define UNINST_KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\PnLManagerDSA"

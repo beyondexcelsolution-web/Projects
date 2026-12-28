@@ -147,17 +147,26 @@ def get_staff_contribution_breakdown(conn, report_month: str, user_ids: Optional
     for s in sal_rows:
         sal = round(float(s["actual_ctc_pm"] or 0), 2)
         mult = float(s["justification_multiple"] or 0)
-        # Rule #6: Required Target = Salary * Justification Multiple (e.g. 50000 * 2 = 100000)
-        target_amt = round(sal * mult, 2) if mult > 0 else round(float(s["salary_justification_amount"] or 0), 2)
+        # Respect saved target amount (allows Admin manual override) or fall back to Salary * Multiple
+        saved_target = round(float(s["salary_justification_amount"] or 0), 2)
+        target_amt = saved_target if saved_target > 0 else round(sal * mult, 2)
         perf = get_user_perf(s["user_id"])
         # Achieved business contribution (Bank Billing / Net Revenue)
         achieved = perf["billing"]
         diff = round(achieved - target_amt, 2) if target_amt > 0 else 0.0
         pct = round((achieved / target_amt) * 100, 1) if target_amt > 0 else 0.0
         justified = (achieved >= target_amt) if target_amt > 0 else None
+        # Surplus above salary deduction (e.g., 1.5L revenue - 50K salary = 1.0L surplus for Admin incentive split)
+        surplus_above_sal = round(max(0.0, perf["net_rev"] - sal), 2)
+        inc_pool = round(float(s["incentive_pool"] or 0), 2)
+        inc_mgr_pct = round(float(s["incentive_manager_pct"] or 0), 2)
+        inc_comp_pct = round(float(s["incentive_company_pct"] or 0), 2)
+        inc_mgr_amt = round(float(s["incentive_manager_amt"] or 0), 2)
+        inc_comp_amt = round(float(s["incentive_company_amt"] or 0), 2)
 
         out.append({
             "salary_id": s["id"],
+            "report_month": s["report_month"],
             "user_id": s["user_id"],
             "emp_code": s["emp_code"],
             "employee_name": s["employee_name"],
@@ -171,11 +180,18 @@ def get_staff_contribution_breakdown(conn, report_month: str, user_ids: Optional
             "justification_target": target_amt,
             "justification_month": s["salary_justification_month"] or s["report_month"],
             "justification_approval_status": s["justification_approval_status"],
+            "justification_remarks": s["justification_remarks"] or "",
             "cases": perf["cases"],
             "business_disbursal": perf["disbursal"],
             "bank_billing": perf["billing"],
             "dsa_payout": perf["dsa_payout"],
             "net_revenue": perf["net_rev"],
+            "surplus_above_salary": surplus_above_sal,
+            "incentive_pool": inc_pool,
+            "incentive_manager_pct": inc_mgr_pct,
+            "incentive_company_pct": inc_comp_pct,
+            "incentive_manager_amt": inc_mgr_amt,
+            "incentive_company_amt": inc_comp_amt,
             "achieved_vs_target_diff": diff,
             "achieved_pct": pct,
             "is_justified": justified,
@@ -255,7 +271,10 @@ def calculate_pnl(conn, report_month: str, user_ids: Optional[List[int]] = None)
             COALESCE(SUM(CASE WHEN justification_approval_status='PENDING' THEN salary_justification_amount ELSE 0 END), 0) AS sal_just_target_pending,
             SUM(CASE WHEN justification_approval_status='PENDING' AND salary_justification_amount > 0 THEN 1 ELSE 0 END) AS sal_just_pending_cnt,
             GROUP_CONCAT(DISTINCT CASE WHEN salary_justification_amount > 0 THEN COALESCE(NULLIF(salary_justification_month,''), report_month) END) AS sal_just_months,
-            COALESCE(SUM(total_incentive), 0) AS payroll_incentive
+            COALESCE(SUM(total_incentive), 0) AS payroll_incentive,
+            COALESCE(SUM(incentive_pool), 0) AS incentive_pool_total,
+            COALESCE(SUM(incentive_manager_amt), 0) AS incentive_manager_share,
+            COALESCE(SUM(incentive_company_amt), 0) AS incentive_company_share
         FROM salary_records
         WHERE report_month = ? {s_clause}
         """,
@@ -268,6 +287,9 @@ def calculate_pnl(conn, report_month: str, user_ids: Optional[List[int]] = None)
     sal_just_pending_cnt = sal_row["sal_just_pending_cnt"] or 0
     sal_just_months = sal_row["sal_just_months"] or ""
     payroll_incentive = round(sal_row["payroll_incentive"], 2)
+    incentive_pool_total = round(sal_row["incentive_pool_total"], 2)
+    incentive_manager_share = round(sal_row["incentive_manager_share"], 2)
+    incentive_company_share = round(sal_row["incentive_company_share"], 2)
     incentive_expense = round(case_incentives + (payroll_incentive if inc_sal_incentive else 0.0), 2)
 
     # 4. Old Balance Adjustments (Carry-forward)
@@ -355,6 +377,10 @@ def calculate_pnl(conn, report_month: str, user_ids: Optional[List[int]] = None)
         "justification_shortfall": just_shortfall,
         "incentive_expense": incentive_expense,
         "payroll_incentive_info": payroll_incentive,
+        "incentive_pool_total": incentive_pool_total,
+        "incentive_manager_share": incentive_manager_share,
+        "incentive_company_share": incentive_company_share,
+        "total_company_profit": round(company_profit_10 + incentive_company_share, 2),
         # Separate Monthly Branch Expenses
         "rent": rent_amt,
         "rent_count": exp_cnt.get("RENT", 0),
