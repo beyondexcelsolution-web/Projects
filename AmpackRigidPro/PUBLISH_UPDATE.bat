@@ -23,7 +23,7 @@ if not exist "%PROJ_REPO%\.git" (
 
 cd /d "%PROJ_REPO%"
 git pull origin main
-robocopy "C:\Users\pramo\PycharmProjects\Rigid" "%PROJ_REPO%\AmpackRigidPro" /MIR /XD .git build dist installer_output __pycache__ .pytest_cache scratch /XF *.exe *.zip *.db *.db-journal *.db-wal *.db-shm release_notes.txt
+robocopy "C:\Users\pramo\PycharmProjects\Rigid" "%PROJ_REPO%\AmpackRigidPro" /MIR /XD .git build dist installer_output __pycache__ .pytest_cache scratch /XF *.exe *.zip *.db *.db-journal *.db-wal *.db-shm release_notes.txt key_generator.py GENERATE_KEY.bat
 git add AmpackRigidPro .github/workflows/ampack_rigid_pro_release.yml
 git commit -m "AmpackRigidPro v%VER%: %MSG%"
 git tag -f -a "rigid-v%VER%" -m "Ampack Rigid Pro v%VER%: %MSG%"

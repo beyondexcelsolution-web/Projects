@@ -25,6 +25,7 @@ a = Analysis(
         'certifi',
         'version',
         'updater',
+        'license_manager',
         'costing_engine',
         'exports',
     ],

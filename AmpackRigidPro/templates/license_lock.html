@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Ampack Rigid Pro — License Activation Required</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
+    <style>
+        body { font-family: 'Plus Jakarta Sans', sans-serif; }
+    </style>
+</head>
+<body class="min-h-screen bg-gradient-to-br from-slate-900 via-blue-950 to-indigo-950 flex items-center justify-center p-4">
+
+    <div class="bg-white rounded-3xl shadow-2xl border border-slate-200 max-w-lg w-full overflow-hidden">
+        <div class="bg-gradient-to-r from-blue-900 to-indigo-900 text-white px-6 py-5 flex items-center space-x-3">
+            <div class="w-12 h-12 rounded-2xl bg-white/15 flex items-center justify-center text-2xl text-amber-300 shrink-0">
+                <i class="fa-solid fa-key"></i>
+            </div>
+            <div>
+                <h1 class="text-xl font-black tracking-tight">Ampack Rigid Pro <span class="text-xs font-bold text-blue-200">v{{ app_version }}</span></h1>
+                <p class="text-xs text-blue-200 font-semibold">30-Day Lock Period Completed &bull; Activation Required</p>
+            </div>
+        </div>
+
+        <div class="p-6 space-y-5">
+            <div class="p-4 rounded-2xl bg-amber-50 border border-amber-200 text-xs text-amber-950 font-semibold space-y-1">
+                <div class="font-black text-sm flex items-center gap-2 text-amber-900">
+                    <i class="fa-solid fa-lock"></i>
+                    <span>App Locked After 30 Days</span>
+                </div>
+                <p>{{ lic.message }}</p>
+                <p class="text-emerald-800 font-bold pt-1"><i class="fa-solid fa-shield-halved mr-1"></i>All your saved products, masters, and costings are 100% safe and will reopen immediately once activated.</p>
+            </div>
+
+            <!-- Device Code -->
+            <div class="p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-1.5">
+                <label class="text-[11px] font-extrabold text-slate-600 uppercase tracking-wider block">Step 1: Share Your Device Code for Activation Key</label>
+                <div class="flex items-center justify-between gap-2">
+                    <code id="lockDeviceCode" class="text-lg font-black text-blue-900 tracking-wider select-all">{{ lic.device_code }}</code>
+                    <button type="button" onclick="copyLockDeviceCode()" id="copyLockCodeBtn" class="px-3 py-1.5 bg-blue-100 hover:bg-blue-200 text-blue-900 rounded-lg text-xs font-bold cursor-pointer">
+                        <i class="fa-regular fa-copy mr-1"></i>Copy
+                    </button>
+                </div>
+            </div>
+
+            <!-- Activation Key Input -->
+            <form onsubmit="submitLockActivation(event)" class="space-y-3">
+                <div>
+                    <label class="text-[11px] font-extrabold text-slate-700 uppercase tracking-wider block mb-1.5">Step 2: Enter Activation Key</label>
+                    <input type="text" id="lockKeyInput" required placeholder="AMPK-XXXX-XXXX-XXXX"
+                        class="w-full px-4 py-3 bg-white border-2 border-slate-300 focus:border-blue-600 rounded-xl text-base font-black tracking-widest uppercase text-slate-950 focus:outline-none">
+                </div>
+
+                <div id="lockFeedback" class="hidden p-3 rounded-xl text-xs font-bold"></div>
+
+                <button type="submit" id="lockSubmitBtn" class="w-full py-3 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-sm font-black shadow-md flex items-center justify-center space-x-2 cursor-pointer transition">
+                    <i class="fa-solid fa-unlock-keyhole"></i>
+                    <span>Activate &amp; Unlock App</span>
+                </button>
+            </form>
+        </div>
+    </div>
+
+    <script>
+        function copyLockDeviceCode() {
+            const txt = document.getElementById('lockDeviceCode').textContent.trim();
+            navigator.clipboard.writeText(txt).then(() => {
+                const btn = document.getElementById('copyLockCodeBtn');
+                btn.innerHTML = '<i class="fa-solid fa-check mr-1"></i>Copied';
+                setTimeout(() => { btn.innerHTML = '<i class="fa-regular fa-copy mr-1"></i>Copy'; }, 2000);
+            });
+        }
+
+        async function submitLockActivation(e) {
+            e.preventDefault();
+            const key = document.getElementById('lockKeyInput').value.trim();
+            const fb = document.getElementById('lockFeedback');
+            const btn = document.getElementById('lockSubmitBtn');
+            btn.disabled = true;
+            fb.classList.add('hidden');
+            try {
+                const res = await fetch('/api/license/activate', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ activation_key: key })
+                });
+                const data = await res.json();
+                fb.classList.remove('hidden');
+                if (data.success) {
+                    fb.className = 'p-3 rounded-xl text-xs font-bold bg-emerald-100 text-emerald-900 border border-emerald-300';
+                    fb.textContent = data.message + ' Opening app...';
+                    setTimeout(() => window.location.reload(), 900);
+                } else {
+                    fb.className = 'p-3 rounded-xl text-xs font-bold bg-rose-100 text-rose-900 border border-rose-300';
+                    fb.textContent = data.message || 'Invalid Activation Key.';
+                    btn.disabled = false;
+                }
+            } catch (err) {
+                fb.classList.remove('hidden');
+                fb.className = 'p-3 rounded-xl text-xs font-bold bg-rose-100 text-rose-900 border border-rose-300';
+                fb.textContent = 'Connection error. Please retry.';
+                btn.disabled = false;
+            }
+        }
+
+        // Keep desktop launcher alive while on activation screen
+        setInterval(() => fetch('/api/heartbeat', { method: 'POST' }).catch(() => {}), 4000);
+    </script>
+</body>
+</html>

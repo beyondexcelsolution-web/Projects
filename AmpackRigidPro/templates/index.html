@@ -951,6 +951,60 @@
                     </div>
                 </div>
 
+                <!-- License & Activation Key Section (Bottom / Last Section — No 'Demo' text on header) -->
+                <div class="bg-white rounded-3xl border border-slate-300 p-5 sm:p-6 card-shadow space-y-4">
+                    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b border-slate-200">
+                        <div class="flex items-center space-x-2.5">
+                            <div class="w-9 h-9 rounded-xl bg-indigo-100 text-indigo-700 flex items-center justify-center text-base shrink-0">
+                                <i class="fa-solid fa-key"></i>
+                            </div>
+                            <div>
+                                <h3 class="text-base font-black text-slate-950">License Activation</h3>
+                                <p class="text-xs text-slate-600 font-semibold" id="licStatusSubtitle">30-Day Lock &bull; Enter Activation Key to unlock permanently without any update</p>
+                            </div>
+                        </div>
+                        <span id="licStatusBadge" class="px-3 py-1 rounded-full text-xs font-black bg-amber-100 text-amber-900 border border-amber-300 self-start sm:self-auto">
+                            Checking...
+                        </span>
+                    </div>
+
+                    <!-- Activated State -->
+                    <div id="licActivatedBox" class="hidden p-4 rounded-2xl bg-emerald-50 border border-emerald-300 flex items-center space-x-3 text-xs text-emerald-950">
+                        <i class="fa-solid fa-circle-check text-emerald-600 text-xl shrink-0"></i>
+                        <div>
+                            <div class="font-black text-sm text-emerald-900">Full Lifetime License Activated</div>
+                            <div class="font-semibold text-emerald-800 mt-0.5">Device Code: <b id="licActivatedDeviceCode">--</b> &bull; Lock permanently removed.</div>
+                        </div>
+                    </div>
+
+                    <!-- Unactivated State (30 Days Lock + Activation Key Input) -->
+                    <div id="licActivationFormBox" class="space-y-3 text-xs">
+                        <div class="grid grid-cols-1 md:grid-cols-12 gap-3 items-end">
+                            <div class="md:col-span-4 p-3 rounded-xl bg-slate-50 border border-slate-200">
+                                <span class="text-[10px] font-extrabold text-slate-500 uppercase tracking-wider block">Your Device Code (Share after payment)</span>
+                                <div class="flex items-center justify-between gap-2 mt-1">
+                                    <code id="licDeviceCodeText" class="text-sm font-black text-blue-900 tracking-wider select-all">--</code>
+                                    <button type="button" onclick="copyDeviceCode()" class="px-2.5 py-1 bg-blue-100 hover:bg-blue-200 text-blue-900 rounded-lg text-[11px] font-bold cursor-pointer">
+                                        <i class="fa-regular fa-copy mr-1"></i>Copy
+                                    </button>
+                                </div>
+                            </div>
+                            <div class="md:col-span-5">
+                                <label class="text-[11px] font-extrabold text-slate-700 uppercase tracking-wider block mb-1">Enter Activation Key</label>
+                                <input type="text" id="licActivationKeyInput" placeholder="AMPK-XXXX-XXXX-XXXX"
+                                    class="w-full px-3.5 py-2.5 bg-white border border-slate-300 focus:border-indigo-600 rounded-xl font-black tracking-widest uppercase text-slate-950 focus:outline-none">
+                            </div>
+                            <div class="md:col-span-3">
+                                <button type="button" onclick="activateAppLicense()" id="licActivateBtn" class="w-full py-2.5 px-4 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl font-black shadow-sm flex items-center justify-center space-x-1.5 cursor-pointer">
+                                    <i class="fa-solid fa-unlock-keyhole"></i>
+                                    <span>Activate Key</span>
+                                </button>
+                            </div>
+                        </div>
+                        <div id="licActivateMsg" class="hidden p-2.5 rounded-xl font-bold"></div>
+                    </div>
+                </div>
+
             </div>
         </div>
 

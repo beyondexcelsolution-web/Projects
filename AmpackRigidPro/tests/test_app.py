@@ -197,3 +197,70 @@ def test_updater_endpoints_and_db_safety(client):
     assert len(after_danas) == before_count
     assert any(d["name"] == "Client Custom PP" and d["rate_per_kg"] == 162.0 for d in after_danas)
 
+
+def test_30_day_license_lock_and_offline_activation(client, monkeypatch, tmp_path):
+    import time
+    import license_manager
+
+    # Isolate license storage so tests never touch real registry or user AppData
+    fake_file = str(tmp_path / ".license_test.dat")
+    fake_reg = {}
+    monkeypatch.setattr(license_manager, "LOCAL_FILE", fake_file)
+    monkeypatch.setattr(license_manager, "_read_registry", lambda: fake_reg.get("data"))
+    monkeypatch.setattr(license_manager, "_write_registry", lambda d: fake_reg.__setitem__("data", dict(d)) or True)
+    monkeypatch.setattr(license_manager, "get_device_code", lambda raw_guid=None: "RIGID-TEST-1234")
+
+    # 1. Fresh install -> 30-day active window
+    st = client.get("/api/license/status").get_json()
+    assert st["status"] == "ACTIVE"
+    assert st["is_locked"] is False
+    assert st["is_activated"] is False
+    assert st["trial_days"] == 30
+    assert st["days_left"] >= 29
+    assert client.get("/").status_code == 200
+
+    # 2. Simulate 31 days elapsed -> app locks cleanly
+    old_first_run = int(time.time()) - (31 * 86400)
+    expired_state = {
+        "device_code": "RIGID-TEST-1234",
+        "first_run": old_first_run,
+        "last_run": old_first_run,
+        "activated": False,
+        "activation_key": "",
+        "activated_at": "",
+    }
+    expired_state["checksum"] = license_manager._sign_state(expired_state)
+    license_manager._write_file(expired_state)
+    license_manager._write_registry(expired_state)
+
+    st_locked = client.get("/api/license/status").get_json()
+    assert st_locked["status"] == "LOCKED"
+    assert st_locked["is_locked"] is True
+
+    # API routes blocked with 403, homepage renders lock screen (no 'demo' word)
+    assert client.get("/api/products").status_code == 403
+    home_locked = client.get("/")
+    assert home_locked.status_code == 200
+    assert b"App Locked After 30 Days" in home_locked.data
+    assert b"RIGID-TEST-1234" in home_locked.data
+
+    # 3. Wrong activation key rejected
+    bad = client.post("/api/license/activate", json={"activation_key": "AMPK-0000-0000-0000"})
+    assert bad.status_code == 400
+    assert bad.get_json()["success"] is False
+
+    # 4. Valid offline activation key immediately unlocks permanently!
+    valid_key = license_manager.compute_activation_key("RIGID-TEST-1234")
+    good = client.post("/api/license/activate", json={"activation_key": valid_key})
+    assert good.status_code == 200
+    assert good.get_json()["success"] is True
+
+    st_act = client.get("/api/license/status").get_json()
+    assert st_act["status"] == "ACTIVATED"
+    assert st_act["is_activated"] is True
+    assert st_act["is_locked"] is False
+
+    # Full app & APIs work again immediately with zero update required
+    assert client.get("/api/products").status_code == 200
+
+

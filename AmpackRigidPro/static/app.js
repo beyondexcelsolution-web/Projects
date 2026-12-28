@@ -97,7 +97,10 @@ function switchTab(tabId) {
     if (tabId === 'danaMasterTab') renderDanaMasterTable();
     if (tabId === 'packagingMasterTab') renderPackagingMasterTable();
     if (tabId === 'machineMasterTab') renderMachineMasterTable();
-    if (tabId === 'updatesTab') checkAppUpdates(false);
+    if (tabId === 'updatesTab') {
+        checkAppUpdates(false);
+        loadLicenseStatus();
+    }
 }
 
 // -----------------------------------------------------------------------------
@@ -1409,12 +1412,101 @@ function pollUpdateProgress() {
     }, 800);
 }
 
+// -----------------------------------------------------------------------------
+// License & Offline Activation Key (30-Day Lock -> Instant Permanent Unlock)
+// -----------------------------------------------------------------------------
+
+async function loadLicenseStatus() {
+    try {
+        const res = await fetch('/api/license/status');
+        if (!res.ok) return;
+        const lic = await res.json();
+
+        const badge = document.getElementById('licStatusBadge');
+        const sub = document.getElementById('licStatusSubtitle');
+        const actBox = document.getElementById('licActivatedBox');
+        const formBox = document.getElementById('licActivationFormBox');
+        const codeEl = document.getElementById('licDeviceCodeText');
+        const actCodeEl = document.getElementById('licActivatedDeviceCode');
+
+        if (codeEl) codeEl.textContent = lic.device_code || '--';
+        if (actCodeEl) actCodeEl.textContent = lic.device_code || '--';
+
+        if (lic.is_activated) {
+            if (badge) {
+                badge.textContent = 'Activated • Lifetime';
+                badge.className = 'px-3 py-1 rounded-full text-xs font-black bg-emerald-100 text-emerald-900 border border-emerald-300 self-start sm:self-auto';
+            }
+            if (sub) sub.textContent = 'Full license active — no expiry lock.';
+            if (actBox) actBox.classList.remove('hidden');
+            if (formBox) formBox.classList.add('hidden');
+        } else {
+            if (badge) {
+                badge.textContent = `30 Days Lock • ${lic.days_left} Days Left`;
+                badge.className = 'px-3 py-1 rounded-full text-xs font-black bg-amber-100 text-amber-900 border border-amber-300 self-start sm:self-auto';
+            }
+            if (sub) sub.textContent = `Valid till ${lic.expiry_date_str} • Enter Activation Key after payment to remove 30-day lock`;
+            if (actBox) actBox.classList.add('hidden');
+            if (formBox) formBox.classList.remove('hidden');
+        }
+    } catch (e) {
+        // Ignore silent status error
+    }
+}
+
+function copyDeviceCode() {
+    const txt = (document.getElementById('licDeviceCodeText')?.textContent || '').trim();
+    if (!txt || txt === '--') return;
+    navigator.clipboard.writeText(txt).then(() => {
+        showToast(`Device Code copied: ${txt}`, 'info');
+    });
+}
+
+async function activateAppLicense() {
+    const inp = document.getElementById('licActivationKeyInput');
+    const msgEl = document.getElementById('licActivateMsg');
+    const btn = document.getElementById('licActivateBtn');
+    const key = (inp?.value || '').trim();
+    if (!key) {
+        showToast('Please enter your Activation Key first.', 'error');
+        return;
+    }
+
+    btn.disabled = true;
+    try {
+        const res = await fetch('/api/license/activate', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ activation_key: key }),
+        });
+        const data = await res.json();
+        if (msgEl) {
+            msgEl.classList.remove('hidden');
+            msgEl.className = data.success
+                ? 'p-2.5 rounded-xl font-bold bg-emerald-100 text-emerald-900 border border-emerald-300'
+                : 'p-2.5 rounded-xl font-bold bg-rose-100 text-rose-900 border border-rose-300';
+            msgEl.textContent = data.message || '';
+        }
+        if (data.success) {
+            showToast('App permanently activated!', 'success');
+            await loadLicenseStatus();
+        } else {
+            showToast(data.message || 'Invalid Activation Key', 'error');
+        }
+    } catch (e) {
+        showToast('Could not verify Activation Key.', 'error');
+    } finally {
+        btn.disabled = false;
+    }
+}
+
 // Desktop App Heartbeat + Background Update Badge Check
 function startHeartbeatAndUpdateCheck() {
     setInterval(() => {
         fetch('/api/heartbeat', { method: 'POST' }).catch(() => {});
     }, 4000);
     setTimeout(() => checkAppUpdates(false), 1500);
+    setTimeout(() => loadLicenseStatus(), 800);
 }
 
 // Start App

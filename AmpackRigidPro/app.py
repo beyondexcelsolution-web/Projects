@@ -8,6 +8,7 @@ from flask import Flask, render_template, request, jsonify, send_file
 
 import version as app_version
 import updater
+import license_manager
 from costing_engine import calculate_product_metrics, build_profit_tiers, safe_float, safe_int
 from exports import (
     generate_costing_excel,
@@ -277,12 +278,42 @@ def _load_product_metrics(conn, product_row, custom_selling_price=None, custom_t
 # MAIN PAGE
 # =============================================================================
 
+@app.before_request
+def enforce_license_lock():
+    """Block app routes only when the 30-day lock has expired and app is not activated."""
+    path = request.path or ""
+    allowed_prefixes = ("/static/", "/api/license", "/api/heartbeat", "/api/updates")
+    if any(path.startswith(p) for p in allowed_prefixes):
+        return None
+    lic = license_manager.get_license_status()
+    if lic.get("is_locked"):
+        if path.startswith("/api/") or path.startswith("/export/"):
+            return jsonify({"error": "LICENSE_LOCKED", "license": lic}), 403
+        return render_template("license_lock.html", lic=lic, app_version=app_version.APP_VERSION), 200
+    return None
+
+
 @app.route("/")
 def index():
     conn = get_db()
     products = conn.execute("SELECT id, name, color, piece_weight_gm FROM products ORDER BY id ASC").fetchall()
     conn.close()
-    return render_template("index.html", products=products, app_version=app_version.APP_VERSION)
+    lic = license_manager.get_license_status()
+    return render_template("index.html", products=products, app_version=app_version.APP_VERSION, lic=lic)
+
+
+@app.route("/api/license/status", methods=["GET"])
+def api_license_status():
+    return jsonify(license_manager.get_license_status())
+
+
+@app.route("/api/license/activate", methods=["POST"])
+def api_license_activate():
+    data = request.get_json(silent=True) or {}
+    key = (data.get("activation_key") or "").strip()
+    ok, msg = license_manager.activate_with_key(key)
+    status = license_manager.get_license_status()
+    return jsonify({"success": ok, "message": msg, "license": status}), (200 if ok else 400)
 
 
 @app.route("/api/heartbeat", methods=["GET", "POST"])

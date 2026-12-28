@@ -3,7 +3,7 @@
 
 #define MyAppName "Ampack Rigid Pro"
 #define MyAppShortName "Ampack Rigid Pro"
-#define MyAppVersion "1.0.0"
+#define MyAppVersion "1.0.1"
 #define MyAppPublisher "Ampack Rigid Pro"
 #define MyAppExeName "RigidPro.exe"
 

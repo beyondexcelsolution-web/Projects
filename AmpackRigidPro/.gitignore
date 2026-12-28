@@ -9,3 +9,5 @@ installer_output/
 *.db-wal
 *.db-shm
 release_notes.txt
+key_generator.py
+GENERATE_KEY.bat
