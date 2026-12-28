@@ -1,16 +1,16 @@
 {
   "app_name": "Kirana Store POS",
-  "version": "1.4.18",
-  "version_code": 25,
+  "version": "1.4.19",
+  "version_code": 26,
   "bridge_version": "1.4.18",
   "bridge_url": "https://raw.githubusercontent.com/beyondexcelsolution-web/Projects/main/KiranaStorePOS/pc_print_bridge/KiranaPrintBridge.exe",
   "release_date": "28-Dec-2026",
   "changes": [
-    "3mm Top Start Alignment: Starts Company Name 3mm cleanly inside the top border so SP SUPPER SHOPPY is never clipped in the top gap.",
-    "Balanced 1mm Spacing Between Elements: Adds exact 1mm (8 dots) spacing between Name & Barcode, Barcode & Number, and Number & MRP/SP'S Price for balanced top-to-bottom fill (~18.25mm) on 50x25mm labels.",
-    "Zero Blank Skips & Red Light Fix Retained: Keeps v1.4.17 SIZE 50x23mm + SET TEAR OFF + 80mm receipt auto-width."
+    "Per-Bill Price Edit in Cart: Tap any cart item (or its Rate badge) to change its selling rate ONLY for that bill (e.g. ₹100 -> ₹90) without changing the saved product price.",
+    "Accurate Bill & MRP Savings: Shows strikethrough MRP, customer savings preview, and prints updated Rate, Amount, Total, MRP Total, and You Save on thermal/PC/WhatsApp bills.",
+    "Includes all v1.4.18 80mm thermal receipt and 3mm-top / 1mm-gap barcode sticker fixes."
   ],
   "download_url": "https://raw.githubusercontent.com/beyondexcelsolution-web/Projects/main/KiranaStorePOS/installer_output/KiranaStore_Demo.apk",
-  "filesize_bytes": 34119088,
-  "filesize_mb": "32.54"
+  "filesize_bytes": 34128721,
+  "filesize_mb": "32.55"
 }

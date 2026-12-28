@@ -699,6 +699,143 @@ class _PosBillingScreenState extends State<PosBillingScreen> {
     });
   }
 
+  /// Overrides the selling price of a single cart item for THIS bill only,
+  /// leaving the saved product catalog rate untouched.
+  void _updateItemPrice(int index, double newPrice) {
+    if (index < 0 || index >= _cartItems.length || newPrice < 0) return;
+    setState(() {
+      final item = _cartItems[index];
+      final preservedMrp = item.mrpPrice > 0 ? item.mrpPrice : item.sellingPrice;
+      _cartItems[index] = InvoiceItem(
+        productId: item.productId,
+        productName: item.productName,
+        barcode: item.barcode,
+        quantity: item.quantity,
+        unit: item.unit,
+        costPrice: item.costPrice,
+        sellingPrice: newPrice,
+        mrpPrice: preservedMrp,
+      );
+    });
+  }
+
+  Future<void> _showEditCartItemPriceDialog(int index) async {
+    if (index < 0 || index >= _cartItems.length) return;
+    final item = _cartItems[index];
+    final originalMrp = item.mrpPrice > 0 ? item.mrpPrice : item.sellingPrice;
+    final initialText = item.sellingPrice % 1 == 0
+        ? item.sellingPrice.toInt().toString()
+        : item.sellingPrice.toStringAsFixed(2);
+    final controller = TextEditingController(text: initialText);
+    controller.selection = TextSelection(baseOffset: 0, extentOffset: initialText.length);
+
+    final double? updatedPrice = await showDialog<double>(
+      context: context,
+      builder: (ctx) {
+        return StatefulBuilder(
+          builder: (ctx, setDialogState) {
+            final parsed = double.tryParse(controller.text.trim());
+            final valid = parsed != null && parsed >= 0;
+            final previewRate = valid ? parsed : item.sellingPrice;
+            final previewTotal = previewRate * item.quantity;
+            final diffPerUnit = originalMrp - previewRate;
+
+            return AlertDialog(
+              title: Row(
+                children: [
+                  const Icon(Icons.edit_note, color: Colors.teal),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      item.productName,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+                    ),
+                  ),
+                ],
+              ),
+              content: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Only for THIS bill • Original MRP/Rate: ₹${originalMrp.toStringAsFixed(2)}',
+                    style: TextStyle(fontSize: 12, color: Colors.grey.shade700),
+                  ),
+                  const SizedBox(height: 12),
+                  TextField(
+                    controller: controller,
+                    autofocus: true,
+                    keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                    decoration: InputDecoration(
+                      labelText: 'New Rate for this bill (₹ / ${item.unit})',
+                      prefixText: '₹ ',
+                      border: const OutlineInputBorder(),
+                      errorText: controller.text.trim().isEmpty || valid ? null : 'Enter valid amount',
+                    ),
+                    onChanged: (_) => setDialogState(() {}),
+                    onSubmitted: (_) {
+                      final val = double.tryParse(controller.text.trim());
+                      if (val != null && val >= 0) Navigator.pop(ctx, val);
+                    },
+                  ),
+                  const SizedBox(height: 10),
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                    decoration: BoxDecoration(
+                      color: Colors.teal.shade50,
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Qty ${item.quantity % 1 == 0 ? item.quantity.toInt() : item.quantity} × ₹${previewRate.toStringAsFixed(2)} = ₹${previewTotal.toStringAsFixed(2)}',
+                          style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: Colors.teal.shade900),
+                        ),
+                        if (diffPerUnit > 0.001)
+                          Text(
+                            'Customer Save: ₹${(diffPerUnit * item.quantity).toStringAsFixed(2)} on this bill',
+                            style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: Colors.green.shade800),
+                          ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+              actions: [
+                if ((item.sellingPrice - originalMrp).abs() > 0.001)
+                  TextButton(
+                    onPressed: () => Navigator.pop(ctx, originalMrp),
+                    child: Text('Reset (₹${originalMrp.toStringAsFixed(0)})'),
+                  ),
+                TextButton(
+                  onPressed: () => Navigator.pop(ctx),
+                  child: const Text('Cancel'),
+                ),
+                ElevatedButton(
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: Colors.teal,
+                    foregroundColor: Colors.white,
+                  ),
+                  onPressed: valid ? () => Navigator.pop(ctx, parsed) : null,
+                  child: const Text('Set Rate'),
+                ),
+              ],
+            );
+          },
+        );
+      },
+    );
+
+    controller.dispose();
+    if (updatedPrice != null) {
+      _updateItemPrice(index, updatedPrice);
+    }
+  }
+
   double get _totalAmount => _cartItems.fold(0.0, (sum, item) => sum + item.subtotal);
   double get _totalCost => _cartItems.fold(0.0, (sum, item) => sum + item.totalCost);
   double get _totalProfit => _totalAmount - _totalCost;
@@ -2345,10 +2482,59 @@ class _PosBillingScreenState extends State<PosBillingScreen> {
                     separatorBuilder: (_, __) => const Divider(height: 1),
                     itemBuilder: (ctx, index) {
                       final item = _cartItems[index];
+                      final hasCustomDiscount = item.mrpPrice > 0 && item.sellingPrice < item.mrpPrice - 0.001;
                       return ListTile(
                         dense: true,
+                        onTap: () => _showEditCartItemPriceDialog(index),
                         title: Text(item.productName, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
-                        subtitle: Text('Rate: ₹${item.sellingPrice.toStringAsFixed(2)} / ${item.unit}'),
+                        subtitle: Padding(
+                          padding: const EdgeInsets.only(top: 2),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                                decoration: BoxDecoration(
+                                  color: hasCustomDiscount ? Colors.orange.shade50 : Colors.teal.shade50,
+                                  borderRadius: BorderRadius.circular(5),
+                                  border: Border.all(
+                                    color: hasCustomDiscount ? Colors.orange.shade300 : Colors.teal.shade200,
+                                  ),
+                                ),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Text(
+                                      'Rate: ₹${item.sellingPrice.toStringAsFixed(2)} / ${item.unit}',
+                                      style: TextStyle(
+                                        fontSize: 11,
+                                        fontWeight: FontWeight.bold,
+                                        color: hasCustomDiscount ? Colors.deepOrange.shade900 : Colors.teal.shade900,
+                                      ),
+                                    ),
+                                    const SizedBox(width: 4),
+                                    Icon(
+                                      Icons.edit,
+                                      size: 12,
+                                      color: hasCustomDiscount ? Colors.deepOrange.shade700 : Colors.teal.shade700,
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              if (hasCustomDiscount) ...[
+                                const SizedBox(width: 6),
+                                Text(
+                                  '₹${item.mrpPrice.toStringAsFixed(0)}',
+                                  style: TextStyle(
+                                    fontSize: 11,
+                                    color: Colors.grey.shade600,
+                                    decoration: TextDecoration.lineThrough,
+                                  ),
+                                ),
+                              ],
+                            ],
+                          ),
+                        ),
                         trailing: Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
