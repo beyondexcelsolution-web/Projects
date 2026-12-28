@@ -1,0 +1,775 @@
+<!doctype html>
+<html lang="hi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{% block title %}Mahala Enterprises{% endblock %} — ERP</title>
+<style>
+:root{
+  --navy-950:#0a1c38;
+  --navy-900:#0f284e;
+  --navy-800:#16386b;
+  --navy-700:#1e4b8f;
+  --navy-600:#2563c2;
+  --navy-500:#3b82f6;
+  --navy-100:#e4edf8;
+  --navy-50:#f2f6fc;
+  --gold:#d97706;
+  --gold-light:#fbbf24;
+  --gold-soft:#fef3c7;
+  --g:#059669;
+  --g-soft:#d1fae5;
+  --o:#d97706;
+  --o-soft:#fef3c7;
+  --r:#dc2626;
+  --r-soft:#fee2e2;
+  --bg:#e8eef6;
+  --card:#ffffff;
+  --border:#d2ddec;
+  --border-soft:#e3ebf5;
+  --tx:#0f223d;
+  --tx2:#334b6b;
+  --mut:#5c7291;
+  --shadow-sm:0 1px 3px rgba(10,28,56,.06),0 1px 2px rgba(10,28,56,.04);
+  --shadow:0 4px 14px rgba(15,40,78,.08),0 1px 3px rgba(15,40,78,.05);
+  --shadow-lg:0 10px 28px rgba(15,40,78,.13);
+  --radius:12px;
+}
+*{box-sizing:border-box}
+html,body{margin:0;padding:0}
+body{
+  font-family:'Segoe UI',system-ui,-apple-system,Roboto,Arial,sans-serif;
+  background:var(--bg);
+  color:var(--tx);
+  display:flex;
+  min-height:100vh;
+  line-height:1.45;
+  -webkit-font-smoothing:antialiased;
+}
+
+/* ========== SIDEBAR (DEEP ROYAL NAVY) ========== */
+.side{
+  width:264px;
+  flex-shrink:0;
+  background:linear-gradient(180deg,var(--navy-950) 0%,var(--navy-900) 48%,var(--navy-800) 100%);
+  color:#fff;
+  position:sticky;
+  top:0;
+  height:100vh;
+  display:flex;
+  flex-direction:column;
+  box-shadow:4px 0 20px rgba(10,28,56,.22);
+  border-right:1px solid rgba(255,255,255,.08);
+  z-index:20;
+}
+.brand{
+  display:flex;
+  align-items:center;
+  gap:12px;
+  padding:20px 18px 18px;
+  border-bottom:1px solid rgba(255,255,255,.11);
+  background:rgba(255,255,255,.03);
+}
+.brand-mark{
+  width:42px;
+  height:42px;
+  border-radius:11px;
+  background:linear-gradient(135deg,#2563c2,#1e4b8f);
+  border:1px solid rgba(251,191,36,.45);
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  flex-shrink:0;
+  box-shadow:0 4px 12px rgba(0,0,0,.22);
+}
+.brand-text h2{
+  margin:0;
+  font-size:16px;
+  font-weight:700;
+  letter-spacing:.2px;
+  color:#fff;
+  line-height:1.2;
+}
+.brand-text span{
+  display:block;
+  font-size:10.5px;
+  letter-spacing:1.1px;
+  text-transform:uppercase;
+  color:#93b4e0;
+  margin-top:3px;
+  font-weight:600;
+}
+.side-nav{
+  flex:1;
+  overflow-y:auto;
+  padding:12px 12px 16px;
+}
+.side-nav::-webkit-scrollbar{width:5px}
+.side-nav::-webkit-scrollbar-thumb{background:rgba(255,255,255,.18);border-radius:10px}
+.nav-sec{
+  font-size:10.5px;
+  font-weight:700;
+  text-transform:uppercase;
+  letter-spacing:1px;
+  color:#86a8d6;
+  padding:12px 12px 6px;
+  margin-top:2px;
+}
+.nav-sec:first-child{padding-top:4px;margin-top:0}
+.side a{
+  display:flex;
+  align-items:center;
+  gap:10px;
+  white-space:nowrap;
+  overflow:hidden;
+  text-overflow:ellipsis;
+  color:#d7e5f8;
+  text-decoration:none;
+  padding:9.5px 12px;
+  border-radius:9px;
+  margin-bottom:3px;
+  font-size:13.5px;
+  font-weight:500;
+  border-left:3px solid transparent;
+  transition:background .15s,color .15s,border-color .15s,transform .12s;
+}
+.side a .ic{
+  min-width:24px;
+  text-align:center;
+  font-size:15px;
+  flex-shrink:0;
+}
+.side a:hover{
+  background:rgba(255,255,255,.11);
+  color:#ffffff;
+}
+.side a.on{
+  background:linear-gradient(90deg,rgba(59,130,246,.28),rgba(255,255,255,.12));
+  color:#ffffff;
+  font-weight:600;
+  border-left-color:var(--gold-light);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.12),0 2px 8px rgba(0,0,0,.16);
+}
+.side-foot{
+  padding:12px 14px;
+  border-top:1px solid rgba(255,255,255,.1);
+  background:rgba(7,20,40,.35);
+}
+.sys-pill{
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  background:rgba(255,255,255,.07);
+  border:1px solid rgba(255,255,255,.1);
+  border-radius:9px;
+  padding:8px 11px;
+  font-size:12px;
+  color:#c9dcf5;
+}
+.sys-pill .dot{
+  width:8px;
+  height:8px;
+  border-radius:50%;
+  background:#10b981;
+  box-shadow:0 0 0 3px rgba(16,185,129,.25);
+  display:inline-block;
+  margin-right:7px;
+}
+
+/* ========== CONTENT SHELL & TOPBAR ========== */
+.shell{
+  flex:1;
+  min-width:0;
+  display:flex;
+  flex-direction:column;
+}
+.topbar{
+  background:#ffffff;
+  border-bottom:1px solid var(--border);
+  padding:11px 26px;
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:14px;
+  position:sticky;
+  top:0;
+  z-index:15;
+  box-shadow:0 2px 8px rgba(15,40,78,.05);
+}
+.top-left{
+  display:flex;
+  align-items:center;
+  gap:10px;
+  min-width:0;
+}
+.top-crumb{
+  font-size:13px;
+  color:var(--mut);
+  font-weight:500;
+  display:flex;
+  align-items:center;
+  gap:7px;
+}
+.top-crumb strong{
+  color:var(--navy-900);
+  font-weight:700;
+}
+.top-right{
+  display:flex;
+  align-items:center;
+  gap:10px;
+  flex-wrap:wrap;
+}
+.date-chip{
+  display:inline-flex;
+  align-items:center;
+  gap:6px;
+  background:var(--navy-50);
+  color:var(--navy-800);
+  border:1px solid var(--border);
+  padding:6px 12px;
+  border-radius:8px;
+  font-size:12.5px;
+  font-weight:600;
+}
+main{
+  flex:1;
+  padding:22px 26px 34px;
+  max-width:1480px;
+  width:100%;
+  margin:0 auto;
+}
+
+/* ========== TYPOGRAPHY & HEADERS ========== */
+h1{margin:0;font-size:22px;font-weight:700;color:var(--navy-900);letter-spacing:-.2px}
+h2{margin:0;font-size:17px;font-weight:700;color:var(--navy-900)}
+h3{margin:0 0 12px;font-size:15.5px;font-weight:700;color:var(--navy-900)}
+
+/* ========== HERO / PAGE BANNER ========== */
+.hero{
+  background:linear-gradient(125deg,var(--navy-950) 0%,var(--navy-800) 58%,var(--navy-700) 100%);
+  color:#fff;
+  border-radius:14px;
+  padding:20px 24px;
+  margin-bottom:20px;
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:16px;
+  flex-wrap:wrap;
+  box-shadow:0 8px 24px rgba(15,40,78,.2);
+  border:1px solid rgba(255,255,255,.1);
+  position:relative;
+  overflow:hidden;
+}
+.hero::after{
+  content:"";
+  position:absolute;
+  right:-60px;
+  top:-60px;
+  width:240px;
+  height:240px;
+  border-radius:50%;
+  background:radial-gradient(circle,rgba(255,255,255,.11) 0%,rgba(255,255,255,0) 70%);
+  pointer-events:none;
+}
+.hero-title{
+  display:flex;
+  align-items:center;
+  gap:14px;
+  position:relative;
+  z-index:1;
+}
+.hero-ico{
+  width:46px;
+  height:46px;
+  border-radius:12px;
+  background:rgba(255,255,255,.14);
+  border:1px solid rgba(255,255,255,.22);
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  font-size:22px;
+  flex-shrink:0;
+}
+.hero h1{color:#fff;font-size:22px;margin:0}
+.hero-sub{color:#c5daf6;font-size:13px;margin-top:3px}
+.hero-actions{
+  display:flex;
+  align-items:center;
+  gap:10px;
+  flex-wrap:wrap;
+  position:relative;
+  z-index:1;
+}
+
+/* ========== PANELS / CARDS ========== */
+.panel{
+  background:var(--card);
+  border:1px solid var(--border);
+  border-radius:var(--radius);
+  box-shadow:var(--shadow);
+  overflow:hidden;
+  margin-bottom:20px;
+}
+.panel-head{
+  background:linear-gradient(180deg,#f8fbff 0%,#eef4fc 100%);
+  border-bottom:1px solid var(--border);
+  padding:13px 18px;
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:12px;
+  flex-wrap:wrap;
+}
+.panel-head.navy{
+  background:linear-gradient(90deg,var(--navy-900) 0%,var(--navy-800) 100%);
+  color:#fff;
+  border-bottom:1px solid rgba(255,255,255,.1);
+}
+.panel-head.navy h3,.panel-head.navy h2{color:#fff;margin:0}
+.panel-head h3,.panel-head h2{margin:0;font-size:15px;display:flex;align-items:center;gap:8px}
+.panel-body{padding:18px}
+
+/* ========== KPI STAT CARDS ========== */
+.cards{
+  display:grid;
+  grid-template-columns:repeat(5,minmax(0,1fr));
+  gap:14px;
+  margin-bottom:20px;
+}
+.card{
+  background:var(--card);
+  border-radius:var(--radius);
+  padding:15px 15px 13px;
+  box-shadow:var(--shadow);
+  border:1px solid var(--border);
+  border-top:4px solid var(--navy-700);
+  text-decoration:none;
+  color:inherit;
+  display:flex;
+  flex-direction:column;
+  justify-content:space-between;
+  transition:transform .16s ease,box-shadow .16s ease,border-color .16s ease;
+  position:relative;
+  min-width:0;
+}
+a.card:hover{
+  transform:translateY(-3px);
+  box-shadow:var(--shadow-lg);
+  border-color:#b2c7e4;
+}
+.card-top{
+  display:flex;
+  align-items:flex-start;
+  justify-content:space-between;
+  gap:10px;
+}
+.card-lbl{
+  font-size:12px;
+  font-weight:700;
+  text-transform:uppercase;
+  letter-spacing:.5px;
+  color:var(--mut);
+}
+.card-ico{
+  width:36px;
+  height:36px;
+  border-radius:10px;
+  background:var(--navy-100);
+  color:var(--navy-800);
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  font-size:17px;
+  flex-shrink:0;
+}
+.card .n{
+  font-size:27px;
+  font-weight:800;
+  margin:10px 0 6px;
+  color:var(--navy-950);
+  font-variant-numeric:tabular-nums;
+  letter-spacing:-.5px;
+  line-height:1.15;
+}
+.card-foot{
+  font-size:11.5px;
+  color:var(--mut);
+  padding-top:8px;
+  border-top:1px dashed var(--border-soft);
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:6px;
+  flex-wrap:wrap;
+}
+.c2{border-top-color:var(--g)}
+.c2 .card-ico{background:var(--g-soft);color:var(--g)}
+.c3{border-top-color:var(--o)}
+.c3 .card-ico{background:var(--o-soft);color:var(--o)}
+.c4{border-top-color:var(--navy-600)}
+.c4 .card-ico{background:#dbeafe;color:#1d4ed8}
+
+/* ========== TABLES ========== */
+.tbl-wrap{
+  width:100%;
+  overflow-x:auto;
+}
+table{
+  width:100%;
+  border-collapse:collapse;
+  background:var(--card);
+}
+thead th, tr:first-child th{
+  background:linear-gradient(180deg,#16386b 0%,#112d58 100%);
+  color:#f8fbff;
+  text-align:left;
+  padding:11px 14px;
+  font-size:12px;
+  font-weight:700;
+  text-transform:uppercase;
+  letter-spacing:.45px;
+  white-space:nowrap;
+  border-bottom:2px solid var(--navy-950);
+}
+td{
+  padding:11px 14px;
+  border-top:1px solid var(--border-soft);
+  font-size:13.5px;
+  color:var(--tx);
+  vertical-align:middle;
+}
+tbody tr:nth-child(even){background:#f8fbff}
+tr.click{cursor:pointer;transition:background .12s}
+tr.click:hover{background:#e7f0fb !important}
+tfoot th, tr.total-row th, tr.total-row td{
+  background:var(--navy-900) !important;
+  color:#ffffff !important;
+  font-weight:700;
+  padding:12px 14px;
+  font-size:13.5px;
+  border-top:2px solid var(--navy-950);
+}
+.num, th.num, td.num{text-align:right !important;font-variant-numeric:tabular-nums}
+
+/* ========== BADGES & PILLS ========== */
+.badge{
+  display:inline-flex;
+  align-items:center;
+  gap:5px;
+  padding:3.5px 10px;
+  border-radius:999px;
+  font-size:11.5px;
+  font-weight:700;
+  letter-spacing:.25px;
+  white-space:nowrap;
+}
+.badge.navy{background:var(--navy-100);color:var(--navy-800);border:1px solid #c5d7ee}
+.badge.ok{background:var(--g-soft);color:#065f46;border:1px solid #a7f3d0}
+.badge.warn{background:var(--o-soft);color:#92400e;border:1px solid #fde68a}
+.badge.err{background:var(--r-soft);color:#991b1b;border:1px solid #fecaca}
+.badge.light{background:rgba(255,255,255,.16);color:#fff;border:1px solid rgba(255,255,255,.24)}
+
+/* ========== BUTTONS ========== */
+.btn{
+  background:linear-gradient(180deg,var(--navy-700) 0%,var(--navy-800) 100%);
+  color:#fff;
+  border:1px solid rgba(10,28,56,.25);
+  padding:8.5px 16px;
+  border-radius:8px;
+  cursor:pointer;
+  text-decoration:none;
+  font-size:13.5px;
+  font-weight:600;
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  gap:6px;
+  white-space:nowrap;
+  box-shadow:0 2px 6px rgba(15,40,78,.18);
+  transition:transform .12s,box-shadow .15s,filter .15s,background .15s;
+}
+.btn:hover{
+  transform:translateY(-1px);
+  box-shadow:0 4px 12px rgba(15,40,78,.26);
+  filter:brightness(1.06);
+}
+.btn:active{transform:translateY(0)}
+.btn.g{background:linear-gradient(180deg,#059669 0%,#047857 100%);border-color:#065f46}
+.btn.r{background:linear-gradient(180deg,#dc2626 0%,#b91c1c 100%);border-color:#991b1b}
+.btn.s{
+  background:#ffffff;
+  color:var(--navy-800);
+  border:1px solid var(--border);
+  box-shadow:var(--shadow-sm);
+}
+.btn.s:hover{background:var(--navy-50);border-color:#adc2df}
+.btn.ghost{
+  background:rgba(255,255,255,.14);
+  color:#ffffff;
+  border:1px solid rgba(255,255,255,.26);
+  box-shadow:none;
+}
+.btn.ghost:hover{background:rgba(255,255,255,.24)}
+.btn.sm{padding:6.5px 12px;font-size:12.5px}
+
+/* ========== FORMS & INPUTS ========== */
+.bar{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:16px}
+label{
+  display:block;
+  font-size:12.5px;
+  font-weight:700;
+  color:var(--tx2);
+  margin:0 0 6px;
+}
+input,select{
+  width:100%;
+  padding:9.5px 12px;
+  border:1.5px solid var(--border);
+  border-radius:8px;
+  font-size:13.5px;
+  font-family:inherit;
+  color:var(--tx);
+  background:#ffffff;
+  transition:border-color .15s,box-shadow .15s;
+}
+input:hover,select:hover{border-color:#a5bddb}
+input:focus,select:focus{
+  outline:none;
+  border-color:var(--navy-600);
+  box-shadow:0 0 0 3px rgba(37,99,194,.16);
+}
+input::placeholder{color:#8aa0bd}
+
+/* ========== ALERTS / FLASH MESSAGES ========== */
+.msg{
+  padding:12px 16px;
+  border-radius:10px;
+  margin-bottom:16px;
+  font-size:13.5px;
+  font-weight:600;
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:10px;
+  border:1px solid transparent;
+  box-shadow:var(--shadow-sm);
+}
+.msg.ok{background:var(--g-soft);color:#065f46;border-color:#a7f3d0}
+.msg.err{background:var(--r-soft);color:#991b1b;border-color:#fecaca}
+.msg-close{
+  background:none;
+  border:0;
+  color:inherit;
+  font-size:18px;
+  line-height:1;
+  cursor:pointer;
+  opacity:.7;
+  padding:0 4px;
+}
+.msg-close:hover{opacity:1}
+
+/* ========== LAYOUT HELPERS ========== */
+.grid-2{
+  display:grid;
+  grid-template-columns:minmax(0,1.55fr) minmax(0,1fr);
+  gap:20px;
+  align-items:start;
+}
+.grid-2 table th,.grid-2 table td{
+  padding:10px 11px;
+}
+.quick-strip{
+  display:flex;
+  align-items:center;
+  gap:10px;
+  flex-wrap:wrap;
+  background:var(--card);
+  border:1px solid var(--border);
+  border-radius:var(--radius);
+  padding:12px 16px;
+  margin-bottom:20px;
+  box-shadow:var(--shadow-sm);
+}
+.quick-label{
+  font-size:12px;
+  font-weight:700;
+  text-transform:uppercase;
+  letter-spacing:.6px;
+  color:var(--mut);
+  margin-right:4px;
+}
+.qchip{
+  display:inline-flex;
+  align-items:center;
+  gap:6px;
+  padding:6.5px 12px;
+  border-radius:8px;
+  background:var(--navy-50);
+  border:1px solid var(--border);
+  color:var(--navy-800);
+  text-decoration:none;
+  font-size:12.5px;
+  font-weight:600;
+  transition:all .14s;
+}
+.qchip:hover{
+  background:var(--navy-800);
+  color:#fff;
+  border-color:var(--navy-800);
+  transform:translateY(-1px);
+}
+.empty-box{
+  text-align:center;
+  padding:36px 20px;
+  color:var(--mut);
+}
+.empty-box .e-ico{
+  font-size:34px;
+  margin-bottom:8px;
+  display:block;
+}
+.empty-box p{margin:0 0 14px;font-size:14px}
+
+/* ========== PROGRESS BAR ========== */
+.prog-wrap{
+  display:flex;
+  align-items:center;
+  gap:10px;
+  min-width:130px;
+}
+.prog{
+  flex:1;
+  height:8px;
+  background:var(--navy-100);
+  border-radius:999px;
+  overflow:hidden;
+}
+.prog-fill{
+  height:100%;
+  border-radius:999px;
+  background:linear-gradient(90deg,var(--navy-700),var(--navy-500));
+}
+.prog-fill.ok{background:linear-gradient(90deg,#059669,#10b981)}
+
+/* ========== RESPONSIVE ========== */
+@media (max-width:1200px){
+  .cards{grid-template-columns:repeat(auto-fit,minmax(200px,1fr))}
+  .grid-2{grid-template-columns:1fr}
+}
+@media (max-width:820px){
+  body{flex-direction:column}
+  .side{width:100%;height:auto;position:static}
+  .side-nav{display:flex;flex-wrap:wrap;gap:4px;padding:10px}
+  .nav-sec,.side-foot{display:none}
+  .side a{border-left:0;padding:7px 10px;font-size:13px}
+  .topbar{padding:10px 16px}
+  main{padding:16px}
+}
+@media print{
+  .side,.topbar,.noprint{display:none !important}
+  body{background:#fff;display:block}
+  main{padding:0;max-width:none}
+  .panel{box-shadow:none;border:1px solid #b8c7dc}
+}
+</style>
+</head>
+<body>
+{% set cur_ep = request.endpoint %}
+{% set cur_name = request.view_args.get('name') if request.view_args else '' %}
+{% set ops_keys = ['collections', 'attendance', 'operations', 'sales', 'stock', 'capex'] %}
+{% set master_keys = ['farmers', 'workers', 'equipment'] %}
+
+<nav class="side">
+  <div class="brand">
+    <div class="brand-mark" aria-hidden="true">
+      <svg width="24" height="24" viewBox="0 0 24 24" fill="none">
+        <path d="M12 2L20 6V12C20 17.2 16.6 20.9 12 22C7.4 20.9 4 17.2 4 12V6L12 2Z" stroke="#fbbf24" stroke-width="1.8" fill="rgba(251,191,36,0.14)"/>
+        <path d="M8.5 15V9L12 12.6L15.5 9V15" stroke="#ffffff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+      </svg>
+    </div>
+    <div class="brand-text">
+      <h2>Mahala Enterprises</h2>
+      <span>Enterprise ERP</span>
+    </div>
+  </div>
+
+  <div class="side-nav">
+    <div class="nav-sec">Overview</div>
+    <a href="{{ url_for('dashboard') }}" class="{{ 'on' if cur_ep=='dashboard' }}">
+      <span class="ic">📊</span><span>Dashboard</span>
+    </a>
+
+    <div class="nav-sec">Daily Operations</div>
+    {% for k in ops_keys %}{% if k in ENT %}{% set v = ENT[k] %}
+    <a href="{{ url_for('lst', name=k) }}" class="{{ 'on' if cur_name==k }}">
+      <span class="ic">{{ v.icon }}</span><span>{{ v.title }}</span>
+    </a>
+    {% endif %}{% endfor %}
+
+    <div class="nav-sec">Master Records</div>
+    {% for k in master_keys %}{% if k in ENT %}{% set v = ENT[k] %}
+    <a href="{{ url_for('lst', name=k) }}" class="{{ 'on' if cur_name==k }}">
+      <span class="ic">{{ v.icon }}</span><span>{{ v.title }}</span>
+    </a>
+    {% endif %}{% endfor %}
+    {% for k,v in ENT.items() %}{% if k not in ops_keys and k not in master_keys %}
+    <a href="{{ url_for('lst', name=k) }}" class="{{ 'on' if cur_name==k }}">
+      <span class="ic">{{ v.icon }}</span><span>{{ v.title }}</span>
+    </a>
+    {% endif %}{% endfor %}
+
+    <div class="nav-sec">Reports &amp; System</div>
+    <a href="{{ url_for('report') }}" class="{{ 'on' if cur_ep=='report' }}">
+      <span class="ic">🖨️</span><span>Printable Reports</span>
+    </a>
+    <a href="{{ url_for('backup') }}">
+      <span class="ic">💾</span><span>Local Backup</span>
+    </a>
+  </div>
+
+  <div class="side-foot">
+    <div class="sys-pill">
+      <span><span class="dot"></span>{{ 'Demo Mode' if DEMO_MODE else 'Local DB Active' }}</span>
+      <span style="color:#8db1e0;font-weight:600">{{ '15D' if DEMO_MODE else 'v1.0' }}</span>
+    </div>
+    {% if IS_FROZEN %}
+    <form method="post" action="{{ url_for('shutdown') }}" onsubmit="return confirm('Mahala Enterprises app band karna hai?')" style="margin-top:8px">
+      <button type="submit" style="width:100%;padding:7px 10px;border-radius:8px;border:1px solid rgba(252,165,165,.35);background:rgba(220,38,38,.2);color:#fecaca;font-size:12px;font-weight:700;cursor:pointer">⏻ Close App</button>
+    </form>
+    {% endif %}
+  </div>
+</nav>
+
+<div class="shell">
+  <header class="topbar noprint">
+    <div class="top-left">
+      <div class="top-crumb">
+        <span>Mahala Enterprises</span>
+        <span>/</span>
+        <strong>{% block crumb %}Executive Portal{% endblock %}</strong>
+      </div>
+    </div>
+    <div class="top-right">
+      {% if DEMO_MODE and trial %}
+      <span class="badge warn" title="Demo Expiry: {{ trial.expiry_date }}" style="padding:6px 11px;font-size:12px">⏳ DEMO • {{ trial.days_left }} Day{{ '' if trial.days_left==1 else 's' }} Left (till {{ trial.expiry_date }})</span>
+      {% endif %}
+      <span class="date-chip">📅 {{ today }}</span>
+      <a class="btn sm g" href="{{ url_for('form', name='collections') }}">+ Collection</a>
+      <a class="btn sm s" href="{{ url_for('backup') }}">💾 Backup</a>
+    </div>
+  </header>
+
+  <main>
+    {% for cat, m in get_flashed_messages(with_categories=true) %}
+    <div class="msg {{ cat }}">
+      <span>{{ '✅ ' if cat=='ok' else '⚠️ ' }}{{ m }}</span>
+      <button class="msg-close" type="button" onclick="this.parentElement.remove()" aria-label="Close">&times;</button>
+    </div>
+    {% endfor %}
+    {% block body %}{% endblock %}
+  </main>
+</div>
+</body>
+</html>

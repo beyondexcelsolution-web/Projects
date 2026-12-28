@@ -1,0 +1,212 @@
+{% extends "base.html" %}
+{% block title %}Dashboard — Mahala Enterprises{% endblock %}
+{% block crumb %}Executive Dashboard{% endblock %}
+{% block body %}
+
+<div class="hero">
+  <div class="hero-title">
+    <div class="hero-ico">📊</div>
+    <div>
+      <h1>Executive Dashboard</h1>
+      <div class="hero-sub">Monthly operations summary, team bonus targets &amp; real-time profit overview</div>
+    </div>
+  </div>
+  <div class="hero-actions">
+    <form style="display:flex;align-items:center;gap:8px;background:rgba(255,255,255,.12);padding:6px 10px;border-radius:10px;border:1px solid rgba(255,255,255,.22)">
+      <span style="font-size:12px;font-weight:700;color:#cfe2fb;letter-spacing:.3px">MONTH</span>
+      <input type="month" name="month" value="{{ month }}" onchange="this.form.submit()" style="width:160px;padding:6px 10px;border-radius:7px;border:1px solid rgba(255,255,255,.25);background:#fff;color:#0f223d;font-weight:600">
+    </form>
+    <a class="btn ghost" href="{{ url_for('report') }}">🖨️ Reports</a>
+  </div>
+</div>
+
+<div class="cards">
+  <a class="card" href="{{ url_for('lst', name='collections') }}">
+    <div class="card-top">
+      <div class="card-lbl">Collection (Qtl)</div>
+      <div class="card-ico">🌾</div>
+    </div>
+    <div class="n">{{ S.collected|n }}</div>
+    <div class="card-foot"><span>Month total</span><span>View details →</span></div>
+  </a>
+
+  <a class="card c2" href="{{ url_for('lst', name='sales') }}">
+    <div class="card-top">
+      <div class="card-lbl">Sales Revenue</div>
+      <div class="card-ico">🚚</div>
+    </div>
+    <div class="n">₹{{ P.revenue|n }}</div>
+    <div class="card-foot"><span>Gross sales</span><span>View sales →</span></div>
+  </a>
+
+  <a class="card c3" href="{{ url_for('lst', name='collections') }}">
+    <div class="card-top">
+      <div class="card-lbl">Farmer Pending</div>
+      <div class="card-ico">🧾</div>
+    </div>
+    <div class="n">₹{{ S.pending|n }}</div>
+    <div class="card-foot"><span>Balance due</span><span>Settle →</span></div>
+  </a>
+
+  <a class="card c4" href="{{ url_for('lst', name='stock') }}">
+    <div class="card-top">
+      <div class="card-lbl">Yard Stock (Qtl)</div>
+      <div class="card-ico">📦</div>
+    </div>
+    <div class="n">{{ S.closing|n }}</div>
+    <div class="card-foot"><span>Loss: <b>{{ S.loss|n }} Qtl</b></span><span>Stock →</span></div>
+  </a>
+
+  <div class="card" style="border-top-color:{{ '#059669' if P.net>=0 else '#dc2626' }}">
+    <div class="card-top">
+      <div class="card-lbl">True Net Profit</div>
+      <div class="card-ico" style="background:{{ '#d1fae5' if P.net>=0 else '#fee2e2' }};color:{{ '#059669' if P.net>=0 else '#dc2626' }}">💰</div>
+    </div>
+    <div class="n" style="color:{{ '#059669' if P.net>=0 else '#dc2626' }}">₹{{ P.net|n }}</div>
+    <div class="card-foot">
+      <span>{{ 'Net Surplus' if P.net>=0 else 'Net Deficit' }}</span>
+      <span class="badge {{ 'ok' if P.net>=0 else 'err' }}">{{ 'PROFIT' if P.net>=0 else 'LOSS' }}</span>
+    </div>
+  </div>
+</div>
+
+<div class="quick-strip">
+  <span class="quick-label">⚡ Quick Entry:</span>
+  <a class="qchip" href="{{ url_for('form', name='collections') }}">🌾 + Collection</a>
+  <a class="qchip" href="{{ url_for('form', name='attendance') }}">📝 + Attendance</a>
+  <a class="qchip" href="{{ url_for('form', name='operations') }}">⛽ + Operations</a>
+  <a class="qchip" href="{{ url_for('form', name='sales') }}">🚚 + Sales</a>
+  <a class="qchip" href="{{ url_for('form', name='stock') }}">📦 + Stock</a>
+  <a class="qchip" href="{{ url_for('form', name='capex') }}">🛠️ + CapEx</a>
+</div>
+
+<div class="grid-2">
+  <!-- LEFT PANEL: TEAM BONUS -->
+  <div class="panel">
+    <div class="panel-head navy">
+      <h3>🏆 Team Bonus &amp; Field Performance</h3>
+      <div style="display:flex;gap:6px;flex-wrap:wrap">
+        <span class="badge light">Min: {{ bonus }} Qtl</span>
+        <span class="badge light">Target: {{ target }} Qtl/Day</span>
+      </div>
+    </div>
+    <div class="tbl-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Team</th>
+            <th>Collected &amp; Target</th>
+            <th class="num">Days</th>
+            <th class="num">Avg / Day</th>
+            <th>Bonus Status</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for t in teams %}
+          {% set pct = ((t.q / bonus) * 100) if bonus else 0 %}
+          {% set pct_cap = 100 if pct > 100 else pct %}
+          <tr class="click" onclick="location='{{ url_for('report', cat='Team', name=t.name, start=month+'-01', end=month+'-31') }}'">
+            <td style="white-space:nowrap">
+              <div style="display:flex;align-items:center;gap:8px;font-weight:700;color:#0f284e">
+                <span style="width:26px;height:26px;border-radius:7px;background:#e4edf8;color:#16386b;display:inline-flex;align-items:center;justify-content:center;font-size:11.5px;font-weight:800;flex-shrink:0">T{{ loop.index }}</span>
+                <span>{{ t.name }}</span>
+              </div>
+            </td>
+            <td>
+              <div style="display:flex;justify-content:space-between;font-size:12.5px;margin-bottom:4px">
+                <strong style="color:#0f223d">{{ t.q|n }} Qtl</strong>
+                <span style="color:#5c7291;font-weight:600">{{ "%.0f"|format(pct) }}%</span>
+              </div>
+              <div class="prog">
+                <div class="prog-fill {{ 'ok' if t.ok }}" style="width:{{ '%.1f'|format(pct_cap) }}%"></div>
+              </div>
+            </td>
+            <td class="num" style="font-weight:600">{{ t.days }}</td>
+            <td class="num" style="font-weight:700;color:{{ '#059669' if t.avg>=target else '#dc2626' }}">{{ t.avg|n }}</td>
+            <td>
+              <span class="badge {{ 'ok' if t.ok else 'err' }}">{{ '✓ QUALIFIED' if t.ok else 'NOT QUALIFIED' }}</span>
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+        <tfoot>
+          <tr class="total-row">
+            <td>All Teams Total</td>
+            <td>{{ S.collected|n }} Qtl</td>
+            <td class="num">{{ teams|sum(attribute='days') }}</td>
+            <td class="num">—</td>
+            <td>{{ teams|selectattr('ok')|list|length }} / {{ teams|length }} Qualified</td>
+          </tr>
+        </tfoot>
+      </table>
+    </div>
+  </div>
+
+  <!-- RIGHT PANEL: PROFIT & LOSS -->
+  <div class="panel">
+    <div class="panel-head navy">
+      <h3>💰 Profit &amp; Loss Statement</h3>
+      <span class="badge light">{{ month }}</span>
+    </div>
+
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;padding:14px 16px;background:#f4f8fd;border-bottom:1px solid #d2ddec">
+      <div style="background:#fff;border:1px solid #d2ddec;border-left:4px solid #059669;border-radius:9px;padding:10px 12px">
+        <div style="font-size:11px;font-weight:700;text-transform:uppercase;color:#5c7291">Total Revenue</div>
+        <div style="font-size:18px;font-weight:800;color:#059669;margin-top:2px;font-variant-numeric:tabular-nums">₹{{ P.revenue|n }}</div>
+      </div>
+      <div style="background:#fff;border:1px solid #d2ddec;border-left:4px solid #16386b;border-radius:9px;padding:10px 12px">
+        <div style="font-size:11px;font-weight:700;text-transform:uppercase;color:#5c7291">Total Expenses</div>
+        <div style="font-size:18px;font-weight:800;color:#0f284e;margin-top:2px;font-variant-numeric:tabular-nums">₹{{ P.cost|n }}</div>
+      </div>
+    </div>
+
+    <div class="tbl-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Particulars</th>
+            <th class="num">Amount (₹)</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr class="click" onclick="location='{{ url_for('lst', name='sales') }}'">
+            <td><strong style="color:#059669">+ Sales Revenue</strong></td>
+            <td class="num" style="font-weight:700;color:#059669">₹{{ P.revenue|n }}</td>
+          </tr>
+          <tr class="click" onclick="location='{{ url_for('lst', name='collections') }}'">
+            <td>− Farmer Payments</td>
+            <td class="num">₹{{ P.farmer|n }}</td>
+          </tr>
+          <tr class="click" onclick="location='{{ url_for('lst', name='attendance') }}'">
+            <td>− Base Wages</td>
+            <td class="num">₹{{ P.wages|n }}</td>
+          </tr>
+          <tr class="click" onclick="location='{{ url_for('lst', name='operations') }}'">
+            <td>− Diesel</td>
+            <td class="num">₹{{ P.diesel|n }}</td>
+          </tr>
+          <tr class="click" onclick="location='{{ url_for('lst', name='operations') }}'">
+            <td>− Minor Repairs</td>
+            <td class="num">₹{{ P.repair|n }}</td>
+          </tr>
+          <tr class="click" onclick="location='{{ url_for('lst', name='capex') }}'">
+            <td>− Monthly CapEx Share</td>
+            <td class="num">₹{{ P.capex|n }}</td>
+          </tr>
+          <tr class="click" onclick="location='{{ url_for('lst', name='sales') }}'">
+            <td>− Loader / Transport</td>
+            <td class="num">₹{{ P.loader|n }}</td>
+          </tr>
+        </tbody>
+        <tfoot>
+          <tr class="total-row">
+            <th>True Net Profit / Loss</th>
+            <th class="num" style="color:{{ '#6ee7b7' if P.net>=0 else '#fca5a5' }} !important">₹{{ P.net|n }}</th>
+          </tr>
+        </tfoot>
+      </table>
+    </div>
+  </div>
+</div>
+
+{% endblock %}

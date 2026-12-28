@@ -1,0 +1,82 @@
+{% extends "base.html" %}
+{% block title %}{{ e.title }} ({{ 'Edit' if row else 'Naya' }}) — Mahala Enterprises{% endblock %}
+{% block crumb %}{{ e.title }} / {{ 'Edit' if row else 'Naya' }}{% endblock %}
+{% block body %}
+
+<div class="hero">
+  <div class="hero-title">
+    <div class="hero-ico">{{ e.icon }}</div>
+    <div>
+      <h1>{{ e.title }} — {{ 'Edit Entry' if row else 'Naya Entry' }}</h1>
+      <div class="hero-sub">Fill in the fields below and click Save to update local records</div>
+    </div>
+  </div>
+  <div class="hero-actions">
+    <span class="badge light" style="padding:6px 12px">{{ 'Editing ID #' ~ row['id'] if row else 'New Record' }}</span>
+    <a class="btn ghost" href="{{ url_for('lst', name=name) }}">← Wapas List Par</a>
+  </div>
+</div>
+
+<div class="panel" style="max-width:920px">
+  <div class="panel-head navy">
+    <h3>📝 {{ e.title }} Details</h3>
+    {% if e.calc %}
+    <span class="badge light">Auto-calculated: {{ e.calc|map(attribute=1)|join('  |  ') }}</span>
+    {% endif %}
+  </div>
+
+  <div class="panel-body">
+    {% if row and e.calc %}
+    <div style="display:flex;gap:12px;flex-wrap:wrap;background:#f2f6fc;border:1px solid #d2ddec;border-radius:10px;padding:12px 14px;margin-bottom:18px">
+      <div style="width:100%;font-size:11.5px;font-weight:700;text-transform:uppercase;letter-spacing:.6px;color:#5c7291">Current Calculated Summary</div>
+      {% for ck in e.calc %}
+      <div style="background:#fff;border:1px solid #d2ddec;border-left:3px solid #16386b;border-radius:8px;padding:8px 14px;min-width:140px">
+        <div style="font-size:11.5px;color:#5c7291;font-weight:600">{{ ck[1] }}</div>
+        <div style="font-size:16px;font-weight:800;color:#0f284e;margin-top:2px">{{ row[ck[0]]|n }}</div>
+      </div>
+      {% endfor %}
+    </div>
+    {% endif %}
+
+    <form method="post" id="entryForm">
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:16px 20px">
+        {% for f in e.fields %}
+        {% set val = row[f[0]] if row else defaults.get(f[0], today if f[2]=='date' else '') %}
+        <div>
+          <label for="fld_{{ f[0] }}">{{ f[1] }}</label>
+          {% if f[2]=='select' %}
+            <select id="fld_{{ f[0] }}" name="{{ f[0] }}">
+              {% for o in f[3] %}<option {{ 'selected' if val==o }}>{{ o }}</option>{% endfor %}
+            </select>
+          {% elif f[2]=='fk' %}
+            <select id="fld_{{ f[0] }}" name="{{ f[0] }}">
+              {% for v,l in opts[f[0]] %}<option value="{{ v }}" {{ 'selected' if val==v }}>{{ l }}</option>{% endfor %}
+            </select>
+          {% else %}
+            <input id="fld_{{ f[0] }}" name="{{ f[0] }}" type="{{ f[2] }}" step="any" value="{{ val }}">
+          {% endif %}
+        </div>
+        {% endfor %}
+      </div>
+
+      <div style="margin-top:24px;padding-top:16px;border-top:1px solid #e3ebf5;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap">
+        <div style="display:flex;gap:10px;flex-wrap:wrap">
+          <button class="btn" type="submit">💾 Save</button>
+          {% if not row %}
+          <button class="btn g" type="submit" name="again" value="1">➕ Save + Naya</button>
+          {% endif %}
+          <a class="btn s" href="{{ url_for('lst', name=name) }}">Wapas</a>
+        </div>
+        {% if row %}
+        <button class="btn r" type="submit" form="deleteForm">🗑️ Delete</button>
+        {% endif %}
+      </div>
+    </form>
+
+    {% if row %}
+    <form id="deleteForm" method="post" action="{{ url_for('delete', name=name, rid=row['id']) }}" onsubmit="return confirm('Pakka delete?')" style="display:none"></form>
+    {% endif %}
+  </div>
+</div>
+
+{% endblock %}

@@ -1,0 +1,89 @@
+{% extends "base.html" %}
+{% block title %}{{ e.title }} — Mahala Enterprises{% endblock %}
+{% block crumb %}{{ e.title }}{% endblock %}
+{% block body %}
+
+<div class="hero">
+  <div class="hero-title">
+    <div class="hero-ico">{{ e.icon }}</div>
+    <div>
+      <h1>{{ e.title }}</h1>
+      <div class="hero-sub">Click any row to edit details • Export to Excel or PDF anytime</div>
+    </div>
+  </div>
+  <div class="hero-actions">
+    <span class="badge light" style="padding:7px 13px;font-size:12.5px">📋 {{ rows|length }} Total Records</span>
+    <a class="btn ghost" href="?fmt=xlsx">📊 Excel</a>
+    <a class="btn ghost" href="?fmt=pdf">📄 PDF</a>
+    <a class="btn g" href="{{ url_for('form', name=name) }}">+ Naya Entry</a>
+  </div>
+</div>
+
+<div class="panel">
+  <div class="panel-head">
+    <div style="display:flex;align-items:center;gap:10px;flex:1;min-width:240px;max-width:420px;position:relative">
+      <input id="q" placeholder="🔍 Search in {{ e.title }}..." onkeyup="f()" style="padding-right:34px">
+    </div>
+    <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
+      <span id="cnt" class="badge navy">Showing {{ rows|length }} of {{ rows|length }}</span>
+      <span style="font-size:12px;color:#5c7291">Tip: Kisi bhi row par click karke edit karein</span>
+    </div>
+  </div>
+
+  {% if rows %}
+  <div class="tbl-wrap">
+    <table id="t">
+      <thead>
+        <tr>{% for h in heads %}<th>{{ h }}</th>{% endfor %}</tr>
+      </thead>
+      <tbody>
+        {% for r in rows %}
+        <tr class="click" onclick="location='{{ url_for('form', name=name, rid=r['id']) }}'">
+          {% for c in cols %}
+          <td>
+            {% if c=='status' %}
+              {% set st_cls = {'Paid':'ok','Partial':'warn','Pending':'err'}.get(r[c], 'navy') %}
+              <span class="badge {{ st_cls }}">{{ r[c] }}</span>
+            {% elif c=='present' %}
+              <span class="badge {{ 'ok' if r[c]=='Present' else 'err' }}">{{ r[c] }}</span>
+            {% else %}
+              {{ r[c]|n }}
+            {% endif %}
+          </td>
+          {% endfor %}
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <div class="tbl-wrap">
+    <table id="t">
+      <thead>
+        <tr>{% for h in heads %}<th>{{ h }}</th>{% endfor %}</tr>
+      </thead>
+    </table>
+  </div>
+  <div class="empty-box">
+    <span class="e-ico">{{ e.icon }}</span>
+    <p>Abhi koi entry nahi.</p>
+    <a class="btn g" href="{{ url_for('form', name=name) }}">+ Pehli Entry Add Karein</a>
+  </div>
+  {% endif %}
+</div>
+
+<script>
+function f(){
+  var q = document.getElementById('q').value.toLowerCase();
+  var rows = document.querySelectorAll('#t tbody tr.click');
+  var shown = 0;
+  rows.forEach(function(r){
+    var ok = r.innerText.toLowerCase().includes(q);
+    r.style.display = ok ? '' : 'none';
+    if(ok) shown++;
+  });
+  var el = document.getElementById('cnt');
+  if(el) el.textContent = 'Showing ' + shown + ' of ' + rows.length;
+}
+</script>
+{% endblock %}

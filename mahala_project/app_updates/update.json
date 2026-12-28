@@ -1,0 +1,15 @@
+{
+  "version_name": "3.1.1",
+  "version_code": 6,
+  "released_at": "2026-12-28",
+  "apk_url": "https://raw.githubusercontent.com/beyondexcelsolution-web/Projects/main/mahala_project/app_updates/Mahala_Enterprises_Latest.apk",
+  "changes": [
+    "In-App Update Repo Fix: Connected to Projects/mahala_project subfolder (HTTP 404 fixed)",
+    "Primary List (Directory): Clean labels, Custom ID set karne ka option + Search & Quick-Add",
+    "Report & PDF Column Checklist: Client apni marzi ke columns check/uncheck karke PDF & Print kar sakta hai",
+    "Worker Dynamic Tagging: Tag ke hisab se wages + Multi-task worker ka Us Din ka Total Wage",
+    "Worker Advances: Kisko kitna advance diya, account tracking aur Net Payable hisab",
+    "Owner Inventory: Stock In, Stock Out, Drying Loss aur Product-wise Subtotals (Kuti, Moti alag-alag)",
+    "Role & Farmer Sections: Farmers aur har Worker Role ka alag section (multi-role worker har section mein)"
+  ]
+}

@@ -1,0 +1,157 @@
+{% extends "base.html" %}
+{% block title %}Printable Reports — Mahala Enterprises{% endblock %}
+{% block crumb %}Printable Filter Report{% endblock %}
+{% block body %}
+<style>
+.print-banner{
+  display:flex;
+  justify-content:space-between;
+  align-items:center;
+  gap:14px;
+  flex-wrap:wrap;
+  padding:16px 20px;
+  background:linear-gradient(90deg,#0f284e 0%,#16386b 100%);
+  color:#fff;
+  border-bottom:3px solid #fbbf24;
+}
+.print-banner h2{color:#fff;margin:0;font-size:18px}
+.print-banner .sub{color:#c5daf6;font-size:12.5px;margin-top:3px}
+@media print{
+  .side,.topbar,.noprint{display:none !important}
+  main{padding:0 !important}
+  .print-banner{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  thead th, tr.total-row th{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+}
+</style>
+
+<div class="hero noprint">
+  <div class="hero-title">
+    <div class="hero-ico">🖨️</div>
+    <div>
+      <h1>Printable Filter Report</h1>
+      <div class="hero-sub">Filter by Farmer, Worker, Team or Tractor • Export to Excel, PDF or Print A4</div>
+    </div>
+  </div>
+  {% if rows %}
+  <div class="hero-actions">
+    <a class="btn ghost" href="?{{ request.query_string.decode() }}&fmt=xlsx">📊 Excel</a>
+    <a class="btn ghost" href="?{{ request.query_string.decode() }}&fmt=pdf">📄 PDF</a>
+    <a class="btn g" href="#" onclick="window.print();return false">🖨️ Print A4</a>
+  </div>
+  {% endif %}
+</div>
+
+<div class="panel noprint">
+  <div class="panel-head">
+    <h3>🔎 Report Filter Criteria</h3>
+    <span class="badge navy">{{ cat }} Wise Report</span>
+  </div>
+  <div class="panel-body">
+    <form style="display:grid;grid-template-columns:repeat(auto-fit,minmax(175px,1fr));gap:14px;align-items:end">
+      <div>
+        <label for="cat">Category</label>
+        <select name="cat" id="cat" onchange="fill()">
+          {% for c in names %}<option {{ 'selected' if c==cat }}>{{ c }}</option>{% endfor %}
+        </select>
+      </div>
+      <div>
+        <label for="nm" id="nm_lbl">Select {{ cat }}</label>
+        <select name="name" id="nm"></select>
+      </div>
+      <div>
+        <label for="start">Start Date</label>
+        <input id="start" type="date" name="start" value="{{ s }}">
+      </div>
+      <div>
+        <label for="end">End Date</label>
+        <input id="end" type="date" name="end" value="{{ en }}">
+      </div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap">
+        <button class="btn" type="submit" style="flex:1">Show Report</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+{% if nm %}
+<div class="panel">
+  <div class="print-banner">
+    <div>
+      <h2>Mahala Enterprises — {{ title }}</h2>
+      <div class="sub">Category: {{ cat }} • Period: {{ s }} to {{ en }} • Generated: {{ today }}</div>
+    </div>
+    <div style="display:flex;align-items:center;gap:8px">
+      <span class="badge light" style="padding:6px 12px">{{ rows|length }} Entries</span>
+    </div>
+  </div>
+
+  <div class="tbl-wrap">
+    <table>
+      <thead>
+        <tr>{% for h in heads %}<th>{{ h }}</th>{% endfor %}</tr>
+      </thead>
+      <tbody>
+        {% for r in rows %}
+        <tr>
+          {% for x in r %}
+          <td>
+            {% if x in ['Paid','Partial','Pending'] %}
+              {% set st_cls = {'Paid':'ok','Partial':'warn','Pending':'err'}[x] %}
+              <span class="badge {{ st_cls }}">{{ x }}</span>
+            {% elif x in ['Present','Absent'] %}
+              <span class="badge {{ 'ok' if x=='Present' else 'err' }}">{{ x }}</span>
+            {% else %}
+              {{ x|n }}
+            {% endif %}
+          </td>
+          {% endfor %}
+        </tr>
+        {% else %}
+        <tr>
+          <td colspan="{{ heads|length }}">
+            <div class="empty-box">
+              <span class="e-ico">📭</span>
+              <p>Is period mein koi data nahi.</p>
+            </div>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+      {% if rows %}
+      <tfoot>
+        <tr class="total-row">
+          <th>Total</th>
+          {% for x in sums[1:] %}<th>{{ x|n }}</th>{% endfor %}
+        </tr>
+      </tfoot>
+      {% endif %}
+    </table>
+  </div>
+</div>
+{% else %}
+<div class="panel noprint">
+  <div class="empty-box" style="padding:46px 20px">
+    <span class="e-ico">📑</span>
+    <h3 style="margin:0 0 6px;color:#0f284e">Report Dekhne Ke Liye Filter Chunein</h3>
+    <p style="margin:0">Upar Category, Naam aur Date Range select karke <b>"Show Report"</b> button par click karein.</p>
+  </div>
+</div>
+{% endif %}
+
+<script>
+var N={{ names|tojson }},cur={{ nm|tojson }};
+function fill(){
+  var catVal=document.getElementById('cat').value;
+  var lbl=document.getElementById('nm_lbl');
+  if(lbl) lbl.textContent='Select '+catVal;
+  var s=document.getElementById('nm');
+  s.innerHTML='';
+  N[catVal].forEach(o=>{
+    var x=new Option(o[1],o[0]);
+    if(o[0]==cur)x.selected=true;
+    s.add(x);
+  });
+}
+fill();
+</script>
+{% endblock %}

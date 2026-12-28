@@ -1,0 +1,21 @@
+# Python / Flask
+mahala/venv/
+mahala/build/
+mahala/dist/
+mahala/__pycache__/
+mahala/*.spec
+mahala/backups/
+mahala/mahala.db
+
+# Flutter / Android build artifacts (keep app_updates/*.apk tracked!)
+mahala_android/.dart_tool/
+mahala_android/build/
+mahala_android/.gradle/
+mahala_android/android/.gradle/
+mahala_android/android/app/*.jks
+mahala_android/releases/
+!app_updates/
+!app_updates/*.apk
+!app_updates/update.json
+*.log
+.idea/
