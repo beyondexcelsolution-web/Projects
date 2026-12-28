@@ -2230,6 +2230,120 @@ def api_quick_product():
         conn.close()
 
 
+@app.route("/api/batches/quick-add", methods=["POST"])
+def api_quick_batch_add():
+    payload = request.get_json(silent=True) or {}
+    product_id = payload.get("product_id")
+    try:
+        product_id = int(product_id)
+    except (TypeError, ValueError):
+        return jsonify({"ok": False, "error": "Select a valid product first."}), 400
+
+    batch_no = (payload.get("batch_no") or "").strip().upper()
+    expiry_raw = (payload.get("expiry_date") or "").strip()
+    expiry_date = normalize_expiry_ym(expiry_raw) if expiry_raw else ""
+    try:
+        qty = round(float(payload.get("qty") or 0), 3)
+    except (TypeError, ValueError):
+        qty = 0.0
+
+    if not batch_no:
+        return jsonify({"ok": False, "error": "Batch number is required."}), 400
+    if not expiry_date:
+        return jsonify({"ok": False, "error": "Expiry date (MM/YY or YYYY-MM) is required."}), 400
+    if qty <= 0:
+        return jsonify({"ok": False, "error": "Quantity must be greater than 0."}), 400
+
+    mrp = float(payload.get("mrp") or 0)
+    prate = float(payload.get("purchase_rate") or 0)
+    srate = float(payload.get("sale_rate") or 0)
+
+    conn = get_db()
+    try:
+        prod_row = conn.execute("SELECT * FROM products WHERE id = ? AND is_active = 1", (product_id,)).fetchone()
+        if not prod_row:
+            return jsonify({"ok": False, "error": "Product not found."}), 404
+
+        if mrp <= 0:
+            mrp = float(prod_row["default_mrp"] or 0)
+        if prate <= 0:
+            prate = float(prod_row["default_purchase_rate"] or 0)
+        if srate <= 0:
+            srate = float(prod_row["default_sale_rate"] or 0)
+
+        now = now_str()
+        existing_batch = conn.execute(
+            "SELECT * FROM batches WHERE product_id = ? AND UPPER(batch_no) = ?",
+            (product_id, batch_no),
+        ).fetchone()
+        if existing_batch:
+            bid = existing_batch["id"]
+            conn.execute(
+                """
+                UPDATE batches
+                SET quantity = ROUND(COALESCE(quantity, 0) + ?, 3),
+                    expiry_date = ?,
+                    mrp = CASE WHEN ? > 0 THEN ? ELSE mrp END,
+                    purchase_rate = CASE WHEN ? > 0 THEN ? ELSE purchase_rate END,
+                    sale_rate = CASE WHEN ? > 0 THEN ? ELSE sale_rate END
+                WHERE id = ?
+                """,
+                (qty, expiry_date, mrp, mrp, prate, prate, srate, srate, bid),
+            )
+        else:
+            cur = conn.cursor()
+            cur.execute(
+                """
+                INSERT INTO batches (product_id, batch_no, expiry_date, mrp, purchase_rate, sale_rate, quantity, created_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (product_id, batch_no, expiry_date, mrp, prate, srate, qty, now),
+            )
+            bid = cur.lastrowid
+
+        conn.execute(
+            """
+            UPDATE products
+            SET default_mrp = CASE WHEN ? > 0 THEN ? ELSE default_mrp END,
+                default_purchase_rate = CASE WHEN ? > 0 THEN ? ELSE default_purchase_rate END,
+                default_sale_rate = CASE WHEN ? > 0 THEN ? ELSE default_sale_rate END
+            WHERE id = ?
+            """,
+            (mrp, mrp, prate, prate, srate, srate, product_id),
+        )
+        conn.execute(
+            """
+            INSERT INTO stock_movements (
+                movement_date, product_id, batch_id, batch_no,
+                movement_type, reason, qty, reference_no, notes, created_at
+            ) VALUES (?, ?, ?, ?, 'IN', 'QUICK_BATCH_ADD', ?, 'BILL-F5', ?, ?)
+            """,
+            (today_str(), product_id, bid, batch_no, qty, f"Added during Sale Billing (F5) for {prod_row['name']}", now),
+        )
+        conn.commit()
+
+        prod = dict(conn.execute("SELECT * FROM products WHERE id = ?", (product_id,)).fetchone())
+        batches = [
+            dict(b)
+            for b in conn.execute(
+                "SELECT * FROM batches WHERE product_id = ? AND quantity > 0 ORDER BY expiry_date ASC",
+                (product_id,),
+            ).fetchall()
+        ]
+        settings = get_settings(conn)
+        alert_days = int(settings.get("expiry_alert_days", 90) or 90)
+        for b in batches:
+            b["exp_status"] = expiry_status(b["expiry_date"], alert_days)
+        prod["batches"] = batches
+        prod["total_stock"] = sum(float(b["quantity"]) for b in batches)
+        return jsonify({"ok": True, "batch_id": bid, "batch_no": batch_no, "product": prod})
+    except Exception as e:
+        conn.rollback()
+        return jsonify({"ok": False, "error": str(e)}), 500
+    finally:
+        conn.close()
+
+
 @app.route("/products/<int:product_id>/delete", methods=["POST"])
 def product_delete(product_id):
     conn = get_db()

@@ -342,6 +342,13 @@ document.addEventListener("keydown", (e) => {
     }
     return;
   }
+  if (e.key === "F5") {
+    if (typeof window.__handleF5NewBatch === "function") {
+      e.preventDefault();
+      window.__handleF5NewBatch(document.activeElement);
+      return;
+    }
+  }
   if (e.key === "F1") {
     if (typeof window.__handleF1RateHistory === "function") {
       e.preventDefault();

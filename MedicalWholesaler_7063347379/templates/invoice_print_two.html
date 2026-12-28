@@ -27,6 +27,10 @@
       page-break-inside: avoid;
       break-inside: avoid;
     }
+    .pharma-bill { font-size: 8.5px !important; line-height: 1.18 !important; }
+    .pb-items-table { font-size: 7.8px !important; }
+    .pb-items-table th, .pb-items-table td { padding: 1.5px 2.5px !important; }
+    .pb-qr-img { width: 42px !important; height: 42px !important; }
   }
 </style>
 {% endblock %}
@@ -41,12 +45,12 @@
   {% for pair in pairs %}
   <div class="a4-sheet-pair">
     <div class="a4-half-slot">
-      {{ render_pharma_bill(pair[0]['sale'], pair[0]['items'], pair[0]['gst_summary'], pair[0]['words'], company, pair[0]['copy_label']) }}
+      {{ render_pharma_bill(pair[0]['sale'], pair[0]['items'], pair[0]['gst_summary'], pair[0]['words'], company, pair[0]['copy_label'], compact_two=True) }}
     </div>
     {% if pair | length > 1 %}
     <div class="a4-cut-line"><span>✂ Cut Along Line (1 A4 Sheet = 2 Bills)</span></div>
     <div class="a4-half-slot">
-      {{ render_pharma_bill(pair[1]['sale'], pair[1]['items'], pair[1]['gst_summary'], pair[1]['words'], company, pair[1]['copy_label']) }}
+      {{ render_pharma_bill(pair[1]['sale'], pair[1]['items'], pair[1]['gst_summary'], pair[1]['words'], company, pair[1]['copy_label'], compact_two=True) }}
     </div>
     {% endif %}
   </div>

@@ -247,6 +247,7 @@ table.data-table tfoot td { padding: 7px 10px; background: #F8FAFC; border-top: 
 .pb-items-table th { border-bottom: 1.5px solid #0F172A; border-right: 1px solid #0F172A !important; padding: 4px; font-weight: 800; text-align: left; background: #F1F5F9; white-space: nowrap; }
 .pb-items-table th:last-child, .pb-items-table td:last-child { border-right: none !important; }
 .pb-items-table td { padding: 3.5px 4px; border-right: 1px solid #0F172A !important; border-bottom: 1px solid #94A3B8; vertical-align: top; }
+.pb-items-table tr.pb-filler-row td { border-bottom: none !important; height: 15px; padding: 0 4px; color: transparent; }
 .pb-items-table th.r, .pb-items-table td.r { text-align: right; }
 .pb-bottom-grid { display: grid; grid-template-columns: 1.65fr 0.72fr; border-top: 1.5px solid #0F172A; }
 .pb-bottom-left { border-right: 1.5px solid #0F172A; display: flex; flex-direction: column; justify-content: space-between; }
@@ -318,27 +319,28 @@ table.data-table tfoot td { padding: 7px 10px; background: #F8FAFC; border-top: 
     width: 100% !important;
     max-width: 100% !important;
     box-sizing: border-box !important;
-    font-size: 8.8px !important;
-    line-height: 1.2 !important;
+    font-size: 9.2px !important;
+    line-height: 1.24 !important;
     page-break-inside: avoid;
     break-inside: avoid;
   }
-  .pb-top-strip { padding: 2.5px 7px !important; font-size: 10.5px !important; }
-  .pb-party-left, .pb-party-right { padding: 3.5px 7px !important; font-size: 8.8px !important; }
-  .pb-firm-name { font-size: 11.5px !important; }
-  .pb-items-table { width: 100% !important; font-size: 8px !important; table-layout: auto !important; }
-  .pb-items-table th, .pb-items-table td { padding: 1.8px 2.5px !important; white-space: normal !important; word-break: break-word; }
+  .pb-top-strip { padding: 3px 8px !important; font-size: 11px !important; }
+  .pb-party-left, .pb-party-right { padding: 4px 8px !important; font-size: 9px !important; }
+  .pb-firm-name { font-size: 12px !important; }
+  .pb-items-table { width: 100% !important; font-size: 8.5px !important; table-layout: auto !important; }
+  .pb-items-table th, .pb-items-table td { padding: 2px 3px !important; white-space: normal !important; word-break: break-word; }
+  .pb-items-table tr.pb-filler-row td { height: 15px !important; padding: 0 3px !important; border-bottom: none !important; color: transparent !important; }
   .pb-items-table th.r, .pb-items-table td.r { white-space: nowrap !important; }
   .pb-bottom-grid { grid-template-columns: 1.55fr 0.8fr !important; }
-  .pb-gst-table { font-size: 8px !important; }
-  .pb-gst-table th, .pb-gst-table td { padding: 1.5px 3px !important; }
-  .pb-qr-box { padding: 3px 5px !important; font-size: 8.2px !important; }
-  .pb-qr-img { width: 44px !important; height: 44px !important; }
-  .pb-bank-box { font-size: 8.2px !important; padding: 3px 5px !important; }
-  .pb-words-bar { font-size: 8.5px !important; padding: 3px 6px !important; }
-  .pb-tot-row { font-size: 8.5px !important; padding: 1.5px 6px !important; }
-  .pb-tot-row.net { font-size: 10.5px !important; padding: 2.5px 6px !important; }
-  .pb-footer { font-size: 8px !important; padding: 3.5px 7px !important; }
+  .pb-gst-table { font-size: 8.3px !important; }
+  .pb-gst-table th, .pb-gst-table td { padding: 2px 4px !important; }
+  .pb-qr-box { padding: 3px 6px !important; font-size: 8.4px !important; }
+  .pb-qr-img { width: 48px !important; height: 48px !important; }
+  .pb-bank-box { font-size: 8.4px !important; padding: 3px 6px !important; }
+  .pb-words-bar { font-size: 8.8px !important; padding: 3.5px 7px !important; }
+  .pb-tot-row { font-size: 8.8px !important; padding: 2px 7px !important; }
+  .pb-tot-row.net { font-size: 11px !important; padding: 3px 7px !important; }
+  .pb-footer { font-size: 8.3px !important; padding: 4px 8px !important; }
   .inv-sheet { border: none !important; padding: 0 !important; box-shadow: none !important; }
   .a4-sheet-pair {
     page: a4two;
@@ -350,9 +352,14 @@ table.data-table tfoot td { padding: 7px 10px; background: #F8FAFC; border-top: 
     break-after: page;
   }
   .a4-sheet-pair:last-child { page-break-after: auto; break-after: auto; }
+  .a4-sheet-pair .pharma-bill { font-size: 8.5px !important; line-height: 1.18 !important; }
+  .a4-sheet-pair .pb-items-table { font-size: 7.8px !important; }
+  .a4-sheet-pair .pb-items-table th, .a4-sheet-pair .pb-items-table td { padding: 1.5px 2px !important; }
+  .a4-sheet-pair .pb-qr-img { width: 40px !important; height: 40px !important; }
   .a4-half-slot { max-height: none !important; overflow: visible !important; page-break-inside: avoid; break-inside: avoid; }
 }
 </style>
+<style id="dynDemoPrintPageStyle"></style>
 </head>
 <body>
 
@@ -460,6 +467,7 @@ table.data-table tfoot td { padding: 7px 10px; background: #F8FAFC; border-top: 
         <span><span class="kbd-key">F1/F4</span>Rate (Cust/Pur)</span>
         <span><span class="kbd-key">F2</span>List</span>
         <span><span class="kbd-key">F3</span>New Med</span>
+        <span><span class="kbd-key">F5</span>New Batch</span>
         <span><span class="kbd-key">F7</span>Party/Sup</span>
         <span><span class="kbd-key">F6</span>Row</span>
         <span><span class="kbd-key">F8</span>Sale</span>
@@ -1137,6 +1145,13 @@ document.addEventListener("keydown", (e) => {
     openPaymentModal();
     return;
   }
+  if (e.key === "F5") {
+    if (currentView === "sale_new" && typeof window.__demoF5NewBatch === "function") {
+      e.preventDefault();
+      window.__demoF5NewBatch(document.activeElement);
+      return;
+    }
+  }
   if (e.key === "F2") {
     e.preventDefault();
     if (typeof window.__demoF2Picker === "function" && window.__demoF2Picker(document.activeElement)) return;
@@ -1480,7 +1495,7 @@ function recomputeDemoSalesStatuses(cid) {
 }
 function renderSaleNew(el) {
   const editS = editingSaleId ? DB.sales.find(x => x.id === editingSaleId) : null;
-  setHeader(editS ? `Edit Sales Bill — ${editS.invoice_no}` : "Sales Bill Entry [F8]", "Product First · F2 = Search · F3 / + = New Med · Alt+B = Batch · F1 = Customer Rate · F4 = Purchase Rate · F10 = Save");
+  setHeader(editS ? `Edit Sales Bill — ${editS.invoice_no}` : "Sales Bill Entry [F8]", "Product First · F2 = Search · F3 = New Med · Alt+B = Batch · F5 = New Batch · F1/F4 = Rate · F10 = Save");
   const nextNo = editS ? editS.invoice_no : `INV-26-${String(DB.sales.length + 1).padStart(4, "0")}`;
   htmlBillCustId = editS ? String(editS.customer_id) : "";
   el.innerHTML = `
@@ -1516,7 +1531,7 @@ function renderSaleNew(el) {
             <col style="width:6.5%;"><col style="width:6%;"><col style="width:8%;"><col style="width:5.5%;"><col style="width:5.5%;"><col style="width:10%;"><col style="width:3%;">
           </colgroup>
           <thead><tr>
-            <th>Product (F2 List / F3 New)</th><th>Packing</th><th class="r">MRP</th><th title="Alt+B or Space on Batch to see all batches, Qty & MRP">Batch <span style="font-size:9px; color:#A7F3D0;">[Alt+B]</span></th><th>Exp</th>
+            <th>Product (F2 List / F3 New)</th><th>Packing</th><th class="r">MRP</th><th title="Alt+B = View Batches | F5 = New Batch / Add Stock">Batch <span style="font-size:9px; color:#A7F3D0;">[Alt+B/F5]</span></th><th>Exp</th>
             <th class="r">Qty</th><th class="r">Free</th><th class="r" title="F1 = Customer Past Sale Rate | F4 = Product Purchase Cost History">Rate <span style="font-size:9px; color:#A7F3D0;">[F1/F4]</span></th><th class="r">Dis%</th><th class="r">GST%</th><th class="r">Amount</th><th></th>
           </tr></thead>
           <tbody id="billRows"></tbody>
@@ -1524,7 +1539,8 @@ function renderSaleNew(el) {
       </div>
       <div class="erp-grid-strip">
         <span id="bsCount" style="white-space:nowrap;">Total : 0 Products</span>
-        <button type="button" id="bStripBatches" onclick="openDemoBatchPickerForActiveRow()" style="flex:1; min-width:0; margin:0 10px; background:#F0FDFA; border:1px solid #99F6E4; border-radius:6px; padding:2px 8px; text-align:left; font-size:11px; font-weight:600; color:#0F5149; cursor:pointer; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;" title="Click or press Alt+B to view & select all batches, available Qty & MRP">Batches: Select a product row · Alt+B = View All Batches (Qty &amp; MRP)</button>
+        <button type="button" id="bStripBatches" onclick="openDemoBatchPickerForActiveRow()" style="flex:1; min-width:0; margin:0 6px 0 10px; background:#F0FDFA; border:1px solid #99F6E4; border-radius:6px; padding:2px 8px; text-align:left; font-size:11px; font-weight:600; color:#0F5149; cursor:pointer; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;" title="Click or press Alt+B to view & select all batches, available Qty & MRP">Batches: Select a product row · Alt+B = View All · F5 = New Batch</button>
+        <button type="button" class="btn btn-xs btn-soft-primary" style="margin-right:10px; white-space:nowrap;" onclick="openDemoQuickBatchForActiveRow()" title="F5 = Create New Batch or Add Stock directly from Sales Bill Entry">+ Batch [F5]</button>
         <span id="bsQty" style="white-space:nowrap; margin-right:12px;">Total Qty : 0</span>
         <span id="bsGoods" style="white-space:nowrap;">Goods Value : ₹0.00</span>
       </div>
@@ -1597,10 +1613,9 @@ function renderSaleNew(el) {
       showStock: true,
       onSelect: (p) => {
         const avail = (p.batches || []).filter(b => b.qty > 0);
-        if (!avail.length) return toast(`'${p.name}' has 0 stock right now.`, true);
         if (row._combo) row._combo.input.value = p.name;
         fillDemoSaleRow(row, p, null, true);
-        if (avail.length <= 1) {
+        if (avail.length === 1) {
           row.querySelector(".bq").focus(); row.querySelector(".bq").select();
         }
       },
@@ -1902,7 +1917,7 @@ function openDemoBatchPicker(tr) {
         <tbody id="bpDemoTbody"></tbody>
       </table>
     </div>`;
-  openAppModal(`Select Batch [Alt+B] — ${p.name}`, body, `<span class="fs-12 text-muted" style="margin-right:auto">↑/↓ Highlight Batch · Enter = Select &amp; Move to Qty · Esc = Close</span><button class="btn btn-secondary" id="bpDemoCloseBtn" onclick="closeAppModal()">Close [Esc]</button>`, true);
+  openAppModal(`Select Batch [Alt+B] — ${p.name}`, body, `<span class="fs-12 text-muted" style="margin-right:auto">↑/↓ Highlight Batch · Enter = Select · F5 = New Batch</span><button type="button" class="btn btn-soft-primary btn-sm" onclick="closeAppModal(); openDemoQuickBatchModal(window.__lastDemoSaleRow);">+ New Batch / Stock [F5]</button><button class="btn btn-secondary" id="bpDemoCloseBtn" onclick="closeAppModal()">Close [Esc]</button>`, true);
 
   function drawBp() {
     const tb = document.getElementById("bpDemoTbody");
@@ -1964,6 +1979,128 @@ function openDemoBatchPicker(tr) {
   if (box) { box.setAttribute("tabindex", "-1"); setTimeout(() => box.focus(), 20); }
 }
 
+function openDemoQuickBatchForActiveRow() {
+  const row = window.__lastDemoSaleRow || document.querySelector("#billRows tr");
+  if (!row || !row.dataset.pid) {
+    toast("Pehle row me Product select karein — tab F5 se naya Batch / Stock add kar sakte hain.", true);
+    return false;
+  }
+  openDemoQuickBatchModal(row);
+  return true;
+}
+
+window.__demoF5NewBatch = (activeEl) => {
+  if (currentView !== "sale_new") return false;
+  const row = (activeEl && activeEl.closest && activeEl.closest("#billRows tr")) || window.__lastDemoSaleRow || document.querySelector("#billRows tr");
+  if (!row || !row.dataset.pid) {
+    toast("Pehle row me Product select karein — tab F5 se naya Batch / Stock add kar sakte hain.", true);
+    return false;
+  }
+  openDemoQuickBatchModal(row);
+  return true;
+};
+
+function openDemoQuickBatchModal(tr) {
+  if (!tr || !tr.dataset.pid) return;
+  const p = DB.products.find(x => x.id === Number(tr.dataset.pid));
+  if (!p) return;
+  window.__qbDemoRow = tr;
+  const batches = p.batches || [];
+  const chipsHtml = batches.length ? `
+    <div class="fs-12 fw-600 text-muted" style="margin-bottom:4px;">Existing Batches (click to add stock to same batch):</div>
+    <div style="display:flex; flex-wrap:wrap; gap:6px; margin-bottom:10px;">
+      ${batches.map((b, i) => `<button type="button" class="btn btn-xs btn-secondary" onclick="window.__prefillDemoQb(${p.id}, ${i})">${b.batch_no} · Q:${fmtQty(b.qty)} · ₹${Number(b.mrp || 0).toFixed(2)}</button>`).join("")}
+    </div>` : `<div class="fs-12 text-warning fw-600" style="margin-bottom:8px;">No stock batch yet — enter details to add stock immediately.</div>`;
+  const lastB = batches[batches.length - 1] || {};
+  const body = `
+    <div class="fs-13 fw-700 text-primary" style="margin-bottom:6px;">${p.name} <span class="text-muted fw-500">(${p.pack || 'Unit'} · ${p.company || '-'})</span></div>
+    ${chipsHtml}
+    <div class="form-row">
+      <div class="form-group"><label class="form-label">Batch No *</label><input id="dqb_batch" class="form-control num fw-600" placeholder="e.g. B2608"></div>
+      <div class="form-group"><label class="form-label">Expiry (YYYY-MM) *</label><input id="dqb_exp" type="month" class="form-control" value="${lastB.exp || '2028-09'}"></div>
+    </div>
+    <div class="form-row three">
+      <div class="form-group"><label class="form-label">Add Stock Qty *</label><input id="dqb_qty" type="number" step="any" min="0.001" class="form-control num fw-700" value="10"></div>
+      <div class="form-group"><label class="form-label">MRP (₹)</label><input id="dqb_mrp" type="number" step="0.01" class="form-control num" value="${Number(lastB.mrp || p.mrp || 0).toFixed(2)}"></div>
+      <div class="form-group"><label class="form-label">Purchase Rate (₹)</label><input id="dqb_pr" type="number" step="0.01" class="form-control num" value="${Number(lastB.prate || p.prate || 0).toFixed(2)}"></div>
+    </div>
+    <div class="form-row">
+      <div class="form-group"><label class="form-label">Sale Rate (₹) *</label><input id="dqb_sr" type="number" step="0.01" class="form-control num fw-700" value="${Number(lastB.srate || p.srate || 0).toFixed(2)}"></div>
+      <div class="form-group"><label class="form-label">Note</label><input id="dqb_note" class="form-control" value="Stock updated on Bill [F5]" readonly tabindex="-1"></div>
+    </div>`;
+  const footer = `<span class="fs-12 text-muted" style="margin-right:auto">Enter = Next · F10 = Save Batch · Esc = Cancel</span><button type="button" class="btn btn-secondary" onclick="closeAppModal()">Cancel [Esc]</button><button type="button" class="btn btn-primary" onclick="window.__saveDemoQb(${p.id})">Save Batch &amp; Use [F10]</button>`;
+  openAppModal(`New Batch / Add Stock [F5] — ${p.name}`, body, footer, false);
+
+  window.__prefillDemoQb = (pid, idx) => {
+    const pr = DB.products.find(x => x.id === pid);
+    const b = pr && pr.batches && pr.batches[idx];
+    if (!b) return;
+    document.getElementById("dqb_batch").value = b.batch_no || "";
+    if (b.exp) document.getElementById("dqb_exp").value = b.exp;
+    document.getElementById("dqb_mrp").value = Number(b.mrp || 0).toFixed(2);
+    document.getElementById("dqb_pr").value = Number(b.prate || 0).toFixed(2);
+    document.getElementById("dqb_sr").value = Number(b.srate || 0).toFixed(2);
+    const q = document.getElementById("dqb_qty");
+    if (q) { q.focus(); q.select(); }
+  };
+
+  window.__saveDemoQb = (pid) => {
+    const pr = DB.products.find(x => x.id === pid);
+    if (!pr) return;
+    const bno = (document.getElementById("dqb_batch").value || "").trim().toUpperCase();
+    const exp = (document.getElementById("dqb_exp").value || "").trim();
+    const qty = Number(document.getElementById("dqb_qty").value || 0);
+    const mrp = Number(document.getElementById("dqb_mrp").value || 0);
+    const prate = Number(document.getElementById("dqb_pr").value || 0);
+    const srate = Number(document.getElementById("dqb_sr").value || 0);
+    if (!bno) { toast("Batch No required!", true); document.getElementById("dqb_batch").focus(); return; }
+    if (qty <= 0) { toast("Add Qty must be > 0!", true); document.getElementById("dqb_qty").focus(); return; }
+    pr.batches = pr.batches || [];
+    let existing = pr.batches.find(x => String(x.batch_no || "").trim().toUpperCase() === bno);
+    if (existing) {
+      existing.qty = Math.round((Number(existing.qty || 0) + qty) * 1000) / 1000;
+      if (exp) existing.exp = exp;
+      if (mrp > 0) existing.mrp = mrp;
+      if (prate > 0) existing.prate = prate;
+      if (srate > 0) existing.srate = srate;
+    } else {
+      pr.batches.push({ batch_no: bno, exp, qty, mrp, prate, srate });
+    }
+    if (mrp > 0) pr.mrp = mrp;
+    if (prate > 0) pr.prate = prate;
+    if (srate > 0) pr.srate = srate;
+    DB.movements.unshift({ id: Date.now(), date: todayISO(), product: pr.name, batch_no: bno, type: "IN", change: qty, ref: "BILL-F5" });
+    saveDB();
+    closeAppModal();
+    if (window.__qbDemoRow) {
+      fillDemoSaleRow(window.__qbDemoRow, pr, { batch_no: bno }, false);
+      const bs = window.__qbDemoRow.querySelector(".bb");
+      if (bs) bs.value = bno;
+      onBillBatchChange(bs);
+      const q = window.__qbDemoRow.querySelector(".bq");
+      if (q) { q.focus(); q.select(); }
+    }
+    toast(`Batch '${bno}' (+${fmtQty(qty)}) added & selected!`);
+  };
+
+  setTimeout(() => {
+    const inp = document.getElementById("dqb_batch");
+    if (inp) { inp.focus(); inp.select(); }
+    const mBox = document.querySelector("#appModal .modal-box");
+    if (mBox && !mBox.dataset.qbEnterHooked) {
+      mBox.dataset.qbEnterHooked = "1";
+      mBox.addEventListener("keydown", (e) => {
+        if (!document.getElementById("dqb_batch")) return;
+        if (e.key === "F10" || (e.key === "Enter" && document.activeElement && document.activeElement.id === "dqb_sr")) {
+          e.preventDefault(); e.stopPropagation();
+          const btn = mBox.querySelector(".modal-footer .btn-primary");
+          if (btn) btn.click();
+        }
+      });
+    }
+  }, 30);
+}
+
 function fillDemoSaleRow(tr, p, prefill = null, autoOpenMulti = false) {
   tr._prod = p;
   tr.dataset.pid = p.id; tr.dataset.hsn = (prefill && prefill.hsn) || p.hsn; tr.dataset.mfg = (prefill && prefill.mfg) || p.company;
@@ -1987,6 +2124,11 @@ function fillDemoSaleRow(tr, p, prefill = null, autoOpenMulti = false) {
   updateDemoRowBatchStrip(tr);
   if (autoOpenMulti && availBatches.length > 1) {
     setTimeout(() => openDemoBatchPicker(tr), 15);
+  } else if (autoOpenMulti && availBatches.length === 0) {
+    setTimeout(() => {
+      toast(`'${p.name}' out of stock — add new Batch [F5] right here!`);
+      openDemoQuickBatchModal(tr);
+    }, 20);
   }
 }
 
@@ -1996,7 +2138,7 @@ function addBillItemRow(focusProd = false, prefill = null) {
     <td><div class="prod-cell-wrap"><div class="bp-combo"></div><button type="button" class="prod-plus-btn" tabindex="-1" title="Add Medicine Permanently">+</button></div></td>
     <td><input type="text" class="bu" placeholder="10'S" tabindex="-1"></td>
     <td><input type="number" step="0.01" class="bmrp num text-right" value="0"></td>
-    <td><select class="bb" onchange="onBillBatchChange(this)"><option value="">Batch</option></select></td>
+    <td><select class="bb" onchange="onBillBatchChange(this)" title="Alt+B = View Batches | F5 = New Batch / Add Stock"><option value="">Batch</option></select></td>
     <td><input type="text" class="be num" readonly placeholder="MM/YY" tabindex="-1"></td>
     <td><input type="number" step="any" min="0.001" class="bq num text-right" value="1" oninput="recalcBill()"></td>
     <td><input type="number" step="any" min="0" class="bf num text-right" value="0" oninput="recalcBill()"></td>
@@ -2014,7 +2156,7 @@ function addBillItemRow(focusProd = false, prefill = null) {
       onCreated: (p) => { if (tr._combo) tr._combo.input.value = p.name; fillDemoSaleRow(tr, p); tr.querySelector(".bq").focus(); }
     });
   };
-  const pOpts = () => DB.products.map(p => ({ value: p.id, label: p.name, sub: p.company, badge: `Stk ${prodTotalQty(p)}`, disabled: prodTotalQty(p) <= 0, p }));
+  const pOpts = () => DB.products.map(p => ({ value: p.id, label: p.name, sub: p.company, badge: prodTotalQty(p) > 0 ? `Stk ${fmtQty(prodTotalQty(p))}` : "OUT [F5]", disabled: false, p }));
   const combo = initKbdCombo(tr.querySelector(".bp-combo"), pOpts, (opt) => fillDemoSaleRow(tr, opt.p, null, true), "Type or F2 list...");
   tr._combo = combo;
   tr.addEventListener("focusin", () => { window.__lastDemoSaleRow = tr; updateDemoRowBatchStrip(tr); });
@@ -2371,7 +2513,7 @@ function getDemoInvoiceQrSrc() {
   return buildDemoQrSvgDataUri(`upi://pay?pa=${encodeURIComponent(upi)}&pn=${encodeURIComponent(cname)}&cu=INR`);
 }
 
-function buildPharmaBillHtml(s, copyLabel = "ORIGINAL", isPurchase = false) {
+function buildPharmaBillHtml(s, copyLabel = "ORIGINAL", isPurchase = false, compactTwo = false) {
   const party = isPurchase
     ? (DB.suppliers.find(x => x.id === s.supplier_id) || {})
     : (DB.customers.find(x => x.id === s.customer_id) || {});
@@ -2470,6 +2612,7 @@ function buildPharmaBillHtml(s, copyLabel = "ORIGINAL", isPurchase = false) {
               <td class="r num fw-700">${Number(it.total || 0).toFixed(2)}</td>
             </tr>`;
           }).join("")}
+          ${!compactTwo && billItems.length < 7 ? Array.from({length: 7 - billItems.length}).map(() => `<tr class="pb-filler-row"><td>&nbsp;</td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td></tr>`).join("") : ""}
         </tbody>
       </table>
 
@@ -2823,7 +2966,12 @@ function showInvoiceModal(saleId) {
   `;
   const otherBills = DB.sales.slice().reverse().filter(x => x.id !== saleId).map(x => `<option value="${x.id}">Pair w/ ${x.invoice_no}</option>`).join("");
   const footer = `
-    <div style="display:flex;align-items:center;gap:6px;margin-right:auto">
+    <div style="display:flex;align-items:center;gap:6px;margin-right:auto;flex-wrap:wrap;">
+      <select id="demoPaperMode" class="form-select" style="width:auto;padding:4px 8px;font-size:12px;" onchange="applyDemoPrintPaperMode(this.value)" title="Print Paper Orientation / Size">
+        <option value="a4_portrait_half">Portrait Half (A4 Top)</option>
+        <option value="a5_portrait">Portrait Half (A5 Cut)</option>
+        <option value="auto">Auto / Printer Size</option>
+      </select>
       <select id="pairWithBillSel" class="form-select" style="width:auto;padding:4px 8px;font-size:12px;">
         <option value="DUP">Same Bill (Original + Duplicate)</option>
         ${otherBills}
@@ -2838,6 +2986,25 @@ function showInvoiceModal(saleId) {
     <button class="btn btn-primary" onclick="window.print()">Print GST Invoice</button>
   `;
   openAppModal(`GST Invoice · ${s.invoice_no}`, html, footer, true);
+  setTimeout(() => {
+    const saved = localStorage.getItem("mwm_demo_print_paper_mode") || "a4_portrait_half";
+    const sel = document.getElementById("demoPaperMode");
+    if (sel) sel.value = saved;
+    applyDemoPrintPaperMode(saved);
+  }, 15);
+}
+
+function applyDemoPrintPaperMode(mode) {
+  localStorage.setItem("mwm_demo_print_paper_mode", mode);
+  const st = document.getElementById("dynDemoPrintPageStyle");
+  if (!st) return;
+  if (mode === "a5_portrait") {
+    st.textContent = "@media print { @page { size: A5 portrait; margin: 4mm; } }";
+  } else if (mode === "auto") {
+    st.textContent = "@media print { @page { size: auto; margin: 5mm; } }";
+  } else {
+    st.textContent = "@media print { @page { size: A4 portrait; margin: 5mm; } }";
+  }
 }
 
 function printSinglePairedA4(saleId) {
@@ -2855,8 +3022,8 @@ function openTwoBillsA4Modal(entries) {
   for (let i = 0; i < resolved.length; i += 2) pairs.push(resolved.slice(i, i + 2));
   const body = pairs.map(pair => `
     <div class="a4-sheet-pair">
-      <div class="a4-half-slot">${buildPharmaBillHtml(pair[0].s, pair[0].copyLabel)}</div>
-      ${pair.length > 1 ? `<div class="a4-cut-line"><span>✂ Cut Along Line (1 A4 Sheet = 2 Bills)</span></div><div class="a4-half-slot">${buildPharmaBillHtml(pair[1].s, pair[1].copyLabel)}</div>` : ""}
+      <div class="a4-half-slot">${buildPharmaBillHtml(pair[0].s, pair[0].copyLabel, false, true)}</div>
+      ${pair.length > 1 ? `<div class="a4-cut-line"><span>✂ Cut Along Line (1 A4 Sheet = 2 Bills)</span></div><div class="a4-half-slot">${buildPharmaBillHtml(pair[1].s, pair[1].copyLabel, false, true)}</div>` : ""}
     </div>`).join("");
   openAppModal(`2 Bills per A4 Sheet (${resolved.length} bill${resolved.length>1?'s':''})`, body, `<button class="btn btn-secondary" onclick="closeAppModal()">Close</button><button class="btn btn-primary" onclick="window.print()">Print (2 Bills / 1 A4)</button>`, true);
 }

@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% block title %}{% if edit_sale %}Edit Bill {{ edit_sale.invoice_no }}{% else %}New Sale Bill [F8]{% endif %}{% endblock %}
 {% block page_title %}{% if edit_sale %}Edit Sales Bill — {{ edit_sale.invoice_no }}{% else %}Sales Bill Entry{% endif %}{% endblock %}
-{% block page_subtitle %}100% Keyboard ERP · Product First · F2 = Search · F3 / + = New Med · Alt+B = Batch · F1 = Customer Rate · F4 = Purchase Rate · F10 = Save{% endblock %}
+{% block page_subtitle %}100% Keyboard ERP · Product First · F2 = Search · F3 = New Med · Alt+B = Select Batch · F5 = New Batch/Stock · F1/F4 = Sale/Pur Rate · F10 = Save{% endblock %}
 
 {% block topbar_buttons %}
 <a data-kbd-esc href="{{ url_for('sales_list') }}" class="btn btn-secondary btn-sm">Close [Esc]</a>
@@ -72,7 +72,7 @@
           <th>Product (F2 List / F3 New)</th>
           <th>Packing</th>
           <th class="r">MRP</th>
-          <th title="Press Alt+B or Space on Batch to view all batches, available Qty & MRP">Batch <span style="font-size:9px; color:#A7F3D0;">[Alt+B]</span></th>
+          <th title="Alt+B = Select Batch | F5 = Create New Batch / Update Stock">Batch <span style="font-size:9px; color:#A7F3D0;">[Alt+B/F5]</span></th>
           <th>Exp</th>
           <th class="r">Qty</th>
           <th class="r">Free</th>
@@ -88,7 +88,8 @@
   </div>
   <div class="erp-grid-strip">
     <span id="stripCount" style="white-space:nowrap;">Total : 0 Products</span>
-    <button type="button" id="stripBatches" onclick="openBatchPickerForActiveRow()" style="flex:1; min-width:0; margin:0 10px; background:#F0FDFA; border:1px solid #99F6E4; border-radius:6px; padding:2px 8px; text-align:left; font-size:11px; font-weight:600; color:#0F5149; cursor:pointer; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;" title="Click or press Alt+B to view & select all batches, available Qty & MRP for this product">Batches: Select a product row · Alt+B = View All Batches (Qty &amp; MRP)</button>
+    <button type="button" id="stripBatches" onclick="openBatchPickerForActiveRow()" style="flex:1; min-width:0; margin:0 6px 0 10px; background:#F0FDFA; border:1px solid #99F6E4; border-radius:6px; padding:2px 8px; text-align:left; font-size:11px; font-weight:600; color:#0F5149; cursor:pointer; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;" title="Click or press Alt+B to view & select all batches, available Qty & MRP for this product">Batches: Select a product row · Alt+B = Batches · F5 = New Batch/Stock</button>
+    <button type="button" class="btn btn-xs btn-soft-primary" style="margin-right:10px; white-space:nowrap;" onclick="openQuickBatchForActiveRow()" title="Create New Batch or Add Stock for this product [F5]">+ Batch [F5]</button>
     <span id="stripQty" style="white-space:nowrap; margin-right:12px;">Total Qty : 0</span>
     <span id="stripGoods" style="white-space:nowrap;">Goods Value : ₹0.00</span>
   </div>
@@ -307,9 +308,64 @@
       </div>
     </div>
     <div class="modal-footer" style="justify-content:space-between;">
-      <span class="fs-12 text-muted">↑/↓ Highlight Batch · <strong>Enter</strong> Select Batch &amp; Move to Qty · <strong>Esc</strong> Close</span>
-      <button type="button" class="btn btn-secondary btn-sm" onclick="closeBatchPickerModal(true)">Close [Esc]</button>
+      <span class="fs-12 text-muted">↑/↓ Highlight Batch · <strong>Enter</strong> Select · <strong>F5</strong> Add New Batch · <strong>Esc</strong> Close</span>
+      <div style="display:flex; gap:8px;">
+        <button type="button" class="btn btn-soft-primary btn-sm" onclick="closeBatchPickerModal(false); openQuickBatchForActiveRow();">+ New Batch / Stock [F5]</button>
+        <button type="button" class="btn btn-secondary btn-sm" onclick="closeBatchPickerModal(true)">Close [Esc]</button>
+      </div>
     </div>
+  </div>
+</div>
+
+<!-- F5 New Batch / Quick Stock-In Modal (Sales Entry) -->
+<div class="modal-backdrop" id="quickBatchModal">
+  <div class="modal-box" style="max-width:560px;">
+    <div class="modal-header">
+      <h3 class="modal-title" id="qbModalTitle">+ New Batch / Update Stock [F5]</h3>
+      <button type="button" class="modal-close" onclick="closeQuickBatchModal(true)">&times;</button>
+    </div>
+    <form onsubmit="event.preventDefault(); saveQuickBatchModal();">
+      <div class="modal-body">
+        <div id="qbErrBox" class="alert alert-error" style="display:none; margin-bottom:8px;"></div>
+        <div id="qbExistingWrap" style="display:none; background:#F0FDFA; border:1px solid #99F6E4; border-radius:8px; padding:7px 10px; margin-bottom:10px;">
+          <div class="fs-12 fw-700 text-primary" style="margin-bottom:4px;">Existing Batches (Click to add stock or type new Batch No.):</div>
+          <div id="qbExistingChips" style="display:flex; gap:6px; flex-wrap:wrap;"></div>
+        </div>
+        <div class="form-grid cols-3">
+          <div class="form-group">
+            <label class="form-label">Batch No. *</label>
+            <input type="text" id="qb_batch" class="form-control" required placeholder="e.g. B2701" style="text-transform:uppercase; font-weight:700;">
+          </div>
+          <div class="form-group">
+            <label class="form-label">Expiry (MM/YY) *</label>
+            <input type="text" id="qb_exp" class="form-control num" required placeholder="06/28 or 2028-06">
+          </div>
+          <div class="form-group">
+            <label class="form-label">Add Qty *</label>
+            <input type="number" step="any" min="0.001" id="qb_qty" class="form-control num" required value="10">
+          </div>
+          <div class="form-group">
+            <label class="form-label">MRP (₹)</label>
+            <input type="number" step="0.01" min="0" id="qb_mrp" class="form-control num" value="0">
+          </div>
+          <div class="form-group">
+            <label class="form-label">Purchase Rate (₹)</label>
+            <input type="number" step="0.01" min="0" id="qb_prate" class="form-control num" value="0">
+          </div>
+          <div class="form-group">
+            <label class="form-label">Sale Rate (₹)</label>
+            <input type="number" step="0.01" min="0" id="qb_srate" class="form-control num" value="0">
+          </div>
+        </div>
+      </div>
+      <div class="modal-footer" style="justify-content:space-between;">
+        <span class="fs-12 text-muted">Enter = Next field · <strong>F10</strong> = Save &amp; Use Batch</span>
+        <div style="display:flex; gap:8px;">
+          <button type="button" class="btn btn-secondary btn-sm" onclick="closeQuickBatchModal(true)">Cancel [Esc]</button>
+          <button type="submit" class="btn btn-primary btn-sm" id="qbSaveBtn" data-kbd-stop="true">Save &amp; Use Batch [F10]</button>
+        </div>
+      </div>
+    </form>
   </div>
 </div>
 
@@ -382,8 +438,8 @@ function makeProdOpt(p) {
     value: p.id,
     label: p.name,
     sub: `${p.company || ''} ${p.generic_name || ''}`.trim(),
-    badge: p.total_stock > 0 ? `Stk: ${p.total_stock}` : 'OUT',
-    disabled: p.total_stock <= 0,
+    badge: p.total_stock > 0 ? `Stk: ${p.total_stock}` : 'OUT [F5]',
+    disabled: false,
     product: p,
   };
 }
@@ -508,7 +564,7 @@ function updateRowBatchStrip(tr) {
   const batches = getBatchesForRow(tr);
   const pname = prod ? prod.name : "Selected Product";
   if (!batches.length) {
-    strip.textContent = `${pname}: 0 Stock Batches Loaded (Add stock via Purchase)`;
+    strip.textContent = `${pname}: 0 Stock Loaded — Press F5 to Create Batch / Add Stock`;
     return;
   }
   const totQty = batches.reduce((s, b) => s + Number(b.quantity || 0), 0);
@@ -664,6 +720,154 @@ document.addEventListener("keydown", (e) => {
   }
 }, true);
 
+let qbTargetRow = null;
+
+function openQuickBatchModal(tr) {
+  if (!tr || !tr.dataset.pid) {
+    const errBox = document.getElementById("billErrorBox");
+    document.getElementById("billErrorText").textContent = "Pehle row me Product select karein — tab F5 se naya Batch / Stock add kar sakte hain.";
+    errBox.style.display = "flex";
+    if (tr && tr._prodCombo && tr._prodCombo.input) tr._prodCombo.input.focus();
+    else {
+      const firstProd = document.querySelector("#billTbody tr .kbd-combo-input");
+      if (firstProd) firstProd.focus();
+    }
+    return false;
+  }
+  qbTargetRow = tr;
+  lastActiveSaleRow = tr;
+  const prod = tr._product || CATALOG.find(p => Number(p.id) === Number(tr.dataset.pid));
+  if (!prod) return false;
+
+  const batches = prod.batches || [];
+  const lastB = batches[0] || null;
+  document.getElementById("qbModalTitle").textContent = `+ New Batch / Stock [F5] — ${prod.name}`;
+  document.getElementById("qbErrBox").style.display = "none";
+  document.getElementById("qb_batch").value = "";
+  const defDate = new Date(); defDate.setMonth(defDate.getMonth() + 18);
+  const defExp = `${String(defDate.getMonth() + 1).padStart(2, "0")}/${String(defDate.getFullYear()).slice(-2)}`;
+  document.getElementById("qb_exp").value = lastB ? fmtExpMMYY(lastB.expiry_date) : defExp;
+  document.getElementById("qb_qty").value = "10";
+  document.getElementById("qb_mrp").value = Number((lastB && lastB.mrp) || prod.default_mrp || 0).toFixed(2);
+  document.getElementById("qb_prate").value = Number((lastB && lastB.purchase_rate) || prod.default_purchase_rate || 0).toFixed(2);
+  document.getElementById("qb_srate").value = Number((lastB && lastB.sale_rate) || prod.default_sale_rate || 0).toFixed(2);
+
+  const chipsWrap = document.getElementById("qbExistingWrap");
+  const chipsEl = document.getElementById("qbExistingChips");
+  if (batches.length) {
+    chipsWrap.style.display = "block";
+    chipsEl.innerHTML = batches.map((b, i) => `
+      <button type="button" class="btn btn-xs btn-secondary" onclick="prefillExistingBatchInQb(${i})">
+        ${b.batch_no} (Q:${Number(b.quantity)}, ₹${Number(b.mrp || 0).toFixed(2)})
+      </button>
+    `).join("");
+  } else {
+    chipsWrap.style.display = "none";
+    chipsEl.innerHTML = "";
+  }
+
+  openModal("quickBatchModal");
+  const inp = document.getElementById("qb_batch");
+  setTimeout(() => { inp.focus(); inp.select(); }, 30);
+  return true;
+}
+
+function prefillExistingBatchInQb(idx) {
+  if (!qbTargetRow) return;
+  const prod = qbTargetRow._product || CATALOG.find(p => Number(p.id) === Number(qbTargetRow.dataset.pid));
+  const b = prod && prod.batches && prod.batches[idx];
+  if (!b) return;
+  document.getElementById("qb_batch").value = b.batch_no || "";
+  document.getElementById("qb_exp").value = fmtExpMMYY(b.expiry_date || "");
+  document.getElementById("qb_mrp").value = Number(b.mrp || 0).toFixed(2);
+  document.getElementById("qb_prate").value = Number(b.purchase_rate || 0).toFixed(2);
+  document.getElementById("qb_srate").value = Number(b.sale_rate || 0).toFixed(2);
+  const q = document.getElementById("qb_qty");
+  q.focus(); q.select();
+}
+
+function openQuickBatchForActiveRow() {
+  const active = document.activeElement;
+  const tr = (active && active.closest && active.closest("#billTbody tr")) || lastActiveSaleRow || document.querySelector("#billTbody tr");
+  return openQuickBatchModal(tr);
+}
+
+window.__handleF5NewBatch = function(activeEl) {
+  const bpOpen = document.getElementById("batchPickerModal")?.classList.contains("open");
+  if (bpOpen) closeModal("batchPickerModal");
+  const tr = (activeEl && activeEl.closest && activeEl.closest("#billTbody tr")) || bpTargetRow || lastActiveSaleRow || document.querySelector("#billTbody tr");
+  return openQuickBatchModal(tr);
+};
+
+function closeQuickBatchModal(focusBatch = false) {
+  closeModal("quickBatchModal");
+  if (focusBatch && qbTargetRow) {
+    const sel = qbTargetRow.querySelector(".row-batch");
+    if (sel) sel.focus();
+  }
+}
+
+async function saveQuickBatchModal() {
+  if (!qbTargetRow || !qbTargetRow.dataset.pid) return;
+  const errEl = document.getElementById("qbErrBox");
+  errEl.style.display = "none";
+  const btn = document.getElementById("qbSaveBtn");
+  const payload = {
+    product_id: Number(qbTargetRow.dataset.pid),
+    batch_no: document.getElementById("qb_batch").value.trim().toUpperCase(),
+    expiry_date: document.getElementById("qb_exp").value.trim(),
+    qty: parseFloat(document.getElementById("qb_qty").value || 0),
+    mrp: parseFloat(document.getElementById("qb_mrp").value || 0),
+    purchase_rate: parseFloat(document.getElementById("qb_prate").value || 0),
+    sale_rate: parseFloat(document.getElementById("qb_srate").value || 0),
+  };
+  btn.disabled = true;
+  btn.textContent = "Saving...";
+  try {
+    const res = await fetch("/api/batches/quick-add", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+    const data = await res.json();
+    if (!data.ok) {
+      errEl.textContent = data.error || "Could not save batch.";
+      errEl.style.display = "flex";
+      btn.disabled = false;
+      btn.textContent = "Save & Use Batch [F10]";
+      return;
+    }
+    registerNewProductInCatalog(data.product);
+    applyProductToRow(qbTargetRow, data.product, { batch_id: data.batch_id, mrp: qbTargetRow.querySelector(".row-mrp").value ? undefined : undefined }, false);
+    const batchSel = qbTargetRow.querySelector(".row-batch");
+    if (batchSel) {
+      batchSel.value = String(data.batch_id);
+      onBatchSelect(batchSel);
+    }
+    closeModal("quickBatchModal");
+    btn.disabled = false;
+    btn.textContent = "Save & Use Batch [F10]";
+    const qtyInp = qbTargetRow.querySelector(".row-qty");
+    if (qtyInp) { qtyInp.focus(); qtyInp.select(); }
+  } catch (e) {
+    errEl.textContent = "Error saving batch: " + e.message;
+    errEl.style.display = "flex";
+    btn.disabled = false;
+    btn.textContent = "Save & Use Batch [F10]";
+  }
+}
+
+document.addEventListener("keydown", (e) => {
+  const qbm = document.getElementById("quickBatchModal");
+  if (qbm && qbm.classList.contains("open")) {
+    if (e.key === "Escape") {
+      e.preventDefault(); e.stopPropagation();
+      closeQuickBatchModal(true);
+    }
+    return;
+  }
+}, true);
+
 function applyProductToRow(tr, prod, prefillItem = null, autoOpenMultiBatch = false) {
   tr._product = prod;
   tr.dataset.pid = prod.id;
@@ -676,7 +880,7 @@ function applyProductToRow(tr, prod, prefillItem = null, autoOpenMultiBatch = fa
   const batchSel = tr.querySelector(".row-batch");
   const batches = prod.batches || [];
   if (!batches.length) {
-    batchSel.innerHTML = `<option value="">No Stock Batch</option>`;
+    batchSel.innerHTML = `<option value="">0 Stock — Press F5</option>`;
   } else {
     batchSel.innerHTML = batches.map(b =>
       `<option value="${b.id}" data-exp="${b.expiry_date}" data-mrp="${b.mrp}" data-rate="${b.sale_rate}" data-qty="${b.quantity}" title="Batch ${b.batch_no} | Qty: ${Number(b.quantity)} | MRP: ₹${Number(b.mrp).toFixed(2)} | Exp: ${fmtExpMMYY(b.expiry_date)}">${b.batch_no} · Q:${Number(b.quantity)} · ₹${Number(b.mrp).toFixed(2)}</option>`
@@ -686,7 +890,7 @@ function applyProductToRow(tr, prod, prefillItem = null, autoOpenMultiBatch = fa
     batchSel.value = String(prefillItem.batch_id);
   }
   onBatchSelect(batchSel);
-  if (prefillItem) {
+  if (prefillItem && prefillItem.qty !== undefined) {
     tr.querySelector(".row-mrp").value = Number(prefillItem.mrp || 0).toFixed(2);
     tr.querySelector(".row-qty").value = Number(prefillItem.qty || 1);
     tr.querySelector(".row-free").value = Number(prefillItem.free_qty || 0);
@@ -697,8 +901,12 @@ function applyProductToRow(tr, prod, prefillItem = null, autoOpenMultiBatch = fa
   }
   lastActiveSaleRow = tr;
   updateRowBatchStrip(tr);
-  if (autoOpenMultiBatch && batches.length > 1) {
-    setTimeout(() => openBatchPickerModal(tr), 15);
+  if (autoOpenMultiBatch) {
+    if (batches.length === 0) {
+      setTimeout(() => openQuickBatchModal(tr), 15);
+    } else if (batches.length > 1) {
+      setTimeout(() => openBatchPickerModal(tr), 15);
+    }
   }
 }
 
@@ -734,14 +942,9 @@ function triggerF2PickerForRow(tr, activeEl = null) {
     initialQuery,
     showStock: true,
     onSelect: (prod) => {
-      if (!prod.batches || !prod.batches.length) {
-        document.getElementById("billErrorText").textContent = `'${prod.name}' has 0 stock right now. Add stock via Purchase or '+' with Opening Batch first.`;
-        document.getElementById("billErrorBox").style.display = "flex";
-        return;
-      }
       if (tr._prodCombo) tr._prodCombo.input.value = prod.name;
       applyProductToRow(tr, prod, null, true);
-      if (prod.batches.length <= 1) {
+      if (prod.batches && prod.batches.length === 1) {
         tr.querySelector(".row-qty").focus();
         tr.querySelector(".row-qty").select();
       }
@@ -1000,7 +1203,7 @@ function addSaleRow(focusProduct = false, prefillItem = null) {
     </td>
     <td><input type="text" class="row-unit" placeholder="10'S" tabindex="-1"></td>
     <td><input type="number" step="0.01" class="row-mrp num text-right" value="0"></td>
-    <td><select class="row-batch" onchange="onBatchSelect(this)"><option value="">Batch</option></select></td>
+    <td><select class="row-batch" onchange="onBatchSelect(this)" title="Alt+B = Select Batch | F5 = New Batch / Add Stock"><option value="">Batch</option></select></td>
     <td><input type="text" class="row-exp num" readonly placeholder="MM/YY" tabindex="-1"></td>
     <td><input type="number" step="any" min="0.001" class="row-qty num text-right" value="1" oninput="recalcTotals()"></td>
     <td><input type="number" step="any" min="0" class="row-free num text-right" value="0" oninput="recalcTotals()"></td>

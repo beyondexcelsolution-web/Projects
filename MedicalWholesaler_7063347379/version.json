@@ -1,34 +1,40 @@
 {
-  "version": "1.0.6",
-  "version_code": 106,
-  "release_date": "23-Dec-2026",
-  "title": "v1.0.6 \u2014 Fixed Compact Half-A4 Print & 2-Bills-Per-A4 Pairing",
-  "summary": "Restores clean compact Half-A4 printing on single GST & Purchase invoices, fixes table wrap and scroll wrapper clipping during print, and adds Pair-with-Bill dropdown directly on the Print Invoice screen.",
+  "version": "1.0.7",
+  "version_code": 107,
+  "release_date": "28-Dec-2026",
+  "title": "v1.0.7 \u2014 Portrait Half-A4 GST Print & F5 Quick Batch Stock-In",
+  "summary": "Formats single GST & Purchase bills into Portrait Half-A4 with vertical column grid alignment (plus A5 Portrait option), and adds F5 New Batch / Stock-In directly inside Sales Bill Entry.",
   "highlights": [
     {
       "category": "fix",
       "badge": "Fixed",
-      "title": "Compact Half-A4 GST Invoice Print Restored",
-      "detail": "Fixes print margins, table header wrapping, and overflow clipping so single GST & Purchase bills fit cleanly in the top half of A4 without cut columns or extra pages."
-    },
-    {
-      "category": "improvement",
-      "badge": "Improved",
-      "title": "2 Bills / 1 A4 Pairing Dropdown & Zero Bottom Cutoff",
-      "detail": "Pair Current Bill with Duplicate OR any other saved invoice directly from Print Invoice, with overflow clipping removed on multi-item bills."
+      "title": "Portrait Half-A4 Print Formatting",
+      "detail": "Single GST & Purchase invoices print cleanly in Portrait Half of A4 (with A5 Portrait & Auto options) and automatic blank vertical column lines matching standard half-page wholesale bills."
     },
     {
       "category": "feature",
       "badge": "New",
+      "title": "New Batch / Add Stock [F5] on Sales Billing",
+      "detail": "Press F5 on the Batch column (or select a 0-stock item) to create a new batch or add stock immediately during Sales Entry without leaving the bill."
+    },
+    {
+      "category": "improvement",
+      "badge": "Improved",
       "title": "Purchase Cost [F4] & Customer Rate [F1] on Sales Entry",
-      "detail": "Press F4 on Rate to see purchase rate, supplier bill history, and live profit margin alongside F1 customer past sale rates."
+      "detail": "Full keyboard billing with F1 past customer rate, F4 purchase cost & profit margin, F2 product list, F3 quick medicine, Alt+B batch picker, and F5 quick batch add."
     }
   ],
   "download_url": "https://raw.githubusercontent.com/beyondexcelsolution-web/Projects/main/MedicalWholesaler_7063347379/installer_output/MedicalWholesalerManagement_Setup.exe",
-  "filesize_bytes": 17933853,
+  "filesize_bytes": 17941890,
   "filesize_mb": "17.1 MB",
   "mandatory": false,
   "history": [
+    {
+      "version": "1.0.6",
+      "release_date": "23-Dec-2026",
+      "title": "v1.0.6 \u2014 Fixed Compact Half-A4 Print & 2-Bills-Per-A4 Pairing",
+      "summary": "Restored compact Half-A4 printing on single GST & Purchase invoices and added Pair-with-Bill dropdown directly on Print Invoice."
+    },
     {
       "version": "1.0.5",
       "release_date": "23-Dec-2026",
