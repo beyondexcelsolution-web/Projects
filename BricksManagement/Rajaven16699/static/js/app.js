@@ -63,13 +63,17 @@ function initPlantCalculator() {
   const soldEl = document.getElementById("plBricksSold");
   const labEl = document.getElementById("plLabourCharge");
   const stockPrev = document.getElementById("plStockPreview");
+  const cemPrev = document.getElementById("plCementPreview");
   const costPrev = document.getElementById("plCostPreview");
+  const cemInEl = document.getElementById("plCementIn");
+  const cemUsedEl = document.getElementById("plCementUsed");
   const rakhadEl = document.getElementById("plRakhad");
   const cemCostEl = document.getElementById("plCementCost");
   const otherEl = document.getElementById("plOther");
   if (!madeEl || !stockPrev) return;
 
   const baseStock = parseInt(stockPrev.dataset.currentStock, 10) || 0;
+  const baseCement = parseFloat(cemPrev?.dataset.currentCementStock) || 0;
   const defRate = parseFloat(madeEl.dataset.defaultRate) || 800;
 
   let manualLabEdit = false;
@@ -85,6 +89,13 @@ function initPlantCalculator() {
     const sold = parseInt(soldEl?.value, 10) || 0;
     const nextStock = baseStock + made - sold;
     stockPrev.textContent = nextStock.toLocaleString("en-IN") + " Bricks";
+
+    if (cemPrev) {
+      const cIn = parseFloat(cemInEl?.value) || 0;
+      const cUsed = parseFloat(cemUsedEl?.value) || 0;
+      const nextCem = baseCement + cIn - cUsed;
+      cemPrev.textContent = nextCem.toLocaleString("en-IN", { maximumFractionDigits: 2 }) + " बोरी";
+    }
 
     const lab = parseFloat(labEl?.value) || 0;
     const rak = parseFloat(rakhadEl?.value) || 0;
@@ -102,7 +113,7 @@ function initPlantCalculator() {
     updatePreview();
   });
 
-  [soldEl, rakhadEl, cemCostEl, otherEl].forEach((el) => {
+  [soldEl, cemInEl, cemUsedEl, rakhadEl, cemCostEl, otherEl].forEach((el) => {
     if (el) el.addEventListener("input", updatePreview);
   });
   updatePreview();

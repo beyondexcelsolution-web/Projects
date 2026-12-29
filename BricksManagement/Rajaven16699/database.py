@@ -63,7 +63,8 @@ def init_db():
             rakhad_cost REAL NOT NULL DEFAULT 0,         -- भस्सी / राखड़
             bricks_sold INTEGER NOT NULL DEFAULT 0,      -- ईंट बिका
             sale_amount REAL NOT NULL DEFAULT 0,         -- बिक्री रकम (₹)
-            cement_bags REAL NOT NULL DEFAULT 0,         -- सिमेंट बोरी उपयोग हुआ
+            cement_bags_in REAL NOT NULL DEFAULT 0,      -- सिमेंट बोरी आया (Stock IN)
+            cement_bags REAL NOT NULL DEFAULT 0,         -- सिमेंट बोरी उपयोग हुआ (Used)
             cement_cost REAL NOT NULL DEFAULT 0,         -- सिमेंट खर्च (₹)
             other_expense REAL NOT NULL DEFAULT 0,       -- अन्य खर्चा (₹)
             other_expense_detail TEXT NOT NULL DEFAULT '', -- अन्य खर्च विवरण (3000 भाड़ा, 2000 बनवाई)
@@ -166,6 +167,8 @@ def init_db():
     existing_plant_cols = {r["name"] for r in cur.execute("PRAGMA table_info(plant_entries)").fetchall()}
     if "other_expense_detail" not in existing_plant_cols:
         cur.execute("ALTER TABLE plant_entries ADD COLUMN other_expense_detail TEXT NOT NULL DEFAULT ''")
+    if "cement_bags_in" not in existing_plant_cols:
+        cur.execute("ALTER TABLE plant_entries ADD COLUMN cement_bags_in REAL NOT NULL DEFAULT 0")
     existing_user_cols = {r["name"] for r in cur.execute("PRAGMA table_info(users)").fetchall()}
     if "phone" not in existing_user_cols:
         cur.execute("ALTER TABLE users ADD COLUMN phone TEXT NOT NULL DEFAULT ''")
@@ -182,6 +185,7 @@ def init_db():
         "phone": "9000000000",
         "address": "Main Bricks Plant Road",
         "opening_brick_stock": "0",
+        "opening_cement_stock": "0",
         "default_making_rate_per_1000": "800",
         "auto_backup_last_date": "",
         "admin_setup_done": "0",

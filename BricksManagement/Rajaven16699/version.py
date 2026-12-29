@@ -1,7 +1,7 @@
 """Version and GitHub release metadata configuration for RS Construction."""
 
-APP_VERSION = "1.0.11"
-VERSION_CODE = 111
+APP_VERSION = "1.0.12"
+VERSION_CODE = 112
 APP_NAME = "RS Construction"
 APP_DISPLAY_NAME = "RS Construction"
 APP_SLUG = "BricksPlantManager"

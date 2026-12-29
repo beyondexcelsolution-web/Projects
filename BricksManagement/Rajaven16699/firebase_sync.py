@@ -392,8 +392,8 @@ class FirebaseRelayManager:
                 conn.execute(
                     """INSERT INTO plant_entries
                        (entry_date, bricks_made, labour_charge, rakhad_cost, bricks_sold,
-                        sale_amount, cement_bags, cement_cost, other_expense, other_expense_detail, notes)
-                       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                        sale_amount, cement_bags_in, cement_bags, cement_cost, other_expense, other_expense_detail, notes)
+                       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
                     (
                         entry_date,
                         _i(data.get("bricks_made")),
@@ -401,6 +401,7 @@ class FirebaseRelayManager:
                         _f(data.get("rakhad_cost")),
                         _i(data.get("bricks_sold")),
                         _f(data.get("sale_amount")),
+                        _f(data.get("cement_bags_in")),
                         _f(data.get("cement_bags")),
                         _f(data.get("cement_cost")),
                         _f(data.get("other_expense")),
@@ -418,7 +419,7 @@ class FirebaseRelayManager:
                 conn.execute(
                     """UPDATE plant_entries
                        SET entry_date=?, bricks_made=?, labour_charge=?, rakhad_cost=?, bricks_sold=?,
-                           sale_amount=?, cement_bags=?, cement_cost=?, other_expense=?, other_expense_detail=?, notes=?
+                           sale_amount=?, cement_bags_in=?, cement_bags=?, cement_cost=?, other_expense=?, other_expense_detail=?, notes=?
                        WHERE id=?""",
                     (
                         str(data.get("entry_date") or date.today().isoformat()),
@@ -427,6 +428,7 @@ class FirebaseRelayManager:
                         _f(data.get("rakhad_cost")),
                         _i(data.get("bricks_sold")),
                         _f(data.get("sale_amount")),
+                        _f(data.get("cement_bags_in")),
                         _f(data.get("cement_bags")),
                         _f(data.get("cement_cost")),
                         _f(data.get("other_expense")),
@@ -716,10 +718,13 @@ class FirebaseRelayManager:
 
         if "dashboard" in allowed_set:
             opening = _i(biz.get("opening_brick_stock") or biz.get("opening_bricks_stock"), 0)
+            opening_cement = _f(biz.get("opening_cement_stock"), 0.0)
             p_tot = conn.execute(
                 """SELECT COALESCE(SUM(bricks_made),0) made,
                           COALESCE(SUM(bricks_sold),0) sold,
                           COALESCE(SUM(sale_amount),0) sale,
+                          COALESCE(SUM(cement_bags_in),0) cem_in,
+                          COALESCE(SUM(cement_bags),0) cem_used,
                           COALESCE(SUM(labour_charge + rakhad_cost + cement_cost + other_expense),0) cost
                    FROM plant_entries"""
             ).fetchone()
@@ -750,6 +755,9 @@ class FirebaseRelayManager:
                 "remaining_stock": opening + int(p_tot["made"]) - int(p_tot["sold"]),
                 "bricks_made_total": int(p_tot["made"]),
                 "bricks_sold_total": int(p_tot["sold"]),
+                "cement_bags_in_total": round(float(p_tot["cem_in"]), 2),
+                "cement_bags_used_total": round(float(p_tot["cem_used"]), 2),
+                "remaining_cement_stock": round(opening_cement + float(p_tot["cem_in"]) - float(p_tot["cem_used"]), 2),
                 "plant_sale_total": float(p_tot["sale"]),
                 "plant_cost_total": float(p_tot["cost"]),
                 "daily_expense_today": float(exp_today),
@@ -767,28 +775,40 @@ class FirebaseRelayManager:
 
         if "plant" in allowed_set:
             opening = _i(biz.get("opening_brick_stock") or biz.get("opening_bricks_stock"), 0)
+            opening_cement = _f(biz.get("opening_cement_stock"), 0.0)
             all_p = conn.execute(
-                "SELECT id, entry_date, bricks_made, labour_charge, rakhad_cost, bricks_sold, sale_amount, cement_bags, cement_cost, other_expense, other_expense_detail, notes FROM plant_entries ORDER BY entry_date ASC, id ASC"
+                "SELECT id, entry_date, bricks_made, labour_charge, rakhad_cost, bricks_sold, sale_amount, COALESCE(cement_bags_in, 0) AS cement_bags_in, cement_bags, cement_cost, other_expense, other_expense_detail, notes FROM plant_entries ORDER BY entry_date ASC, id ASC"
             ).fetchall()
             running = opening
+            running_cement = opening_cement
             enriched = []
             tot_made = tot_sold = 0
+            tot_cem_in = tot_cem_used = 0.0
             tot_cost = tot_sale = 0.0
             for r in all_p:
+                cem_in = float(r["cement_bags_in"] or 0)
+                cem_used = float(r["cement_bags"] or 0)
                 running = running + int(r["bricks_made"]) - int(r["bricks_sold"])
+                running_cement = round(running_cement + cem_in - cem_used, 2)
                 tot_made += int(r["bricks_made"])
                 tot_sold += int(r["bricks_sold"])
+                tot_cem_in += cem_in
+                tot_cem_used += cem_used
                 tot_sale += float(r["sale_amount"])
                 rcost = round(float(r["labour_charge"]) + float(r["rakhad_cost"]) + float(r["cement_cost"]) + float(r["other_expense"]), 2)
                 tot_cost += rcost
                 d = dict(r)
                 d["remaining_stock"] = running
+                d["remaining_cement_stock"] = running_cement
                 d["total_plant_cost"] = rcost
                 enriched.append(d)
             mods["plant"] = {
                 "remaining_stock": running,
                 "bricks_made_total": tot_made,
                 "bricks_sold_total": tot_sold,
+                "cement_bags_in_total": round(tot_cem_in, 2),
+                "cement_bags_used_total": round(tot_cem_used, 2),
+                "remaining_cement_stock": round(running_cement, 2),
                 "plant_sale_total": round(tot_sale, 2),
                 "plant_cost_total": round(tot_cost, 2),
                 "default_making_rate_per_1000": _f(biz.get("default_making_rate_per_1000"), 800.0),

@@ -1,7 +1,7 @@
 ; Inno Setup 6 Script - RS Construction (Commercial Edition - Client: Rajaven16699)
 #define MyAppName "BricksPlantManager"
 #define MyAppDisplayName "RS Construction"
-#define MyAppVersion "1.0.11"
+#define MyAppVersion "1.0.12"
 #define MyAppPublisher "Beyond Excel Solution"
 #define MyAppExeName "BricksPlantManager.exe"
 

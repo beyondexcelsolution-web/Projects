@@ -1,22 +1,34 @@
 {
-  "version": "1.0.11",
-  "version_code": 111,
-  "release_date": "26-Dec-2026",
-  "title": "v1.0.11 — Full Commercial Licensed Edition (Demo Mode Removed)",
-  "summary": "Activates permanent Full Commercial License (DEMO_MODE disabled) so no 15-day demo timer or expiry lock ever appears, while preserving all client data, Mobile PWA auto-calculations, Cash IN, and Admin-only delete protection.",
+  "version": "1.0.12",
+  "version_code": 112,
+  "release_date": "29-Dec-2026",
+  "title": "v1.0.12 — Cement Stock Tracking (IN / Used / Remaining) in VR Construction Plant",
+  "summary": "Adds full Cement Stock management inside 1. VR Construction (Plant) across Desktop, Mobile PWA, Dashboard, Reports, PDF, and Excel exports — tracking Cement Bags IN, Cement Used, and Opening/Remaining Cement Stock in real time while preserving 100% of existing data.",
   "highlights": [
+    {
+      "category": "feature",
+      "badge": "New",
+      "title": "Cement Stock Ledger (आया / उपयोग / शेष सिमेंट स्टॉक)",
+      "detail": "Track Cement Bags IN (+ Stock), Cement Used, Opening Cement Stock, and live Remaining Cement Stock with instant preview calculations and full Admin visibility across Desktop & Mobile PWA."
+    },
     {
       "category": "improvement",
       "badge": "Improved",
-      "title": "Permanent Licensed Edition (No Demo Timer / No Expiry)",
-      "detail": "Removes the 15-Day Demo notice and timer across the desktop app and installer, showing permanent 'Licensed' status with zero impact on existing data."
+      "title": "Dashboard, Reports, PDF & Excel Cement Columns",
+      "detail": "Displays Remaining Cement Stock, Cement IN, and Cement Used across Dashboard KPIs, VR Plant tables, Reports, PDFs, and all Excel exports without affecting existing records."
     }
   ],
-  "download_url": "https://raw.githubusercontent.com/beyondexcelsolution-web/Projects/main/BricksManagement/Rajaven16699/installer_output/BricksPlantManager_Setup_v1.0.11.exe",
-  "filesize_bytes": 14460510,
+  "download_url": "https://raw.githubusercontent.com/beyondexcelsolution-web/Projects/main/BricksManagement/Rajaven16699/installer_output/BricksPlantManager_Setup_v1.0.12.exe",
+  "filesize_bytes": 14462122,
   "filesize_mb": "13.8 MB",
   "mandatory": false,
   "history": [
+    {
+      "version": "1.0.11",
+      "release_date": "26-Dec-2026",
+      "title": "v1.0.11 — Full Commercial Licensed Edition (Demo Mode Removed)",
+      "summary": "Activates permanent Full Commercial License (DEMO_MODE disabled) so no 15-day demo timer or expiry lock ever appears, while preserving all client data, Mobile PWA auto-calculations, Cash IN, and Admin-only delete protection."
+    },
     {
       "version": "1.0.10",
       "release_date": "26-Dec-2026",

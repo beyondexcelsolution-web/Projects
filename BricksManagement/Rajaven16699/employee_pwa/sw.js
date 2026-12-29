@@ -1,10 +1,10 @@
-const CACHE_NAME = "rs-employee-pwa-v9";
+const CACHE_NAME = "rs-employee-pwa-v10";
 const ASSETS = [
   "./",
   "./index.html",
-  "./style.css?v=9",
-  "./app.js?v=9",
-  "./firebase-config.js?v=9",
+  "./style.css?v=10",
+  "./app.js?v=10",
+  "./firebase-config.js?v=10",
   "./manifest.json",
   "./icons/icon-192.png",
   "./icons/icon-512.png"

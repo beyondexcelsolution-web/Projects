@@ -313,9 +313,12 @@ function applyMutationToBundle(bundle, action, body, txKey = null) {
     if (mods.plant.entries.some((x) => Number(x.id) === rowId)) return;
     const made = Math.round(num(body.bricks_made));
     const sold = Math.round(num(body.bricks_sold));
+    const cemIn = num(body.cement_bags_in);
+    const cemUsed = num(body.cement_bags);
     const saleAmt = num(body.sale_amount);
     const costAdd = num(body.labour_charge) + num(body.rakhad_cost) + num(body.cement_cost) + num(body.other_expense);
     const newStock = num(mods.plant.remaining_stock) + made - sold;
+    const newCemStock = num(mods.plant.remaining_cement_stock) + cemIn - cemUsed;
     mods.plant.entries = [{
       id: rowId,
       _tx_id: txKey || undefined,
@@ -326,20 +329,28 @@ function applyMutationToBundle(bundle, action, body, txKey = null) {
       rakhad_cost: num(body.rakhad_cost),
       bricks_sold: sold,
       sale_amount: saleAmt,
-      cement_bags: num(body.cement_bags),
+      cement_bags_in: cemIn,
+      cement_bags: cemUsed,
       cement_cost: num(body.cement_cost),
       other_expense: num(body.other_expense),
       other_expense_detail: body.other_expense_detail || "",
       remaining_stock: newStock,
+      remaining_cement_stock: newCemStock,
       notes: body.notes || "",
     }, ...mods.plant.entries];
     mods.plant.bricks_made_total = num(mods.plant.bricks_made_total) + made;
     mods.plant.bricks_sold_total = num(mods.plant.bricks_sold_total) + sold;
+    mods.plant.cement_bags_in_total = num(mods.plant.cement_bags_in_total) + cemIn;
+    mods.plant.cement_bags_used_total = num(mods.plant.cement_bags_used_total) + cemUsed;
     mods.plant.remaining_stock = newStock;
+    mods.plant.remaining_cement_stock = newCemStock;
     if (dash) {
       dash.remaining_stock = newStock;
       dash.bricks_made_total = num(dash.bricks_made_total) + made;
       dash.bricks_sold_total = num(dash.bricks_sold_total) + sold;
+      dash.cement_bags_in_total = num(dash.cement_bags_in_total) + cemIn;
+      dash.cement_bags_used_total = num(dash.cement_bags_used_total) + cemUsed;
+      dash.remaining_cement_stock = newCemStock;
       dash.plant_sale_total = num(dash.plant_sale_total) + saleAmt;
       dash.plant_cost_total = num(dash.plant_cost_total) + costAdd;
     }
@@ -349,8 +360,12 @@ function applyMutationToBundle(bundle, action, body, txKey = null) {
       const old = mods.plant.entries[idx];
       const made = Math.round(num(body.bricks_made));
       const sold = Math.round(num(body.bricks_sold));
+      const cemIn = num(body.cement_bags_in);
+      const cemUsed = num(body.cement_bags);
       const dMade = made - num(old.bricks_made);
       const dSold = sold - num(old.bricks_sold);
+      const dCemIn = cemIn - num(old.cement_bags_in);
+      const dCemUsed = cemUsed - num(old.cement_bags);
       const dSale = num(body.sale_amount) - num(old.sale_amount);
       const oldCost = num(old.labour_charge) + num(old.rakhad_cost) + num(old.cement_cost) + num(old.other_expense);
       const newCost = num(body.labour_charge) + num(body.rakhad_cost) + num(body.cement_cost) + num(body.other_expense);
@@ -363,7 +378,8 @@ function applyMutationToBundle(bundle, action, body, txKey = null) {
         rakhad_cost: num(body.rakhad_cost),
         bricks_sold: sold,
         sale_amount: num(body.sale_amount),
-        cement_bags: num(body.cement_bags),
+        cement_bags_in: cemIn,
+        cement_bags: cemUsed,
         cement_cost: num(body.cement_cost),
         other_expense: num(body.other_expense),
         other_expense_detail: body.other_expense_detail || "",
@@ -371,9 +387,15 @@ function applyMutationToBundle(bundle, action, body, txKey = null) {
       };
       mods.plant.bricks_made_total = num(mods.plant.bricks_made_total) + dMade;
       mods.plant.bricks_sold_total = num(mods.plant.bricks_sold_total) + dSold;
+      mods.plant.cement_bags_in_total = num(mods.plant.cement_bags_in_total) + dCemIn;
+      mods.plant.cement_bags_used_total = num(mods.plant.cement_bags_used_total) + dCemUsed;
       mods.plant.remaining_stock = num(mods.plant.remaining_stock) + dMade - dSold;
+      mods.plant.remaining_cement_stock = num(mods.plant.remaining_cement_stock) + dCemIn - dCemUsed;
       if (dash) {
         dash.remaining_stock = mods.plant.remaining_stock;
+        dash.cement_bags_in_total = mods.plant.cement_bags_in_total;
+        dash.cement_bags_used_total = mods.plant.cement_bags_used_total;
+        dash.remaining_cement_stock = mods.plant.remaining_cement_stock;
         dash.plant_sale_total = num(dash.plant_sale_total) + dSale;
         dash.plant_cost_total = num(dash.plant_cost_total) + (newCost - oldCost);
       }
@@ -385,8 +407,14 @@ function applyMutationToBundle(bundle, action, body, txKey = null) {
       mods.plant.entries.splice(idx, 1);
       mods.plant.bricks_made_total = num(mods.plant.bricks_made_total) - num(old.bricks_made);
       mods.plant.bricks_sold_total = num(mods.plant.bricks_sold_total) - num(old.bricks_sold);
+      mods.plant.cement_bags_in_total = num(mods.plant.cement_bags_in_total) - num(old.cement_bags_in);
+      mods.plant.cement_bags_used_total = num(mods.plant.cement_bags_used_total) - num(old.cement_bags);
       mods.plant.remaining_stock = num(mods.plant.remaining_stock) - num(old.bricks_made) + num(old.bricks_sold);
-      if (dash) dash.remaining_stock = mods.plant.remaining_stock;
+      mods.plant.remaining_cement_stock = num(mods.plant.remaining_cement_stock) - num(old.cement_bags_in) + num(old.cement_bags);
+      if (dash) {
+        dash.remaining_stock = mods.plant.remaining_stock;
+        dash.remaining_cement_stock = mods.plant.remaining_cement_stock;
+      }
     }
   } else if (action === "labour_att" && mods.labour) {
     const row = (mods.labour.labours || []).find((l) => Number(l.id) === Number(body.labour_id));
@@ -1089,6 +1117,7 @@ function renderDashboard() {
   if (!d) return;
   document.getElementById("dashKpis").innerHTML = `
     <div class="kpi"><div class="lbl">शेष ईंट स्टॉक (Stock)</div><div class="val">${fmtNum(d.remaining_stock)}</div></div>
+    <div class="kpi green"><div class="lbl">शेष सिमेंट स्टॉक</div><div class="val">${fmtNum(d.remaining_cement_stock || 0)} बोरी</div><small style="color:var(--muted); font-size:10.5px;">आया +${fmtNum(d.cement_bags_in_total || 0)} / उपयोग -${fmtNum(d.cement_bags_used_total || 0)}</small></div>
     <div class="kpi green"><div class="lbl">ईंट बिक्री (Total ₹)</div><div class="val">₹${fmtNum(d.plant_sale_total)}</div></div>
     <div class="kpi"><div class="lbl">प्लान्ट कुल खर्च</div><div class="val">₹${fmtNum(d.plant_cost_total || 0)}</div></div>
     <div class="kpi blue"><div class="lbl">आज हाजरी (Labour)</div><div class="val">${d.present_today} / ${d.active_labours}</div></div>
@@ -1110,9 +1139,10 @@ function renderPlant() {
   if (!m) return;
   const costSum = (m.entries || []).reduce((acc, r) => acc + Number(r.labour_charge || 0) + Number(r.rakhad_cost || 0) + Number(r.cement_cost || 0) + Number(r.other_expense || 0), 0);
   document.getElementById("plantKpis").innerHTML = `
-    <div class="kpi"><div class="lbl">VR Construction — शेष स्टाक</div><div class="val">${fmtNum(m.remaining_stock)}</div></div>
+    <div class="kpi"><div class="lbl">VR Construction — शेष ईंट</div><div class="val">${fmtNum(m.remaining_stock)}</div></div>
     <div class="kpi green"><div class="lbl">कुल ईंट पथा</div><div class="val">${fmtNum(m.bricks_made_total)}</div></div>
     <div class="kpi blue"><div class="lbl">कुल ईंट बिका</div><div class="val">${fmtNum(m.bricks_sold_total)}</div></div>
+    <div class="kpi green"><div class="lbl">शेष सिमेंट स्टॉक</div><div class="val">${fmtNum(m.remaining_cement_stock || 0)} बोरी</div><small style="color:var(--muted); font-size:10.5px;">आया +${fmtNum(m.cement_bags_in_total || 0)} / उपयोग -${fmtNum(m.cement_bags_used_total || 0)}</small></div>
     <div class="kpi"><div class="lbl">कुल खर्च (Listed)</div><div class="val">₹${fmtNum(costSum)}</div></div>
   `;
   const tb = document.getElementById("plantTbody");
@@ -1125,7 +1155,8 @@ function renderPlant() {
       <td>₹${fmtNum(r.rakhad_cost || 0)}</td>
       <td>${fmtNum(r.bricks_sold)}</td>
       <td>₹${fmtNum(r.sale_amount)}</td>
-      <td>${fmtNum(r.cement_bags || 0)} बोरी<br><small style="color:var(--muted)">₹${fmtNum(r.cement_cost || 0)}</small></td>
+      <td><span style="color:var(--green); font-weight:700;">+${fmtNum(r.cement_bags_in || 0)}</span> / <span style="color:var(--red); font-weight:700;">-${fmtNum(r.cement_bags || 0)}</span><br><small style="color:var(--muted)">₹${fmtNum(r.cement_cost || 0)}</small></td>
+      <td><strong style="color:var(--green);">${r.remaining_cement_stock !== undefined ? fmtNum(r.remaining_cement_stock) : "-"} बोरी</strong></td>
       <td>₹${fmtNum(r.other_expense)}${r.other_expense_detail ? `<br><small style="color:var(--muted)">${esc(r.other_expense_detail)}</small>` : ""}</td>
       <td><strong>${r.remaining_stock !== undefined ? fmtNum(r.remaining_stock) : "-"}</strong></td>
       <td>${esc(r.notes || "-")}</td>
@@ -1154,21 +1185,28 @@ function updatePwaPlantPreview() {
   const rateHint = document.getElementById("pRateHint");
   if (rateHint) rateHint.textContent = fmtNum(getPlantMakingRate());
   const stockPrev = document.getElementById("pStockPreview");
+  const cemPrev = document.getElementById("pCementPreview");
   const costPrev = document.getElementById("pCostPreview");
-  if (!stockPrev && !costPrev) return;
+  if (!stockPrev && !costPrev && !cemPrev) return;
 
   const id = (document.getElementById("pId") && document.getElementById("pId").value) || "";
   const made = Number((document.getElementById("pMade") && document.getElementById("pMade").value) || 0);
   const sold = Number((document.getElementById("pSold") && document.getElementById("pSold").value) || 0);
+  const cemIn = Number((document.getElementById("pCementIn") && document.getElementById("pCementIn").value) || 0);
+  const cemUsed = Number((document.getElementById("pBags") && document.getElementById("pBags").value) || 0);
   let baseStock = Number((m && m.remaining_stock) || 0);
+  let baseCem = Number((m && m.remaining_cement_stock) || 0);
   if (id && m && Array.isArray(m.entries)) {
     const old = m.entries.find((x) => Number(x.id) === Number(id));
     if (old) {
       baseStock = baseStock - Number(old.bricks_made || 0) + Number(old.bricks_sold || 0);
+      baseCem = baseCem - Number(old.cement_bags_in || 0) + Number(old.cement_bags || 0);
     }
   }
   const nextStock = baseStock + Math.round(made) - Math.round(sold);
+  const nextCem = Number((baseCem + cemIn - cemUsed).toFixed(2));
   if (stockPrev) stockPrev.textContent = `${fmtNum(nextStock)} Bricks`;
+  if (cemPrev) cemPrev.textContent = `${fmtNum(nextCem)} बोरी`;
 
   const lab = Number((document.getElementById("pLabour") && document.getElementById("pLabour").value) || 0);
   const rak = Number((document.getElementById("pRakhad") && document.getElementById("pRakhad").value) || 0);
@@ -1195,7 +1233,7 @@ function updatePwaPlantPreview() {
     }
     updatePwaPlantPreview();
   });
-  ["pSold", "pRakhad", "pCementCost", "pOther"].forEach((id) => {
+  ["pSold", "pCementIn", "pBags", "pRakhad", "pCementCost", "pOther"].forEach((id) => {
     const el = document.getElementById(id);
     if (el) el.addEventListener("input", updatePwaPlantPreview);
   });
@@ -1248,6 +1286,7 @@ function editPlant(r) {
   document.getElementById("pRakhad").value = r.rakhad_cost;
   document.getElementById("pSold").value = r.bricks_sold;
   document.getElementById("pSaleAmt").value = r.sale_amount;
+  if (document.getElementById("pCementIn")) document.getElementById("pCementIn").value = r.cement_bags_in || 0;
   document.getElementById("pBags").value = r.cement_bags;
   document.getElementById("pCementCost").value = r.cement_cost;
   document.getElementById("pOther").value = r.other_expense;
@@ -1291,6 +1330,7 @@ document.getElementById("plantForm").addEventListener("submit", async (e) => {
       rakhad_cost: document.getElementById("pRakhad").value || 0,
       bricks_sold: document.getElementById("pSold").value || 0,
       sale_amount: document.getElementById("pSaleAmt").value || 0,
+      cement_bags_in: (document.getElementById("pCementIn") && document.getElementById("pCementIn").value) || 0,
       cement_bags: document.getElementById("pBags").value || 0,
       cement_cost: document.getElementById("pCementCost").value || 0,
       other_expense: document.getElementById("pOther").value || 0,

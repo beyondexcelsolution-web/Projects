@@ -8,7 +8,7 @@
   <title>RS Construction — Staff Mobile &amp; Laptop App</title>
   <link rel="manifest" href="./manifest.json">
   <link rel="apple-touch-icon" href="./icons/icon-192.png">
-  <link rel="stylesheet" href="./style.css?v=9">
+  <link rel="stylesheet" href="./style.css?v=10">
 </head>
 <body>
 
@@ -102,7 +102,8 @@
               <div class="fg"><label>भस्सी / राखड़ (₹)</label><input type="number" step="any" min="0" id="pRakhad" placeholder="0" class="fc"></div>
               <div class="fg"><label>ईंट बिका (Sold)</label><input type="number" step="1" min="0" id="pSold" placeholder="0" class="fc"></div>
               <div class="fg"><label>बिक्री रकम (₹)</label><input type="number" step="any" min="0" id="pSaleAmt" placeholder="0" class="fc"></div>
-              <div class="fg"><label>सिमेंट बोरी (Bags)</label><input type="number" step="any" min="0" id="pBags" placeholder="0" class="fc"></div>
+              <div class="fg"><label>सिमेंट बोरी आया (+ Stock IN)</label><input type="number" step="any" min="0" id="pCementIn" placeholder="0" class="fc"></div>
+              <div class="fg"><label>सिमेंट बोरी उपयोग (- Used)</label><input type="number" step="any" min="0" id="pBags" placeholder="0" class="fc"></div>
               <div class="fg"><label>सिमेंट खर्च (₹)</label><input type="number" step="any" min="0" id="pCementCost" placeholder="0" class="fc"></div>
               <div class="fg"><label>अन्य खर्चा (₹)</label><input type="number" step="any" min="0" id="pOther" placeholder="0" class="fc"></div>
               <div class="fg"><label>अन्य खर्च विवरण (क्या खर्च)</label><input type="text" id="pOtherDetail" class="fc" placeholder="3000 भाड़ा, 2000 बनवाई"></div>
@@ -116,7 +117,8 @@
               <div id="pOtherItemsBox" style="display:flex; flex-direction:column; gap:5px;"></div>
             </div>
             <div style="margin-top:10px; padding:8px 10px; background:var(--brand-soft, #fff7ed); border:1px solid var(--brand-border); border-radius:8px; display:flex; justify-content:space-between; flex-wrap:wrap; gap:10px;">
-              <div><small style="color:var(--muted); font-weight:700;">⑦ एंट्री के बाद शेष स्टाक:</small> <strong id="pStockPreview" style="color:var(--brand);">0 Bricks</strong></div>
+              <div><small style="color:var(--muted); font-weight:700;">⑦ शेष ईंट स्टाक:</small> <strong id="pStockPreview" style="color:var(--brand);">0 Bricks</strong></div>
+              <div><small style="color:var(--muted); font-weight:700;">शेष सिमेंट स्टाक:</small> <strong id="pCementPreview" style="color:var(--green);">0 बोरी</strong></div>
               <div><small style="color:var(--muted); font-weight:700;">इस एंट्री का कुल खर्च:</small> <strong id="pCostPreview" style="color:var(--red);">₹0</strong></div>
             </div>
             <button type="submit" class="btn btn-primary" style="margin-top:10px;">✓ Save Plant Entry</button>
@@ -128,7 +130,7 @@
           <div class="table-wrap">
             <table>
               <thead>
-                <tr><th>Date</th><th>ईंट पथा</th><th>लेवर ₹</th><th>राखड़ ₹</th><th>बिका</th><th>बिक्री ₹</th><th>सिमेंट बोरी/₹</th><th>अन्य खर्च &amp; विवरण</th><th>स्टॉक</th><th>विवरण / Notes</th><th>Action</th></tr>
+                <tr><th>Date</th><th>ईंट पथा</th><th>लेवर ₹</th><th>राखड़ ₹</th><th>बिका</th><th>बिक्री ₹</th><th>सिमेंट (+आया/-उपयोग)</th><th>शेष सिमेंट</th><th>अन्य खर्च &amp; विवरण</th><th>ईंट स्टॉक</th><th>विवरण / Notes</th><th>Action</th></tr>
               </thead>
               <tbody id="plantTbody"></tbody>
             </table>
@@ -329,7 +331,7 @@
 
   <div id="toast" class="toast"></div>
 
-  <script src="./firebase-config.js?v=9"></script>
-  <script src="./app.js?v=9"></script>
+  <script src="./firebase-config.js?v=10"></script>
+  <script src="./app.js?v=10"></script>
 </body>
 </html>

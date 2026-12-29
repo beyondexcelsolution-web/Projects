@@ -100,10 +100,10 @@
     <div class="kpi-sub">Month Made: <strong>{{ plant_tot.bricks_made | num }}</strong> | Sold: <strong>{{ plant_tot.bricks_sold | num }}</strong></div>
   </a>
 
-  <a href="{{ url_for('plant_page') }}" class="kpi-card">
-    <div class="kpi-label"><span>① प्लान्ट खर्च &amp; सिमेंट (Month)</span><span class="kpi-arrow">Open →</span></div>
-    <div class="kpi-value">{{ plant_tot.total_plant_cost | inr }}</div>
-    <div class="kpi-sub">Cement: <strong>{{ plant_tot.cement_bags | num }} bags</strong> | Rakhad: <strong>{{ plant_tot.rakhad_cost | inr }}</strong></div>
+  <a href="{{ url_for('plant_page') }}" class="kpi-card kpi-green">
+    <div class="kpi-label"><span>① शेष सिमेंट स्टॉक (Cement Stock)</span><span class="kpi-arrow">Open →</span></div>
+    <div class="kpi-value">{{ plant_tot.current_cement_stock | num }} <span style="font-size:12px; font-weight:600; color:var(--text-muted);">बोरी</span></div>
+    <div class="kpi-sub">आया: <strong>+{{ plant_tot.cement_bags_in | num }}</strong> | उपयोग: <strong>-{{ plant_tot.cement_bags | num }}</strong> | खर्च: <strong>{{ plant_tot.total_plant_cost | inr }}</strong></div>
   </a>
 
   <a href="{{ url_for('labour_page') }}" class="kpi-card kpi-green">
@@ -143,8 +143,9 @@
             <th>Date</th>
             <th class="num-col">ईंट पथा</th>
             <th class="num-col">ईंट बिका</th>
-            <th class="num-col">सिमेंट बोरी</th>
-            <th class="num-col">शेष स्टाक</th>
+            <th class="num-col">सिमेंट (+आया/-उपयोग)</th>
+            <th class="num-col">शेष सिमेंट</th>
+            <th class="num-col">शेष ईंट</th>
           </tr>
         </thead>
         <tbody>
@@ -153,11 +154,12 @@
               <td>{{ r.entry_date }}</td>
               <td class="num-col text-green fw-bold">+{{ r.bricks_made | num }}</td>
               <td class="num-col text-red fw-bold">-{{ r.bricks_sold | num }}</td>
-              <td class="num-col">{{ r.cement_bags | num }}</td>
+              <td class="num-col"><span class="text-green">+{{ (r.cement_bags_in or 0) | num }}</span> / <span class="text-red">-{{ r.cement_bags | num }}</span></td>
+              <td class="num-col fw-bold text-green">{{ (r.remaining_cement_stock or 0) | num }}</td>
               <td class="num-col fw-bold text-brand">{{ r.remaining_stock | num }}</td>
             </tr>
           {% else %}
-            <tr><td colspan="5" class="empty-state">No plant entries yet. <a href="{{ url_for('plant_page') }}">Add first entry →</a></td></tr>
+            <tr><td colspan="6" class="empty-state">No plant entries yet. <a href="{{ url_for('plant_page') }}">Add first entry →</a></td></tr>
           {% endfor %}
         </tbody>
       </table>

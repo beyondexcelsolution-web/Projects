@@ -32,14 +32,14 @@
     <div class="kpi-sub">बिक्री रकम: <strong>{{ totals.sale_amount | inr }}</strong></div>
   </div>
   <div class="kpi-card">
-    <div class="kpi-label">③ भस्सी/राखड़ &amp; ⑤ सिमेंट</div>
-    <div class="kpi-value">{{ totals.rakhad_cost | inr }}</div>
-    <div class="kpi-sub">सिमेंट बोरी: <strong>{{ totals.cement_bags | num }}</strong> (खर्च: {{ totals.cement_cost | inr }})</div>
+    <div class="kpi-label">⑤ सिमेंट स्टॉक (Cement Stock)</div>
+    <div class="kpi-value">{{ totals.current_cement_stock | num }} <span style="font-size:12px; color:var(--text-muted);">बोरी</span></div>
+    <div class="kpi-sub">आया: <strong class="text-green">+{{ totals.cement_bags_in | num }}</strong> | उपयोग: <strong class="text-red">-{{ totals.cement_bags | num }}</strong> | खर्च: {{ totals.cement_cost | inr }} <a href="javascript:void(0)" data-open-modal="openingStockModal" style="margin-left:4px;">[Open]</a></div>
   </div>
   <div class="kpi-card kpi-red">
     <div class="kpi-label">⑥ कुल प्लान्ट खर्च (Total Cost)</div>
     <div class="kpi-value">{{ totals.total_plant_cost | inr }}</div>
-    <div class="kpi-sub">अन्य खर्चा: <strong>{{ totals.other_expense | inr }}</strong></div>
+    <div class="kpi-sub">राखड़: <strong>{{ totals.rakhad_cost | inr }}</strong> | अन्य: <strong>{{ totals.other_expense | inr }}</strong></div>
   </div>
 </div>
 
@@ -79,8 +79,12 @@
         <input type="number" name="sale_amount" min="0" step="any" placeholder="Optional ₹" class="form-control">
       </div>
       <div class="form-group">
-        <label>⑤ सिमेंट बोरी उपयोग हुआ (Bags)</label>
-        <input type="number" name="cement_bags" min="0" step="any" placeholder="उदा. 18" class="form-control">
+        <label>⑤ सिमेंट बोरी आया (+ Stock IN)</label>
+        <input type="number" name="cement_bags_in" id="plCementIn" min="0" step="any" placeholder="उदा. 100" class="form-control">
+      </div>
+      <div class="form-group">
+        <label>सिमेंट बोरी उपयोग हुआ (- Used)</label>
+        <input type="number" name="cement_bags" id="plCementUsed" min="0" step="any" placeholder="उदा. 18" class="form-control">
       </div>
       <div class="form-group">
         <label>सिमेंट खर्च (Cement Cost ₹)</label>
@@ -112,8 +116,12 @@
     <div class="flex-between mt-12" style="background:var(--brand-soft); border:1px solid var(--brand-border); border-radius:8px; padding:9px 14px;">
       <div class="flex-gap" style="gap:20px;">
         <div>
-          <div style="font-size:11px; color:var(--text-muted); font-weight:700;">⑦ एंट्री के बाद शेष स्टाक (REMAINING STOCK)</div>
+          <div style="font-size:11px; color:var(--text-muted); font-weight:700;">⑦ एंट्री के बाद शेष ईंट स्टाक</div>
           <div id="plStockPreview" data-current-stock="{{ current_stock }}" style="font-size:17px; font-weight:800; color:var(--brand);">{{ current_stock | num }} Bricks</div>
+        </div>
+        <div>
+          <div style="font-size:11px; color:var(--text-muted); font-weight:700;">सिमेंट शेष स्टाक (CEMENT STOCK)</div>
+          <div id="plCementPreview" data-current-cement-stock="{{ totals.current_cement_stock }}" style="font-size:17px; font-weight:800; color:var(--green);">{{ totals.current_cement_stock | num }} बोरी</div>
         </div>
         <div>
           <div style="font-size:11px; color:var(--text-muted); font-weight:700;">इस एंट्री का कुल खर्च (TOTAL COST)</div>
@@ -159,7 +167,8 @@
           <th class="num-col">③ भस्सी/राखड़</th>
           <th class="num-col">④ ईंट बिका</th>
           <th class="num-col">बिक्री ₹</th>
-          <th class="num-col">⑤ सिमेंट बोरी</th>
+          <th class="num-col">⑤ सिमेंट (आया/उपयोग)</th>
+          <th class="num-col">शेष सिमेंट</th>
           <th class="num-col">⑥ अन्य खर्चा</th>
           <th class="num-col">⑦ शेष स्टाक</th>
           <th>Action</th>
@@ -178,13 +187,19 @@
             <td class="num-col">{{ r.rakhad_cost | inr }}</td>
             <td class="num-col text-red fw-bold">{{ r.bricks_sold | num }}</td>
             <td class="num-col text-green">{{ r.sale_amount | inr }}</td>
-            <td class="num-col">{{ r.cement_bags | num }}{% if r.cement_cost > 0 %}<br><small class="text-muted">{{ r.cement_cost | inr }}</small>{% endif %}</td>
+            <td class="num-col">
+              {% if r.cement_bags_in > 0 %}<span class="text-green fw-bold">+{{ r.cement_bags_in | num }}</span>{% else %}0{% endif %}
+              /
+              {% if r.cement_bags > 0 %}<span class="text-red fw-bold">-{{ r.cement_bags | num }}</span>{% else %}0{% endif %}
+              {% if r.cement_cost > 0 %}<br><small class="text-muted">{{ r.cement_cost | inr }}</small>{% endif %}
+            </td>
+            <td class="num-col"><span class="badge badge-green" style="font-size:12px;">{{ r.remaining_cement_stock | num }}</span></td>
             <td class="num-col">{{ r.other_expense | inr }}{% if r.other_expense_detail %}<br><small class="text-muted" style="white-space:normal;">{{ r.other_expense_detail }}</small>{% endif %}</td>
             <td class="num-col"><span class="badge badge-blue" style="font-size:12px;">{{ r.remaining_stock | num }}</span></td>
             <td>
               <div class="flex-gap" style="flex-wrap:nowrap;">
                 <button type="button" class="btn btn-outline btn-sm"
-                  onclick="openEditPlant({{ r.id }}, '{{ r.entry_date }}', {{ r.bricks_made }}, {{ r.labour_charge }}, {{ r.rakhad_cost }}, {{ r.bricks_sold }}, {{ r.sale_amount }}, {{ r.cement_bags }}, {{ r.cement_cost }}, {{ r.other_expense }}, '{{ r.other_expense_detail | e }}', '{{ r.notes | e }}')">✏ Edit</button>
+                  onclick="openEditPlant({{ r.id }}, '{{ r.entry_date }}', {{ r.bricks_made }}, {{ r.labour_charge }}, {{ r.rakhad_cost }}, {{ r.bricks_sold }}, {{ r.sale_amount }}, {{ r.cement_bags_in or 0 }}, {{ r.cement_bags }}, {{ r.cement_cost }}, {{ r.other_expense }}, '{{ r.other_expense_detail | e }}', '{{ r.notes | e }}')">✏ Edit</button>
                 {% if is_admin %}
                 <form method="POST" action="{{ url_for('plant_delete', entry_id=r.id) }}" onsubmit="return confirm('Delete this entry? Remaining stock will recalculate automatically.');">
                   <button type="submit" class="btn btn-danger-outline btn-sm">✕</button>
@@ -194,7 +209,7 @@
             </td>
           </tr>
         {% else %}
-          <tr><td colspan="{{ 11 if is_admin else 10 }}" class="empty-state">No plant entries found. Add your first entry above!</td></tr>
+          <tr><td colspan="{{ 12 if is_admin else 11 }}" class="empty-state">No plant entries found. Add your first entry above!</td></tr>
         {% endfor %}
       </tbody>
       {% if rows %}
@@ -207,7 +222,8 @@
           <td class="num-col">{{ totals.rakhad_cost | inr }}</td>
           <td class="num-col text-red">{{ totals.bricks_sold | num }}</td>
           <td class="num-col text-green">{{ totals.sale_amount | inr }}</td>
-          <td class="num-col">{{ totals.cement_bags | num }}</td>
+          <td class="num-col"><span class="text-green">+{{ totals.cement_bags_in | num }}</span> / <span class="text-red">-{{ totals.cement_bags | num }}</span></td>
+          <td class="num-col text-green fw-bold">{{ totals.current_cement_stock | num }}</td>
           <td class="num-col">{{ totals.other_expense | inr }}</td>
           <td class="num-col text-brand">{{ current_stock | num }}</td>
           <td></td>
@@ -227,8 +243,12 @@
     </div>
     <form method="POST" action="{{ url_for('plant_opening_stock') }}" class="modal-body">
       <div class="form-group">
-        <label>पुराना शेष स्टाक (Opening Brick Stock before entries)</label>
+        <label>पुराना शेष ईंट स्टाक (Opening Brick Stock before entries)</label>
         <input type="number" name="opening_brick_stock" value="{{ opening_stock }}" min="0" step="any" class="form-control">
+      </div>
+      <div class="form-group mt-12">
+        <label>पुराना शेष सिमेंट स्टॉक (Opening Cement Stock - बोरी)</label>
+        <input type="number" name="opening_cement_stock" value="{{ totals.opening_cement_stock }}" min="0" step="any" class="form-control">
       </div>
       <div class="form-group mt-12">
         <label>डिफ़ॉल्ट ईंट पाथने का रेट (₹ प्रति 1,000 ईंट)</label>
@@ -258,7 +278,8 @@
         <div class="form-group"><label>③ भस्सी / राखड़ (₹)</label><input type="number" name="rakhad_cost" id="epRak" min="0" step="any" class="form-control"></div>
         <div class="form-group"><label>④ ईंट बिका</label><input type="number" name="bricks_sold" id="epSold" min="0" step="any" class="form-control"></div>
         <div class="form-group"><label>बिक्री रकम (₹)</label><input type="number" name="sale_amount" id="epSale" min="0" step="any" class="form-control"></div>
-        <div class="form-group"><label>⑤ सिमेंट बोरी</label><input type="number" name="cement_bags" id="epBags" min="0" step="any" class="form-control"></div>
+        <div class="form-group"><label>⑤ सिमेंट आया (+ IN)</label><input type="number" name="cement_bags_in" id="epCemIn" min="0" step="any" class="form-control"></div>
+        <div class="form-group"><label>सिमेंट उपयोग (- Used)</label><input type="number" name="cement_bags" id="epBags" min="0" step="any" class="form-control"></div>
         <div class="form-group"><label>सिमेंट खर्च (₹)</label><input type="number" name="cement_cost" id="epCem" min="0" step="any" class="form-control"></div>
         <div class="form-group"><label>⑥ अन्य खर्चा (₹)</label><input type="number" name="other_expense" id="epOth" min="0" step="any" class="form-control"></div>
         <div class="form-group"><label>अन्य खर्च विवरण (क्या खर्च हुआ)</label><input type="text" name="other_expense_detail" id="epOthDetail" placeholder="3000 भाड़ा, 2000 बनवाई" class="form-control"></div>
@@ -325,7 +346,7 @@ function addOtherRow(boxId, amtId, detailId, initAmt = "", initDesc = "") {
   box.appendChild(row);
 }
 
-function openEditPlant(id, dt, made, lab, rak, sold, sale, bags, cem, oth, othDetail, notes) {
+function openEditPlant(id, dt, made, lab, rak, sold, sale, cemIn, bags, cem, oth, othDetail, notes) {
   document.getElementById("epForm").action = "/plant/" + id + "/edit";
   document.getElementById("epDate").value = dt;
   document.getElementById("epMade").value = made;
@@ -333,6 +354,7 @@ function openEditPlant(id, dt, made, lab, rak, sold, sale, bags, cem, oth, othDe
   document.getElementById("epRak").value = rak;
   document.getElementById("epSold").value = sold;
   document.getElementById("epSale").value = sale;
+  document.getElementById("epCemIn").value = cemIn;
   document.getElementById("epBags").value = bags;
   document.getElementById("epCem").value = cem;
   document.getElementById("epOth").value = oth;

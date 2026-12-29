@@ -87,7 +87,8 @@
             <tr><td>① वर्तमान शेष स्टाक (Remaining Stock)</td><td class="num-col fw-bold text-brand">{{ data.current_stock | num }}</td></tr>
             <tr><td>① पाथने का लेवर चार्ज</td><td class="num-col">{{ pt.labour_charge | inr }}</td></tr>
             <tr><td>① भस्सी / राखड़ खर्च</td><td class="num-col">{{ pt.rakhad_cost | inr }}</td></tr>
-            <tr><td>① सिमेंट बोरी उपयोग (Bags / Cost)</td><td class="num-col">{{ pt.cement_bags | num }} bags ({{ pt.cement_cost | inr }})</td></tr>
+            <tr><td>① सिमेंट बोरी आया / उपयोग (IN / Used)</td><td class="num-col"><span class="text-green">+{{ pt.cement_bags_in | num }}</span> / <span class="text-red">-{{ pt.cement_bags | num }}</span> ({{ pt.cement_cost | inr }})</td></tr>
+            <tr><td>① शेष सिमेंट स्टॉक (Remaining Cement)</td><td class="num-col fw-bold text-green">{{ pt.current_cement_stock | num }} बोरी</td></tr>
             <tr><td>① अन्य प्लान्ट खर्चा</td><td class="num-col">{{ pt.other_expense | inr }}</td></tr>
             <tr><td>④ वाहन कुल भाडा (Bhada)</td><td class="num-col text-green fw-bold">{{ tt.bhada | inr }}</td></tr>
             <tr><td>④ वाहन डिजल / खर्च</td><td class="num-col text-red">{{ tt.diesel | inr }}</td></tr>
@@ -127,7 +128,7 @@
     </div>
     <div class="table-wrap">
       <table>
-        <thead><tr><th>Date</th><th class="num-col">ईंट पथा</th><th class="num-col">लेवर चार्ज</th><th class="num-col">भस्सी/राखड़</th><th class="num-col">ईंट बिका</th><th class="num-col">सिमेंट बोरी</th><th class="num-col">अन्य खर्चा</th><th class="num-col">शेष स्टाक</th></tr></thead>
+        <thead><tr><th>Date</th><th class="num-col">ईंट पथा</th><th class="num-col">लेवर चार्ज</th><th class="num-col">भस्सी/राखड़</th><th class="num-col">ईंट बिका</th><th class="num-col">सिमेंट (+आया/-उपयोग)</th><th class="num-col">शेष सिमेंट</th><th class="num-col">अन्य खर्चा</th><th class="num-col">शेष ईंट</th></tr></thead>
         <tbody>
           {% for r in data.plant_rows %}
             <tr>
@@ -136,15 +137,16 @@
               <td class="num-col">{{ r.labour_charge | inr }}</td>
               <td class="num-col">{{ r.rakhad_cost | inr }}</td>
               <td class="num-col fw-bold text-red">{{ r.bricks_sold | num }}</td>
-              <td class="num-col">{{ r.cement_bags | num }}</td>
+              <td class="num-col"><span class="text-green">+{{ (r.cement_bags_in or 0) | num }}</span> / <span class="text-red">-{{ r.cement_bags | num }}</span></td>
+              <td class="num-col fw-bold text-green">{{ (r.remaining_cement_stock or 0) | num }}</td>
               <td class="num-col">{{ r.other_expense | inr }}{% if r.other_expense_detail %}<br><small class="text-muted">{{ r.other_expense_detail }}</small>{% endif %}</td>
               <td class="num-col fw-bold text-brand">{{ r.remaining_stock | num }}</td>
             </tr>
           {% else %}
-            <tr><td colspan="8" class="empty-state">No plant records in this period.</td></tr>
+            <tr><td colspan="9" class="empty-state">No plant records in this period.</td></tr>
           {% endfor %}
         </tbody>
-        <tfoot><tr><td>TOTAL</td><td class="num-col">{{ pt.bricks_made | num }}</td><td class="num-col">{{ pt.labour_charge | inr }}</td><td class="num-col">{{ pt.rakhad_cost | inr }}</td><td class="num-col">{{ pt.bricks_sold | num }}</td><td class="num-col">{{ pt.cement_bags | num }}</td><td class="num-col">{{ pt.other_expense | inr }}</td><td class="num-col">{{ data.current_stock | num }}</td></tr></tfoot>
+        <tfoot><tr><td>TOTAL</td><td class="num-col">{{ pt.bricks_made | num }}</td><td class="num-col">{{ pt.labour_charge | inr }}</td><td class="num-col">{{ pt.rakhad_cost | inr }}</td><td class="num-col">{{ pt.bricks_sold | num }}</td><td class="num-col">+{{ pt.cement_bags_in | num }} / -{{ pt.cement_bags | num }}</td><td class="num-col text-green">{{ pt.current_cement_stock | num }}</td><td class="num-col">{{ pt.other_expense | inr }}</td><td class="num-col">{{ data.current_stock | num }}</td></tr></tfoot>
       </table>
     </div>
   </div>
