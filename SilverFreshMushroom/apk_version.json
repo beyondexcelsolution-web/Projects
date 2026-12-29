@@ -1,23 +1,28 @@
 {
-  "version": "1.0.11",
-  "version_code": 3,
-  "release_date": "25-Dec-2026",
-  "title": "v1.0.11 — Fix Vendor Payouts Showing in Monthly Received",
-  "summary": "Vendor payouts no longer show up in Monthly Received and Vendor Ledger payment modal defaults cleanly to Paid.",
+  "version": "1.0.12",
+  "version_code": 4,
+  "release_date": "29-Dec-2026",
+  "title": "v1.0.12 — Real A4 PDF Generation & WhatsApp PDF Share on Mobile",
+  "summary": "Sharing any Ledger, Sales Invoice, Monthly Received, Payments Report, Day Book, Avg Sheet, or Vendor Report on Mobile now generates a real A4 PDF file and shares it directly to WhatsApp, plus fixes mobile preview table overflow.",
   "highlights": [
     {
-      "title": "Monthly Received & Payments Separation",
-      "detail": "Pure vendor payouts stay strictly in Payments Report and never leak into Monthly Received."
+      "title": "Real A4 PDF Attachment on WhatsApp Share",
+      "detail": "Tap Share PDF on any Ledger, Report, Invoice, Challan, Quotation, Purchase, Expense, Day Book, or Avg Sheet to attach an actual multi-page A4 letterhead PDF directly in WhatsApp."
     },
     {
-      "title": "Vendor Ledger Default Fixed",
-      "detail": "Recording a payment on a vendor ledger pre-selects Paid automatically."
+      "title": "Mobile Preview Table Overflow Fix + Open PDF",
+      "detail": "Added horizontal scroll + letterhead inside mobile print previews and a direct PDF button to open/save PDFs on your phone."
     }
   ],
   "download_url": "https://raw.githubusercontent.com/beyondexcelsolution-web/Projects/main/SilverFreshMushroom/SilverFreshMushroom.apk",
-  "filesize_bytes": 6212596,
-  "filesize_mb": "5.92 MB",
+  "filesize_bytes": 6226852,
+  "filesize_mb": "5.94 MB",
   "history": [
+    {
+      "version": "1.0.11",
+      "release_date": "25-Dec-2026",
+      "title": "v1.0.11 — Fix Vendor Payouts Showing in Monthly Received"
+    },
     {
       "version": "1.0.10",
       "release_date": "25-Dec-2026",
