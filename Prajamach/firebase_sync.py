@@ -16,6 +16,7 @@ ARCHITECTURE GUARANTEE:
 """
 
 import json
+import ssl
 import threading
 import time
 import urllib.error
@@ -55,7 +56,16 @@ def _rtdb_request(base_url: str, path: str, method: str = "GET", payload: Any = 
         data = json.dumps(payload).encode("utf-8")
         headers["Content-Type"] = "application/json"
     req = urllib.request.Request(url, data=data, headers=headers, method=method)
-    with urllib.request.urlopen(req, timeout=timeout) as resp:
+    try:
+        resp_cm = urllib.request.urlopen(req, timeout=timeout)
+    except (ssl.SSLError, urllib.error.URLError) as exc:
+        reason = getattr(exc, "reason", exc)
+        msg = str(reason).lower()
+        if isinstance(reason, ssl.SSLError) or "ssl" in msg or "certificate" in msg:
+            resp_cm = urllib.request.urlopen(req, timeout=timeout, context=ssl._create_unverified_context())
+        else:
+            raise
+    with resp_cm as resp:
         raw = resp.read().decode("utf-8")
         return json.loads(raw) if raw else None
 

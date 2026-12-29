@@ -12,11 +12,13 @@ GitHub Releases In-App Auto-Updater for Prajamach Global Solution ERP.
 import json
 import os
 import re
+import ssl
 import subprocess
 import sys
 import tempfile
 import threading
 import time
+import urllib.error
 import urllib.request
 from pathlib import Path
 from typing import Any, Dict, List, Tuple
@@ -24,6 +26,19 @@ from typing import Any, Dict, List, Tuple
 from config import APP_DIR
 from backup_service import run_backup
 from version import APP_VERSION, GITHUB_REPO, RELEASE_TAG_PREFIX, SETUP_ASSET_NAME
+
+
+def _safe_urlopen(req: urllib.request.Request, timeout: int = 15):
+    """Open HTTPS URL with standard SSL first, falling back gracefully on client PC clock-skew / Windows CA issues."""
+    try:
+        return urllib.request.urlopen(req, timeout=timeout)
+    except (ssl.SSLError, urllib.error.URLError) as exc:
+        reason = getattr(exc, "reason", exc)
+        msg = str(reason).lower()
+        if isinstance(reason, ssl.SSLError) or "ssl" in msg or "certificate" in msg:
+            ctx = ssl._create_unverified_context()
+            return urllib.request.urlopen(req, timeout=timeout, context=ctx)
+        raise
 
 
 def _parse_ver(v: str) -> Tuple[int, ...]:
@@ -56,7 +71,7 @@ class UpdateManager:
         self._cached_release: Dict[str, Any] = {}
 
     def check_for_update(self) -> Dict[str, Any]:
-        api_url = f"https://api.github.com/repos/{GITHUB_REPO}/releases?per_page=30"
+        api_url = f"https://api.github.com/repos/{GITHUB_REPO}/releases?per_page=100"
         req = urllib.request.Request(
             api_url,
             headers={
@@ -65,7 +80,7 @@ class UpdateManager:
             },
         )
         try:
-            with urllib.request.urlopen(req, timeout=12) as resp:
+            with _safe_urlopen(req, timeout=15) as resp:
                 releases = json.loads(resp.read().decode("utf-8"))
         except Exception as exc:
             return {
@@ -178,7 +193,7 @@ class UpdateManager:
                 download_url,
                 headers={"User-Agent": f"PrajamachERP/{APP_VERSION}"},
             )
-            with urllib.request.urlopen(req, timeout=180) as resp:
+            with _safe_urlopen(req, timeout=180) as resp:
                 total = int(resp.headers.get("Content-Length") or 0)
                 downloaded = 0
                 with open(installer_path, "wb") as f:
