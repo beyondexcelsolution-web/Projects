@@ -1,22 +1,34 @@
 {
-  "version": "1.0.12",
-  "version_code": 112,
+  "version": "1.0.13",
+  "version_code": 113,
   "release_date": "29-Dec-2026",
-  "title": "v1.0.12 — 30-Day Demo Extension (1 Month)",
-  "summary": "Extended the Silver Fresh Mushroom Demo trial period to 30 days (1 full month from 29-Dec-2026) while keeping all existing client business data, settings, and Firebase sync intact.",
+  "title": "v1.0.13 — Direct Party WhatsApp Chat + Attached Report PDF & Pre-Filled Message + 30-Day Demo",
+  "summary": "Added 1-tap WhatsApp buttons on Vendors, Parties, Sales, Purchases, Expenses, Quotations, Challans, Ledger & Reports across Desktop and Android APK. Opens party's WhatsApp chat directly with PDF report & summary message.",
   "highlights": [
+    {
+      "category": "feature",
+      "badge": "Upgraded",
+      "title": "Direct Party WhatsApp Share with PDF + Message",
+      "detail": "Clicking the WhatsApp icon beside any party or bill opens that party's WhatsApp chat with the PDF and pre-filled summary message ready to send."
+    },
     {
       "category": "update",
       "badge": "Demo Extended",
       "title": "Fresh 30-Day (1-Month) Demo Period",
-      "detail": "Extended trial window to 30 days starting 29-Dec-2026 so you can continue using all modules seamlessly with existing data preserved."
+      "detail": "Extended trial window to 30 days starting 29-Dec-2026 while keeping all existing business data safe."
     }
   ],
   "download_url": "https://raw.githubusercontent.com/beyondexcelsolution-web/Projects/main/SilverFreshMushroom/installer_output/Silver_Green_Mushroom_Demo_Setup.exe",
-  "filesize_bytes": 45846288,
+  "filesize_bytes": 45848751,
   "filesize_mb": "43.7 MB",
   "mandatory": false,
   "history": [
+    {
+      "version": "1.0.12",
+      "release_date": "29-Dec-2026",
+      "title": "v1.0.12 — 30-Day Demo Extension (1 Month)",
+      "summary": "Extended the Silver Fresh Mushroom Demo trial period to 30 days (1 full month from 29-Dec-2026) while keeping all existing client business data, settings, and Firebase sync intact."
+    },
     {
       "version": "1.0.11",
       "release_date": "25-Dec-2026",

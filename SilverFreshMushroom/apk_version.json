@@ -1,23 +1,28 @@
 {
-  "version": "1.0.12",
-  "version_code": 4,
+  "version": "1.0.13",
+  "version_code": 5,
   "release_date": "29-Dec-2026",
-  "title": "v1.0.12 — Real A4 PDF Generation & WhatsApp PDF Share on Mobile",
-  "summary": "Sharing any Ledger, Sales Invoice, Monthly Received, Payments Report, Day Book, Avg Sheet, or Vendor Report on Mobile now generates a real A4 PDF file and shares it directly to WhatsApp, plus fixes mobile preview table overflow.",
+  "title": "v1.0.13 — Direct Party WhatsApp Chat + Attached Report PDF & Pre-Filled Message",
+  "summary": "Added direct green WhatsApp buttons beside every Party on Vendors, Parties, Ledger, Sales, Purchases, Expenses, Quotations, Challans & Reports. Opens the party's WhatsApp chat directly with the generated A4 PDF + summary message attached.",
   "highlights": [
     {
-      "title": "Real A4 PDF Attachment on WhatsApp Share",
-      "detail": "Tap Share PDF on any Ledger, Report, Invoice, Challan, Quotation, Purchase, Expense, Day Book, or Avg Sheet to attach an actual multi-page A4 letterhead PDF directly in WhatsApp."
+      "title": "Direct Party WhatsApp Chat + PDF + Message",
+      "detail": "Tap the green WhatsApp icon next to any party, bill, or report to generate its A4 PDF, pre-fill the message, and jump straight into that party's WhatsApp chat using their saved number."
     },
     {
-      "title": "Mobile Preview Table Overflow Fix + Open PDF",
-      "detail": "Added horizontal scroll + letterhead inside mobile print previews and a direct PDF button to open/save PDFs on your phone."
+      "title": "Real A4 PDF on All Reports & Ledger",
+      "detail": "Full letterhead A4 PDF generation and horizontal-scroll preview for Vendors, Ledger, Monthly Received, Payments Report, Sales, Due, Avg Sheet, Day Book & Item-Wise Report."
     }
   ],
   "download_url": "https://raw.githubusercontent.com/beyondexcelsolution-web/Projects/main/SilverFreshMushroom/SilverFreshMushroom.apk",
-  "filesize_bytes": 6226852,
+  "filesize_bytes": 6229892,
   "filesize_mb": "5.94 MB",
   "history": [
+    {
+      "version": "1.0.12",
+      "release_date": "29-Dec-2026",
+      "title": "v1.0.12 — Real A4 PDF Generation & WhatsApp PDF Share on Mobile"
+    },
     {
       "version": "1.0.11",
       "release_date": "25-Dec-2026",
