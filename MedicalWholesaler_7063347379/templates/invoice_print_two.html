@@ -7,6 +7,7 @@
 {% block head_extra %}
 {{ pharma_bill_styles() }}
 <style>
+  @page { size: A4 portrait; margin: 5mm; }
   @media print {
     @page { size: A4 portrait; margin: 5mm; }
     .a4-sheet-pair {
@@ -27,8 +28,8 @@
       page-break-inside: avoid;
       break-inside: avoid;
     }
-    .pharma-bill { font-size: 8.5px !important; line-height: 1.18 !important; }
-    .pb-items-table { font-size: 7.8px !important; }
+    .pharma-bill { min-height: 0 !important; display: block !important; font-size: 8.5px !important; line-height: 1.18 !important; }
+    .pb-items-table { flex: 0 0 auto !important; height: auto !important; font-size: 7.8px !important; }
     .pb-items-table th, .pb-items-table td { padding: 1.5px 2.5px !important; }
     .pb-qr-img { width: 42px !important; height: 42px !important; }
   }

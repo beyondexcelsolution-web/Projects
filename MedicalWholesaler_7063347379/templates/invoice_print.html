@@ -2,7 +2,7 @@
 {% from "_pharma_bill.html" import pharma_bill_styles, render_pharma_bill %}
 {% block title %}GST Invoice {{ sale.invoice_no }}{% endblock %}
 {% block page_title %}GST Invoice · {{ sale.invoice_no }}{% endblock %}
-{% block page_subtitle %}Wholesale bill for {{ sale.shop_name }} ({{ sale.sale_date | dmy }}) · Prints compact in Half-A4{% endblock %}
+{% block page_subtitle %}Wholesale bill for {{ sale.shop_name }} ({{ sale.sale_date | dmy }}) · Full A5 Portrait Sheet Print{% endblock %}
 
 {% block head_extra %}
 {{ pharma_bill_styles() }}
@@ -11,9 +11,9 @@
 
 {% block topbar_buttons %}
 <a href="{{ url_for('sale_edit', sale_id=sale.id) }}" class="btn btn-soft-primary btn-sm no-print">Edit Bill</a>
-<select id="printPaperMode" class="form-select sm no-print" style="width:auto; max-width:175px;" onchange="applyPrintPaperMode(this.value)" title="Select Print Sheet Layout">
-  <option value="a4_portrait_half">Portrait Half (A4 Top)</option>
-  <option value="a5_portrait">Portrait Half (A5 Cut)</option>
+<select id="printPaperMode" class="form-select sm no-print" style="width:auto; max-width:185px;" onchange="applyPrintPaperMode(this.value)" title="Select Print Sheet Size">
+  <option value="a5_portrait">A5 Portrait (Full Paper)</option>
+  <option value="a4_portrait_half">A4 Portrait (Top Half)</option>
   <option value="auto">Auto / Printer Size</option>
 </select>
 <select id="pairTwoSel" class="form-select sm no-print" style="width:auto; max-width:155px;" title="Choose second bill for 2 Bills / 1 A4 print">
@@ -68,19 +68,19 @@
 {% block scripts %}
 <script>
 function applyPrintPaperMode(mode) {
-  localStorage.setItem("mwm_print_paper_mode", mode);
+  localStorage.setItem("mwm_print_paper_mode_v2", mode);
   const el = document.getElementById("dynPrintPageStyle");
   if (!el) return;
-  if (mode === "a5_portrait") {
-    el.textContent = "@media print { @page { size: A5 portrait; margin: 4mm; } .pharma-bill { font-size: 7.5px !important; } .pb-items-table { font-size: 6.8px !important; } .pb-items-table th, .pb-items-table td { padding: 1.4px 2px !important; } .pb-firm-name { font-size: 9.8px !important; } .pb-qr-img { width: 38px !important; height: 38px !important; } }";
+  if (mode === "a4_portrait_half") {
+    el.textContent = "@page { size: A4 portrait; margin: 5mm; } @media print { @page { size: A4 portrait; margin: 5mm; } .pharma-bill { min-height: 0 !important; display: block !important; font-size: 9px !important; } .pb-items-table { flex: 0 0 auto !important; height: auto !important; font-size: 8.3px !important; } .pb-items-table th, .pb-items-table td { padding: 1.8px 2.8px !important; } .pb-items-table tr.pb-filler-row:nth-child(n+8) { display: none !important; } .pb-items-table tr.pb-filler-row td { height: 14px !important; } .pb-firm-name { font-size: 11.5px !important; } .pb-qr-img { width: 46px !important; height: 46px !important; } }";
   } else if (mode === "auto") {
-    el.textContent = "@media print { @page { size: auto; margin: 5mm; } }";
+    el.textContent = "@page { size: auto; margin: 4mm; } @media print { @page { size: auto; margin: 4mm; } }";
   } else {
-    el.textContent = "@media print { @page { size: A4 portrait; margin: 5mm; } }";
+    el.textContent = "@page { size: A5 portrait; margin: 4mm; } @media print { @page { size: A5 portrait; margin: 4mm; } }";
   }
 }
 window.addEventListener("DOMContentLoaded", () => {
-  const saved = localStorage.getItem("mwm_print_paper_mode") || "a4_portrait_half";
+  const saved = localStorage.getItem("mwm_print_paper_mode_v2") || "a5_portrait";
   const sel = document.getElementById("printPaperMode");
   if (sel) {
     sel.value = saved;
