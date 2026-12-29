@@ -749,7 +749,7 @@ class BluetoothPrinterService {
     final shiftYDots = (offsetYMm * 8.0).round().clamp(-80, 80);
     final padX = (dotsW * 0.035).round().clamp(10, 24);
     final availW = (dotsW - (padX * 2)).clamp(80, dotsW);
-    final padTop = (dotsH * 0.12).round().clamp(16, 32);
+    final padTop = (dotsH * 0.06).round().clamp(10, 20);
 
     int clampX(int x) => (x + shiftX).clamp(2, dotsW - 12);
 
@@ -814,7 +814,7 @@ class BluetoothPrinterService {
     }
     final estBarW = estModules * narrow;
     final barX = clampX(((dotsW - estBarW) ~/ 2).clamp(padX, (dotsW - padX - 40).clamp(padX, dotsW)));
-    final safeHMm = hMm >= 22.0 ? (hMm - 2.0).clamp(16.0, hMm).toDouble() : hMm;
+    final safeHMm = hMm >= 22.0 ? (hMm - 1.0).clamp(16.0, hMm).toDouble() : hMm;
 
     final tspl = StringBuffer()
       ..write('SIZE ${_fmtMm(wMm)} mm,${_fmtMm(safeHMm)} mm\r\n')
@@ -825,7 +825,7 @@ class BluetoothPrinterService {
       ..write('REFERENCE 0,0\r\n')
       ..write('SET CUTTER OFF\r\n')
       ..write('SET PEEL OFF\r\n')
-      ..write('SET TEAR OFF\r\n')
+      ..write('SET TEAR ON\r\n')
       ..write('OFFSET 0 mm\r\n')
       ..write('SHIFT $shiftYDots\r\n')
       ..write('CLS\r\n')

@@ -1,16 +1,16 @@
 {
   "app_name": "Kirana Store POS",
-  "version": "1.4.19",
-  "version_code": 26,
-  "bridge_version": "1.4.18",
+  "version": "1.4.20",
+  "version_code": 27,
+  "bridge_version": "1.4.20",
   "bridge_url": "https://raw.githubusercontent.com/beyondexcelsolution-web/Projects/main/KiranaStorePOS/pc_print_bridge/KiranaPrintBridge.exe",
-  "release_date": "28-Dec-2026",
+  "release_date": "30-Dec-2026",
   "changes": [
-    "Per-Bill Price Edit in Cart: Tap any cart item (or its Rate badge) to change its selling rate ONLY for that bill (e.g. ₹100 -> ₹90) without changing the saved product price.",
-    "Accurate Bill & MRP Savings: Shows strikethrough MRP, customer savings preview, and prints updated Rate, Amount, Total, MRP Total, and You Save on thermal/PC/WhatsApp bills.",
-    "Includes all v1.4.18 80mm thermal receipt and 3mm-top / 1mm-gap barcode sticker fixes."
+    "Locked Barcode Sticker Alignment (Zero Gap Drift & Zero Blank Skips): Uses SET TEAR ON + safe 24mm TSPL SIZE (h_mm - 1mm) with ~1.5mm top bitmap pad so consecutive and separate labels align ~3mm inside the top edge without printing into the gap or previous sticker.",
+    "Windows GDI Custom Page Sizing: Sets explicit DEVMODE custom label width/height in GDI mode for TSC/barcode Windows drivers.",
+    "Reliable Bridge Single-Instance Startup & Per-Bill POS Rate Edit (v1.4.19+)."
   ],
   "download_url": "https://raw.githubusercontent.com/beyondexcelsolution-web/Projects/main/KiranaStorePOS/installer_output/KiranaStore_Demo.apk",
-  "filesize_bytes": 34128721,
+  "filesize_bytes": 34128659,
   "filesize_mb": "32.55"
 }

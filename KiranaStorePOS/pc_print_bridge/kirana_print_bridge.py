@@ -17,6 +17,7 @@ from tkinter import messagebox, ttk
 import qrcode
 from PIL import Image, ImageDraw, ImageTk
 import win32con
+import win32gui
 import win32print
 import win32ui
 
@@ -29,7 +30,7 @@ except Exception:
 DEFAULT_PORT = 9191
 DISCOVERY_PORT = 9192
 APP_NAME = "Kirana Print Bridge"
-BRIDGE_VERSION = "1.4.18"
+BRIDGE_VERSION = "1.4.20"
 UPDATE_JSON_URL = "https://raw.githubusercontent.com/beyondexcelsolution-web/Projects/main/KiranaStorePOS/version.json"
 
 
@@ -82,12 +83,16 @@ def stop_previous_bridge_instances() -> int:
     killed = 0
     if getattr(sys, "frozen", False):
         try:
+            my_pid = os.getpid()
+            parent_pid = os.getppid()
             res = subprocess.run(
                 [
                     "taskkill",
                     "/F",
                     "/FI",
-                    f"PID ne {os.getpid()}",
+                    f"PID ne {my_pid}",
+                    "/FI",
+                    f"PID ne {parent_pid}",
                     "/IM",
                     "KiranaPrintBridge.exe",
                 ],
@@ -429,7 +434,7 @@ def build_tspl_for_label(label_info: dict) -> bytes:
     shift_y_dots = max(-80, min(80, int(round(oy_mm * 8.0))))
     pad_x = max(10, min(24, int(round(dots_w * 0.035))))
     avail_w = max(80, dots_w - pad_x * 2)
-    pad_top = max(16, min(32, int(round(dots_h * 0.12))))
+    pad_top = max(10, min(20, int(round(dots_h * 0.06))))
 
     def clamp_x(v: int) -> int:
         return max(2, min(dots_w - 12, v + shift_x))
@@ -473,7 +478,7 @@ def build_tspl_for_label(label_info: dict) -> bytes:
     elif est_mods * 2 <= avail_w * 0.88:
         narrow = 2
     bar_x = clamp_x(max(pad_x, min(max(pad_x, dots_w - pad_x - 40), (dots_w - est_mods * narrow) // 2)))
-    safe_h_mm = round(max(16.0, h_mm - 2.0), 1) if h_mm >= 22.0 else h_mm
+    safe_h_mm = round(max(16.0, h_mm - 1.0), 1) if h_mm >= 22.0 else h_mm
 
     tspl = (
         f"SIZE {_fmt_mm(w_mm)} mm,{_fmt_mm(safe_h_mm)} mm\r\n"
@@ -484,7 +489,7 @@ def build_tspl_for_label(label_info: dict) -> bytes:
         "REFERENCE 0,0\r\n"
         "SET CUTTER OFF\r\n"
         "SET PEEL OFF\r\n"
-        "SET TEAR OFF\r\n"
+        "SET TEAR ON\r\n"
         "OFFSET 0 mm\r\n"
         f"SHIFT {shift_y_dots}\r\n"
         "CLS\r\n"
@@ -528,7 +533,8 @@ def render_barcode_label_image(
     mm1 = max(6, int(round(h / max(12.0, h_mm))))  # 8 px per 1mm at 203 DPI (50x25 -> 8)
     pad_x = max(8, int(w * 0.03))
     avail_w = max(60, w - pad_x * 2)
-    pad_top = max(12, int(round(3.0 * mm1)))  # Start 3mm below top edge
+    # In TSPL BITMAP (cropped + SET TEAR ON), ~1.5mm tear margin + 1.5mm pad = ~3mm top start; GDI gets full 3mm pad
+    pad_top = max(10, int(round((1.5 if crop_to_content else 3.0) * mm1)))
     cx = (w // 2) + shift_x
 
     def _fit_font_and_text(txt: str, start_sz: int, min_sz: int, bold: bool = True):
@@ -621,8 +627,8 @@ def build_tspl_bitmap_for_label(label_info: dict) -> bytes:
     bw = img.convert("1", dither=Image.Dither.NONE)
     raw_bitmap = bw.tobytes()
 
-    # Keep SIZE 2mm below physical sticker height (e.g. 23mm for 25mm) so Gap #1 hits cleanly without RED gap timeout
-    safe_h_mm = round(max(16.0, h_mm - 2.0), 1) if h_mm >= 22.0 else h_mm
+    # Keep SIZE 1mm below nominal height (24mm for 25mm) so Gap #1 hits cleanly without RED timeout OR early 21mm wrap
+    safe_h_mm = round(max(16.0, h_mm - 1.0), 1) if h_mm >= 22.0 else h_mm
 
     header = (
         f"SIZE {_fmt_mm(w_mm)} mm,{_fmt_mm(safe_h_mm)} mm\r\n"
@@ -633,7 +639,7 @@ def build_tspl_bitmap_for_label(label_info: dict) -> bytes:
         "REFERENCE 0,0\r\n"
         "SET CUTTER OFF\r\n"
         "SET PEEL OFF\r\n"
-        "SET TEAR OFF\r\n"
+        "SET TEAR ON\r\n"
         "OFFSET 0 mm\r\n"
         f"SHIFT {shift_y_dots}\r\n"
         "CLS\r\n"
@@ -758,14 +764,34 @@ def print_raw_to_windows_printer(printer_name: str, raw_bytes: bytes) -> None:
 
 
 def print_barcode_label_gdi(printer_name: str, label_info: dict) -> None:
-    """Prints crisp graphical Code 128 barcode sticker via Windows GDI sized accurately to width_mm x height_mm."""
+    """Prints crisp graphical Code 128 barcode sticker via Windows GDI with custom DEVMODE sizing."""
     from PIL import ImageWin
     copies = max(1, min(200, int(label_info.get("copies") or 1)))
     w_mm = _safe_float(label_info.get("width_mm"), 50.0, 20.0, 120.0)
     h_mm = _safe_float(label_info.get("height_mm"), 25.0, 12.0, 120.0)
+    oy_mm = _safe_float(label_info.get("offset_y_mm"), 0.0, -10.0, 10.0)
 
-    dc = win32ui.CreateDC()
-    dc.CreatePrinterDC(printer_name)
+    dc = None
+    try:
+        h_prn = win32print.OpenPrinter(printer_name)
+        try:
+            dm = win32print.GetPrinter(h_prn, 2)["pDevMode"]
+            if dm is not None:
+                dm.Fields |= win32con.DM_PAPERSIZE | win32con.DM_PAPERWIDTH | win32con.DM_PAPERLENGTH
+                dm.PaperSize = 256
+                dm.PaperWidth = int(round(w_mm * 10.0))
+                dm.PaperLength = int(round(h_mm * 10.0))
+                hdc = win32gui.CreateDC("WINSPOOL", printer_name, dm)
+                dc = win32ui.CreateDCFromHandle(hdc)
+        finally:
+            win32print.ClosePrinter(h_prn)
+    except Exception:
+        dc = None
+
+    if dc is None:
+        dc = win32ui.CreateDC()
+        dc.CreatePrinterDC(printer_name)
+
     try:
         horz_res = dc.GetDeviceCaps(win32con.HORZRES) or int(round(w_mm * 8))
         vert_res = dc.GetDeviceCaps(win32con.VERTRES) or int(round(h_mm * 8))
@@ -776,18 +802,18 @@ def print_barcode_label_gdi(printer_name: str, label_info: dict) -> None:
         phys_h = int(round(log_y * (h_mm / 25.4)))
         dst_w = min(horz_res, phys_w)
         dst_h = min(vert_res, phys_h)
+        y_off = int(round(log_y * (oy_mm / 25.4)))
 
-        # Render at 203-DPI or native printer box resolution matching exact W:H aspect ratio
         render_w = max(320, min(1000, dst_w))
         render_h = max(160, int(round(render_w * (h_mm / w_mm))))
-        img = render_barcode_label_image(label_info, width_px=render_w, height_px=render_h)
+        img = render_barcode_label_image(label_info, width_px=render_w, height_px=render_h, crop_to_content=False)
 
         dib = ImageWin.Dib(img)
         dc.StartDoc("KiranaPOS Barcode Label")
         try:
             for _ in range(copies):
                 dc.StartPage()
-                dib.draw(dc.GetHandleOutput(), (0, 0, dst_w, dst_h))
+                dib.draw(dc.GetHandleOutput(), (0, y_off, dst_w, dst_h + y_off))
                 dc.EndPage()
         finally:
             dc.EndDoc()
