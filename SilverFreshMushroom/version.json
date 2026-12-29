@@ -1,28 +1,28 @@
 {
-  "version": "1.0.11",
-  "version_code": 111,
-  "release_date": "25-Dec-2026",
-  "title": "v1.0.11 — Fix Vendor Payouts Showing in Monthly Received + Auto-Heal",
-  "summary": "Fixed Vendor Ledger direct payment default to Paid, auto-healed existing supplier payouts misclassified as Received in SQLite, and excluded pure vendors from Monthly Received across Desktop & Android APK.",
+  "version": "1.0.12",
+  "version_code": 112,
+  "release_date": "29-Dec-2026",
+  "title": "v1.0.12 — 30-Day Demo Extension (1 Month)",
+  "summary": "Extended the Silver Fresh Mushroom Demo trial period to 30 days (1 full month from 29-Dec-2026) while keeping all existing client business data, settings, and Firebase sync intact.",
   "highlights": [
     {
-      "category": "fix",
-      "badge": "Fixed",
-      "title": "Vendor Payouts Separated from Monthly Received",
-      "detail": "Payments made to pure suppliers/vendors now never appear in Monthly Received Report or PDF and are automatically grouped under Payments Report (Paid)."
-    },
-    {
-      "category": "fix",
-      "badge": "Fixed",
-      "title": "Vendor Ledger Payment Modal Default",
-      "detail": "Opening Record Payment on a Vendor Ledger now defaults automatically to Payment Paid (To Vendor) on both Laptop and Android APK."
+      "category": "update",
+      "badge": "Demo Extended",
+      "title": "Fresh 30-Day (1-Month) Demo Period",
+      "detail": "Extended trial window to 30 days starting 29-Dec-2026 so you can continue using all modules seamlessly with existing data preserved."
     }
   ],
   "download_url": "https://raw.githubusercontent.com/beyondexcelsolution-web/Projects/main/SilverFreshMushroom/installer_output/Silver_Green_Mushroom_Demo_Setup.exe",
-  "filesize_bytes": 45846495,
+  "filesize_bytes": 45846288,
   "filesize_mb": "43.7 MB",
   "mandatory": false,
   "history": [
+    {
+      "version": "1.0.11",
+      "release_date": "25-Dec-2026",
+      "title": "v1.0.11 — Fix Vendor Payouts Showing in Monthly Received + Auto-Heal",
+      "summary": "Fixed Vendor Ledger direct payment default to Paid, auto-healed existing supplier payouts misclassified as Received in SQLite, and excluded pure vendors from Monthly Received across Desktop & Android APK."
+    },
     {
       "version": "1.0.10",
       "release_date": "25-Dec-2026",
