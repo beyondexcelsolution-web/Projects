@@ -66,9 +66,18 @@
 
             <!-- Dual Book Opening Balances & Credit Limit -->
             <div class="p-4 rounded-2xl bg-indigo-50/40 border border-indigo-100 space-y-3">
-                <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                <div class="flex flex-wrap items-center justify-between gap-2 pb-1 border-b border-indigo-100">
+                    <span class="text-[11px] font-extrabold text-slate-700">
+                        Opening Balance by Accounting Book
+                        <span class="font-normal text-slate-500">(Current Active Book: <strong class="{{ 'text-indigo-700' if active_company == 'GST' else 'text-amber-700' }}">{{ 'GST Book' if active_company == 'GST' else 'Cash Book' }}</strong>)</span>
+                    </span>
+                </div>
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 {{ 'p-2.5 rounded-xl bg-amber-50/80 border border-amber-300' if active_company != 'GST' else '' }}">
                     <div>
-                        <label class="block font-bold text-slate-700 uppercase mb-1">Cash Book Opening (₹)</label>
+                        <label class="block font-bold text-slate-700 uppercase mb-1">
+                            Cash Book Opening (₹)
+                            {% if active_company != 'GST' %}<span class="ml-1 px-1.5 py-0.2 rounded bg-amber-500 text-white text-[9px]">ACTIVE</span>{% endif %}
+                        </label>
                         <input type="number" step="0.01" name="opening_balance" value="{{ customer.opening_balance if customer else 0 }}" class="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl font-bold outline-none">
                     </div>
                     <div>
@@ -83,9 +92,12 @@
                         <input type="number" step="100" name="credit_limit" value="{{ customer.credit_limit if customer else 0 }}" class="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl font-bold outline-none">
                     </div>
                 </div>
-                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2 border-t border-indigo-100">
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 {{ 'p-2.5 rounded-xl bg-indigo-100/70 border border-indigo-300' if active_company == 'GST' else 'pt-2 border-t border-indigo-100' }}">
                     <div>
-                        <label class="block font-bold text-indigo-700 uppercase mb-1">GST Book Opening (₹)</label>
+                        <label class="block font-bold text-indigo-700 uppercase mb-1">
+                            GST Book Opening (₹)
+                            {% if active_company == 'GST' %}<span class="ml-1 px-1.5 py-0.2 rounded bg-indigo-600 text-white text-[9px]">ACTIVE</span>{% endif %}
+                        </label>
                         <input type="number" step="0.01" name="opening_gst" value="{{ customer.opening_gst if customer and customer.opening_gst else 0 }}" class="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl font-bold outline-none">
                     </div>
                     <div>

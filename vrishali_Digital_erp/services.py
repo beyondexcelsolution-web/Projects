@@ -257,7 +257,7 @@ def get_stock_item_metrics(item: StockItem):
     area_per_sheet = float(to_dec(getattr(item, "sheet_width_ft", 0) or 0) * to_dec(getattr(item, "sheet_length_ft", 0) or 0))
     rw = getattr(item, "roll_width_m", 0) or 0
     rl = getattr(item, "roll_length_m", 0) or 0
-    rw_ft = round(float(rw) * 3.28084, 2) if rw > 0 else 0.0
+    rw_ft = round(float(rw) * 3.28084, 2) if (rw > 0 and stype == "Roll") else 0.0
     if stype == "Sheet":
         avail_sqft = float(round2(max(D_ZERO, bal) * to_dec(area_per_sheet)))
         spec = f"{getattr(item, 'thickness_mm', 0) or 0:g}mm · {getattr(item, 'sheet_width_ft', 0) or 0:g}×{getattr(item, 'sheet_length_ft', 0) or 0:g} ft" if (item.sheet_width_ft and item.sheet_length_ft) else "Sheet"
@@ -350,6 +350,22 @@ def _find_media_master_by_name(media_name: str, category: str = None):
     return MediaMaster.query.filter(
         db.func.lower(MediaMaster.name) == m_name.lower()
     ).order_by(MediaMaster.is_active.desc(), MediaMaster.id.desc()).first()
+
+
+def _find_stock_item_by_name(item_name: str, co: str = None):
+    """Finds an active StockItem by case-insensitive exact name (for Custom/Other Piece/Sheet direct stock link)."""
+    s_name = (item_name or "").strip()
+    if not s_name:
+        return None
+    q = StockItem.query.filter(
+        db.func.lower(StockItem.name) == s_name.lower(),
+        StockItem.is_active == True
+    )
+    if co:
+        match_co = q.filter(StockItem.company_id == co).order_by(StockItem.id.desc()).first()
+        if match_co:
+            return match_co
+    return q.order_by(StockItem.id.desc()).first()
 
 
 def _is_ink_recipe_item(st: StockItem, role_label: str = "") -> bool:
@@ -848,11 +864,12 @@ def get_flex_execution_layers(fi: FlexOrderItem, co: str) -> list[dict]:
             if idx == 0 and not getattr(fi, "stock_item_id", None):
                 fi.stock_item_id = st.id
             r_meta = all_recipe[idx] if idx < len(all_recipe) else None
+            default_basis = "per_qty" if infer_stock_type(st) in ("Piece", "Liquid") else "per_sqft"
             resolved.append({
                 "stock": st,
                 "qty_per_unit": (r_meta.qty_per_unit or 1.0) if r_meta else 1.0,
                 "waste_percent": (r_meta.waste_percent or 0.0) if r_meta else 0.0,
-                "basis": (r_meta.basis or "per_sqft") if r_meta else "per_sqft",
+                "basis": (r_meta.basis or default_basis) if r_meta else default_basis,
                 "cut_w": el["cut_w"],
                 "cut_h": el["cut_h"],
                 "cut_unit": el["unit"],
@@ -1114,7 +1131,7 @@ def auto_consume_roll_stock(order: Order):
         if not used_custom_ink and not has_liquid_ink:
             fallback_ink_cost += round2(sqft * ink_cost_per_sqft)
 
-    # Also auto-consume recipe materials, print charges & inks for Digital, Offset & Other items linked in Product & Rate Master
+    # Also auto-consume recipe materials, print charges & inks for Digital, Offset & Other items (or direct StockItem on Other)
     non_flex_groups = [
         ("digital", DigitalOrderItem.query.filter_by(order_id=order.id).all(), "media_name"),
         ("offset", OffsetOrderItem.query.filter_by(order_id=order.id).all(), "item_name"),
@@ -1124,18 +1141,40 @@ def auto_consume_roll_stock(order: Order):
         for obj in rows:
             item_nm = getattr(obj, name_attr, "") or ""
             med = _find_media_master_by_name(item_nm, category=cat_key) or _find_media_master_by_name(item_nm)
-            if not med or not (med.recipe_items or []):
-                continue
             area_d = to_dec(getattr(obj, "total_sqft", 0) or 0) if cat_key == "other" else D_ZERO
-            active_rec = [r for r in med.recipe_items if r.stock_item and r.stock_item.is_active]
+            explicit_st = None
+            if cat_key == "other":
+                explicit_sid = getattr(obj, "stock_item_id", None)
+                if explicit_sid:
+                    explicit_st = db.session.get(StockItem, explicit_sid)
+                    if explicit_st and not explicit_st.is_active:
+                        explicit_st = None
+            active_rec = [r for r in (med.recipe_items or []) if r.stock_item and r.stock_item.is_active] if med else []
+            if not explicit_st and not active_rec and cat_key == "other":
+                explicit_st = _find_stock_item_by_name(item_nm, co)
+                if explicit_st:
+                    obj.stock_item_id = explicit_st.id
+
             has_liq = False
             if active_rec:
-                mat_tuples = [
-                    (r.stock_item, r.qty_per_unit or 1.0, r.waste_percent or 0.0, r.basis or "per_qty")
-                    for r in active_rec
-                ]
+                mat_tuples = []
+                used_sids = set()
+                for idx_r, r in enumerate(active_rec):
+                    st_use = explicit_st if (idx_r == 0 and explicit_st) else r.stock_item
+                    if st_use and st_use.id not in used_sids:
+                        mat_tuples.append((st_use, r.qty_per_unit or 1.0, r.waste_percent or 0.0, r.basis or "per_qty"))
+                        used_sids.add(st_use.id)
+                if explicit_st and explicit_st.id not in used_sids:
+                    ex_type = infer_stock_type(explicit_st)
+                    ex_basis = "per_sqft" if (area_d > D_ZERO and ex_type in ("Roll", "Sheet")) else "per_qty"
+                    mat_tuples.append((explicit_st, 1.0, 0.0, ex_basis))
                 has_liq = _record_line_recipe(obj, item_nm, obj.id, mat_tuples)
-            _accumulate_per_layer_rates(med, obj, area_d, has_liq)
+            elif explicit_st:
+                ex_type = infer_stock_type(explicit_st)
+                ex_basis = "per_sqft" if (area_d > D_ZERO and ex_type in ("Roll", "Sheet")) else "per_qty"
+                has_liq = _record_line_recipe(obj, item_nm, obj.id, [(explicit_st, 1.0, 0.0, ex_basis)])
+            if med and (med.recipe_items or []):
+                _accumulate_per_layer_rates(med, obj, area_d, has_liq)
 
     db.session.flush()
     for sid in affected_stock_ids:
@@ -1152,6 +1191,103 @@ def auto_consume_roll_stock(order: Order):
     order.printing_cost = float(printing_cost)
     order.total_cost = float(total_cost)
     order.costing_complete = costing_complete
+
+
+def clear_credit_work_stock(cw_id: int, sync_rolls: bool = True) -> set:
+    """Deletes stock consumption rows linked to a CreditWorkEntry and optionally resyncs physical rolls."""
+    if not cw_id:
+        return set()
+    old_txns = StockTransaction.query.filter_by(
+        ref_id=cw_id,
+        source="CREDIT_WORK_AUTO"
+    ).all()
+    affected = {t.stock_item_id for t in old_txns if t.stock_item_id}
+    if old_txns:
+        for t in old_txns:
+            db.session.delete(t)
+        db.session.flush()
+        if sync_rolls:
+            for sid in affected:
+                sync_physical_rolls_remaining(sid)
+    return affected
+
+
+def auto_consume_credit_work_stock(cw: CreditWorkEntry) -> set:
+    """Deducts stock immediately when an UNBILLED CreditWorkEntry is logged (with roll width & gap math)."""
+    affected = clear_credit_work_stock(getattr(cw, "id", None), sync_rolls=False)
+    if not cw or getattr(cw, "status", "UNBILLED") == "BILLED":
+        for sid in affected:
+            sync_physical_rolls_remaining(sid)
+        return affected
+
+    co = (cw.company_id or "CASH").upper()
+    cat_key = (cw.category or "flex").strip().lower()
+    entries = []
+    if cat_key == "flex":
+        entries = get_flex_execution_layers(cw, co)
+    else:
+        item_nm = (cw.media_name or "").strip()
+        med = _find_media_master_by_name(item_nm, category=cat_key) or _find_media_master_by_name(item_nm)
+        explicit_st = db.session.get(StockItem, cw.stock_item_id) if getattr(cw, "stock_item_id", None) else None
+        if explicit_st and not explicit_st.is_active:
+            explicit_st = None
+        active_rec = [r for r in (med.recipe_items or []) if r.stock_item and r.stock_item.is_active] if med else []
+        if not explicit_st and not active_rec and cat_key == "other":
+            explicit_st = _find_stock_item_by_name(item_nm, co)
+            if explicit_st:
+                cw.stock_item_id = explicit_st.id
+        area_d = to_dec(getattr(cw, "total_sqft", 0) or 0)
+        if active_rec:
+            used_sids = set()
+            for idx_r, r in enumerate(active_rec):
+                st_use = explicit_st if (idx_r == 0 and explicit_st) else r.stock_item
+                if st_use and st_use.id not in used_sids:
+                    entries.append({"stock": st_use, "qty_per_unit": r.qty_per_unit or 1.0, "waste_percent": r.waste_percent or 0.0, "basis": r.basis or "per_qty", "cut_w": None, "cut_h": None, "cut_unit": None, "media_cost_override": getattr(r, "media_cost_override", None)})
+                    used_sids.add(st_use.id)
+            if explicit_st and explicit_st.id not in used_sids:
+                ex_type = infer_stock_type(explicit_st)
+                ex_basis = "per_sqft" if (area_d > D_ZERO and ex_type in ("Roll", "Sheet")) else "per_qty"
+                entries.append({"stock": explicit_st, "qty_per_unit": 1.0, "waste_percent": 0.0, "basis": ex_basis, "cut_w": None, "cut_h": None, "cut_unit": None, "media_cost_override": None})
+        elif explicit_st:
+            ex_type = infer_stock_type(explicit_st)
+            ex_basis = "per_sqft" if (area_d > D_ZERO and ex_type in ("Roll", "Sheet")) else "per_qty"
+            entries.append({"stock": explicit_st, "qty_per_unit": 1.0, "waste_percent": 0.0, "basis": ex_basis, "cut_w": None, "cut_h": None, "cut_unit": None, "media_cost_override": None})
+
+    for entry in entries:
+        st = entry["stock"]
+        affected.add(st.id)
+        is_ink = _is_ink_recipe_item(st)
+        res = compute_stock_consumption_for_flex(
+            cw, st,
+            qty_per_unit=entry.get("qty_per_unit", 1.0),
+            waste_percent=entry.get("waste_percent", 0.0),
+            basis=entry.get("basis", "per_sqft"),
+            cut_w=entry.get("cut_w"),
+            cut_h=entry.get("cut_h"),
+            cut_unit=entry.get("cut_unit"),
+            cost_override=entry.get("media_cost_override"),
+        )
+        note_extra = f" [{res['note_tag'].lstrip(', ')}]" if res["note_tag"] else ""
+        db.session.add(StockTransaction(
+            company_id=st.company_id or co,
+            stock_item_id=st.id,
+            txn_type="OUT",
+            quantity=float(res["deduct_qty"]),
+            unit_cost=float(round2(res["unit_cost"])),
+            cost_amount=float(res["cost_amt"]),
+            source="CREDIT_WORK_AUTO",
+            ref_id=cw.id,
+            ref_no=f"CW-{cw.id}",
+            consumption_qty=float(round4(res["consumed_sqft"] if res["consumed_sqft"] > D_ZERO else res["deduct_qty"])),
+            consumption_unit=res["consumption_unit"],
+            notes=f"Credit Work auto {'ink' if is_ink else 'stock'} deduction for CW-{cw.id} ({cw.media_name or cw.description} -> {st.name}{note_extra})",
+            txn_date=cw.work_date or date.today()
+        ))
+
+    db.session.flush()
+    for sid in affected:
+        sync_physical_rolls_remaining(sid)
+    return affected
 
 
 def refresh_order_costing_if_unlinked(order: Order) -> bool:
@@ -1591,6 +1727,7 @@ def _reverse_order_links(order: Order):
     for cw in CreditWorkEntry.query.filter_by(billed_order_id=order.id).all():
         cw.status = "UNBILLED"
         cw.billed_order_id = None
+        auto_consume_credit_work_stock(cw)
 
 
 # ----------------- VOID / CANCEL ORDER (ATOMIC REVERSAL) -----------------

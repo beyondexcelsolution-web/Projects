@@ -130,7 +130,14 @@ function onCustomerSelected(customerId) {
     fetch(`/api/customers/${customerId}`)
         .then(res => res.json())
         .then(cust => {
-            document.getElementById('cust_balance_badge').innerText = `₹${(cust.balance || 0).toLocaleString('en-IN', {minimumFractionDigits: 2})}`;
+            const balBadge = document.getElementById('cust_balance_badge');
+            const otherBal = parseFloat(cust.other_balance || 0);
+            const balStr = `₹${(cust.balance || 0).toLocaleString('en-IN', {minimumFractionDigits: 2})}`;
+            if (otherBal > 0) {
+                balBadge.innerHTML = `${balStr} <span class="text-[9px] font-bold text-amber-700">(${cust.other_book === 'CASH' ? 'Cash' : 'GST'}: ₹${otherBal.toLocaleString('en-IN', {minimumFractionDigits: 2})})</span>`;
+            } else {
+                balBadge.innerText = balStr;
+            }
             document.getElementById('cust_gst_badge').innerText = cust.gstin || 'Not Provided';
 
             // Auto-suggest GST kind (CGST-SGST vs IGST) based on customer state vs active book state
@@ -511,11 +518,24 @@ function calcFlexRowRollUsage(row, st) {
 
 function _buildMaterialOptionsHtml(rollsList, selectedId, placeholderLabel) {
     return `<option value="">${escAttr(placeholderLabel || '-- Select Roll / Sheet --')}</option>` + rollsList.map(st => {
-        const mTag = st.roll_width_m > 0 && Math.abs((st.roll_width_ft || 0) - Math.round(st.roll_width_ft || 0)) > 0.08 ? `${st.roll_width_m}M/` : '';
-        const szTag = st.type === 'Sheet'
-            ? (st.area_per_sheet > 0 ? `Sheet ${st.area_per_sheet}sf · ` : 'Sheet · ')
-            : (st.roll_width_ft ? `${mTag}${st.roll_width_ft}ft · ` : '');
-        const rateTag = (st.cost > 0) ? ` · ₹${Number(st.cost).toFixed(2)}/sf` : '';
+        const stype = st.type || 'Roll';
+        let szTag = '';
+        let rateTag = '';
+        if (stype === 'Roll') {
+            const mTag = st.roll_width_m > 0 && Math.abs((st.roll_width_ft || 0) - Math.round(st.roll_width_ft || 0)) > 0.08 ? `${st.roll_width_m}M/` : '';
+            szTag = st.roll_width_ft ? `${mTag}${st.roll_width_ft}ft · ` : '';
+            const sfCost = (st.cost_per_sqft > 0 ? st.cost_per_sqft : st.cost);
+            rateTag = (sfCost > 0) ? ` · ₹${Number(sfCost).toFixed(2)}/sf` : '';
+        } else if (stype === 'Sheet') {
+            szTag = st.area_per_sheet > 0 ? `Sheet ${st.area_per_sheet}sf · ` : 'Sheet · ';
+            rateTag = (st.cost > 0) ? ` · ₹${Number(st.cost).toFixed(2)}/Sh` : '';
+        } else if (stype === 'Liquid') {
+            szTag = 'Ink · ';
+            rateTag = (st.cost > 0) ? ` · ₹${Number(st.cost).toFixed(2)}/Ltr` : '';
+        } else {
+            szTag = 'Piece · ';
+            rateTag = (st.cost > 0) ? ` · ₹${Number(st.cost).toFixed(2)}/Pc` : '';
+        }
         return `<option value="${st.id}" ${String(st.id) === String(selectedId || '') ? 'selected' : ''}>${escAttr(st.name)} (${szTag}Bal: ${st.balance} ${st.unit || 'sqft'}${rateTag})</option>`;
     }).join('');
 }
@@ -528,6 +548,15 @@ function calcLayerUsageAndCost(row, layer, stObj) {
     const hFt = row.unit === 'in' ? h / 12.0 : (row.unit === 'cm' ? h / 30.48 : h);
     const printSqft = Math.round((wFt * hFt * q) * 100) / 100;
 
+    if (stObj && stObj.type === 'Piece') {
+        const unitCost = parseFloat(stObj.cost || 0);
+        const matCost = Math.round((q * unitCost) * 100) / 100;
+        const pr = parseFloat(layer.print_rate) || 0;
+        const ir = parseFloat(layer.ink_rate) || 0;
+        const procCost = Math.round((q * (pr + ir)) * 100) / 100;
+        return { deductSqft: q, deductUnitLabel: `${q} pc`, wasteSqft: 0, wasteCost: 0, matCost, procCost, totalCost: Math.round((matCost + procCost) * 100) / 100 };
+    }
+
     const cw = parseFloat(layer.cut_w) > 0 ? parseFloat(layer.cut_w) : w;
     const ch = parseFloat(layer.cut_h) > 0 ? parseFloat(layer.cut_h) : h;
     const cutU = layer.unit || row.unit || 'ft';
@@ -536,7 +565,7 @@ function calcLayerUsageAndCost(row, layer, stObj) {
     const rawCutSqft = Math.round((cwFt * chFt * q) * 100) / 100;
 
     if (!stObj) {
-        return { deductSqft: rawCutSqft, wasteSqft: Math.max(0, Math.round((rawCutSqft - printSqft) * 100) / 100), wasteCost: 0, matCost: 0, procCost: 0, totalCost: 0 };
+        return { deductSqft: rawCutSqft, deductUnitLabel: `${rawCutSqft.toFixed(1)} sf`, wasteSqft: Math.max(0, Math.round((rawCutSqft - printSqft) * 100) / 100), wasteCost: 0, matCost: 0, procCost: 0, totalCost: 0 };
     }
     const usage = calcFlexRowRollUsage({ width: cw, height: ch, unit: cutU, quantity: q }, stObj);
     const consumedSqft = (stObj.type === 'Roll') ? usage.consumedSqft : rawCutSqft;
@@ -553,7 +582,7 @@ function calcLayerUsageAndCost(row, layer, stObj) {
     const pr = parseFloat(layer.print_rate) || 0;
     const ir = parseFloat(layer.ink_rate) || 0;
     const procCost = Math.round(((printSqft > 0 ? printSqft : consumedSqft) * (pr + ir)) * 100) / 100;
-    return { deductSqft: consumedSqft, wasteSqft, wasteCost, matCost, procCost, totalCost: Math.round((matCost + procCost) * 100) / 100 };
+    return { deductSqft: consumedSqft, deductUnitLabel: `${consumedSqft.toFixed(1)} sf`, wasteSqft, wasteCost, matCost, procCost, totalCost: Math.round((matCost + procCost) * 100) / 100 };
 }
 
 function initFlexMaterialLayersFromMedia(row) {
@@ -804,7 +833,7 @@ function refreshFlexRowNumbersInPlace(row, idx) {
         const dEl = document.getElementById(`fl_ded_${idx}_${lIdx}`);
         const wEl = document.getElementById(`fl_wst_${idx}_${lIdx}`);
         const cEl = document.getElementById(`fl_cst_${idx}_${lIdx}`);
-        if (dEl) dEl.innerText = `${st.deductSqft.toFixed(1)} sf`;
+        if (dEl) dEl.innerText = st.deductUnitLabel || `${st.deductSqft.toFixed(1)} sf`;
         if (wEl) wEl.innerText = st.wasteSqft > 0 ? `+${st.wasteSqft.toFixed(1)}sf (₹${st.wasteCost.toFixed(0)})` : '0';
         if (cEl) cEl.innerText = `₹${st.totalCost.toFixed(0)}`;
     });
@@ -980,7 +1009,7 @@ function renderFlexRows() {
                 <td class="p-1 w-16"><input id="fl_ch_${idx}_${lIdx}" type="number" step="any" placeholder="H" value="${escAttr(l.cut_h)}" oninput="updateFlexMaterialLayer(${r.id}, ${lIdx}, 'cut_h', this.value)" class="w-full text-[11px] py-1 px-1 border border-slate-300 rounded text-center font-bold bg-white"></td>
                 ${showProcRates ? `<td class="p-1 w-16"><input type="number" step="any" placeholder="0" value="${l.print_rate || 0}" oninput="updateFlexMaterialLayer(${r.id}, ${lIdx}, 'print_rate', this.value)" class="w-full text-[11px] py-1 px-1 border border-slate-200 rounded text-right bg-white"></td>
                 <td class="p-1 w-16"><input type="number" step="any" placeholder="0" value="${l.ink_rate || 0}" oninput="updateFlexMaterialLayer(${r.id}, ${lIdx}, 'ink_rate', this.value)" class="w-full text-[11px] py-1 px-1 border border-slate-200 rounded text-right bg-white"></td>` : ''}
-                <td id="fl_ded_${idx}_${lIdx}" class="p-1 text-right font-bold text-slate-800 whitespace-nowrap text-[11px]">${st.deductSqft.toFixed(1)} sf</td>
+                <td id="fl_ded_${idx}_${lIdx}" class="p-1 text-right font-bold text-slate-800 whitespace-nowrap text-[11px]">${st.deductUnitLabel || (st.deductSqft.toFixed(1) + ' sf')}</td>
                 <td id="fl_wst_${idx}_${lIdx}" class="p-1 text-right font-semibold text-amber-700 whitespace-nowrap text-[11px]">${st.wasteSqft > 0 ? `+${st.wasteSqft.toFixed(1)}sf (₹${st.wasteCost.toFixed(0)})` : '0'}</td>
                 <td id="fl_cst_${idx}_${lIdx}" class="p-1 text-right font-bold text-slate-900 whitespace-nowrap text-[11px]">₹${st.totalCost.toFixed(0)}</td>
                 <td class="p-1 text-center w-7">${layers.length > 1 ? `<button type="button" onclick="removeFlexMaterialLayer(${r.id}, ${lIdx})" class="text-rose-500 hover:text-rose-700 font-black">×</button>` : ''}</td>
@@ -1411,6 +1440,7 @@ function addOtherRow() {
     const row = {
         id: Date.now() + Math.random(),
         item_name: "",
+        stock_item_id: "",
         job_name: "",
         specification: "",
         width: "",
@@ -1438,9 +1468,13 @@ function updateOtherRow(id, field, value) {
     const idx = otherRows.findIndex(r => r.id === id);
     if (idx === -1) return;
     const row = otherRows[idx];
+    const rollsList = (typeof STOCK_ROLLS !== 'undefined' && STOCK_ROLLS) ? STOCK_ROLLS : [];
 
     if (field === 'quantity') {
         row.quantity = parseInt(value) || 0;
+    } else if (field === 'stock_item_id') {
+        row.stock_item_id = value;
+        row._manual_stock = !!value;
     } else if (field === 'rate_per_unit') {
         row.rate_per_unit = value === "" ? "" : (parseFloat(value) || 0);
         row._manual_rate = value !== "";
@@ -1455,6 +1489,22 @@ function updateOtherRow(id, field, value) {
             row.rate_per_unit = matched;
             const rtEl = document.getElementById(`other_rate_${idx}`);
             if (rtEl) rtEl.value = matched;
+        }
+        if (!row._manual_stock) {
+            const vLower = String(value || '').trim().toLowerCase();
+            let autoSid = '';
+            if (vLower) {
+                const stMatch = rollsList.find(s => (s.name || '').trim().toLowerCase() === vLower);
+                if (stMatch) {
+                    autoSid = String(stMatch.id);
+                } else {
+                    const rec = getMediaRecipeList(value);
+                    if (rec.length > 0 && rec[0].stock_item_id) autoSid = String(rec[0].stock_item_id);
+                }
+            }
+            row.stock_item_id = autoSid;
+            const stEl = document.getElementById(`other_stock_${idx}`);
+            if (stEl) stEl.value = autoSid;
         }
     } else {
         row[field] = value;
@@ -1495,13 +1545,20 @@ function renderOtherRows() {
     }
     emptyState.classList.add('hidden');
 
+    const rollsList = (typeof STOCK_ROLLS !== 'undefined' && STOCK_ROLLS) ? STOCK_ROLLS : [];
     let html = '';
     otherRows.forEach((r, idx) => {
         const sqftTxt = (parseFloat(r.total_sqft) || 0) > 0 ? `${r.total_sqft} sq.ft` : '';
+        const stockOpts = _buildMaterialOptionsHtml(rollsList, r.stock_item_id || '', '-- Optional Stock --');
         html += `
         <tr class="hover:bg-slate-50/70 border-b border-slate-100">
             <td class="p-1.5">
                 <input type="text" list="otherMediaDatalist" placeholder="Item Name" value="${escAttr(r.item_name || '')}" oninput="updateOtherRow(${r.id}, 'item_name', this.value)" class="w-full text-xs p-1 bg-white border border-slate-200 rounded font-medium">
+            </td>
+            <td class="p-1.5">
+                <select id="other_stock_${idx}" onchange="updateOtherRow(${r.id}, 'stock_item_id', this.value)" class="w-full text-[11px] p-1 bg-teal-50/70 border border-teal-200 rounded font-semibold text-teal-900">
+                    ${stockOpts}
+                </select>
             </td>
             <td class="p-1.5">
                 <input type="text" placeholder="Event / Client Ref" value="${escAttr(r.job_name || '')}" oninput="updateOtherRow(${r.id}, 'job_name', this.value)" class="w-full text-xs p-1 bg-white border border-slate-200 rounded">
@@ -1828,12 +1885,27 @@ function recalculateLiveCosting(taxableAmount) {
         if (rec.length > 0) _applyRecipeCost(o, rec, 0, false);
     });
     otherRows.forEach(oth => {
+        const w = parseFloat(oth.width || 0), h = parseFloat(oth.height || 0), q = parseInt(oth.quantity || 1);
+        const a = (w > 0 && h > 0) ? (w * h * q) : 0;
+        if (a > 0) printedSqft += a;
         const rec = getMediaRecipeList(oth.item_name);
         if (rec.length > 0) {
-            const w = parseFloat(oth.width || 0), h = parseFloat(oth.height || 0), q = parseInt(oth.quantity || 1);
-            const a = (w > 0 && h > 0) ? (w * h * q) : 0;
-            if (a > 0) printedSqft += a;
             _applyRecipeCost(oth, rec, a, false);
+        } else {
+            const oNameLow = String(oth.item_name || '').trim().toLowerCase();
+            const stObj = oth.stock_item_id
+                ? rollsList.find(x => String(x.id) === String(oth.stock_item_id))
+                : (oNameLow ? rollsList.find(x => (x.name || '').trim().toLowerCase() === oNameLow) : null);
+            if (stObj) {
+                const useSqft = (a > 0 && (stObj.type === 'Roll' || stObj.type === 'Sheet'));
+                _applyRecipeCost(oth, [{
+                    stock_item_id: stObj.id,
+                    qty_per_unit: 1,
+                    waste_percent: 0,
+                    basis: useSqft ? 'per_sqft' : 'per_qty',
+                    is_ink: stObj.type === 'Liquid'
+                }], a, false);
+            }
         }
     });
 
@@ -2036,6 +2108,8 @@ function resetNewBillForm(skipDefaultRow) {
     });
     const sel = document.getElementById('customer_id');
     if (sel) sel.value = '';
+    const sw = document.getElementById('send_whatsapp');
+    if (sw) sw.checked = false;
     if (document.getElementById('is_walkin_input')) toggleWalkinMode(false);
     ['walkin_customer_name', 'walkin_customer_phone', 'walkin_customer_address', 'walkin_customer_gstin'].forEach(id => {
         const el = document.getElementById(id);
@@ -2059,11 +2133,33 @@ window.addEventListener('pageshow', function(e) {
 
 // Initialize on page load (handles Edit Order, Credit Work Preload, or Fresh Order)
 document.addEventListener('DOMContentLoaded', function() {
-    if (!document.getElementById('otherMediaDatalist') && typeof OTHER_MEDIAS !== 'undefined' && OTHER_MEDIAS.length) {
-        const dl = document.createElement('datalist');
-        dl.id = 'otherMediaDatalist';
-        dl.innerHTML = OTHER_MEDIAS.map(m => `<option value="${escAttr(m.name)}">`).join('');
-        document.body.appendChild(dl);
+    if (!document.getElementById('otherMediaDatalist')) {
+        const seenNames = new Set();
+        const opts = [];
+        if (typeof OTHER_MEDIAS !== 'undefined' && OTHER_MEDIAS.length) {
+            OTHER_MEDIAS.forEach(m => {
+                const nm = String(m.name || '').trim();
+                if (nm && !seenNames.has(nm.toLowerCase())) {
+                    seenNames.add(nm.toLowerCase());
+                    opts.push(`<option value="${escAttr(nm)}">`);
+                }
+            });
+        }
+        if (typeof STOCK_ROLLS !== 'undefined' && STOCK_ROLLS.length) {
+            STOCK_ROLLS.forEach(st => {
+                const nm = String(st.name || '').trim();
+                if (nm && !seenNames.has(nm.toLowerCase())) {
+                    seenNames.add(nm.toLowerCase());
+                    opts.push(`<option value="${escAttr(nm)}">`);
+                }
+            });
+        }
+        if (opts.length) {
+            const dl = document.createElement('datalist');
+            dl.id = 'otherMediaDatalist';
+            dl.innerHTML = opts.join('');
+            document.body.appendChild(dl);
+        }
     }
     if (typeof PRELOAD_DATA !== 'undefined' && PRELOAD_DATA) {
         if (typeof PRELOAD_WALKIN !== 'undefined' && PRELOAD_WALKIN && document.getElementById('is_walkin_input')) {

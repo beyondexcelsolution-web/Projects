@@ -302,6 +302,7 @@ class OtherOrderItem(db.Model):
     __tablename__ = 'other_order_items'
     id = db.Column(db.Integer, primary_key=True)
     order_id = db.Column(db.Integer, db.ForeignKey('orders.id'), nullable=False)
+    stock_item_id = db.Column(db.Integer, db.ForeignKey('stock_items.id'), nullable=True)
     item_name = db.Column(db.String(150), nullable=False)
     job_name = db.Column(db.String(150), default='')
     specification = db.Column(db.String(150), default='')
@@ -318,6 +319,7 @@ class OtherOrderItem(db.Model):
     gst_amount = db.Column(db.Float, default=0.0)
     hsn_sac = db.Column(db.String(30), default='9983')
     total_amount = db.Column(db.Float, default=0.0)
+    stock_item = db.relationship('StockItem', lazy=True)
 
 
 # ----------------- PAYMENTS, ADVANCES & FIFO ALLOCATIONS -----------------
@@ -389,6 +391,8 @@ class CreditWorkEntry(db.Model):
     amount = db.Column(db.Float, default=0.0)
     status = db.Column(db.String(20), default='UNBILLED')  # UNBILLED, BILLED
     billed_order_id = db.Column(db.Integer, db.ForeignKey('orders.id'), nullable=True)
+    stock_item_id = db.Column(db.Integer, db.ForeignKey('stock_items.id'), nullable=True)
+    recipe_rolls_json = db.Column(db.Text, default='')
     is_walkin = db.Column(db.Boolean, default=False, index=True)
     walkin_customer_name = db.Column(db.String(150), default='')
     walkin_customer_phone = db.Column(db.String(30), default='')
@@ -397,6 +401,7 @@ class CreditWorkEntry(db.Model):
 
     customer = db.relationship('Customer', backref='credit_work_entries', lazy=True)
     billed_order = db.relationship('Order', backref='credit_work_entries', lazy=True)
+    stock_item = db.relationship('StockItem', lazy=True)
 
 
 # ----------------- QUOTATIONS / ESTIMATES -----------------

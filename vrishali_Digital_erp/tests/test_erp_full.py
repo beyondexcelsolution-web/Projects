@@ -528,6 +528,14 @@ def test_08_design_charges_four_tabs_and_whatsapp_pdf(client):
         assert app_ln.status_code == 200 and app_d["success"] is True and app_d["pdf_attached"] is True
         assert mk_start.called and mk_uia.called
 
+    # Auto-WhatsApp on save is OFF by default; Invoice History keeps Actions sticky & untruncated
+    new_ord_html = client.get("/orders/new").data.decode("utf-8")
+    assert 'name="send_whatsapp" id="send_whatsapp" value="1" checked' not in new_ord_html
+    new_qt_html = client.get("/quotations/new").data.decode("utf-8")
+    assert 'name="send_whatsapp" id="send_whatsapp" value="1" checked' not in new_qt_html
+    orders_html = client.get("/orders").data.decode("utf-8")
+    assert "sticky right-0" in orders_html and "sendWhatsAppWithPdf('order'" in orders_html
+
     # 4. Quotation using 4-tab layout with per-item Design Charges -> PDF -> Convert
     qt_resp = client.post("/quotations/new", data={
         "customer_id": cid, "company_id": "CASH", "job_name": "4Tab Estimate",
@@ -2529,6 +2537,212 @@ def test_37_walkin_entries_via_credit_register_single_invoice(client):
         assert batch_rows[0]["debit"] == 450.0
         cid_ledger = walkin_ca_id
     assert client.get(f"/customers/{cid_ledger}/ledger").status_code == 200
+
+
+def test_38_inventory_credit_work_piece_deduction(client):
+    """Verify Credit Work deducts Roll + gap without double-deduct on Invoice conversion, and Piece purchase/billing never pollutes 10ft or shows 0."""
+    with erp_app.app.app_context():
+        cust = Customer(name="Credit Stock Cust", phone="9911002233")
+        sup = Supplier(name="Piece & Roll Sup", phone="9922001144", state="Maharashtra")
+        db.session.add_all([cust, sup])
+        db.session.flush()
+        cust_id = cust.id
+        sup_id = sup.id
+        roll_g = StockItem(
+            company_id="CASH", name="Roll G Test", stock_type="Roll", category="Flex Roll",
+            unit="Sq.ft.", roll_width_m=round(10.0 / 3.28084, 4), roll_length_m=70.0,
+            opening_qty=1686.58, purchase_rate=5.0, min_stock=200.0, roll_gap_inches=2.0
+        )
+        db.session.add(roll_g)
+        db.session.commit()
+        roll_g_id = roll_g.id
+
+    # 1. Purchase a Piece item ("Pesting Tub Test", 50 QTY) even with roll form defaults present
+    r_pur = client.post("/purchases/save-with-stock", data={
+        "supplier_id": str(sup_id),
+        "book_id": "CASH",
+        "purchase_items_json": json.dumps([{
+            "stock_item_id": 0,
+            "name": "Pesting Tub Test",
+            "stock_type": "Piece",
+            "category": "Piece",
+            "unit": "Piece",
+            "roll_width_ft": 10,
+            "roll_width_unit": "ft",
+            "roll_length_m": 70,
+            "qty": 50,
+            "unit_price": 20,
+            "gst_rate": 0,
+            "min_stock": 10
+        }])
+    }, follow_redirects=True)
+    assert r_pur.status_code == 200
+
+    with erp_app.app.app_context():
+        tub = StockItem.query.filter_by(name="Pesting Tub Test").first()
+        assert tub is not None
+        assert float(tub.roll_width_m or 0) == 0.0
+        assert float(tub.roll_length_m or 0) == 0.0
+        tub_m = services.get_stock_item_metrics(tub)
+        assert tub_m["stock_type"] == "Piece"
+        assert tub_m["roll_width_ft"] == 0.0
+        assert tub_m["balance"] == pytest.approx(50.0)
+        tub_id = tub.id
+
+    # /orders/new Custom tab has Stock Deduct & clean Piece metadata
+    r_new_page = client.get("/orders/new")
+    assert r_new_page.status_code == 200
+    assert b"Stock Deduct" in r_new_page.data
+    with erp_app.app.app_context():
+        rolls_json = {r["name"]: r for r in services.get_active_stock_rolls_list()}
+        assert rolls_json["Pesting Tub Test"]["roll_width_ft"] == 0.0
+        assert rolls_json["Pesting Tub Test"]["balance"] == pytest.approx(50.0)
+
+    # 2. Create Credit Work Entry: 10 x 10 ft x 5 qty = 500 sqft + 2in gap (8.33) = 508.33 sqft
+    r_cw = client.post("/credit-work/add", data={
+        "customer_id": str(cust_id),
+        "company_id": "CASH",
+        "flex_items_json": json.dumps([{
+            "media_name": "Flex Regular Print",
+            "stock_item_id": str(roll_g_id),
+            "job_name": "Credit Banner 10x10x5",
+            "width": 10, "height": 10, "unit": "ft", "quantity": 5,
+            "rate_per_sqft": 6, "design_charges": 0, "other_charges": 0,
+            "material_layers": [{"stock_item_id": str(roll_g_id), "cut_w": 10, "cut_h": 10, "unit": "ft"}]
+        }]),
+        "digital_items_json": "[]", "offset_items_json": "[]", "other_items_json": "[]"
+    }, follow_redirects=True)
+    assert r_cw.status_code == 200
+
+    with erp_app.app.app_context():
+        cw = CreditWorkEntry.query.filter_by(description="Credit Banner 10x10x5").first()
+        assert cw is not None and cw.stock_item_id == roll_g_id
+        cw_id = cw.id
+        g_obj = db.session.get(StockItem, roll_g_id)
+        g_after_cw = services.get_stock_item_metrics(g_obj)["balance"]
+        assert g_after_cw == pytest.approx(1686.58 - 508.33, abs=0.05)
+
+    # 3. Convert Credit Work -> Invoice (preload must include stock_item_id and save must NOT double-deduct!)
+    r_preload = client.get(f"/orders/new?credit_work_ids={cw_id}")
+    assert r_preload.status_code == 200
+    assert str(roll_g_id).encode() in r_preload.data
+
+    r_inv = client.post("/orders/new", data={
+        "customer_id": str(cust_id),
+        "company_id": "CASH",
+        "credit_work_ids": str(cw_id),
+        "flex_items_json": json.dumps([{
+            "media_name": "Flex Regular Print",
+            "stock_item_id": str(roll_g_id),
+            "job_name": "Credit Banner 10x10x5",
+            "width": 10, "height": 10, "unit": "ft", "quantity": 5,
+            "rate_per_sqft": 6, "design_charges": 0, "other_charges": 0,
+            "material_layers": [{"stock_item_id": str(roll_g_id), "cut_w": 10, "cut_h": 10, "unit": "ft"}]
+        }]),
+        "digital_items_json": "[]", "offset_items_json": "[]", "other_items_json": "[]",
+        "gst_percent": "0", "advance_paid": "0", "payment_mode": "Cash"
+    }, follow_redirects=True)
+    assert r_inv.status_code == 200
+
+    with erp_app.app.app_context():
+        cw_after = db.session.get(CreditWorkEntry, cw_id)
+        assert cw_after.status == "BILLED"
+        inv_id = cw_after.billed_order_id
+        assert StockTransaction.query.filter_by(source="CREDIT_WORK_AUTO", ref_id=cw_id).count() == 0
+        g_after_inv = services.get_stock_item_metrics(db.session.get(StockItem, roll_g_id))["balance"]
+        assert g_after_inv == pytest.approx(1686.58 - 508.33, abs=0.05)
+
+    # 4. Delete billed Invoice -> CreditWork reverts to UNBILLED and preserves its deduction; delete CW -> Roll restores to 1686.58
+    client.post(f"/orders/{inv_id}/delete", follow_redirects=True)
+    with erp_app.app.app_context():
+        cw_rev = db.session.get(CreditWorkEntry, cw_id)
+        assert cw_rev.status == "UNBILLED"
+        assert StockTransaction.query.filter_by(source="CREDIT_WORK_AUTO", ref_id=cw_id).count() == 1
+        assert services.get_stock_item_metrics(db.session.get(StockItem, roll_g_id))["balance"] == pytest.approx(1686.58 - 508.33, abs=0.05)
+
+    client.post(f"/credit-work/{cw_id}/delete", follow_redirects=True)
+    with erp_app.app.app_context():
+        assert StockTransaction.query.filter_by(source="CREDIT_WORK_AUTO", ref_id=cw_id).count() == 0
+        assert services.get_stock_item_metrics(db.session.get(StockItem, roll_g_id))["balance"] == pytest.approx(1686.58, abs=0.02)
+
+    # 5. Bill 5 Pieces of "Pesting Tub Test" in 4. Custom / Other -> 50 -> 45, delete Invoice -> restores to 50
+    r_pc = client.post("/orders/new", data={
+        "customer_id": str(cust_id),
+        "company_id": "CASH",
+        "flex_items_json": "[]", "digital_items_json": "[]", "offset_items_json": "[]",
+        "other_items_json": json.dumps([{
+            "item_name": "Pesting Tub Test",
+            "stock_item_id": str(tub_id),
+            "job_name": "Pasting Consumable",
+            "quantity": 5, "rate_per_unit": 35, "design_charges": 0, "discount": 0
+        }]),
+        "gst_percent": "0", "advance_paid": "175", "payment_mode": "Cash"
+    }, follow_redirects=True)
+    assert r_pc.status_code == 200
+
+    with erp_app.app.app_context():
+        pc_order = Order.query.order_by(Order.id.desc()).first()
+        assert pc_order.media_cost == pytest.approx(100.0)
+        assert services.get_stock_item_metrics(db.session.get(StockItem, tub_id))["balance"] == pytest.approx(45.0)
+        pc_oid = pc_order.id
+
+    client.post(f"/orders/{pc_oid}/delete", follow_redirects=True)
+    with erp_app.app.app_context():
+        assert services.get_stock_item_metrics(db.session.get(StockItem, tub_id))["balance"] == pytest.approx(50.0)
+
+
+def test_39_customer_dual_book_opening_balance_visibility(client):
+    """Verify Customer Cash Opening Balance shows cleanly even when GST Book is active, across Customer List, Ledger ?book= tabs, Pending, and API."""
+    client.get("/switch-company/GST", follow_redirects=True)
+    client.post("/customers/new", data={
+        "name": "Shiv Metil Test",
+        "company_name": "Shiv Metil Graphics Designer",
+        "phone": "7624176670",
+        "opening_balance": "45695.5",
+        "opening_balance_type": "COLLECT",
+        "opening_gst": "0",
+        "opening_gst_type": "COLLECT",
+        "credit_limit": "10000"
+    }, follow_redirects=True)
+
+    with erp_app.app.app_context():
+        c = Customer.query.filter_by(name="Shiv Metil Test").first()
+        assert c is not None
+        assert c.opening_balance == pytest.approx(45695.5)
+        cid = c.id
+
+    # 1. /customers while in GST Book shows Cash Book cross-balance hint (45,695.50), and ?book=ALL shows full Combined balance
+    r_cust = client.get("/customers")
+    assert r_cust.status_code == 200
+    assert b"Cash: " in r_cust.data and b"45,695.50" in r_cust.data
+
+    r_cust_all = client.get("/customers?book=ALL")
+    assert r_cust_all.status_code == 200
+    assert b"45,695.50" in r_cust_all.data
+
+    # 2. Customer Ledger ?book=CASH and ?book=ALL must honor the book param (previously ignored ?book=)
+    r_led_cash = client.get(f"/customers/{cid}/ledger?book=CASH")
+    assert r_led_cash.status_code == 200
+    assert b"45,695.50" in r_led_cash.data and b"OPEN-CASH" in r_led_cash.data
+
+    r_led_all = client.get(f"/customers/{cid}/ledger?book=ALL")
+    assert r_led_all.status_code == 200
+    assert b"45,695.50" in r_led_all.data
+
+    # 3. Pending Receivables ?book=ALL includes Cash Opening Due even while app is in GST Book
+    r_pend_gst = client.get("/pending")
+    assert r_pend_gst.status_code == 200 and b"Cash Book" in r_pend_gst.data
+    r_pend_all = client.get("/pending?book=ALL")
+    assert r_pend_all.status_code == 200 and b"45,695.50" in r_pend_all.data
+
+    # 4. Customer API exposes other_book & other_balance when active book is GST
+    r_api = client.get(f"/api/customers/{cid}")
+    assert r_api.status_code == 200
+    j = r_api.get_json()
+    assert j["other_book"] == "CASH"
+    assert j["other_balance"] == pytest.approx(45695.5)
+
+    client.get("/switch-company/CASH", follow_redirects=True)
 
 
 

@@ -643,8 +643,10 @@ def edit_order(order_id):
                     sqft_val = 0.0
                     base_dec = round2(to_dec(q) * to_dec(r))
                 tot = float(round2(max(D_ZERO, base_dec + to_dec(des) - to_dec(disc))))
+                raw_oth_st = item.get('stock_item_id')
+                oth_st_id = int(raw_oth_st) if str(raw_oth_st or '').strip().isdigit() else None
                 oth = OtherOrderItem(
-                    order_id=order.id, item_name=item.get('item_name', 'Custom'),
+                    order_id=order.id, stock_item_id=oth_st_id, item_name=item.get('item_name', 'Custom'),
                     job_name=item.get('job_name', ''), specification=spec_val,
                     width=w_val, height=h_val,
                     unit=u_val if w_val > 0 and h_val > 0 else (item.get('unit') or 'Nos'),
@@ -745,6 +747,7 @@ def edit_order(order_id):
         } for i in order.offset_items],
         "other": [{
             "id": i.id, "item_name": i.item_name, "job_name": i.job_name,
+            "stock_item_id": getattr(i, "stock_item_id", None) or "",
             "specification": i.specification,
             "width": i.width or "", "height": i.height or "", "unit": i.unit or "ft",
             "total_sqft": i.total_sqft or 0,
@@ -820,22 +823,26 @@ def delete_customer(cust_id):
 # =========================================================
 @extra_bp.route('/customers/<int:cust_id>/ledger')
 def customer_ledger(cust_id):
-    co = request.args.get('company_id') or services.get_active_company_id()
+    co = (request.args.get('book') or request.args.get('company_id') or services.get_active_company_id() or 'CASH').strip().upper()
+    if co not in ('CASH', 'GST', 'ALL'):
+        co = services.get_active_company_id()
     summary = services.get_customer_ledger_summary(cust_id, company_id=co)
     if not summary:
         flash("Customer not found.", "danger")
         return redirect(url_for('customers_list'))
     wa_reminder_url = services.render_whatsapp_url("PAYMENT_REMINDER", summary['customer'].phone, {
-        "company_id": co,
+        "company_id": 'CASH' if co == 'ALL' else co,
         "customer": summary['customer'].name,
         "due": f"{summary['total_pending']:,.2f}"
     })
-    return render_template('customers/ledger.html', summary=summary, ledger_book=co, wa_reminder_url=wa_reminder_url)
+    return render_template('customers/ledger.html', summary=summary, ledger_book=co, book_tab=co, wa_reminder_url=wa_reminder_url)
 
 
 @extra_bp.route('/customers/<int:cust_id>/ledger/print')
 def customer_ledger_print(cust_id):
-    co = request.args.get('company_id') or services.get_active_company_id()
+    co = (request.args.get('book') or request.args.get('company_id') or services.get_active_company_id() or 'CASH').strip().upper()
+    if co not in ('CASH', 'GST', 'ALL'):
+        co = services.get_active_company_id()
     summary = services.get_customer_ledger_summary(cust_id, company_id=co)
     company = CompanyProfile.query.first()
     book = services.get_book_profile('CASH' if co == 'ALL' else co)
@@ -1008,19 +1015,29 @@ def api_customer_media_rates(cust_id):
 # =========================================================
 @extra_bp.route('/pending')
 def pending_receivables():
-    co = services.get_active_company_id()
+    active_co = services.get_active_company_id()
+    co = (request.args.get('book') or active_co or 'CASH').strip().upper()
+    if co not in ('CASH', 'GST', 'ALL'):
+        co = active_co
+    other_co = 'CASH' if co == 'GST' else ('GST' if co == 'CASH' else None)
     customers = Customer.query.order_by(Customer.name.asc()).all()
     rows = []
     tot_opening = tot_order_due = tot_pending = tot_advance = 0.0
+    other_book_due_count = 0
     for c in customers:
         s = services.get_customer_ledger_summary(c.id, company_id=co)
+        other_s = services.get_customer_ledger_summary(c.id, company_id=other_co) if other_co else {}
+        if other_s and other_s.get('total_pending', 0) > 0:
+            other_book_due_count += 1
         if s['total_pending'] > 0 or s['advance_balance'] > 0:
             wa_url = services.render_whatsapp_url("PAYMENT_REMINDER", c.phone, {
-                "company_id": co,
+                "company_id": 'CASH' if co == 'ALL' else co,
                 "customer": c.name,
                 "due": f"{s['total_pending']:,.2f}"
             })
             s['wa_url'] = wa_url
+            s['other_pending'] = float(other_s.get('total_pending', 0) or 0) if other_s else 0.0
+            s['other_book'] = other_co
             rows.append(s)
             tot_opening += s['opening_remaining']
             tot_order_due += s['order_due']
@@ -1030,6 +1047,9 @@ def pending_receivables():
     return render_template(
         'pending.html',
         rows=rows,
+        book_view=co,
+        other_co=other_co,
+        other_book_due_count=other_book_due_count,
         tot_opening=tot_opening,
         tot_order_due=tot_order_due,
         tot_pending=tot_pending,
@@ -1176,6 +1196,7 @@ def credit_work_list():
     groups = CustomerGroup.query.all()
     stock_rolls = services.get_active_stock_rolls_list()
     roll_map = {m.media_name: m.stock_item_id for m in RollMediaMapping.query.all()}
+    media_recipes = services.get_media_recipes_map()
     total_unbilled = db.session.query(db.func.sum(CreditWorkEntry.amount)).filter_by(status='UNBILLED', company_id=co).scalar() or 0.0
     walkin_unbilled = db.session.query(db.func.sum(CreditWorkEntry.amount)).filter_by(status='UNBILLED', company_id=co, is_walkin=True).scalar() or 0.0
     walkin_unbilled_count = CreditWorkEntry.query.filter_by(status='UNBILLED', company_id=co, is_walkin=True).count()
@@ -1195,6 +1216,7 @@ def credit_work_list():
         offset_bulk_json=json.dumps([{"item_name": o.item_name, "paper_gsm": o.paper_gsm, "size": o.size, "qty": o.quantity, "price": o.total_price} for o in offset_bulk]),
         stock_rolls_json=json.dumps(stock_rolls),
         roll_map_json=json.dumps(roll_map),
+        media_recipes_json=json.dumps(media_recipes),
         status_filter=status_filter,
         cust_filter=cust_filter,
         walkin_filter=walkin_filter,
@@ -1233,10 +1255,32 @@ def add_credit_work():
             or request.form.get('offset_items_json') or request.form.get('other_items_json')
         ):
             for fi in json.loads(request.form.get('flex_items_json', '[]') or '[]'):
+                raw_st = fi.get("stock_item_id")
+                st_id = int(raw_st) if str(raw_st or "").strip().isdigit() else None
+                raw_layers = fi.get("material_layers") or fi.get("recipe_rolls") or []
+                clean_layers = []
+                for l in raw_layers:
+                    if isinstance(l, dict):
+                        lsid = int(l.get("stock_item_id")) if str(l.get("stock_item_id") or "").strip().isdigit() else None
+                        if lsid:
+                            clean_layers.append({
+                                "stock_item_id": lsid,
+                                "cut_w": float(to_dec(l.get("cut_w") or 0)),
+                                "cut_h": float(to_dec(l.get("cut_h") or 0)),
+                                "unit": (l.get("unit") or fi.get("unit", "ft")).strip(),
+                                "print_rate": float(to_dec(l.get("print_rate") or 0)),
+                                "ink_rate": float(to_dec(l.get("ink_rate") or 0)),
+                            })
+                    elif str(l or "").strip().isdigit():
+                        clean_layers.append({"stock_item_id": int(l), "cut_w": 0, "cut_h": 0, "unit": fi.get("unit", "ft"), "print_rate": 0, "ink_rate": 0})
+                if not st_id and clean_layers:
+                    st_id = clean_layers[0]["stock_item_id"]
                 raw_rows.append({
                     "category": "flex",
                     "media_name": fi.get("media_name", ""),
                     "description": fi.get("job_name", ""),
+                    "stock_item_id": st_id,
+                    "recipe_rolls_json": json.dumps(clean_layers) if clean_layers else "",
                     "width": fi.get("width", 0),
                     "height": fi.get("height", 0),
                     "unit": fi.get("unit", "ft"),
@@ -1270,10 +1314,16 @@ def add_credit_work():
                     "design_charge": des_o,
                 })
             for ot in json.loads(request.form.get('other_items_json', '[]') or '[]'):
+                raw_ot_st = ot.get("stock_item_id")
+                ot_st_id = int(raw_ot_st) if str(raw_ot_st or "").strip().isdigit() else None
                 raw_rows.append({
                     "category": "other",
                     "media_name": ot.get("item_name", "Custom Item"),
                     "description": ot.get("job_name", ""),
+                    "stock_item_id": ot_st_id,
+                    "width": ot.get("width", 0) or 0,
+                    "height": ot.get("height", 0) or 0,
+                    "unit": ot.get("unit", "ft") or "ft",
                     "size_text": ot.get("specification", ""),
                     "quantity": ot.get("quantity", 1),
                     "rate": ot.get("rate_per_unit", 0),
@@ -1282,10 +1332,12 @@ def add_credit_work():
                     "notes": ot.get("specification", ""),
                 })
         elif not raw_rows:
+            raw_s_st = request.form.get('stock_item_id')
             raw_rows = [{
                 "category": cat,
                 "media_name": request.form.get('media_name', '').strip(),
                 "description": request.form.get('description', '').strip(),
+                "stock_item_id": int(raw_s_st) if str(raw_s_st or '').strip().isdigit() else None,
                 "size_text": request.form.get('size_text', '').strip(),
                 "width": request.form.get('width') or 0,
                 "height": request.form.get('height') or 0,
@@ -1298,6 +1350,7 @@ def add_credit_work():
 
         saved_count = 0
         first_cw = None
+        saved_cws = []
         for row in raw_rows:
             r_cat = row.get('category', cat) or 'flex'
             media_name = str(row.get('media_name') or '').strip()
@@ -1314,8 +1367,11 @@ def add_credit_work():
             row_disc = float(round2(row.get('discount') or 0))
             size_text = str(row.get('size_text') or (f"{width:g} x {height:g}" if width > 0 and height > 0 else '')).strip()
             notes = str(row.get('notes') or request.form.get('notes', '')).strip()
+            raw_cw_st = row.get('stock_item_id')
+            cw_st_id = int(raw_cw_st) if str(raw_cw_st or '').strip().isdigit() else None
+            cw_layers_json = str(row.get('recipe_rolls_json') or '')
 
-            if r_cat == 'flex' and width > 0 and height > 0:
+            if (r_cat == 'flex' or (r_cat == 'other' and width > 0 and height > 0)) and width > 0 and height > 0:
                 _, t_sqft = calc_sqft(width, height, unit, qty)
                 sqft_f = float(round2(t_sqft))
                 amt = float(round2(max(to_dec(0), t_sqft * to_dec(rate) + to_dec(des_c) + to_dec(extra_c) - to_dec(row_disc))))
@@ -1331,17 +1387,24 @@ def add_credit_work():
                 media_name=media_name or desc or 'Print Job', description=desc,
                 size_text=size_text, width=width, height=height, unit=unit, quantity=qty,
                 total_sqft=sqft_f, rate=rate, design_charge=des_c, discount=row_disc, amount=amt,
-                status='UNBILLED', is_walkin=is_walkin,
+                status='UNBILLED', stock_item_id=cw_st_id, recipe_rolls_json=cw_layers_json,
+                is_walkin=is_walkin,
                 walkin_customer_name=w_cust_name, walkin_customer_phone=w_cust_phone,
                 notes=notes
             )
             db.session.add(cw)
+            saved_cws.append(cw)
             if first_cw is None:
                 first_cw = cw
             saved_count += 1
 
         if saved_count == 0:
             raise ValueError("Enter at least one credit work description or media item.")
+
+        db.session.flush()
+        cw_affected_sids = set()
+        for cw_saved in saved_cws:
+            cw_affected_sids |= services.auto_consume_credit_work_stock(cw_saved)
 
         bill_design = float(round2(request.form.get('bill_design_charges', 0) or 0))
         bill_disc = float(round2(request.form.get('discount', 0) or 0))
@@ -1363,6 +1426,12 @@ def add_credit_work():
         services.log_audit("ADD_CREDIT_WORK", "CreditWork", cust_id, f"Book:{co}, {saved_count} entries, Walkin:{is_walkin}")
         db.session.commit()
         flash(f"{saved_count} {'Walk-in' if is_walkin else 'credit work'} entr{'y' if saved_count == 1 else 'ies'} logged to Credit Register!", "success")
+        for sid_chk in cw_affected_sids:
+            st_chk = db.session.get(StockItem, sid_chk)
+            if st_chk:
+                m_chk = services.get_stock_item_metrics(st_chk)
+                if m_chk.get('is_low'):
+                    flash(f"Low Stock Alert: '{st_chk.name}' is down to {m_chk['balance']} {m_chk['stock_unit']} (Min: {st_chk.min_stock}) — time to reorder!", "warning")
     except Exception as e:
         db.session.rollback()
         flash(f"Error adding credit work: {str(e)}", "danger")
@@ -1374,6 +1443,7 @@ def add_credit_work():
 @extra_bp.route('/credit-work/<int:entry_id>/delete', methods=['POST'])
 def delete_credit_work(entry_id):
     cw = CreditWorkEntry.query.get_or_404(entry_id)
+    services.clear_credit_work_stock(cw.id)
     db.session.delete(cw)
     services.log_audit("DELETE_CREDIT_WORK", "CreditWorkEntry", entry_id, f"Deleted entry Rs.{cw.amount}")
     db.session.commit()
@@ -1883,25 +1953,33 @@ def _upsert_stock_from_purchase_line(co, row, gst_enabled=True):
     if not name and it:
         name = it.name
 
-    rw_unit = (row.get('roll_width_unit') or 'ft').strip().lower()
-    rw_raw = float(round2(row.get('roll_width_ft', 0) or row.get('roll_width', 0) or 0))
-    rw_m_val = float(round2(row.get('roll_width_m', 0) or 0))
-    if rw_unit == 'm':
-        if rw_m_val <= 0 and rw_raw > 0:
-            rw_m_val = rw_raw
-        rw_ft_val = round(rw_m_val * 3.28084, 2) if rw_m_val > 0 else 0.0
+    if stype == 'Roll':
+        rw_unit = (row.get('roll_width_unit') or 'ft').strip().lower()
+        rw_raw = float(round2(row.get('roll_width_ft', 0) or row.get('roll_width', 0) or 0))
+        rw_m_val = float(round2(row.get('roll_width_m', 0) or 0))
+        if rw_unit == 'm':
+            if rw_m_val <= 0 and rw_raw > 0:
+                rw_m_val = rw_raw
+            rw_ft_val = round(rw_m_val * 3.28084, 2) if rw_m_val > 0 else 0.0
+        else:
+            rw_ft_val = rw_raw
+            if rw_m_val <= 0 and rw_ft_val > 0:
+                rw_m_val = round(rw_ft_val / 3.28084, 4)
+            elif rw_ft_val <= 0 and rw_m_val > 0:
+                rw_ft_val = round(rw_m_val * 3.28084, 2)
+        rl_m_val = float(round2(row.get('roll_length_m', 0) or 0))
+        gap_in = float(round2(row.get('roll_gap_inches', 2) or 0))
     else:
-        rw_ft_val = rw_raw
-        if rw_m_val <= 0 and rw_ft_val > 0:
-            rw_m_val = round(rw_ft_val / 3.28084, 4)
-        elif rw_ft_val <= 0 and rw_m_val > 0:
-            rw_ft_val = round(rw_m_val * 3.28084, 2)
+        rw_unit = 'ft'
+        rw_ft_val = 0.0
+        rw_m_val = 0.0
+        rl_m_val = 0.0
+        gap_in = 0.0
 
-    rl_m_val = float(round2(row.get('roll_length_m', 0) or 0))
-    sw_ft = float(round2(row.get('sheet_width_ft', 0) or 0))
-    sl_ft = float(round2(row.get('sheet_length_ft', 0) or 0))
-    th_mm = float(round2(row.get('thickness_mm', 0) or 0))
-    pack_ltr = max(0.01, float(round2(row.get('pack_size_ltr', 1) or 1)))
+    sw_ft = float(round2(row.get('sheet_width_ft', 0) or 0)) if stype == 'Sheet' else 0.0
+    sl_ft = float(round2(row.get('sheet_length_ft', 0) or 0)) if stype == 'Sheet' else 0.0
+    th_mm = float(round2(row.get('thickness_mm', 0) or 0)) if stype == 'Sheet' else 0.0
+    pack_ltr = max(0.01, float(round2(row.get('pack_size_ltr', 1) or 1))) if stype == 'Liquid' else 1.0
     pack_qty = float(round2(row.get('qty', 0) or row.get('opening_pack_qty', 0) or 0))
     if pack_qty <= 0:
         raise ValueError(f"Quantity for '{name}' must be greater than zero.")
@@ -1910,7 +1988,6 @@ def _upsert_stock_from_purchase_line(co, row, gst_enabled=True):
     price_per = (row.get('price_per') or 'roll').strip().lower()
     gst_pct = float(round2(row.get('gst_rate', 18) or 0)) if gst_enabled else 0.0
     hsn_val = (row.get('hsn_sac') or '').strip()
-    gap_in = float(round2(row.get('roll_gap_inches', 2) or 0))
     min_stock = float(round2(row.get('min_stock', 200 if stype == 'Roll' else 10) or 0))
     spec_in = (row.get('specification') or '').strip()
     cat_default = {'Roll': 'Flex Roll', 'Sheet': 'Sheet Stock', 'Piece': 'Piece', 'Liquid': 'Ink Stock'}.get(stype, 'Flex Roll')
@@ -2388,7 +2465,7 @@ def stock_page():
         StockTransaction.source.in_(['PURCHASE', 'PURCHASE_ROLL_BILL'])
     ).order_by(StockTransaction.id.desc()).limit(60).all()
     invoice_txns = StockTransaction.query.filter(
-        StockTransaction.source.in_(['ORDER_AUTO', 'INVOICE_CONSUMPTION', 'WALKIN_RETAIL'])
+        StockTransaction.source.in_(['ORDER_AUTO', 'CREDIT_WORK_AUTO', 'INVOICE_CONSUMPTION', 'WALKIN_RETAIL'])
     ).order_by(StockTransaction.id.desc()).limit(60).all()
     physical_rolls = PhysicalRoll.query.order_by(PhysicalRoll.id.desc()).limit(120).all()
 
@@ -2469,25 +2546,31 @@ def add_stock_item():
         default_unit = 'Sheet' if stype == 'Sheet' else ('Piece' if stype == 'Piece' else ('Litre' if stype == 'Liquid' else 'Sq.ft.'))
         unit = (request.form.get('unit') or default_unit).strip() or default_unit
 
-        rw_unit = (request.form.get('roll_width_unit') or 'ft').strip().lower()
-        rw_m_val = float(round2(request.form.get('roll_width_m', 0) or 0))
-        rw_ft_val = float(round2(request.form.get('roll_width_ft', 0) or 0))
-        if rw_unit == 'm':
-            # roll_width_ft box holds Meter value when user toggles to Mtr, unless explicit roll_width_m > 0
-            if rw_m_val <= 0 and rw_ft_val > 0:
-                rw_m_val = rw_ft_val
-            rw_ft_val = round(rw_m_val * 3.28084, 2) if rw_m_val > 0 else 0.0
+        if stype == 'Roll':
+            rw_unit = (request.form.get('roll_width_unit') or 'ft').strip().lower()
+            rw_m_val = float(round2(request.form.get('roll_width_m', 0) or 0))
+            rw_ft_val = float(round2(request.form.get('roll_width_ft', 0) or 0))
+            if rw_unit == 'm':
+                # roll_width_ft box holds Meter value when user toggles to Mtr, unless explicit roll_width_m > 0
+                if rw_m_val <= 0 and rw_ft_val > 0:
+                    rw_m_val = rw_ft_val
+                rw_ft_val = round(rw_m_val * 3.28084, 2) if rw_m_val > 0 else 0.0
+            else:
+                if rw_m_val <= 0 and rw_ft_val > 0:
+                    rw_m_val = round(rw_ft_val / 3.28084, 4)
+                elif rw_ft_val <= 0 and rw_m_val > 0:
+                    rw_ft_val = round(rw_m_val * 3.28084, 2)
+            rl_m_val = float(round2(request.form.get('roll_length_m', 0) or 0))
         else:
-            if rw_m_val <= 0 and rw_ft_val > 0:
-                rw_m_val = round(rw_ft_val / 3.28084, 4)
-            elif rw_ft_val <= 0 and rw_m_val > 0:
-                rw_ft_val = round(rw_m_val * 3.28084, 2)
-        rl_m_val = float(round2(request.form.get('roll_length_m', 0) or 0))
+            rw_unit = 'ft'
+            rw_m_val = 0.0
+            rw_ft_val = 0.0
+            rl_m_val = 0.0
 
-        sw_ft = float(round2(request.form.get('sheet_width_ft', 0) or 0))
-        sl_ft = float(round2(request.form.get('sheet_length_ft', 0) or 0))
-        th_mm = float(round2(request.form.get('thickness_mm', 0) or 0))
-        pack_ltr = max(0.01, float(round2(request.form.get('pack_size_ltr', 1) or 1)))
+        sw_ft = float(round2(request.form.get('sheet_width_ft', 0) or 0)) if stype == 'Sheet' else 0.0
+        sl_ft = float(round2(request.form.get('sheet_length_ft', 0) or 0)) if stype == 'Sheet' else 0.0
+        th_mm = float(round2(request.form.get('thickness_mm', 0) or 0)) if stype == 'Sheet' else 0.0
+        pack_ltr = max(0.01, float(round2(request.form.get('pack_size_ltr', 1) or 1))) if stype == 'Liquid' else 1.0
         pack_qty = float(round2(request.form.get('opening_pack_qty', 0) or 0))
         unit_price_in = float(round2(request.form.get('unit_price', 0) or 0))
         price_per = (request.form.get('price_per') or 'roll').strip().lower()
@@ -2565,7 +2648,7 @@ def add_stock_item():
             it.opening_qty = op_qty_in
             it.purchase_rate = p_rate_in
             it.min_stock = float(round2(request.form.get('min_stock', 0) or 0))
-            it.roll_gap_inches = float(round2(request.form.get('roll_gap_inches', 0) or 0))
+            it.roll_gap_inches = float(round2(request.form.get('roll_gap_inches', 0) or 0)) if stype == 'Roll' else 0.0
             it.hsn_sac = request.form.get('hsn_sac', '').strip()
             it.gst_rate = float(round2(request.form.get('gst_rate', 18) or 0))
             db.session.flush()
@@ -2608,7 +2691,7 @@ def add_stock_item():
                 opening_qty=op_qty_in,
                 purchase_rate=p_rate_in,
                 min_stock=float(round2(request.form.get('min_stock', 100) or 0)),
-                roll_gap_inches=float(round2(request.form.get('roll_gap_inches', 0) or 0)),
+                roll_gap_inches=float(round2(request.form.get('roll_gap_inches', 0) or 0)) if stype == 'Roll' else 0.0,
                 hsn_sac=request.form.get('hsn_sac', '').strip(),
                 gst_rate=float(round2(request.form.get('gst_rate', 18) or 0)),
             )
@@ -4582,6 +4665,7 @@ def api_bulk_delete(entity):
             for wid in ids:
                 cw = CreditWorkEntry.query.get(wid)
                 if cw:
+                    services.clear_credit_work_stock(cw.id)
                     db.session.delete(cw)
                     affected += 1
             msg = f"Permanently deleted {affected} credit work entry(s)."
@@ -5506,7 +5590,10 @@ def download_payment_pdf(payment_id):
 
 @extra_bp.route('/customers/<int:cust_id>/ledger/pdf')
 def download_customer_ledger_pdf(cust_id):
-    summary = services.get_customer_ledger_summary(cust_id)
+    co = (request.args.get('book') or request.args.get('company_id') or services.get_active_company_id() or 'CASH').strip().upper()
+    if co not in ('CASH', 'GST', 'ALL'):
+        co = services.get_active_company_id()
+    summary = services.get_customer_ledger_summary(cust_id, company_id=co)
     if not summary:
         abort(404)
     company = CompanyProfile.query.first()
@@ -5578,7 +5665,10 @@ def prepare_whatsapp_pdf(kind, obj_id):
                 "due": f"{summary.get('total_pending', 0):,.2f}"
             })
         elif kind == 'ledger':
-            summary = services.get_customer_ledger_summary(obj_id)
+            req_book = (request.args.get('book') or request.args.get('company_id') or services.get_active_company_id() or 'CASH').strip().upper()
+            if req_book not in ('CASH', 'GST', 'ALL'):
+                req_book = services.get_active_company_id()
+            summary = services.get_customer_ledger_summary(obj_id, company_id=req_book)
             if not summary:
                 return jsonify({"success": False, "message": "Customer not found"}), 404
             cust = summary["customer"]

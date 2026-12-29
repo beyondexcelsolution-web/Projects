@@ -863,8 +863,11 @@ def new_order():
                 ))
 
             for item, q, r, des, disc, w_val, h_val, u_val, sqft_val, spec_val, tot in parsed_other:
+                raw_oth_st = item.get('stock_item_id')
+                oth_st_id = int(raw_oth_st) if str(raw_oth_st or '').strip().isdigit() else None
                 db.session.add(OtherOrderItem(
                     order_id=order.id,
+                    stock_item_id=oth_st_id,
                     item_name=item.get('item_name', 'Trophy'),
                     job_name=item.get('job_name', ''),
                     specification=spec_val,
@@ -905,17 +908,21 @@ def new_order():
             else:
                 order.payment_status = 'UNPAID'
 
-            # Mark linked Credit Work entries as BILLED
+            # Mark linked Credit Work entries as BILLED & hand off their CREDIT_WORK_AUTO stock txns cleanly to ORDER_AUTO
+            cleared_cw_sids = set()
             if credit_work_ids_str:
                 cw_ids = [int(x) for x in credit_work_ids_str.split(',') if x.strip().isdigit()]
                 if cw_ids:
                     for cw in CreditWorkEntry.query.filter(CreditWorkEntry.id.in_(cw_ids)).all():
+                        cleared_cw_sids |= services.clear_credit_work_stock(cw.id, sync_rolls=False)
                         cw.status = 'BILLED'
                         cw.billed_order_id = order.id
 
             db.session.flush()
             # Auto-consume mapped roll stock & snapshot costing
             services.auto_consume_roll_stock(order)
+            for sid in cleared_cw_sids:
+                services.sync_physical_rolls_remaining(sid)
             services.sync_customer_balance(customer_id)
             services.log_audit("CREATE_ORDER", "Order", order.job_number, f"Grand Total: Rs.{order.grand_total}, Paid: Rs.{order.advance_paid}")
 
@@ -979,6 +986,8 @@ def new_order():
                 if e.category == 'flex':
                     preload_data["flex"].append({
                         "id": e.id * 1000, "media_name": e.media_name, "job_name": e.description,
+                        "stock_item_id": getattr(e, "stock_item_id", None) or "",
+                        "recipe_rolls": json.loads(e.recipe_rolls_json) if getattr(e, "recipe_rolls_json", "") else [],
                         "width": e.width or 1, "height": e.height or 1, "unit": e.unit or 'ft',
                         "quantity": e.quantity or 1, "total_sqft": e.total_sqft or 1,
                         "rate_per_sqft": e.rate or 0, "base_amount": round((e.amount or 0) - des_c, 2),
@@ -1002,7 +1011,11 @@ def new_order():
                 else:
                     preload_data["other"].append({
                         "id": e.id * 1000, "item_name": e.media_name, "job_name": e.description,
-                        "specification": e.notes or "", "quantity": e.quantity or 1,
+                        "stock_item_id": getattr(e, "stock_item_id", None) or "",
+                        "specification": e.size_text or e.notes or "",
+                        "width": e.width or "", "height": e.height or "", "unit": e.unit or "ft",
+                        "total_sqft": e.total_sqft or 0,
+                        "quantity": e.quantity or 1,
                         "rate_per_unit": e.rate or 0, "design_charges": des_c,
                         "discount": float(e.discount or 0), "total_amount": e.amount or 0
                     })
@@ -1159,10 +1172,15 @@ def customers_list():
             )
         )
     customers = query.order_by(Customer.name.asc()).all()
-    co = services.get_active_company_id()
-    summaries = {c.id: services.get_customer_ledger_summary(c.id, company_id=co) for c in customers}
+    active_co = services.get_active_company_id()
+    book_view = (request.args.get('book') or active_co or 'CASH').strip().upper()
+    if book_view not in ('CASH', 'GST', 'ALL'):
+        book_view = active_co
+    other_co = 'CASH' if book_view == 'GST' else ('GST' if book_view == 'CASH' else None)
+    summaries = {c.id: services.get_customer_ledger_summary(c.id, company_id=book_view) for c in customers}
+    other_summaries = {c.id: services.get_customer_ledger_summary(c.id, company_id=other_co) for c in customers} if other_co else {}
     groups = CustomerGroup.query.all()
-    return render_template('customers/list.html', customers=customers, summaries=summaries, groups=groups, search=search)
+    return render_template('customers/list.html', customers=customers, summaries=summaries, other_summaries=other_summaries, book_view=book_view, other_co=other_co, groups=groups, search=search)
 
 
 @app.route('/customers/new', methods=['GET', 'POST'])
@@ -1404,6 +1422,8 @@ def api_customer_details(id):
     cust = Customer.query.get_or_404(id)
     co = services.get_active_company_id()
     summary = services.get_customer_ledger_summary(cust.id, company_id=co)
+    other_co = 'CASH' if co == 'GST' else 'GST'
+    other_summary = services.get_customer_ledger_summary(cust.id, company_id=other_co)
     group_modifier = cust.group.flex_rate_modifier if cust.group else 0.0
     group_name = cust.group.name if cust.group else "Standard"
     media_rates = {r.media_name: r.custom_rate for r in cust.media_rates}
@@ -1418,6 +1438,8 @@ def api_customer_details(id):
         'state': cust.state or 'Maharashtra',
         'credit_limit': cust.credit_limit or 0.0,
         'balance': summary.get('total_pending', cust.current_balance),
+        'other_book': other_co,
+        'other_balance': other_summary.get('total_pending', 0.0),
         'advance_balance': summary.get('advance_balance', 0.0),
         'custom_flex_rate': cust.custom_flex_rate,
         'media_rates': media_rates,

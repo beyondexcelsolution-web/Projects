@@ -76,87 +76,89 @@
 
     {{ bulk_bar('orders', allow_edit=False, allow_delete=True) }}
 
-    <!-- Orders / Invoices Table (Matched v0.8.9 Columns) -->
+    <!-- Orders / Invoices Table (Compact Desktop Fit + Sticky Actions) -->
     <div class="aesthetic-card overflow-hidden">
         <div class="overflow-x-auto">
-            <table class="w-full text-left border-collapse text-xs">
+            <table class="w-full text-left border-collapse text-[11px]">
                 <thead>
-                    <tr class="bg-slate-100/80 border-b border-slate-200 text-slate-600 uppercase font-bold text-[10px]">
-                        <th class="py-3 px-2 w-8 text-center"><input type="checkbox" id="selectAllCb" onchange="toggleSelectAllRows(this)" class="w-4 h-4 rounded text-pink-600"></th>
-                        <th class="py-3 px-3">Doc No</th>
-                        <th class="py-3 px-3">Date</th>
-                        <th class="py-3 px-3">Type</th>
-                        <th class="py-3 px-3">Customer</th>
-                        <th class="py-3 px-3 text-right">Design ₹</th>
-                        <th class="py-3 px-3 text-right">Taxable</th>
-                        <th class="py-3 px-3 text-right">GST</th>
-                        <th class="py-3 px-3 text-right">Grand Total</th>
-                        <th class="py-3 px-3 text-right">Paid (Jama)</th>
-                        <th class="py-3 px-3 text-right">Due</th>
-                        <th class="py-3 px-3 text-center">Status</th>
-                        <th class="py-3 px-3 text-right">Actions</th>
+                    <tr class="bg-slate-100/90 border-b border-slate-200 text-slate-600 uppercase font-bold text-[10px]">
+                        <th class="py-2.5 px-1.5 w-7 text-center"><input type="checkbox" id="selectAllCb" onchange="toggleSelectAllRows(this)" class="w-3.5 h-3.5 rounded text-pink-600"></th>
+                        <th class="py-2.5 px-2">Doc No</th>
+                        <th class="py-2.5 px-1.5">Date</th>
+                        <th class="py-2.5 px-1.5">Type</th>
+                        <th class="py-2.5 px-2">Customer</th>
+                        <th class="py-2.5 px-1.5 text-right">Design</th>
+                        <th class="py-2.5 px-1.5 text-right">Taxable</th>
+                        <th class="py-2.5 px-1.5 text-right">GST</th>
+                        <th class="py-2.5 px-1.5 text-right">Total</th>
+                        <th class="py-2.5 px-1.5 text-right">Paid</th>
+                        <th class="py-2.5 px-1.5 text-right">Due</th>
+                        <th class="py-2.5 px-1.5 text-center">Status</th>
+                        <th class="py-2.5 px-2 text-right sticky right-0 bg-slate-100 border-l border-slate-200 z-10">Actions</th>
                     </tr>
                 </thead>
                 <tbody class="divide-y divide-slate-100">
                     {% for order in orders %}
                     {% set taxable = order.taxable_amount if order.taxable_amount else ((order.subtotal or 0) + (order.bill_design_charges or 0) - (order.discount or 0)) %}
-                    <tr class="hover:bg-indigo-50/30 {% if order.payment_status == 'CANCELLED' %}opacity-60 bg-slate-50{% endif %}">
-                        <td class="py-3 px-2 text-center"><input type="checkbox" class="row-select-cb w-4 h-4 rounded text-pink-600" value="{{ order.id }}" onchange="onRowSelectChange(this)"></td>
-                        <td class="py-3 px-3 font-extrabold text-indigo-700 whitespace-nowrap">
+                    <tr class="group hover:bg-indigo-50/30 {% if order.payment_status == 'CANCELLED' %}opacity-60 bg-slate-50{% else %}bg-white{% endif %}">
+                        <td class="py-2.5 px-1.5 text-center"><input type="checkbox" class="row-select-cb w-3.5 h-3.5 rounded text-pink-600" value="{{ order.id }}" onchange="onRowSelectChange(this)"></td>
+                        <td class="py-2.5 px-2 font-extrabold text-indigo-700 whitespace-nowrap">
                             <a href="{{ url_for('view_order', order_id=order.id) }}" class="hover:underline">{{ order.job_number }}</a>
-                            {% if order.job_name %}<span class="block text-[10px] text-slate-400 font-normal truncate max-w-[140px]">{{ order.job_name }}</span>{% endif %}
+                            {% if order.job_name %}<span class="block text-[9.5px] text-slate-400 font-normal truncate max-w-[115px]">{{ order.job_name }}</span>{% endif %}
                         </td>
-                        <td class="py-3 px-3 text-slate-600 whitespace-nowrap">{{ order.order_date.strftime('%d-%b-%Y') if order.order_date else '' }}</td>
-                        <td class="py-3 px-3 whitespace-nowrap">
-                            <span class="px-2 py-0.5 rounded-full text-[10px] font-bold {{ 'bg-indigo-50 text-indigo-700 border border-indigo-200' if order.company_id == 'GST' else 'bg-amber-50 text-amber-800 border border-amber-200' }}">
+                        <td class="py-2.5 px-1.5 text-slate-600 whitespace-nowrap">{{ order.order_date.strftime('%d-%b-%y') if order.order_date else '' }}</td>
+                        <td class="py-2.5 px-1.5 whitespace-nowrap">
+                            <span class="px-1.5 py-0.5 rounded-full text-[9.5px] font-bold {{ 'bg-indigo-50 text-indigo-700 border border-indigo-200' if order.company_id == 'GST' else 'bg-amber-50 text-amber-800 border border-amber-200' }}">
                                 {{ order.document_type or ('Tax Invoice' if order.company_id == 'GST' else 'Invoice') }}
                             </span>
                         </td>
-                        <td class="py-3 px-3 font-bold text-slate-900">
+                        <td class="py-2.5 px-2 font-bold text-slate-900">
                             {% set buyer = order_buyer(order) %}
-                            <a href="{{ url_for('extra.customer_ledger', cust_id=order.customer_id) }}" class="hover:text-indigo-700">{{ buyer.name }}</a>
+                            <a href="{{ url_for('extra.customer_ledger', cust_id=order.customer_id) }}" class="hover:text-indigo-700 block truncate max-w-[140px]" title="{{ buyer.name }}">{{ buyer.name }}</a>
                             {% if buyer.is_walkin %}
-                            <span class="ml-1 px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 text-[9px] font-extrabold">Walk-in · CA: {{ buyer.ca_name }}</span>
+                            <span class="inline-block px-1 py-0.2 rounded bg-amber-100 text-amber-800 text-[8.5px] font-extrabold">Walk-in · {{ buyer.ca_name }}</span>
                             {% endif %}
-                            {% if buyer.phone %}<span class="block text-[10px] text-slate-400 font-mono">{{ buyer.phone }}</span>{% endif %}
+                            {% if buyer.phone %}<span class="block text-[9.5px] text-slate-400 font-mono">{{ buyer.phone }}</span>{% endif %}
                         </td>
-                        <td class="py-3 px-3 text-right font-semibold text-slate-700">₹{{ "{:,.2f}".format(design_totals.get(order.id, 0) if design_totals is defined else (order.bill_design_charges or 0)) }}</td>
-                        <td class="py-3 px-3 text-right font-semibold text-slate-700">₹{{ "{:,.2f}".format(taxable) }}</td>
-                        <td class="py-3 px-3 text-right font-semibold text-indigo-600">₹{{ "{:,.2f}".format(order.gst_amount or 0) }}</td>
-                        <td class="py-3 px-3 text-right font-black text-slate-900">₹{{ "{:,.2f}".format(order.grand_total or 0) }}</td>
-                        <td class="py-3 px-3 text-right font-bold text-emerald-700">
+                        <td class="py-2.5 px-1.5 text-right font-semibold text-slate-700 whitespace-nowrap">₹{{ "{:,.0f}".format(design_totals.get(order.id, 0) if design_totals is defined else (order.bill_design_charges or 0)) }}</td>
+                        <td class="py-2.5 px-1.5 text-right font-semibold text-slate-700 whitespace-nowrap">₹{{ "{:,.2f}".format(taxable) }}</td>
+                        <td class="py-2.5 px-1.5 text-right font-semibold text-indigo-600 whitespace-nowrap">₹{{ "{:,.2f}".format(order.gst_amount or 0) }}</td>
+                        <td class="py-2.5 px-1.5 text-right font-black text-slate-900 whitespace-nowrap">₹{{ "{:,.2f}".format(order.grand_total or 0) }}</td>
+                        <td class="py-2.5 px-1.5 text-right font-bold text-emerald-700 whitespace-nowrap">
                             ₹{{ "{:,.2f}".format(order.advance_paid or 0) }}
                             {% set later_or_adv = (order.allocated_paid or 0) + (order.deposit_adjusted or 0) %}
                             {% if later_or_adv > 0 %}
-                            <span class="block text-[9px] font-semibold text-slate-500 whitespace-nowrap">Bill: ₹{{ "{:,.0f}".format(order.direct_paid or 0) }} + Rcpt: ₹{{ "{:,.0f}".format(later_or_adv) }}</span>
+                            <span class="block text-[8.5px] font-semibold text-slate-500 whitespace-nowrap">Bill: ₹{{ "{:,.0f}".format(order.direct_paid or 0) }} + Rcpt: ₹{{ "{:,.0f}".format(later_or_adv) }}</span>
                             {% endif %}
                         </td>
-                        <td class="py-3 px-3 text-right font-black {% if (order.balance_amount or 0) > 0 %}text-rose-600{% else %}text-slate-400{% endif %}">₹{{ "{:,.2f}".format(order.balance_amount or 0) }}</td>
-                        <td class="py-3 px-3 text-center whitespace-nowrap">
+                        <td class="py-2.5 px-1.5 text-right font-black whitespace-nowrap {% if (order.balance_amount or 0) > 0 %}text-rose-600{% else %}text-slate-400{% endif %}">₹{{ "{:,.2f}".format(order.balance_amount or 0) }}</td>
+                        <td class="py-2.5 px-1.5 text-center whitespace-nowrap">
                             {% if order.payment_status == 'PAID' %}
-                            <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">Paid</span>
+                            <span class="px-1.5 py-0.5 rounded-full text-[9.5px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">Paid</span>
                             {% elif order.payment_status == 'PARTIALLY_PAID' %}
-                            <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-50 text-amber-700 border border-amber-200">Partial</span>
+                            <span class="px-1.5 py-0.5 rounded-full text-[9.5px] font-bold bg-amber-50 text-amber-700 border border-amber-200">Partial</span>
                             {% elif order.payment_status == 'CANCELLED' %}
-                            <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-200 text-slate-600">Void</span>
+                            <span class="px-1.5 py-0.5 rounded-full text-[9.5px] font-bold bg-slate-200 text-slate-600">Void</span>
                             {% else %}
-                            <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-50 text-rose-700 border border-rose-200">Unpaid</span>
+                            <span class="px-1.5 py-0.5 rounded-full text-[9.5px] font-bold bg-rose-50 text-rose-700 border border-rose-200">Unpaid</span>
                             {% endif %}
                         </td>
-                        <td class="py-3 px-3 text-right whitespace-nowrap space-x-1">
-                            <a href="{{ url_for('print_invoice', order_id=order.id) }}" target="_blank" class="p-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg inline-block" title="Print Invoice"><i class="fa-solid fa-print"></i></a>
-                            <a href="{{ url_for('extra.download_order_pdf', order_id=order.id, download=1) }}" class="p-1.5 bg-rose-50 hover:bg-rose-100 text-rose-700 rounded-lg inline-block" title="Download PDF"><i class="fa-solid fa-file-pdf"></i></a>
-                            <button type="button" onclick="sendWhatsAppWithPdf('order', {{ order.id }})" class="p-1.5 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 rounded-lg inline-block font-bold text-[10px]" title="Send WhatsApp + PDF"><i class="fa-brands fa-whatsapp"></i> WA+PDF</button>
-                            <a href="{{ url_for('view_order', order_id=order.id) }}" class="p-1.5 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 rounded-lg inline-block" title="View Details"><i class="fa-solid fa-eye"></i></a>
-                            {% if order.payment_status != 'CANCELLED' %}
-                            {% if (order.balance_amount or 0) > 0 %}
-                            <a href="{{ url_for('extra.payments_page', customer_id=order.customer_id) }}" class="p-1.5 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 rounded-lg inline-block" title="Receive Payment"><i class="fa-solid fa-indian-rupee-sign"></i></a>
-                            {% endif %}
-                            <a href="{{ url_for('extra.edit_order', order_id=order.id) }}" class="p-1.5 bg-amber-50 hover:bg-amber-100 text-amber-700 rounded-lg inline-block" title="Edit Invoice"><i class="fa-solid fa-pen"></i></a>
-                            {% endif %}
-                            <form method="POST" action="{{ url_for('extra.delete_order', order_id=order.id) }}" onsubmit="return confirm('Delete invoice {{ order.job_number }} permanently? Stock &amp; linked records will be restored.');" class="inline">
-                                <button type="submit" class="p-1.5 bg-rose-50 hover:bg-rose-100 text-rose-600 rounded-lg" title="Delete Invoice Permanently"><i class="fa-solid fa-trash-can"></i></button>
-                            </form>
+                        <td class="py-2.5 px-2 text-right whitespace-nowrap sticky right-0 bg-white group-hover:bg-indigo-50/90 border-l border-slate-100">
+                            <div class="inline-flex items-center justify-end gap-1">
+                                <a href="{{ url_for('print_invoice', order_id=order.id) }}" target="_blank" class="w-6 h-6 inline-flex items-center justify-center bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-md" title="Print Invoice"><i class="fa-solid fa-print text-[11px]"></i></a>
+                                <a href="{{ url_for('extra.download_order_pdf', order_id=order.id, download=1) }}" class="w-6 h-6 inline-flex items-center justify-center bg-rose-50 hover:bg-rose-100 text-rose-700 rounded-md" title="Download PDF"><i class="fa-solid fa-file-pdf text-[11px]"></i></a>
+                                <button type="button" onclick="sendWhatsAppWithPdf('order', {{ order.id }})" class="h-6 px-1.5 inline-flex items-center justify-center gap-0.5 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 rounded-md font-extrabold text-[9.5px]" title="Send WhatsApp + PDF"><i class="fa-brands fa-whatsapp text-[11px]"></i> WA</button>
+                                <a href="{{ url_for('view_order', order_id=order.id) }}" class="w-6 h-6 inline-flex items-center justify-center bg-indigo-50 hover:bg-indigo-100 text-indigo-700 rounded-md" title="View Details"><i class="fa-solid fa-eye text-[11px]"></i></a>
+                                {% if order.payment_status != 'CANCELLED' %}
+                                {% if (order.balance_amount or 0) > 0 %}
+                                <a href="{{ url_for('extra.payments_page', customer_id=order.customer_id) }}" class="w-6 h-6 inline-flex items-center justify-center bg-emerald-50 hover:bg-emerald-100 text-emerald-700 rounded-md" title="Receive Payment"><i class="fa-solid fa-indian-rupee-sign text-[11px]"></i></a>
+                                {% endif %}
+                                <a href="{{ url_for('extra.edit_order', order_id=order.id) }}" class="w-6 h-6 inline-flex items-center justify-center bg-amber-50 hover:bg-amber-100 text-amber-700 rounded-md" title="Edit Invoice"><i class="fa-solid fa-pen text-[11px]"></i></a>
+                                {% endif %}
+                                <form method="POST" action="{{ url_for('extra.delete_order', order_id=order.id) }}" onsubmit="return confirm('Delete invoice {{ order.job_number }} permanently? Stock &amp; linked records will be restored.');" class="inline">
+                                    <button type="submit" class="w-6 h-6 inline-flex items-center justify-center bg-rose-50 hover:bg-rose-100 text-rose-600 rounded-md" title="Delete Invoice Permanently"><i class="fa-solid fa-trash-can text-[11px]"></i></button>
+                                </form>
+                            </div>
                         </td>
                     </tr>
                     {% else %}
@@ -164,16 +166,16 @@
                     {% endfor %}
                 </tbody>
                 {% if orders and inv_summary is defined %}
-                <tfoot class="bg-slate-50 border-t-2 border-slate-200 font-black text-xs text-slate-900">
+                <tfoot class="bg-slate-50 border-t-2 border-slate-200 font-black text-[11px] text-slate-900">
                     <tr>
-                        <td colspan="5" class="py-3 px-3 text-right uppercase text-[10px] text-slate-500">Totals ({{ inv_summary.count }} Active Bills):</td>
-                        <td class="py-3 px-3 text-right">₹{{ "{:,.2f}".format(inv_summary.design_total) }}</td>
-                        <td class="py-3 px-3 text-right">₹{{ "{:,.2f}".format(inv_summary.taxable_total) }}</td>
-                        <td class="py-3 px-3 text-right text-indigo-700">₹{{ "{:,.2f}".format(inv_summary.gst_total) }}</td>
-                        <td class="py-3 px-3 text-right">₹{{ "{:,.2f}".format(inv_summary.grand_total) }}</td>
-                        <td class="py-3 px-3 text-right text-emerald-700">₹{{ "{:,.2f}".format(inv_summary.paid_total) }}</td>
-                        <td class="py-3 px-3 text-right text-rose-700">₹{{ "{:,.2f}".format(inv_summary.due_total) }}</td>
-                        <td colspan="2"></td>
+                        <td colspan="5" class="py-2.5 px-2 text-right uppercase text-[9.5px] text-slate-500">Totals ({{ inv_summary.count }} Active Bills):</td>
+                        <td class="py-2.5 px-1.5 text-right whitespace-nowrap">₹{{ "{:,.0f}".format(inv_summary.design_total) }}</td>
+                        <td class="py-2.5 px-1.5 text-right whitespace-nowrap">₹{{ "{:,.2f}".format(inv_summary.taxable_total) }}</td>
+                        <td class="py-2.5 px-1.5 text-right text-indigo-700 whitespace-nowrap">₹{{ "{:,.2f}".format(inv_summary.gst_total) }}</td>
+                        <td class="py-2.5 px-1.5 text-right whitespace-nowrap">₹{{ "{:,.2f}".format(inv_summary.grand_total) }}</td>
+                        <td class="py-2.5 px-1.5 text-right text-emerald-700 whitespace-nowrap">₹{{ "{:,.2f}".format(inv_summary.paid_total) }}</td>
+                        <td class="py-2.5 px-1.5 text-right text-rose-700 whitespace-nowrap">₹{{ "{:,.2f}".format(inv_summary.due_total) }}</td>
+                        <td colspan="2" class="sticky right-0 bg-slate-50 border-l border-slate-200"></td>
                     </tr>
                 </tfoot>
                 {% endif %}

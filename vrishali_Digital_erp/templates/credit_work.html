@@ -398,6 +398,7 @@
     const OFFSET_BULK_DATA = {{ offset_bulk_json | safe }};
     const STOCK_ROLLS = {{ stock_rolls_json | safe if stock_rolls_json is defined else '[]' }};
     const ROLL_MAPPINGS = {{ roll_map_json | safe if roll_map_json is defined else '{}' }};
+    const MEDIA_RECIPES = {{ media_recipes_json | safe if media_recipes_json is defined else '{}' }};
     const OTHER_MEDIAS = [
         {% for m in other_medias %}{ name: "{{ m.name | e }}", rate: {{ m.default_rate }} },{% endfor %}
     ];

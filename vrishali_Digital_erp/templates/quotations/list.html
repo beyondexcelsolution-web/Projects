@@ -27,29 +27,29 @@
                         <th class="py-3 px-4">Date / Valid Till</th>
                         <th class="py-3 px-4">Customer</th>
                         <th class="py-3 px-4 text-right">Estimated Total</th>
-                        <th class="py-3 px-4 text-center">Status</th>
-                        <th class="py-3 px-4 text-right">Actions</th>
+                        <th class="py-3 px-3 text-center">Status</th>
+                        <th class="py-3 px-3 text-right sticky right-0 bg-slate-100 border-l border-slate-200 z-10">Actions</th>
                     </tr>
                 </thead>
                 <tbody class="divide-y divide-slate-100">
                     {% for q in quotes %}
-                    <tr class="hover:bg-violet-50/20">
-                        <td class="py-3 px-3 text-center"><input type="checkbox" class="row-select-cb w-4 h-4 rounded text-pink-600" value="{{ q.id }}" onchange="onRowSelectChange(this)"></td>
-                        <td class="py-3 px-4 font-bold text-indigo-700">{{ q.quote_number }}</td>
-                        <td class="py-3 px-4 text-slate-600">
+                    <tr class="group hover:bg-violet-50/20 bg-white">
+                        <td class="py-3 px-2.5 text-center"><input type="checkbox" class="row-select-cb w-4 h-4 rounded text-pink-600" value="{{ q.id }}" onchange="onRowSelectChange(this)"></td>
+                        <td class="py-3 px-3 font-bold text-indigo-700 whitespace-nowrap">{{ q.quote_number }}</td>
+                        <td class="py-3 px-3 text-slate-600 whitespace-nowrap">
                             {{ q.quote_date.strftime('%d-%b-%Y') if q.quote_date else '' }}
                             <span class="block text-[10px] text-slate-400">Valid: {{ q.valid_until.strftime('%d-%b-%Y') if q.valid_until else '-' }}</span>
                         </td>
-                        <td class="py-3 px-4 font-bold text-slate-900">{{ q.customer.name }}</td>
-                        <td class="py-3 px-4 text-right font-black text-slate-900 text-sm">₹{{ "{:,.2f}".format(q.grand_total) }}</td>
-                        <td class="py-3 px-4 text-center">
+                        <td class="py-3 px-3 font-bold text-slate-900">{{ q.customer.name }}</td>
+                        <td class="py-3 px-3 text-right font-black text-slate-900 text-sm whitespace-nowrap">₹{{ "{:,.2f}".format(q.grand_total) }}</td>
+                        <td class="py-3 px-3 text-center">
                             {% if q.status == 'CONVERTED' %}
                             <a href="{{ url_for('view_order', order_id=q.converted_order_id) }}" class="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200 hover:underline">Converted</a>
                             {% else %}
                             <span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-violet-50 text-violet-700 border border-violet-200">Open</span>
                             {% endif %}
                         </td>
-                        <td class="py-3 px-4 text-right space-x-1 whitespace-nowrap">
+                        <td class="py-3 px-3 text-right space-x-1 whitespace-nowrap sticky right-0 bg-white group-hover:bg-violet-50/90 border-l border-slate-100">
                             <a href="{{ url_for('extra.print_quotation', quote_id=q.id) }}" target="_blank" class="px-2.5 py-1.5 bg-slate-100 text-slate-700 hover:bg-slate-200 rounded-xl font-bold text-[11px]"><i class="fa-solid fa-print mr-1"></i>Print</a>
                             <a href="{{ url_for('extra.download_quotation_pdf', quote_id=q.id, download=1) }}" class="px-2 py-1.5 bg-rose-50 text-rose-700 hover:bg-rose-100 rounded-xl font-bold text-[11px]"><i class="fa-solid fa-file-pdf"></i></a>
                             <button type="button" onclick="sendWhatsAppWithPdf('quotation', {{ q.id }})" class="px-2.5 py-1.5 bg-emerald-50 text-emerald-700 hover:bg-emerald-100 rounded-xl font-bold text-[11px]"><i class="fa-brands fa-whatsapp mr-1"></i>WA+PDF</button>

@@ -171,6 +171,9 @@ def _safe_add_columns():
         ("credit_work_entries", "is_walkin", "BOOLEAN DEFAULT 0"),
         ("credit_work_entries", "walkin_customer_name", "VARCHAR(150) DEFAULT ''"),
         ("credit_work_entries", "walkin_customer_phone", "VARCHAR(30) DEFAULT ''"),
+        ("credit_work_entries", "stock_item_id", "INTEGER"),
+        ("credit_work_entries", "recipe_rolls_json", "TEXT DEFAULT ''"),
+        ("other_order_items", "stock_item_id", "INTEGER"),
     ]
     for table_name, col_name, col_def in migrations:
         try:
@@ -262,6 +265,18 @@ def _safe_add_columns():
     # Ensure legacy WALKIN source_type rows also have is_walkin=True
     try:
         db.session.execute(text("UPDATE orders SET is_walkin = 1 WHERE source_type = 'WALKIN' AND COALESCE(is_walkin, 0) = 0"))
+        db.session.commit()
+    except Exception:
+        db.session.rollback()
+
+    # Clear accidental roll dimensions polluted onto non-Roll stock items (Piece / Liquid / Sheet)
+    try:
+        db.session.execute(text("""
+            UPDATE stock_items
+            SET roll_width_m = 0.0, roll_length_m = 0.0, roll_gap_inches = 0.0
+            WHERE stock_type IN ('Piece', 'Liquid', 'Sheet')
+              AND (COALESCE(roll_width_m, 0) != 0 OR COALESCE(roll_length_m, 0) != 0 OR COALESCE(roll_gap_inches, 0) != 0)
+        """))
         db.session.commit()
     except Exception:
         db.session.rollback()
