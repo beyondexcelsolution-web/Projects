@@ -1,28 +1,34 @@
 {
-  "version": "1.0.11",
-  "version_code": 111,
+  "version": "1.0.12",
+  "version_code": 112,
   "release_date": "30-Dec-2026",
-  "title": "v1.0.11 \u2014 Full A5 Sheet Print Coverage & Auto Multi-Page Overflow",
-  "summary": "Keeps the exact invoice design and crisp readable fonts while filling the full A5 sheet cleanly on 1-to-11 item bills (under 138mm, zero bottom cutoff even on A4-configured printers) and continuing cleanly to Page 2 with repeated headers for larger bills.",
+  "title": "v1.0.12 \u2014 Restored Clean Half-A4 Compact & 2-Bills-Per-A4 Print Setup",
+  "summary": "Restores the exact proven v1.0.6 Half-A4 compact print setup (prints strictly as per bill rows with zero stretching and zero left/right/bottom cutoff) plus 2-Bills-Per-A4 pairing, while keeping F4 Purchase Rate, F5 Quick Batch, and existing SQLite data intact.",
   "highlights": [
     {
       "category": "fix",
       "badge": "Fixed",
-      "title": "100% Complete A5 Full-Sheet Coverage (Zero NET AMT Cutoff)",
-      "detail": "Replaced 97vh / 199mm stretching with a fixed safe 132mm minimum A5 height so header, vertical lines, GST summary, UPI QR, NET AMT, and E.&O.E. always print complete on 1 A5 sheet without shrinking fonts."
+      "title": "Restored Exact v1.0.6 Clean Half-A4 Compact Print (Zero Clipping)",
+      "detail": "Default print now uses compact A4 portrait Half-A4 layout with crisp single-line numeric columns and zero forced height/width stretching, so all 13 columns, GST summary, UPI QR, NET AMT, and E.&O.E. always print intact."
     },
     {
       "category": "improvement",
       "badge": "Improved",
-      "title": "Clean Multi-Page Continuation for Large Bills (>11 Items)",
-      "detail": "Maintains crisp readable fonts on long bills and automatically repeats column headings on Page 2 with totals intact."
+      "title": "2 Bills / 1 A4 Pairing & Optional A5 Mode Preserved",
+      "detail": "Supports Original + Duplicate or Any 2 Bills on 1 A4 sheet with cut line, plus optional A5 Portrait / A5 Landscape selector in the print toolbar."
     }
   ],
   "download_url": "https://raw.githubusercontent.com/beyondexcelsolution-web/Projects/main/MedicalWholesaler_7063347379/installer_output/MedicalWholesalerManagement_Setup.exe",
-  "filesize_bytes": 17939815,
+  "filesize_bytes": 17939553,
   "filesize_mb": "17.1 MB",
   "mandatory": false,
   "history": [
+    {
+      "version": "1.0.11",
+      "release_date": "30-Dec-2026",
+      "title": "v1.0.11 \u2014 Full A5 Sheet Print Coverage & Auto Multi-Page Overflow",
+      "summary": "Tested A5 landscape framing and automatic Page 2 continuation for large bills."
+    },
     {
       "version": "1.0.10",
       "release_date": "30-Dec-2026",

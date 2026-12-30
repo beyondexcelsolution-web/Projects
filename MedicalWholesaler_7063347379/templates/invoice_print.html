@@ -2,7 +2,7 @@
 {% from "_pharma_bill.html" import pharma_bill_styles, render_pharma_bill %}
 {% block title %}GST Invoice {{ sale.invoice_no }}{% endblock %}
 {% block page_title %}GST Invoice · {{ sale.invoice_no }}{% endblock %}
-{% block page_subtitle %}Wholesale bill for {{ sale.shop_name }} ({{ sale.sale_date | dmy }}) · Full A5 Sheet Print{% endblock %}
+{% block page_subtitle %}Wholesale bill for {{ sale.shop_name }} ({{ sale.sale_date | dmy }}) · Prints compact in Half-A4{% endblock %}
 
 {% block head_extra %}
 {{ pharma_bill_styles() }}
@@ -12,9 +12,9 @@
 {% block topbar_buttons %}
 <a href="{{ url_for('sale_edit', sale_id=sale.id) }}" class="btn btn-soft-primary btn-sm no-print">Edit Bill</a>
 <select id="printPaperMode" class="form-select sm no-print" style="width:auto; max-width:195px;" onchange="applyPrintPaperMode(this.value)" title="Select Print Sheet Size">
-  <option value="a5_landscape">A5 Full Paper (210x148)</option>
-  <option value="a5_portrait">A5 Portrait (148x210)</option>
-  <option value="a4_portrait_half">A4 Top Half</option>
+  <option value="a4_portrait_half">Half-A4 Compact (Default)</option>
+  <option value="a5_portrait">A5 Portrait (Full Paper)</option>
+  <option value="a5_landscape">A5 Landscape (210x148)</option>
   <option value="auto">Auto / Printer Size</option>
 </select>
 <select id="pairTwoSel" class="form-select sm no-print" style="width:auto; max-width:155px;" title="Choose second bill for 2 Bills / 1 A4 print">
@@ -69,21 +69,21 @@
 {% block scripts %}
 <script>
 function applyPrintPaperMode(mode) {
-  localStorage.setItem("mwm_print_paper_mode_v3", mode);
+  localStorage.setItem("mwm_print_paper_mode_v5", mode);
   const el = document.getElementById("dynPrintPageStyle");
   if (!el) return;
-  if (mode === "a4_portrait_half") {
-    el.textContent = "@page { size: A4 portrait; margin: 5mm; } @media print { @page { size: A4 portrait; margin: 5mm; } .pharma-bill { min-height: 0 !important; height: auto !important; display: block !important; } .pb-items-table { flex: 0 0 auto !important; height: auto !important; } .pb-items-table tr.pb-filler-row { display: none !important; } }";
-  } else if (mode === "a5_portrait") {
-    el.textContent = "@page { size: A5 portrait; margin: 4mm; } @media print { @page { size: A5 portrait; margin: 4mm; } .pb-items-table { font-size: 7.4px !important; } }";
+  if (mode === "a5_portrait") {
+    el.textContent = "@page { size: A5 portrait; margin: 4mm; } @media print { @page { size: A5 portrait; margin: 4mm; } .pharma-bill { max-width: 139mm !important; min-height: 176mm !important; margin: 0 auto !important; display: flex !important; flex-direction: column !important; font-size: 8.4px !important; } .pharma-bill.pb-multipage { min-height: 0 !important; display: block !important; } .pb-items-table { flex: 1 1 auto !important; height: 100% !important; font-size: 7.3px !important; } .pb-items-table th, .pb-items-table td { padding: 2px 1.6px !important; } .pb-items-table tr.pb-filler-row { display: table-row !important; height: 100% !important; } .pb-summary-keep { margin-top: auto; } }";
+  } else if (mode === "a5_landscape") {
+    el.textContent = "@page { size: A5 landscape; margin: 4mm; } @media print { @page { size: A5 landscape; margin: 4mm; } .pharma-bill { max-width: 100% !important; min-height: 128mm !important; display: flex !important; flex-direction: column !important; } .pb-items-table { flex: 1 1 auto !important; height: 100% !important; font-size: 8px !important; } .pb-items-table tr.pb-filler-row { display: table-row !important; height: 100% !important; } .pb-summary-keep { margin-top: auto; } }";
   } else if (mode === "auto") {
-    el.textContent = "@page { size: auto; margin: 4mm; } @media print { @page { size: auto; margin: 4mm; } }";
+    el.textContent = "@page { size: auto; margin: 5mm; } @media print { @page { size: auto; margin: 5mm; } }";
   } else {
-    el.textContent = "@page { size: A5 landscape; margin: 4mm; } @media print { @page { size: A5 landscape; margin: 4mm; } }";
+    el.textContent = "@page { size: A4 portrait; margin: 5mm; } @media print { @page { size: A4 portrait; margin: 5mm; } }";
   }
 }
 window.addEventListener("DOMContentLoaded", () => {
-  const saved = localStorage.getItem("mwm_print_paper_mode_v3") || "a5_landscape";
+  const saved = localStorage.getItem("mwm_print_paper_mode_v5") || "a4_portrait_half";
   const sel = document.getElementById("printPaperMode");
   if (sel) {
     sel.value = saved;
