@@ -82,6 +82,33 @@ def enforce_demo_license():
         if p.startswith("/api/"):
             return jsonify({"ok": False, "error": "30-day validity period has ended. Please enter your Activation Key to unlock."}), 403
         return redirect(url_for("license_page"))
+
+    # Validate active browser session against current SQLite DB (prevents stale cookie FK crashes
+    # after a DB reset or if Super Admin deletes/deactivates a user or branch).
+    if "user_id" in session and p not in ("/login",) and not p.startswith("/field-app") and not p.startswith("/api/pwa/"):
+        conn = get_db()
+        try:
+            u = conn.execute(
+                """SELECT u.id, u.role, u.branch_id, u.full_name, u.is_active,
+                          b.id AS valid_bid, b.name AS b_name, b.code AS b_code, b.is_active AS b_active
+                   FROM users u LEFT JOIN branches b ON u.branch_id = b.id
+                   WHERE u.id = ?""",
+                (session.get("user_id"),),
+            ).fetchone()
+        finally:
+            conn.close()
+        invalid_user = (not u) or (not u["is_active"])
+        invalid_branch = bool(u and u["role"] != "super_admin" and (not u["valid_bid"] or not u["b_active"]))
+        if invalid_user or invalid_branch:
+            session.clear()
+            if p.startswith("/api/"):
+                return jsonify({"ok": False, "error": "Session expired. Please sign in again."}), 401
+            flash("Session expired or database was refreshed. Please sign in again.", "info")
+            return redirect(url_for("login"))
+        if u["role"] != "super_admin":
+            session["branch_id"] = u["valid_bid"]
+            session["branch_name"] = u["b_name"] or ""
+            session["branch_code"] = u["b_code"] or ""
     return None
 
 
@@ -842,10 +869,11 @@ def employees_master():
                     return redirect(url_for("employees_master"))
 
                 branch_id = get_write_branch_id(request.form.get("branch_id"))
-                if not branch_id:
+                valid_br = conn.execute("SELECT id FROM branches WHERE id = ? AND is_active = 1", (branch_id,)).fetchone() if branch_id else None
+                if not valid_br:
                     conn.close()
-                    flash("Please create at least one Branch first in Masters -> Branches.", "warning")
-                    return redirect(url_for("branches_master"))
+                    flash("Branch not found. Please sign in again or create a Branch first in Masters -> Branches.", "warning")
+                    return redirect(url_for("branches_master") if session.get("role") == "super_admin" else url_for("logout"))
                 staff_type = request.form.get("staff_type", "Field Sales Executive").strip()
                 emp_code = request.form.get("emp_code", "").strip().upper()
                 if not eid and not emp_code:

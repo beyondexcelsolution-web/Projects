@@ -4,20 +4,20 @@ ARCHITECTURE:
   1. Every PC (Super Admin PC + every Branch Manager PC) runs its own full local SQLite DB
      (works fast & offline-first) + automatic local & Google Drive backups.
   2. Firebase RTDB acts as the real-time Multi-PC & Mobile sync hub:
-     - /erp_sync/meta/settings       -> Company invoice header, bank details & terms
-     - /erp_sync/common/<table>/<id> -> branches, users, categories, units, products
-     - /erp_sync/branches/<branch_id>/<table>/<id> -> employees, customers, vendors,
+     - /erp_sync_v2/meta/settings       -> Company invoice header, bank details & terms
+     - /erp_sync_v2/common/<table>/<id> -> branches, users, categories, units, products
+     - /erp_sync_v2/branches/<branch_id>/<table>/<id> -> employees, customers, vendors,
        branch_stock, stock_movements, purchases (+_items), sales (+_items),
        quotations (+_items), expenses, employee_advances, employee_attendance,
        payslips, employee_location_logs
-     - /erp_sync/tombstones/<id>     -> Super Admin deletions propagated cleanly to all PCs
+     - /erp_sync_v2/tombstones/<id>     -> Super Admin deletions propagated cleanly to all PCs
   3. Strict Branch Scope:
      - Super Admin PC (device_sync_scope == 'ALL') syncs ALL branches in real time.
      - Branch Manager PC (device_sync_scope == '<branch_id>') syncs ONLY its own branch
        + common masters (and can log in on Day 1 even if Super Admin's laptop is OFF!).
   4. Race-Free Mobile PWA Relay (/relay/rpc_req & /relay/queue):
      - Mobile entries pulled by ANY online PC are immediately saved to SQLite AND pushed
-       to /erp_sync/branches/<branch_id>/... BEFORE deleting from /relay/queue/, so both
+       to /erp_sync_v2/branches/<branch_id>/... BEFORE deleting from /relay/queue/, so both
        Branch PC and Super Admin PC receive every single entry with ZERO loss or duplicates!
      - Branch PCs only answer mobile login RPCs for employees in their own branch (never
        rejecting another branch's employee).
@@ -210,9 +210,9 @@ class FirebaseRelayManager:
         if not rtdb_url:
             return False
         try:
-            branches_node = _rtdb_request(rtdb_url, "erp_sync/common/branches", method="GET", timeout=10)
-            users_node = _rtdb_request(rtdb_url, "erp_sync/common/users", method="GET", timeout=10)
-            tomb_node = _rtdb_request(rtdb_url, "erp_sync/tombstones", method="GET", timeout=10)
+            branches_node = _rtdb_request(rtdb_url, "erp_sync_v2/common/branches", method="GET", timeout=10)
+            users_node = _rtdb_request(rtdb_url, "erp_sync_v2/common/users", method="GET", timeout=10)
+            tomb_node = _rtdb_request(rtdb_url, "erp_sync_v2/tombstones", method="GET", timeout=10)
             conn = get_db()
             try:
                 conn.execute("PRAGMA foreign_keys = OFF")
@@ -318,7 +318,7 @@ class FirebaseRelayManager:
                     rpc_handled += 1
 
             # 3. Mobile PWA Offline/Live Transaction Queue
-            #    Save to local SQLite AND push to /erp_sync/branches/... BEFORE deleting from queue!
+            #    Save to local SQLite AND push to /erp_sync_v2/branches/... BEFORE deleting from queue!
             q_items = _rtdb_request(rtdb_url, "relay/queue", method="GET")
             if isinstance(q_items, dict):
                 scope = self.get_device_scope()
@@ -402,7 +402,7 @@ class FirebaseRelayManager:
                     d = dict(row)
                     d["sync_status"] = "synced"
                     rk = _safe_key(d["id"])
-                    _rtdb_request(rtdb_url, f"erp_sync/common/{tbl}/{rk}", method="PUT", payload=d)
+                    _rtdb_request(rtdb_url, f"erp_sync_v2/common/{tbl}/{rk}", method="PUT", payload=d)
                     conn.execute(f"UPDATE {tbl} SET sync_status = 'synced' WHERE id = ?", (d["id"],))
                     pushed += 1
 
@@ -421,7 +421,7 @@ class FirebaseRelayManager:
                         d["_items"] = [dict(cr) for cr in c_rows]
                     d["sync_status"] = "synced"
                     rk = _safe_key(d["id"])
-                    _rtdb_request(rtdb_url, f"erp_sync/branches/{bid}/{tbl}/{rk}", method="PUT", payload=d)
+                    _rtdb_request(rtdb_url, f"erp_sync_v2/branches/{bid}/{tbl}/{rk}", method="PUT", payload=d)
                     conn.execute(f"UPDATE {tbl} SET sync_status = 'synced' WHERE id = ?", (d["id"],))
                     pushed += 1
 
@@ -432,7 +432,7 @@ class FirebaseRelayManager:
                 tk = _safe_key(td["id"])
                 _rtdb_request(
                     rtdb_url,
-                    f"erp_sync/tombstones/{tk}",
+                    f"erp_sync_v2/tombstones/{tk}",
                     method="PUT",
                     payload={
                         "id": td["id"],
@@ -446,12 +446,12 @@ class FirebaseRelayManager:
                 rk = _safe_key(td["record_id"])
                 if td["table_name"] in COMMON_TABLES:
                     try:
-                        _rtdb_request(rtdb_url, f"erp_sync/common/{td['table_name']}/{rk}", method="DELETE")
+                        _rtdb_request(rtdb_url, f"erp_sync_v2/common/{td['table_name']}/{rk}", method="DELETE")
                     except Exception:
                         pass
                 elif td["table_name"] in BRANCH_TABLES and td["branch_id"]:
                     try:
-                        _rtdb_request(rtdb_url, f"erp_sync/branches/{_safe_key(td['branch_id'])}/{td['table_name']}/{rk}", method="DELETE")
+                        _rtdb_request(rtdb_url, f"erp_sync_v2/branches/{_safe_key(td['branch_id'])}/{td['table_name']}/{rk}", method="DELETE")
                     except Exception:
                         pass
                 conn.execute("UPDATE sync_tombstones SET sync_status = 'synced' WHERE id = ?", (td["id"],))
@@ -465,7 +465,7 @@ class FirebaseRelayManager:
                     if row:
                         payload[k] = {"value": row["value"] or "", "updated_at": row["updated_at"] or utc_now()}
                 if payload:
-                    _rtdb_request(rtdb_url, "erp_sync/meta/settings", method="PUT", payload=payload)
+                    _rtdb_request(rtdb_url, "erp_sync_v2/meta/settings", method="PUT", payload=payload)
                 set_setting(conn, "_settings_sync_pending", "0")
                 pushed += 1
 
@@ -485,7 +485,7 @@ class FirebaseRelayManager:
             conn.execute("PRAGMA foreign_keys = OFF")
 
             # 1. Pull Shared Company / Invoice Settings
-            meta_settings = _rtdb_request(rtdb_url, "erp_sync/meta/settings", method="GET")
+            meta_settings = _rtdb_request(rtdb_url, "erp_sync_v2/meta/settings", method="GET")
             if isinstance(meta_settings, dict):
                 for k, obj in meta_settings.items():
                     if k not in SYNCED_SETTINGS_KEYS or not isinstance(obj, dict):
@@ -500,7 +500,7 @@ class FirebaseRelayManager:
                         )
 
             # 2. Pull Common Master Tables (branches, users, categories, units, products)
-            common_node = _rtdb_request(rtdb_url, "erp_sync/common", method="GET")
+            common_node = _rtdb_request(rtdb_url, "erp_sync_v2/common", method="GET")
             if isinstance(common_node, dict):
                 for tbl in COMMON_TABLES:
                     tbl_dict = common_node.get(tbl)
@@ -509,7 +509,7 @@ class FirebaseRelayManager:
 
             # 3. Pull Branch-Scoped Data (ALL branches for Super Admin; ONLY own branch for Branch Manager!)
             if scope == "ALL":
-                all_br = _rtdb_request(rtdb_url, "erp_sync/branches", method="GET")
+                all_br = _rtdb_request(rtdb_url, "erp_sync_v2/branches", method="GET")
                 if isinstance(all_br, dict):
                     for _br_key, br_tables in all_br.items():
                         if not isinstance(br_tables, dict):
@@ -519,7 +519,7 @@ class FirebaseRelayManager:
                             if isinstance(tbl_dict, dict):
                                 pulled += self._merge_table_dict(conn, tbl, tbl_dict)
             else:
-                br_tables = _rtdb_request(rtdb_url, f"erp_sync/branches/{_safe_key(scope)}", method="GET")
+                br_tables = _rtdb_request(rtdb_url, f"erp_sync_v2/branches/{_safe_key(scope)}", method="GET")
                 if isinstance(br_tables, dict):
                     for tbl in BRANCH_TABLES:
                         tbl_dict = br_tables.get(tbl)
@@ -527,7 +527,7 @@ class FirebaseRelayManager:
                             pulled += self._merge_table_dict(conn, tbl, tbl_dict)
 
             # 4. Apply Remote Tombstones (Super Admin deletes)
-            tomb_node = _rtdb_request(rtdb_url, "erp_sync/tombstones", method="GET")
+            tomb_node = _rtdb_request(rtdb_url, "erp_sync_v2/tombstones", method="GET")
             if isinstance(tomb_node, dict):
                 pulled += self._apply_remote_tombstones(conn, tomb_node)
 
