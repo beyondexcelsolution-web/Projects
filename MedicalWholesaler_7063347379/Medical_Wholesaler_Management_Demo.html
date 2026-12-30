@@ -277,9 +277,9 @@ table.data-table tfoot td { padding: 7px 10px; background: #F8FAFC; border-top: 
 .a4-cut-line { border-top: 1.5px dashed #64748B; text-align: center; font-size: 9.5px; color: #475569; line-height: 1; margin: 2px 0; }
 .a4-cut-line span { background: #FFFFFF; padding: 0 8px; position: relative; top: -6px; }
 
-@page { size: A5 portrait; margin: 4mm; }
+@page { size: A5 landscape; margin: 4mm; }
 @media print {
-  @page { size: A5 portrait; margin: 4mm; }
+  @page { size: A5 landscape; margin: 4mm; }
   @page a4two { size: A4 portrait; margin: 5mm; }
   html, body, .app-shell, .main-area, .content {
     height: auto !important;
@@ -319,37 +319,47 @@ table.data-table tfoot td { padding: 7px 10px; background: #F8FAFC; border-top: 
   .pharma-bill {
     width: 100% !important;
     max-width: 100% !important;
-    min-height: 97vh !important;
+    min-height: 128mm !important;
     height: auto !important;
     display: flex !important;
     flex-direction: column !important;
     box-sizing: border-box !important;
-    font-size: 8.5px !important;
-    line-height: 1.22 !important;
+    font-size: 8.8px !important;
+    line-height: 1.24 !important;
     page-break-inside: avoid;
     break-inside: avoid;
   }
+  .pharma-bill.pb-multipage {
+    min-height: 0 !important;
+    height: auto !important;
+    display: block !important;
+    page-break-inside: auto !important;
+    break-inside: auto !important;
+  }
   .pb-top-strip { padding: 3px 7px !important; font-size: 10.5px !important; flex-shrink: 0; }
-  .pb-party-row { flex-shrink: 0; }
-  .pb-party-left, .pb-party-right { padding: 4px 7px !important; font-size: 8.5px !important; line-height: 1.28 !important; }
-  .pb-firm-name { font-size: 11px !important; }
-  .pb-items-table { width: 100% !important; flex: 1 1 auto !important; height: 100% !important; font-size: 7.4px !important; table-layout: auto !important; }
+  .pb-party-row { flex-shrink: 0; break-inside: avoid; page-break-inside: avoid; }
+  .pb-party-left, .pb-party-right { padding: 4px 7px !important; font-size: 8.8px !important; line-height: 1.26 !important; }
+  .pb-firm-name { font-size: 11.5px !important; }
+  .pb-items-table { width: 100% !important; flex: 1 1 auto !important; height: 100% !important; font-size: 8.2px !important; table-layout: auto !important; }
+  .pharma-bill.pb-multipage .pb-items-table { flex: 0 0 auto !important; height: auto !important; }
   .pb-items-table thead { display: table-header-group; }
-  .pb-items-table th, .pb-items-table td { padding: 2px 1.8px !important; white-space: normal !important; word-break: normal !important; overflow-wrap: break-word !important; }
+  .pb-items-table th, .pb-items-table td { padding: 2.2px 2.4px !important; white-space: normal !important; word-break: normal !important; overflow-wrap: break-word !important; }
+  .pb-items-table tbody tr { break-inside: avoid; page-break-inside: avoid; }
   .pb-items-table tbody tr:not(.pb-filler-row) { height: 1px !important; }
   .pb-items-table tbody tr.pb-filler-row { height: 100% !important; }
   .pb-items-table tr.pb-filler-row td { height: auto !important; padding: 0 2px !important; border-bottom: none !important; color: transparent !important; }
   .pb-items-table th.r, .pb-items-table td.r, .pb-items-table td.num { white-space: nowrap !important; }
-  .pb-bottom-grid { grid-template-columns: 1.48fr 0.84fr !important; flex-shrink: 0; margin-top: auto; }
-  .pb-gst-table { font-size: 7.8px !important; }
-  .pb-gst-table th, .pb-gst-table td { padding: 2px 3px !important; }
-  .pb-qr-box { padding: 3px 5px !important; font-size: 8px !important; }
-  .pb-qr-img { width: 44px !important; height: 44px !important; }
-  .pb-bank-box { font-size: 8px !important; padding: 3px 5px !important; }
-  .pb-words-bar { font-size: 8.3px !important; padding: 3.5px 6px !important; }
-  .pb-tot-row { font-size: 8.3px !important; padding: 2px 5px !important; }
-  .pb-tot-row.net { font-size: 10.5px !important; padding: 3px 5px !important; }
-  .pb-footer { font-size: 8px !important; padding: 4px 7px !important; flex-shrink: 0; }
+  .pb-summary-keep { flex-shrink: 0; margin-top: auto; break-inside: avoid; page-break-inside: avoid; }
+  .pb-bottom-grid { grid-template-columns: 1.52fr 0.82fr !important; break-inside: avoid; page-break-inside: avoid; }
+  .pb-gst-table { font-size: 8.1px !important; }
+  .pb-gst-table th, .pb-gst-table td { padding: 2px 3.5px !important; }
+  .pb-qr-box { padding: 3px 5px !important; font-size: 8.2px !important; }
+  .pb-qr-img { width: 46px !important; height: 46px !important; }
+  .pb-bank-box { font-size: 8.2px !important; padding: 3px 5px !important; }
+  .pb-words-bar { font-size: 8.5px !important; padding: 3.5px 6px !important; }
+  .pb-tot-row { font-size: 8.5px !important; padding: 2px 5px !important; }
+  .pb-tot-row.net { font-size: 11px !important; padding: 3px 5px !important; }
+  .pb-footer { font-size: 8.2px !important; padding: 4px 7px !important; flex-shrink: 0; break-inside: avoid; page-break-inside: avoid; }
   .inv-sheet { border: none !important; padding: 0 !important; box-shadow: none !important; }
   .a4-sheet-pair {
     page: a4two;
@@ -2550,7 +2560,7 @@ function buildPharmaBillHtml(s, copyLabel = "ORIGINAL", isPurchase = false, comp
   const taxTotal = Number(s.tax || 0);
 
   return `
-    <div class="pharma-bill">
+    <div class="pharma-bill${!compactTwo && billItems.length > 11 ? ' pb-multipage' : ''}">
       <div class="pb-top-strip">
         <span>${s.status === "PAID" && s.mode === "Cash" ? "CASH" : (isPurchase ? "PURCHASE" : "CREDIT")}</span>
         <span>${isPurchase ? "PURCHASE INVOICE" : "GST INVOICE"}</span>
@@ -2621,10 +2631,11 @@ function buildPharmaBillHtml(s, copyLabel = "ORIGINAL", isPurchase = false, comp
               <td class="r num fw-700">${Number(it.total || 0).toFixed(2)}</td>
             </tr>`;
           }).join("")}
-          ${!compactTwo && billItems.length < 16 ? `<tr class="pb-filler-row"><td>&nbsp;</td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td></tr>` : ""}
+          ${!compactTwo && billItems.length <= 11 ? `<tr class="pb-filler-row"><td>&nbsp;</td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td></tr>` : ""}
         </tbody>
       </table>
 
+      <div class="pb-summary-keep">
       <div class="pb-bottom-grid">
         <div class="pb-bottom-left">
           <div class="pb-gst-bank">
@@ -2681,6 +2692,7 @@ function buildPharmaBillHtml(s, copyLabel = "ORIGINAL", isPurchase = false, comp
           <div style="font-weight:700; margin-bottom:14px;">For ${String(DB.settings.company_name).toUpperCase()}</div>
           <div>E.&amp;O.E.</div>
         </div>
+      </div>
       </div>
     </div>`;
 }
@@ -2977,9 +2989,9 @@ function showInvoiceModal(saleId) {
   const footer = `
     <div style="display:flex;align-items:center;gap:6px;margin-right:auto;flex-wrap:wrap;">
       <select id="demoPaperMode" class="form-select" style="width:auto;padding:4px 8px;font-size:12px;" onchange="applyDemoPrintPaperMode(this.value)" title="Print Paper Orientation / Size">
-        <option value="a5_portrait">A5 Portrait (Full Paper)</option>
-        <option value="a5_landscape">A5 Landscape (Half Sheet)</option>
-        <option value="a4_portrait_half">A4 Portrait (Top Half)</option>
+        <option value="a5_landscape">A5 Full Paper (210x148)</option>
+        <option value="a5_portrait">A5 Portrait (148x210)</option>
+        <option value="a4_portrait_half">A4 Top Half</option>
         <option value="auto">Auto / Printer Size</option>
       </select>
       <select id="pairWithBillSel" class="form-select" style="width:auto;padding:4px 8px;font-size:12px;">
@@ -2997,7 +3009,7 @@ function showInvoiceModal(saleId) {
   `;
   openAppModal(`GST Invoice · ${s.invoice_no}`, html, footer, true);
   setTimeout(() => {
-    const saved = localStorage.getItem("mwm_demo_print_paper_mode_v2") || "a5_portrait";
+    const saved = localStorage.getItem("mwm_demo_print_paper_mode_v3") || "a5_landscape";
     const sel = document.getElementById("demoPaperMode");
     if (sel) sel.value = saved;
     applyDemoPrintPaperMode(saved);
@@ -3005,17 +3017,17 @@ function showInvoiceModal(saleId) {
 }
 
 function applyDemoPrintPaperMode(mode) {
-  localStorage.setItem("mwm_demo_print_paper_mode_v2", mode);
+  localStorage.setItem("mwm_demo_print_paper_mode_v3", mode);
   const st = document.getElementById("dynDemoPrintPageStyle");
   if (!st) return;
   if (mode === "a4_portrait_half") {
-    st.textContent = "@page { size: A4 portrait; margin: 5mm; } @media print { @page { size: A4 portrait; margin: 5mm; } .pharma-bill { min-height: 0 !important; display: block !important; font-size: 9px !important; } .pb-items-table { flex: 0 0 auto !important; height: auto !important; font-size: 8.3px !important; } .pb-items-table tr.pb-filler-row { display: none !important; } }";
-  } else if (mode === "a5_landscape") {
-    st.textContent = "@page { size: A5 landscape; margin: 4mm; } @media print { @page { size: A5 landscape; margin: 4mm; } .pharma-bill { min-height: 97vh !important; font-size: 8.5px !important; } }";
+    st.textContent = "@page { size: A4 portrait; margin: 5mm; } @media print { @page { size: A4 portrait; margin: 5mm; } .pharma-bill { min-height: 0 !important; height: auto !important; display: block !important; } .pb-items-table { flex: 0 0 auto !important; height: auto !important; } .pb-items-table tr.pb-filler-row { display: none !important; } }";
+  } else if (mode === "a5_portrait") {
+    st.textContent = "@page { size: A5 portrait; margin: 4mm; } @media print { @page { size: A5 portrait; margin: 4mm; } .pb-items-table { font-size: 7.4px !important; } }";
   } else if (mode === "auto") {
     st.textContent = "@page { size: auto; margin: 4mm; } @media print { @page { size: auto; margin: 4mm; } }";
   } else {
-    st.textContent = "@page { size: A5 portrait; margin: 4mm; } @media print { @page { size: A5 portrait; margin: 4mm; } }";
+    st.textContent = "@page { size: A5 landscape; margin: 4mm; } @media print { @page { size: A5 landscape; margin: 4mm; } }";
   }
 }
 

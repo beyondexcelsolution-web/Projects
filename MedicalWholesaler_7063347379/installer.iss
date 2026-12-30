@@ -1,5 +1,5 @@
 #define MyAppName "Medical Wholesaler Management"
-#define MyAppVersion "1.0.10"
+#define MyAppVersion "1.0.11"
 #define MyAppPublisher "Beyond Excel Solution"
 #define MyAppExeName "MedicalWholesalerManagement.exe"
 

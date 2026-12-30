@@ -100,52 +100,62 @@
     height: 17px;
     color: transparent;
   }
-  @page { size: A5 portrait; margin: 4mm; }
+  @page { size: A5 landscape; margin: 4mm; }
   @media print {
-    @page { size: A5 portrait; margin: 4mm; }
+    @page { size: A5 landscape; margin: 4mm; }
     .pharma-bill {
       width: 100% !important;
       max-width: 100% !important;
-      min-height: 97vh !important;
+      min-height: 128mm !important;
       height: auto !important;
       display: flex !important;
       flex-direction: column !important;
       box-sizing: border-box !important;
       border: 1.3px solid #0F172A !important;
-      font-size: 8.5px !important;
-      line-height: 1.22 !important;
+      font-size: 8.8px !important;
+      line-height: 1.24 !important;
       page-break-inside: avoid;
       break-inside: avoid;
     }
+    .pharma-bill.pb-multipage {
+      min-height: 0 !important;
+      height: auto !important;
+      display: block !important;
+      page-break-inside: auto !important;
+      break-inside: auto !important;
+    }
     .pb-top-strip { padding: 3px 7px !important; font-size: 10.5px !important; flex-shrink: 0; }
-    .pb-party-row { flex-shrink: 0; }
-    .pb-party-left, .pb-party-right { padding: 4px 7px !important; font-size: 8.5px !important; line-height: 1.28 !important; }
-    .pb-firm-name { font-size: 11px !important; }
-    .pb-items-table { width: 100% !important; flex: 1 1 auto !important; height: 100% !important; font-size: 7.4px !important; table-layout: auto !important; }
+    .pb-party-row { flex-shrink: 0; break-inside: avoid; page-break-inside: avoid; }
+    .pb-party-left, .pb-party-right { padding: 4px 7px !important; font-size: 8.8px !important; line-height: 1.26 !important; }
+    .pb-firm-name { font-size: 11.5px !important; }
+    .pb-items-table { width: 100% !important; flex: 1 1 auto !important; height: 100% !important; font-size: 8.2px !important; table-layout: auto !important; }
+    .pharma-bill.pb-multipage .pb-items-table { flex: 0 0 auto !important; height: auto !important; }
     .pb-items-table thead { display: table-header-group; }
     .pb-items-table th, .pb-items-table td {
-      padding: 2px 1.8px !important;
+      padding: 2.2px 2.4px !important;
       white-space: normal !important;
       word-break: normal !important;
       overflow-wrap: break-word !important;
     }
     .pb-items-table th.r, .pb-items-table td.r, .pb-items-table td.num { white-space: nowrap !important; }
+    .pb-items-table tbody tr { break-inside: avoid; page-break-inside: avoid; }
     .pb-items-table tbody tr:not(.pb-filler-row) { height: 1px !important; }
     .pb-items-table tbody tr.pb-filler-row { height: 100% !important; }
     .pb-items-table tr.pb-filler-row td {
       border-bottom: none !important;
       height: auto !important;
-      padding: 0 2.4px !important;
+      padding: 0 2px !important;
     }
-    .pb-bottom-grid { grid-template-columns: 1.48fr 0.84fr !important; flex-shrink: 0; margin-top: auto; }
-    .pb-gst-table { font-size: 7.8px !important; }
-    .pb-gst-table th, .pb-gst-table td { padding: 2px 3px !important; }
-    .pb-qr-box { padding: 3px 5px !important; font-size: 8px !important; }
-    .pb-qr-img { width: 44px !important; height: 44px !important; }
-    .pb-words-bar { font-size: 8.3px !important; padding: 3.5px 6px !important; }
-    .pb-tot-row { font-size: 8.3px !important; padding: 2px 5px !important; }
-    .pb-tot-row.net { font-size: 10.5px !important; padding: 3px 5px !important; }
-    .pb-footer { font-size: 8px !important; padding: 4px 7px !important; flex-shrink: 0; }
+    .pb-summary-keep { flex-shrink: 0; margin-top: auto; break-inside: avoid; page-break-inside: avoid; }
+    .pb-bottom-grid { grid-template-columns: 1.52fr 0.82fr !important; break-inside: avoid; page-break-inside: avoid; }
+    .pb-gst-table { font-size: 8.1px !important; }
+    .pb-gst-table th, .pb-gst-table td { padding: 2px 3.5px !important; }
+    .pb-qr-box { padding: 3px 5px !important; font-size: 8.2px !important; }
+    .pb-qr-img { width: 46px !important; height: 46px !important; }
+    .pb-words-bar { font-size: 8.5px !important; padding: 3.5px 6px !important; }
+    .pb-tot-row { font-size: 8.5px !important; padding: 2px 5px !important; }
+    .pb-tot-row.net { font-size: 11px !important; padding: 3px 5px !important; }
+    .pb-footer { font-size: 8.2px !important; padding: 4px 7px !important; flex-shrink: 0; break-inside: avoid; page-break-inside: avoid; }
   }
 </style>
 {% endmacro %}
@@ -153,7 +163,7 @@
 {% macro render_pharma_bill(sale, items, gst_summary, words, company, copy_label="ORIGINAL", is_purchase=False, compact_two=False) %}
 {% set bdate = sale.purchase_date if is_purchase else sale.sale_date %}
 {% set total_disc = ((sale.discount_total or 0) + (sale.bill_discount or 0)) if is_purchase else (sale.discount_total or 0) %}
-<div class="pharma-bill">
+<div class="pharma-bill{% if not compact_two and (items | length) > 11 %} pb-multipage{% endif %}">
   <div class="pb-top-strip">
     <span>{{ 'CASH' if sale.payment_status == 'PAID' and sale.payment_mode == 'Cash' else ('PURCHASE' if is_purchase else 'CREDIT') }}</span>
     <span>{{ 'PURCHASE INVOICE' if is_purchase else 'GST INVOICE' }}</span>
@@ -254,7 +264,7 @@
         <td class="r num fw-700">{{ '%.2f'|format(it.line_total) }}</td>
       </tr>
       {% endfor %}
-      {% if not compact_two and (items | length) < 16 %}
+      {% if not compact_two and (items | length) <= 11 %}
         <tr class="pb-filler-row">
           <td>&nbsp;</td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td>
         </tr>
@@ -262,6 +272,7 @@
     </tbody>
   </table>
 
+  <div class="pb-summary-keep">
   <div class="pb-bottom-grid">
     <div class="pb-bottom-left">
       <div class="pb-gst-bank">
@@ -362,6 +373,7 @@
       <div style="font-weight:700; margin-bottom:14px;">For {{ company.company_name | upper }}</div>
       <div>E.&amp;O.E.</div>
     </div>
+  </div>
   </div>
 </div>
 {% endmacro %}

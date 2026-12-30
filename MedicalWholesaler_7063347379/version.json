@@ -1,28 +1,34 @@
 {
-  "version": "1.0.10",
-  "version_code": 110,
+  "version": "1.0.11",
+  "version_code": 111,
   "release_date": "30-Dec-2026",
-  "title": "v1.0.10 \u2014 Fixed A5 Print Bottom Cutoff (Adaptive Full-Page Height)",
-  "summary": "Replaces fixed 199mm print height with adaptive 97vh full-page height so NET AMT, GST summary, UPI QR, and E.&O.E. footer never get pushed off Page 1 on A5 Portrait, A5 Landscape, or printers with larger margins.",
+  "title": "v1.0.11 \u2014 Full A5 Sheet Print Coverage & Auto Multi-Page Overflow",
+  "summary": "Keeps the exact invoice design and crisp readable fonts while filling the full A5 sheet cleanly on 1-to-11 item bills (under 138mm, zero bottom cutoff even on A4-configured printers) and continuing cleanly to Page 2 with repeated headers for larger bills.",
   "highlights": [
     {
       "category": "fix",
       "badge": "Fixed",
-      "title": "Bottom Totals & NET AMT Cutoff on A5 Printers Fixed Permanently",
-      "detail": "Replaced fixed 199mm box height with adaptive 97vh height so single GST & Purchase invoices always fit 100% onto 1 page with GST summary, UPI QR, and Net Amount intact."
+      "title": "100% Complete A5 Full-Sheet Coverage (Zero NET AMT Cutoff)",
+      "detail": "Replaced 97vh / 199mm stretching with a fixed safe 132mm minimum A5 height so header, vertical lines, GST summary, UPI QR, NET AMT, and E.&O.E. always print complete on 1 A5 sheet without shrinking fonts."
     },
     {
       "category": "improvement",
       "badge": "Improved",
-      "title": "Added A5 Landscape (Half Sheet 210x148) Selector Alongside A5 Portrait",
-      "detail": "Supports both vertical A5 Portrait and horizontal A5 Landscape trays seamlessly on 1 page while keeping existing SQLite business data and 3-day demo intact."
+      "title": "Clean Multi-Page Continuation for Large Bills (>11 Items)",
+      "detail": "Maintains crisp readable fonts on long bills and automatically repeats column headings on Page 2 with totals intact."
     }
   ],
   "download_url": "https://raw.githubusercontent.com/beyondexcelsolution-web/Projects/main/MedicalWholesaler_7063347379/installer_output/MedicalWholesalerManagement_Setup.exe",
-  "filesize_bytes": 17941217,
+  "filesize_bytes": 17939815,
   "filesize_mb": "17.1 MB",
   "mandatory": false,
   "history": [
+    {
+      "version": "1.0.10",
+      "release_date": "30-Dec-2026",
+      "title": "v1.0.10 \u2014 Adaptive 97vh A5 Height & A5 Landscape Option",
+      "summary": "Added A5 Landscape print option alongside A5 Portrait."
+    },
     {
       "version": "1.0.9",
       "release_date": "30-Dec-2026",
