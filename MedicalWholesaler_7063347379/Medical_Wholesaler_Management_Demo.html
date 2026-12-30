@@ -319,12 +319,13 @@ table.data-table tfoot td { padding: 7px 10px; background: #F8FAFC; border-top: 
   .pharma-bill {
     width: 100% !important;
     max-width: 100% !important;
-    min-height: 199mm !important;
+    min-height: 97vh !important;
+    height: auto !important;
     display: flex !important;
     flex-direction: column !important;
     box-sizing: border-box !important;
-    font-size: 8.6px !important;
-    line-height: 1.24 !important;
+    font-size: 8.5px !important;
+    line-height: 1.22 !important;
     page-break-inside: avoid;
     break-inside: avoid;
   }
@@ -2977,6 +2978,7 @@ function showInvoiceModal(saleId) {
     <div style="display:flex;align-items:center;gap:6px;margin-right:auto;flex-wrap:wrap;">
       <select id="demoPaperMode" class="form-select" style="width:auto;padding:4px 8px;font-size:12px;" onchange="applyDemoPrintPaperMode(this.value)" title="Print Paper Orientation / Size">
         <option value="a5_portrait">A5 Portrait (Full Paper)</option>
+        <option value="a5_landscape">A5 Landscape (Half Sheet)</option>
         <option value="a4_portrait_half">A4 Portrait (Top Half)</option>
         <option value="auto">Auto / Printer Size</option>
       </select>
@@ -3007,7 +3009,9 @@ function applyDemoPrintPaperMode(mode) {
   const st = document.getElementById("dynDemoPrintPageStyle");
   if (!st) return;
   if (mode === "a4_portrait_half") {
-    st.textContent = "@page { size: A4 portrait; margin: 5mm; } @media print { @page { size: A4 portrait; margin: 5mm; } .pharma-bill { min-height: 0 !important; display: block !important; font-size: 9px !important; } .pb-items-table { flex: 0 0 auto !important; height: auto !important; font-size: 8.3px !important; } .pb-items-table tr.pb-filler-row:nth-child(n+8) { display: none !important; } .pb-items-table tr.pb-filler-row td { height: 14px !important; } }";
+    st.textContent = "@page { size: A4 portrait; margin: 5mm; } @media print { @page { size: A4 portrait; margin: 5mm; } .pharma-bill { min-height: 0 !important; display: block !important; font-size: 9px !important; } .pb-items-table { flex: 0 0 auto !important; height: auto !important; font-size: 8.3px !important; } .pb-items-table tr.pb-filler-row { display: none !important; } }";
+  } else if (mode === "a5_landscape") {
+    st.textContent = "@page { size: A5 landscape; margin: 4mm; } @media print { @page { size: A5 landscape; margin: 4mm; } .pharma-bill { min-height: 97vh !important; font-size: 8.5px !important; } }";
   } else if (mode === "auto") {
     st.textContent = "@page { size: auto; margin: 4mm; } @media print { @page { size: auto; margin: 4mm; } }";
   } else {
