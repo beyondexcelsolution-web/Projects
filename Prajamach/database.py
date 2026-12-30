@@ -485,6 +485,15 @@ CREATE TABLE IF NOT EXISTS sync_logs (
     created_at TEXT NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS sync_tombstones (
+    id TEXT PRIMARY KEY,
+    table_name TEXT NOT NULL,
+    record_id TEXT NOT NULL,
+    branch_id TEXT DEFAULT '',
+    deleted_at TEXT NOT NULL,
+    sync_status TEXT DEFAULT 'pending'
+);
+
 CREATE INDEX IF NOT EXISTS idx_stock_branch ON branch_stock(branch_id);
 CREATE INDEX IF NOT EXISTS idx_mov_branch ON stock_movements(branch_id, movement_date);
 CREATE INDEX IF NOT EXISTS idx_pur_branch ON purchases(branch_id, bill_date);
@@ -560,37 +569,20 @@ def init_db():
 
 def seed_defaults(conn: sqlite3.Connection):
     now = utc_now()
-    if conn.execute("SELECT COUNT(*) FROM branches").fetchone()[0] > 0:
+    if conn.execute("SELECT COUNT(*) FROM users").fetchone()[0] > 0:
         return
 
-    # 1. Seed 3 Branches
-    branches = [
-        ("br_01", "BR01", "Branch 1 - Mumbai Head Office", "Kalbadevi Puja Market", "Mumbai", "9800000001", "27AABCP9011A1Z1"),
-        ("br_02", "BR02", "Branch 2 - Pune Hub", "Ravivar Peth Samagri Market", "Pune", "9800000002", "27AABCP9011A1Z2"),
-        ("br_03", "BR03", "Branch 3 - Nashik Hub", "Panchavati Temple Road", "Nashik", "9800000003", "27AABCP9011A1Z3"),
-    ]
-    for bid, code, name, addr, city, phone, gstin in branches:
-        conn.execute(
-            """INSERT INTO branches (id, code, name, address, city, phone, gstin, is_active, created_at, updated_at, sync_status)
-               VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?, ?, 'pending')""",
-            (bid, code, name, addr, city, phone, gstin, now, now),
-        )
+    # 1. Clean Production Fresh Start: Seed ONLY 1 Default Super Admin.
+    #    ZERO dummy branches / ZERO dummy branch managers!
+    #    Super Admin logs in first, creates real branches & branch manager logins,
+    #    and shares the installer + login with each branch manager.
+    conn.execute(
+        """INSERT OR IGNORE INTO users (id, username, full_name, password_hash, role, branch_id, phone, email, is_active, created_at, updated_at, sync_status)
+           VALUES (?, ?, ?, ?, 'super_admin', NULL, '', '', 1, ?, ?, 'synced')""",
+        ("usr_superadmin", "superadmin", "Super Administrator", generate_password_hash("admin123"), now, now),
+    )
 
-    # 2. Seed 1 Super Admin + 3 Branch Managers
-    users = [
-        ("usr_super", "superadmin", "Super Administrator", "admin123", "super_admin", None, "9900000000", "superadmin@prajamach.local"),
-        ("usr_br1", "branch1", "Branch 1 Manager (Mumbai)", "branch123", "branch_admin", "br_01", "9900000001", "branch1@prajamach.local"),
-        ("usr_br2", "branch2", "Branch 2 Manager (Pune)", "branch123", "branch_admin", "br_02", "9900000002", "branch2@prajamach.local"),
-        ("usr_br3", "branch3", "Branch 3 Manager (Nashik)", "branch123", "branch_admin", "br_03", "9900000003", "branch3@prajamach.local"),
-    ]
-    for uid, uname, fname, pwd, role, bid, phone, email in users:
-        conn.execute(
-            """INSERT INTO users (id, username, full_name, password_hash, role, branch_id, phone, email, is_active, created_at, updated_at, sync_status)
-               VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, 'pending')""",
-            (uid, uname, fname, generate_password_hash(pwd), role, bid, phone, email, now, now),
-        )
-
-    # 3. Seed Puja Samagri Product Categories
+    # 2. Seed Default Product Categories (deterministic IDs, synced cleanly across PCs)
     p_cats = [
         ("pcat_1", "Agarbatti & Dhoop", "Incense sticks, Loban dhoop cones & Sambrani cups"),
         ("pcat_2", "Camphor & Diya Essentials", "Bhimseni Kapoor, Cotton Batti, Til Oil & Pure Ghee"),
@@ -601,11 +593,11 @@ def seed_defaults(conn: sqlite3.Connection):
     ]
     for cid, name, desc in p_cats:
         conn.execute(
-            "INSERT INTO product_categories (id, name, description, is_active, updated_at, sync_status) VALUES (?, ?, ?, 1, ?, 'pending')",
+            "INSERT OR IGNORE INTO product_categories (id, name, description, is_active, updated_at, sync_status) VALUES (?, ?, ?, 1, ?, 'synced')",
             (cid, name, desc, now),
         )
 
-    # 4. Seed Units
+    # 3. Seed Units
     units = [
         ("unit_pkt", "Packet", "PKT"),
         ("unit_box", "Box / Carton", "BOX"),
@@ -617,37 +609,37 @@ def seed_defaults(conn: sqlite3.Connection):
     ]
     for uid, name, short in units:
         conn.execute(
-            "INSERT INTO units (id, name, short_name, is_active, updated_at, sync_status) VALUES (?, ?, ?, 1, ?, 'pending')",
+            "INSERT OR IGNORE INTO units (id, name, short_name, is_active, updated_at, sync_status) VALUES (?, ?, ?, 1, ?, 'synced')",
             (uid, name, short, now),
         )
 
-    # 5. Seed Expense Categories
+    # 4. Seed Expense Categories
     e_cats = [
         ("ecat_travel", "Travel / Market Route", "Bus, train, auto & outstation bazaar fares"),
         ("ecat_fuel", "Fuel / Petrol", "Field sales bike / scooter petrol"),
         ("ecat_food", "Food & Meals", "Daily field meals and tea/snacks"),
         ("ecat_stay", "Hotel & Lodging", "Outstation dealer tour stay bills"),
-        ("ecat_promo", "Shopkeeper Samples / Promo", "Puja shop demo samples & hospitality"),
+        ("ecat_promo", "Shopkeeper Samples / Promo", "Shop samples & hospitality"),
         ("ecat_tempo", "Tempo / Local Delivery", "Carton loading, tempo & dispatch charges"),
         ("ecat_office", "Branch Office & Utilities", "Godown rent, electricity, internet, packing"),
         ("ecat_misc", "Miscellaneous", "Other approved business expenses"),
     ]
     for cid, name, desc in e_cats:
         conn.execute(
-            "INSERT INTO expense_categories (id, name, description, is_active, updated_at, sync_status) VALUES (?, ?, ?, 1, ?, 'pending')",
+            "INSERT OR IGNORE INTO expense_categories (id, name, description, is_active, updated_at, sync_status) VALUES (?, ?, ?, 1, ?, 'synced')",
             (cid, name, desc, now),
         )
 
-    # 6. Clean Production Launch: Keep ONLY Branches, Admin/Branch Logins, and Master Dropdown Categories/Units.
-    # (Zero dummy employees, products, customers, vendors, expenses, advances, or attendance!)
+    # 5. Clean Production Settings
     settings = [
         ("company_name", "Prajamach Global Solution"),
-        ("company_tagline", "Puja Samagri Multi-Branch ERP & Field Sales System"),
+        ("company_tagline", "Multi-Branch Business ERP & Field Sales System"),
         ("firebase_project_id", "prajamach-erp"),
         ("firebase_rtdb_url", ""),
         ("firebase_api_key", ""),
         ("pwa_public_url", ""),
         ("auto_sync_enabled", "1"),
+        ("device_sync_scope", ""),
         ("gdrive_backup_dir", ""),
         ("last_backup_at", ""),
         ("company_sim_number", ""),
@@ -860,6 +852,15 @@ def get_company_profile(conn: sqlite3.Connection) -> dict:
         "default_terms": get_setting(conn, "invoice_default_terms", "1. No Exchange or Returns.\n2. All disputes are subject to Anantapur jurisdiction only"),
         "default_warranty": get_setting(conn, "invoice_default_warranty", "- 1 Year Guarantee & 5 Years Warranty"),
     }
+
+
+def record_tombstone(conn: sqlite3.Connection, table_name: str, record_id: str, branch_id: str = ""):
+    """Record a deletion tombstone so Multi-PC sync deletes the row cleanly on all connected PCs."""
+    conn.execute(
+        """INSERT OR REPLACE INTO sync_tombstones (id, table_name, record_id, branch_id, deleted_at, sync_status)
+           VALUES (?, ?, ?, ?, ?, 'pending')""",
+        (f"{table_name}__{record_id}", table_name, record_id, branch_id or "", utc_now()),
+    )
 
 
 def verify_user_password(password_hash: str, raw_password: str) -> bool:

@@ -3,6 +3,18 @@
 {% block page_title %}Dashboard Overview{% endblock %}
 
 {% block content %}
+{% if session.get('role') == 'super_admin' and not all_branches %}
+<div class="card" style="border:2px solid var(--primary); background:linear-gradient(135deg,#eff6ff,#ffffff);">
+  <div class="card-body" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:14px; padding:18px 22px;">
+    <div>
+      <div style="font-size:16px; font-weight:800; color:var(--primary-dark);">&#127970; Step 1: Create Your First Branch &amp; Branch Manager Login</div>
+      <div style="font-size:13px; color:var(--text-muted); margin-top:4px;">Create a branch along with its Branch Manager Username &amp; Password, then share the installer &amp; login so the Branch Manager can sign in on their own computer and add their staff.</div>
+    </div>
+    <a href="{{ url_for('branches_master') }}" class="btn btn-primary" style="white-space:nowrap;">+ Create First Branch</a>
+  </div>
+</div>
+{% endif %}
+
 <div class="kpi-grid">
   <div class="kpi-card amber">
     <div class="kpi-label">Pending Field Expenses</div>
@@ -46,7 +58,7 @@
 {% if session.get('role') == 'super_admin' and branch_summary %}
 <div class="card">
   <div class="card-header">
-    <h2 class="card-title">&#127970; Branch-Wise Live Performance (All 3 Branches)</h2>
+    <h2 class="card-title">&#127970; Branch-Wise Live Performance ({{ branch_summary|length }} {{ 'Branch' if branch_summary|length == 1 else 'Branches' }})</h2>
     <div style="display:flex; gap:8px;">
       <a href="{{ url_for('export_expenses', fmt='excel') }}" class="btn btn-sm btn-outline">Expenses Excel</a>
       <a href="{{ url_for('export_expenses', fmt='pdf') }}" class="btn btn-sm btn-outline">Expenses PDF</a>

@@ -15,7 +15,7 @@
         <img src="{{ url_for('static', filename='icons/prajamach_logo.png') }}" alt="Prajamach Logo" style="object-fit:contain;">
         <div>
           <div class="brand-title">{{ company_name or 'Prajamach Global Solution' }}</div>
-          <div class="brand-sub">Puja Samagri &middot; 3-Branch ERP</div>
+          <div class="brand-sub">Multi-Branch Business ERP</div>
         </div>
       </div>
 
@@ -93,7 +93,7 @@
         </a>
         {% if session.get('role') == 'super_admin' %}
         <a href="{{ url_for('branches_master') }}" class="nav-link {% if request.endpoint == 'branches_master' %}active{% endif %}">
-          <span class="nav-link-left">&#127970; Branches (3+)</span>
+          <span class="nav-link-left">&#127970; Branches</span>
         </a>
         <a href="{{ url_for('users_master') }}" class="nav-link {% if request.endpoint == 'users_master' %}active{% endif %}">
           <span class="nav-link-left">&#128272; Branch Admins</span>
@@ -135,7 +135,7 @@
           {% if session.get('role') == 'super_admin' %}
           <form method="POST" action="{{ url_for('set_branch_filter') }}" class="branch-select-form">
             <select name="branch_id" onchange="this.form.submit()" title="Switch Branch Scope">
-              <option value="" {% if not active_branch_id %}selected{% endif %}>All 3 Branches (Super Admin)</option>
+              <option value="" {% if not active_branch_id %}selected{% endif %}>All Branches (Super Admin)</option>
               {% for br in all_branches %}
                 <option value="{{ br.id }}" {% if active_branch_id == br.id %}selected{% endif %}>{{ br.code }} - {{ br.name }}</option>
               {% endfor %}

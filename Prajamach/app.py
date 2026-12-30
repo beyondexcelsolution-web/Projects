@@ -35,6 +35,7 @@ from database import (
     STAFF_TYPE_PREFIXES,
     generate_employee_code,
     record_employee_location,
+    record_tombstone,
 )
 from exporters import (
     build_excel_report,
@@ -144,7 +145,17 @@ def get_write_branch_id(form_branch_id: str = None) -> str:
     conn = get_db()
     row = conn.execute("SELECT id FROM branches WHERE is_active = 1 ORDER BY code LIMIT 1").fetchone()
     conn.close()
-    return row["id"] if row else "br_01"
+    return row["id"] if row else ""
+
+
+@app.after_request
+def auto_push_on_mutation(response):
+    """Instantly push local SQLite changes to Multi-PC Firebase RTDB after any POST mutation."""
+    if request.method == "POST" and response.status_code in (200, 201, 302, 303):
+        p = request.path or ""
+        if p not in ("/login", "/set-branch-filter", "/api/sync", "/api/updates/install"):
+            sync_manager.trigger_quick_push()
+    return response
 
 
 @app.context_processor
@@ -207,28 +218,31 @@ def login():
     if "user_id" in session:
         return redirect(url_for("dashboard"))
 
-    conn = get_db()
-    branches = conn.execute("SELECT id, code, name, city FROM branches WHERE is_active = 1 ORDER BY code").fetchall()
-
     if request.method == "POST":
-        login_type = request.form.get("login_type", "branch").strip()
-        selected_branch_id = request.form.get("branch_id", "").strip()
         username = request.form.get("username", "").strip().lower()
         password = request.form.get("password", "")
-        user = conn.execute(
-            """SELECT u.*, b.name AS branch_name, b.code AS branch_code
-               FROM users u LEFT JOIN branches b ON u.branch_id = b.id
-               WHERE LOWER(u.username) = ? AND u.is_active = 1""",
-            (username,),
-        ).fetchone()
-        conn.close()
+
+        def _lookup_user():
+            c = get_db()
+            try:
+                return c.execute(
+                    """SELECT u.*, b.name AS branch_name, b.code AS branch_code
+                       FROM users u LEFT JOIN branches b ON u.branch_id = b.id
+                       WHERE LOWER(u.username) = ? AND u.is_active = 1""",
+                    (username,),
+                ).fetchone()
+            finally:
+                c.close()
+
+        user = _lookup_user()
+        # Multi-PC First Login / Password Reset Sync:
+        # If user doesn't exist locally yet OR password was recently updated on Super Admin PC,
+        # pull latest branches & users from Firebase RTDB automatically and re-verify!
+        if not user or not verify_user_password(user["password_hash"], password):
+            if sync_manager.pull_auth_masters_now():
+                user = _lookup_user()
 
         if user and verify_user_password(user["password_hash"], password):
-            # Enforce branch match when logging in via Branch Manager tab
-            if login_type == "branch" and user["role"] == "branch_admin" and selected_branch_id and user["branch_id"] != selected_branch_id:
-                flash("This Branch Manager account does not belong to the selected branch.", "danger")
-                return redirect(url_for("login"))
-
             session["user_id"] = user["id"]
             session["username"] = user["username"]
             session["full_name"] = user["full_name"]
@@ -237,14 +251,20 @@ def login():
             session["branch_name"] = user["branch_name"] or "All Branches (Super Admin)"
             session["branch_code"] = user["branch_code"] or "ALL"
             session["active_branch_filter"] = "" if user["role"] == "super_admin" else (user["branch_id"] or "")
-            flash(f"Welcome back, {user['full_name']}!", "success")
+
+            # Lock this PC's sync scope to ALL (Super Admin) or this Branch Manager's branch_id
+            scope = "ALL" if user["role"] == "super_admin" else (user["branch_id"] or "ALL")
+            sync_manager.set_device_scope(scope)
+            # Pull latest cloud data right away (fast background sync)
+            sync_manager.trigger_full_sync_async()
+
+            flash(f"Welcome, {user['full_name']}!", "success")
             return redirect(request.args.get("next") or url_for("dashboard"))
 
-        flash("Invalid username or password.", "danger")
+        flash("Invalid username or password. Please check with Super Admin.", "danger")
         return redirect(url_for("login"))
 
-    conn.close()
-    return render_template("login.html", branches=branches)
+    return render_template("login.html")
 
 
 @app.route("/logout")
@@ -415,9 +435,17 @@ def branches_master():
                     conn.execute(
                         """INSERT INTO users (id, username, full_name, password_hash, role, branch_id, phone, email, is_active, created_at, updated_at, sync_status)
                            VALUES (?, ?, ?, ?, 'branch_admin', ?, ?, '', 1, ?, ?, 'pending')""",
-                        (new_id("usr"), admin_user, f"{name} Admin", generate_password_hash(admin_pass), new_bid, phone, now, now),
+                        (new_id("usr"), admin_user, f"{name} Manager", generate_password_hash(admin_pass), new_bid, phone, now, now),
                     )
-                    flash(f"Branch '{code} - {name}' & Branch Admin login '{admin_user}' created!", "success")
+                    session["branch_onboarding_card"] = {
+                        "branch_code": code,
+                        "branch_name": name,
+                        "city": city,
+                        "phone": phone,
+                        "username": admin_user,
+                        "password": admin_pass,
+                    }
+                    flash(f"Branch '{code} - {name}' & Branch Manager login '{admin_user}' created and synced!", "success")
                 else:
                     flash(f"New branch '{code} - {name}' added successfully.", "success")
             conn.commit()
@@ -426,9 +454,16 @@ def branches_master():
         conn.close()
         return redirect(url_for("branches_master"))
 
-    rows = conn.execute("SELECT * FROM branches ORDER BY code").fetchall()
+    rows = conn.execute(
+        """SELECT b.*,
+                  (SELECT GROUP_CONCAT(u.username, ', ') FROM users u WHERE u.branch_id = b.id AND u.role = 'branch_admin' AND u.is_active = 1) AS manager_usernames,
+                  (SELECT COUNT(*) FROM employees e WHERE e.branch_id = b.id AND e.is_active = 1) AS staff_count
+           FROM branches b ORDER BY b.code"""
+    ).fetchall()
     conn.close()
-    return render_template("masters/branches.html", branches=rows)
+    branch_card = session.pop("branch_onboarding_card", None)
+    setup_download_url = f"https://github.com/beyondexcelsolution-web/Projects/releases/download/prajamach-v{APP_VERSION}/Prajamach_ERP_Setup.exe"
+    return render_template("masters/branches.html", branches=rows, branch_card=branch_card, setup_download_url=setup_download_url)
 
 
 @app.route("/masters/users", methods=["GET", "POST"])
@@ -635,6 +670,10 @@ def customers_master():
             return redirect(url_for("customers_master"))
 
         branch_id = get_write_branch_id(request.form.get("branch_id"))
+        if not branch_id:
+            conn.close()
+            flash("Please create at least one Branch first in Masters -> Branches.", "warning")
+            return redirect(url_for("branches_master"))
         name = request.form.get("name", "").strip()
         phone = request.form.get("phone", "").strip()
         email = request.form.get("email", "").strip()
@@ -692,6 +731,10 @@ def vendors_master():
             return redirect(url_for("vendors_master"))
 
         branch_id = get_write_branch_id(request.form.get("branch_id"))
+        if not branch_id:
+            conn.close()
+            flash("Please create at least one Branch first in Masters -> Branches.", "warning")
+            return redirect(url_for("branches_master"))
         name = request.form.get("name", "").strip()
         phone = request.form.get("phone", "").strip()
         email = request.form.get("email", "").strip()
@@ -799,6 +842,10 @@ def employees_master():
                     return redirect(url_for("employees_master"))
 
                 branch_id = get_write_branch_id(request.form.get("branch_id"))
+                if not branch_id:
+                    conn.close()
+                    flash("Please create at least one Branch first in Masters -> Branches.", "warning")
+                    return redirect(url_for("branches_master"))
                 staff_type = request.form.get("staff_type", "Field Sales Executive").strip()
                 emp_code = request.form.get("emp_code", "").strip().upper()
                 if not eid and not emp_code:
@@ -949,6 +996,10 @@ def stock_movements():
     conn = get_db()
     if request.method == "POST":
         branch_id = get_write_branch_id(request.form.get("branch_id"))
+        if not branch_id:
+            conn.close()
+            flash("Please create at least one Branch first in Masters -> Branches.", "warning")
+            return redirect(url_for("branches_master"))
         product_id = request.form.get("product_id", "")
         movement_type = request.form.get("movement_type", "IN")
         quantity = float(request.form.get("quantity") or 0)
@@ -1063,6 +1114,10 @@ def purchase_new():
     conn = get_db()
     if request.method == "POST":
         branch_id = get_write_branch_id(request.form.get("branch_id"))
+        if not branch_id:
+            conn.close()
+            flash("Please create at least one Branch first in Masters -> Branches.", "warning")
+            return redirect(url_for("branches_master"))
         vendor_id = request.form.get("vendor_id", "")
         vendor_bill_no = request.form.get("vendor_bill_no", "").strip()
         bill_date = request.form.get("bill_date") or today_str()
@@ -1385,6 +1440,10 @@ def sale_new():
     conn = get_db()
     if request.method == "POST":
         branch_id = get_write_branch_id(request.form.get("branch_id"))
+        if not branch_id:
+            conn.close()
+            flash("Please create at least one Branch first in Masters -> Branches.", "warning")
+            return redirect(url_for("branches_master"))
         customer_id = request.form.get("customer_id", "")
         employee_id = request.form.get("employee_id") or None
         bill_date = request.form.get("bill_date") or today_str()
@@ -2629,6 +2688,7 @@ def sync_settings():
             set_setting(conn, "company_sim_number", request.form.get("company_sim_number", "").strip())
             set_setting(conn, "whatsapp_phone_number_id", request.form.get("whatsapp_phone_number_id", "").strip())
             set_setting(conn, "whatsapp_access_token", request.form.get("whatsapp_access_token", "").strip())
+            set_setting(conn, "_settings_sync_pending", "1")
             conn.commit()
             if rtdb_url or pid:
                 _write_pwa_firebase_config(pid, akey, rtdb_url)
@@ -2642,6 +2702,7 @@ def sync_settings():
                 "invoice_default_warranty",
             ):
                 set_setting(conn, k, request.form.get(k, "").strip())
+            set_setting(conn, "_settings_sync_pending", "1")
             conn.commit()
             flash("Official Quotation & Tax Invoice company header, bank details & terms saved!", "success")
         elif action == "backup_now":
@@ -3377,15 +3438,22 @@ def api_bulk_delete():
                 conn.execute("DELETE FROM branch_stock WHERE product_id = ?", (rec_id,))
                 conn.execute("DELETE FROM stock_movements WHERE product_id = ?", (rec_id,))
 
+            rec_bid = ""
+            if _has_branch_col:
+                br_row = conn.execute(f"SELECT branch_id FROM {table} WHERE id = ?", (rec_id,)).fetchone()
+                if br_row:
+                    rec_bid = br_row["branch_id"] or ""
+
             try:
                 cur = conn.execute(f"DELETE FROM {table} WHERE id = ?", (rec_id,))
                 if cur.rowcount > 0:
+                    record_tombstone(conn, table, rec_id, rec_bid)
                     deleted += 1
             except Exception:
                 # Fallback to soft deactivate if referenced by existing bills
                 cols = [r["name"] for r in conn.execute(f"PRAGMA table_info({table})").fetchall()]
                 if "is_active" in cols:
-                    conn.execute(f"UPDATE {table} SET is_active = 0 WHERE id = ?", (rec_id,))
+                    conn.execute(f"UPDATE {table} SET is_active = 0, updated_at = ?, sync_status = 'pending' WHERE id = ?", (utc_now(), rec_id))
                     deleted += 1
         conn.commit()
         flash(f"Deleted {deleted} record(s).", "success")
@@ -3464,6 +3532,8 @@ def api_quick_edit():
         if "updated_at" in cols_in_tbl:
             sets.append("updated_at = ?")
             vals.append(utc_now())
+        if "sync_status" in cols_in_tbl:
+            sets.append("sync_status = 'pending'")
 
         # Auto-recalculate net_salary when editing a payslip
         if entity == "payslips":

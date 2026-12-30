@@ -1,15 +1,15 @@
 """Single source of truth for Prajamach Global Solution ERP version & GitHub release metadata."""
 
-APP_VERSION = "1.2.4"
+APP_VERSION = "2.0.0"
 APP_NAME = "Prajamach Global Solution ERP"
 GITHUB_REPO = "beyondexcelsolution-web/Projects"
 RELEASE_TAG_PREFIX = "prajamach-v"
 SETUP_ASSET_NAME = "Prajamach_ERP_Setup.exe"
 
 CURRENT_RELEASE_NOTES = [
-    "Fixed Software Updates & Mobile Relay SSL certificate handling on Windows PCs (updates now check, download & install reliably even with clock drift or local SSL store mismatch)",
-    "Increased GitHub Releases lookup limit to 100 so Prajamach updates are always detected immediately",
-    "Official PRAJAMACH 3D PM Logo everywhere (Quotation & Tax Invoice PDFs, ERP, Tray, Desktop Shortcut & Installer) + blank Authorised Signatory area",
-    "Clean commercial UI with 30-Day Access Validity & Instant Offline Activation Key on the last sidebar page (License & Activation)",
-    "Strict Admin-Only (Super Admin) Edit, Select All, Bulk Delete & Single Delete across every ERP module",
+    "True Multi-PC Multi-Branch Live Sync: Super Admin creates Branches & Branch Manager Logins on PC #1 -> Branch Managers install Prajamach_ERP_Setup.exe on their own PCs, log in immediately (even if Super Admin PC is OFF), add their own Staff/Bills/Quotations/Expenses, and Super Admin sees every branch live!",
+    "Clean Production Login Page: removed all test/quick-fill buttons; unified Username + Password sign-in that auto-detects Super Admin vs Branch Manager and syncs credentials automatically",
+    "100% Clean Fresh Start: zero pre-created dummy branches; Super Admin creates real branches with 1-click WhatsApp/Copy sharing of the Branch Manager login & installer link",
+    "Race-Free Mobile PWA Relay + Tombstone Sync: mobile staff entries sync safely across both Branch PCs and Super Admin PC with zero duplicates or lost entries, and Super Admin deletions propagate cleanly",
+    "Official PRAJAMACH 3D PM Logo, Official Quotation & Tax Invoice PDFs (blank Authorised Signatory), Strict Admin-Only Edit/Select All/Delete, and Offline 30-Day License Activation",
 ]

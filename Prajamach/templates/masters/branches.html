@@ -1,8 +1,26 @@
 {% extends "base.html" %}
 {% block title %}Branches Master{% endblock %}
-{% block page_title %}Branches Master (Super Admin){% endblock %}
+{% block page_title %}Branches &amp; Branch Manager Logins (Super Admin){% endblock %}
 
 {% block content %}
+{% if branch_card %}
+{% set br_wa_msg = "Hello, your Prajamach Global Solution ERP Branch Login is ready!\n\nBranch: " ~ branch_card.branch_code ~ " - " ~ branch_card.branch_name ~ "\nUsername: " ~ branch_card.username ~ "\nPassword: " ~ branch_card.password ~ "\n\nSoftware Installer Download:\n" ~ setup_download_url ~ "\n\nSteps:\n1. Install Prajamach_ERP_Setup.exe (Next -> Next -> Finish)\n2. Open ERP & Sign In with the Username & Password above\n3. Add your Branch Staff, Customers, Inventory, Quotations & Sales (all synced live with Head Office!)" %}
+<div class="card" style="border:2px solid var(--success); background:var(--success-soft);">
+  <div class="card-header" style="border-bottom-color:#a7f3d0;">
+    <h2 class="card-title" style="color:#065f46;">&#127970; Branch Manager Login Ready &mdash; Share with Branch Manager!</h2>
+    <div style="display:flex; gap:8px; flex-wrap:wrap;">
+      <button type="button" class="btn btn-sm btn-outline" onclick='copyTextValue({{ br_wa_msg|tojson }}, this)'>&#128203; Copy Login &amp; App Link</button>
+      <a class="btn btn-sm btn-success" target="_blank" href="https://wa.me/{{ branch_card.phone|replace(' ','')|replace('+','') }}?text={{ br_wa_msg|urlencode }}">&#128172; Send on WhatsApp</a>
+    </div>
+  </div>
+  <div class="card-body" style="font-size:13px; color:#065f46; line-height:1.7;">
+    <div><strong>Branch:</strong> {{ branch_card.branch_code }} &mdash; {{ branch_card.branch_name }} &nbsp;|&nbsp; <strong>Username:</strong> <code>{{ branch_card.username }}</code> &nbsp;|&nbsp; <strong>Password:</strong> <code>{{ branch_card.password }}</code></div>
+    <div style="margin-top:4px;"><strong>Installer Link:</strong> <a href="{{ setup_download_url }}" target="_blank">{{ setup_download_url }}</a></div>
+    <div style="margin-top:4px; font-size:12px;">&#9989; Synced to cloud automatically &mdash; the Branch Manager can install the app on their PC and log in right now!</div>
+  </div>
+</div>
+{% endif %}
+
 <div class="card">
   <div class="card-header">
     <h2 class="card-title">All Branches ({{ branches|length }})</h2>
@@ -20,7 +38,8 @@
           <th>Branch Name</th>
           <th>City &amp; Address</th>
           <th>Phone</th>
-          <th>GSTIN</th>
+          <th>Manager Login(s)</th>
+          <th class="num">Staff</th>
           <th>Status</th>
           <th>Actions</th>
         </tr>
@@ -33,10 +52,17 @@
           <td><strong>{{ b.name }}</strong></td>
           <td>{{ b.address }}{% if b.city %}, {{ b.city }}{% endif %}</td>
           <td>{{ b.phone or '-' }}</td>
-          <td><code>{{ b.gstin or '-' }}</code></td>
+          <td>
+            {% if b.manager_usernames %}
+              <code>{{ b.manager_usernames }}</code>
+            {% else %}
+              <a href="{{ url_for('users_master') }}" class="badge badge-warning" style="text-decoration:none;">+ Add Manager</a>
+            {% endif %}
+          </td>
+          <td class="num"><strong>{{ b.staff_count or 0 }}</strong></td>
           <td><span class="badge badge-success">Active</span></td>
           <td style="white-space:nowrap;">
-            <button type="button" class="btn btn-sm btn-outline" onclick='openQuickEdit("branches", {{ b.id|tojson }}, "Edit Branch {{ b.code }}", [
+            <button type="button" class="btn btn-sm btn-warning" onclick='openQuickEdit("branches", {{ b.id|tojson }}, "Edit Branch {{ b.code }}", [
               {name:"name", label:"Branch Name", value:{{ b.name|tojson }}},
               {name:"city", label:"City", value:{{ (b.city or "")|tojson }}},
               {name:"address", label:"Address", value:{{ (b.address or "")|tojson }}},
@@ -46,6 +72,8 @@
             <button type="button" class="btn btn-sm btn-danger" onclick='deleteSingleRecord("branches", {{ b.id|tojson }})'>Delete</button>
           </td>
         </tr>
+        {% else %}
+        <tr><td colspan="9" style="text-align:center; padding:30px; color:var(--text-muted);">No branches created yet. Click <strong>+ Add New Branch</strong> above to create your first branch and Branch Manager login.</td></tr>
         {% endfor %}
       </tbody>
     </table>
@@ -55,21 +83,21 @@
 <div class="modal-backdrop" id="branchModal">
   <div class="modal-box">
     <div class="modal-header">
-      <h3 class="card-title">Add New Branch</h3>
+      <h3 class="card-title">Create New Branch &amp; Branch Manager Login</h3>
       <button class="btn btn-sm btn-outline" onclick="closeModal('branchModal')">&times;</button>
     </div>
     <form method="POST">
       <div class="modal-body form-grid">
         <div class="form-group">
           <label>Branch Code *</label>
-          <input type="text" name="code" placeholder="e.g. BR04" required>
+          <input type="text" name="code" placeholder="e.g. BR01 or ANP" required>
         </div>
         <div class="form-group">
           <label>Branch Name *</label>
-          <input type="text" name="name" placeholder="e.g. Branch 4 - West Hub" required>
+          <input type="text" name="name" placeholder="e.g. Anantapur Head Office" required>
         </div>
         <div class="form-group">
-          <label>Phone</label>
+          <label>Phone / WhatsApp</label>
           <input type="text" name="phone" placeholder="98XXXXXXXX">
         </div>
         <div class="form-group">
@@ -78,27 +106,27 @@
         </div>
         <div class="form-group">
           <label>GSTIN</label>
-          <input type="text" name="gstin" placeholder="27XXXXX0000X1Z5">
+          <input type="text" name="gstin" placeholder="37XXXXX0000X1ZZ">
         </div>
         <div class="form-group" style="grid-column: 1 / -1;">
           <label>Address</label>
           <input type="text" name="address" placeholder="Full branch address">
         </div>
         <div class="form-group" style="grid-column: 1 / -1; border-top:1px solid var(--border); padding-top:10px; margin-top:4px;">
-          <strong style="font-size:12.5px; color:var(--primary-dark);">Optional: Create Branch Admin Login Immediately</strong>
+          <strong style="font-size:12.5px; color:var(--primary-dark);">&#128272; Create Branch Manager Login (Synced to Branch PC Automatically)</strong>
         </div>
         <div class="form-group">
-          <label>Branch Admin Username</label>
-          <input type="text" name="admin_username" placeholder="e.g. branch4">
+          <label>Branch Manager Username</label>
+          <input type="text" name="admin_username" placeholder="e.g. anantapur_mgr">
         </div>
         <div class="form-group">
-          <label>Branch Admin Password</label>
-          <input type="text" name="admin_password" placeholder="e.g. branch123">
+          <label>Branch Manager Password (min 4 chars)</label>
+          <input type="text" name="admin_password" placeholder="e.g. pass@123" minlength="4">
         </div>
       </div>
       <div class="modal-footer">
         <button type="button" class="btn btn-outline" onclick="closeModal('branchModal')">Cancel</button>
-        <button type="submit" class="btn btn-primary">Save Branch</button>
+        <button type="submit" class="btn btn-primary">Create Branch &amp; Sync Login</button>
       </div>
     </form>
   </div>
