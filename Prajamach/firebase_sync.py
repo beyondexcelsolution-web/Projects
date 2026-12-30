@@ -234,10 +234,11 @@ class FirebaseRelayManager:
     # ------------------------------------------------------------------
     # BACKGROUND LOOP & INSTANT ASYNC PUSH TRIGGER
     # ------------------------------------------------------------------
-    def start_background_sync(self):
+    def start_background_sync(self, interval_seconds: float = 2.5):
         if self._bg_started:
             return
         self._bg_started = True
+        self._poll_interval = max(1.0, float(interval_seconds or 2.5))
         t = threading.Thread(target=self._loop, name="prajamach-multi-pc-sync", daemon=True)
         t.start()
 
@@ -261,17 +262,18 @@ class FirebaseRelayManager:
 
     def _loop(self):
         time.sleep(1.5)
+        interval = getattr(self, "_poll_interval", 2.5)
         while True:
             try:
                 now = time.time()
-                # Fast poll mobile relay every 2.5s; full multi-PC sync every 6s
+                # Fast poll mobile relay every interval; full multi-PC sync every 6s
                 do_erp = (now - self._last_erp_sync) >= 6.0
                 self.sync_now(direction="both" if do_erp else "relay")
                 if do_erp:
                     self._last_erp_sync = time.time()
             except Exception:
                 pass
-            time.sleep(2.5)
+            time.sleep(interval)
 
     # ------------------------------------------------------------------
     # CORE SYNC ORCHESTRATOR
