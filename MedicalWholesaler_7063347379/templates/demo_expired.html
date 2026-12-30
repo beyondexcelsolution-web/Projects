@@ -21,7 +21,7 @@
           {{ lock_reason or "Your software license is currently locked due to pending payment. All your SQLite business data is 100% safe." }}
         </p>
       {% else %}
-        <span class="badge badge-danger mb-12">15-Day Free Demo Expired</span>
+        <span class="badge badge-danger mb-12">{{ demo.total_days }}-Day Free Demo Expired</span>
         <h1 style="margin:8px 0 6px; font-size:22px; color:#0F172A;">Medical Wholesaler Management</h1>
         <p class="text-muted fs-13" style="margin-bottom:18px;">
           Your <strong>{{ demo.total_days }}-day evaluation period</strong> (started {{ demo.start_date | dmy }}, ended {{ demo.expiry_date | dmy }}) has completed.

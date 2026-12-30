@@ -140,16 +140,16 @@
   </div>
 </form>
 
-<!-- License & 15-Day Demo Status -->
+<!-- License & Demo Status -->
 <div class="card mb-20" id="licenseBox" style="border-color: var(--primary-border);">
   <div class="card-header">
     <div>
-      <h3 class="card-title">Software License & 15-Day Demo Period</h3>
+      <h3 class="card-title">Software License & {{ demo.total_days }}-Day Demo Period</h3>
       <p class="card-subtitle">
         {% if demo.is_activated %}
           Status: <strong class="text-success">Activated (Full Lifetime Version)</strong>
         {% else %}
-          15-Day Free Demo Active · Started {{ demo.start_date | dmy }} · Expires {{ demo.expiry_date | dmy }} (<strong>{{ demo.days_left }} days left</strong>)
+          {{ demo.total_days }}-Day Free Demo Active · Started {{ demo.start_date | dmy }} · Expires {{ demo.expiry_date | dmy }} (<strong>{{ demo.days_left }} days left</strong>)
         {% endif %}
       </p>
     </div>
@@ -164,7 +164,7 @@
     <form method="post" action="{{ url_for('activate_license') }}" style="display:flex; gap:10px; align-items:flex-end; flex-wrap:wrap;">
       <input type="hidden" name="next" value="{{ url_for('settings_page') }}">
       <div class="form-group" style="flex:1; min-width:240px;">
-        <label class="form-label">Activate Full Version (Remove 15-Day Limit)</label>
+        <label class="form-label">Activate Full Version (Remove {{ demo.total_days }}-Day Limit)</label>
         <input type="text" name="license_key" class="form-control" placeholder="Enter Activation Key" required style="text-transform:uppercase; font-weight:600;">
       </div>
       <button type="submit" class="btn btn-primary" style="height:39px;">Activate License</button>

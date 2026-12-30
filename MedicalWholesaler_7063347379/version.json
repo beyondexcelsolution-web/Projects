@@ -1,34 +1,40 @@
 {
-  "version": "1.0.8",
-  "version_code": 108,
-  "release_date": "29-Dec-2026",
-  "title": "v1.0.8 \u2014 Full A5 Portrait Sheet Print Layout & Non-Wrapping Columns",
-  "summary": "Makes A5 Portrait (Full Paper) the default single-bill print size for both GST Sales and Purchase invoices so every bill covers the entire A5 sheet cleanly from top header to bottom GST totals, with zero mid-number wrapping.",
+  "version": "1.0.9",
+  "version_code": 109,
+  "release_date": "30-Dec-2026",
+  "title": "v1.0.9 \u2014 3-Day Demo Build & Safe Existing Data Preservation",
+  "summary": "Attaches cleanly to your existing SQLite business database with zero data loss, extends expired trials by 3 days once, and unlocks full lifetime access upon entering the activation key.",
   "highlights": [
+    {
+      "category": "improvement",
+      "badge": "Improved",
+      "title": "3-Day Evaluation Period + Existing Data Preservation",
+      "detail": "Installing over an older version keeps 100% of existing bills, shops, suppliers, batches, and payments intact while granting 3 days of testing before license activation."
+    },
     {
       "category": "fix",
       "badge": "Fixed",
       "title": "Full A5 Portrait Print Default (Covers Entire A5 Paper)",
-      "detail": "Default single-bill print size locked to A5 Portrait (148mm x 210mm) with continuous vertical column dividers stretching full sheet height cleanly onto 1 page."
-    },
-    {
-      "category": "improvement",
-      "badge": "Improved",
-      "title": "Crisp Single-Line HSN, Expiry & Batch Columns on A5 Print",
-      "detail": "Prevents 8-digit HSN codes and MM/YY expiry dates from wrapping mid-digit on A5 Portrait paper, matching physical wholesale bills."
+      "detail": "Single GST & Purchase invoices default cleanly to A5 Portrait (148mm x 210mm) covering full sheet height with crisp non-wrapping columns."
     },
     {
       "category": "feature",
       "badge": "New",
       "title": "New Batch / Add Stock [F5] Directly on Sales Billing",
-      "detail": "Press F5 on the Batch column (or select a 0-stock medicine) during Sales Entry to create a new batch or add stock immediately without leaving the bill."
+      "detail": "Press F5 on the Batch column (or select a 0-stock medicine) during Sales Entry to create a new batch or add stock immediately."
     }
   ],
   "download_url": "https://raw.githubusercontent.com/beyondexcelsolution-web/Projects/main/MedicalWholesaler_7063347379/installer_output/MedicalWholesalerManagement_Setup.exe",
-  "filesize_bytes": 17941733,
+  "filesize_bytes": 17943297,
   "filesize_mb": "17.1 MB",
   "mandatory": false,
   "history": [
+    {
+      "version": "1.0.8",
+      "release_date": "29-Dec-2026",
+      "title": "v1.0.8 \u2014 Full A5 Portrait Sheet Print Layout & Non-Wrapping Columns",
+      "summary": "Made A5 Portrait (Full Paper) the default print layout covering full A5 height with single-line HSN and Expiry columns."
+    },
     {
       "version": "1.0.7",
       "release_date": "28-Dec-2026",

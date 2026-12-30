@@ -32,7 +32,7 @@ DEFAULT_SETTINGS = {
     "receipt_prefix": "RCP",
     "purchase_prefix": "PUR",
     "expiry_alert_days": "90",
-    "demo_days": "15",
+    "demo_days": "3",
     "license_status": "DEMO",
     "local_sync_folder": "",
     "gmail_backup_email": "",
@@ -263,6 +263,16 @@ def init_db(seed_demo: bool = True):
         cur.execute("INSERT OR IGNORE INTO settings (key, value) VALUES (?, ?)", (k, v))
     cur.execute("INSERT OR IGNORE INTO settings (key, value) VALUES ('demo_start_date', ?)", (today_str(),))
 
+    # One-time 3-day evaluation extension on upgrade without touching any existing client business data
+    trial_granted = cur.execute("SELECT value FROM settings WHERE key = 'trial_reset_v109'").fetchone()
+    lic_row = cur.execute("SELECT value FROM settings WHERE key = 'license_status'").fetchone()
+    if not trial_granted:
+        cur.execute("INSERT OR REPLACE INTO settings (key, value) VALUES ('trial_reset_v109', '1')")
+        if not (lic_row and lic_row[0] == "ACTIVATED"):
+            cur.execute("INSERT OR REPLACE INTO settings (key, value) VALUES ('demo_start_date', ?)", (today_str(),))
+            cur.execute("INSERT OR REPLACE INTO settings (key, value) VALUES ('demo_days', '3')")
+            cur.execute("INSERT OR REPLACE INTO settings (key, value) VALUES ('license_status', 'DEMO')")
+
     # Safe schema migrations for existing SQLite databases
     sale_cols = {r[1] for r in cur.execute("PRAGMA table_info(sales)").fetchall()}
     for col, ddl in [
@@ -347,7 +357,7 @@ def get_settings(conn=None) -> dict:
 def get_demo_status(conn=None) -> dict:
     s = get_settings(conn)
     is_activated = s.get("license_status") == "ACTIVATED"
-    total_days = int(s.get("demo_days") or 15)
+    total_days = int(s.get("demo_days") or 3)
     start_str = s.get("demo_start_date") or today_str()
     try:
         start_dt = datetime.strptime(start_str[:10], "%Y-%m-%d").date()

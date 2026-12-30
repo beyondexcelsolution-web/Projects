@@ -167,7 +167,7 @@ def check_demo_period():
     status = get_demo_status()
     if status["expired"]:
         if (request.path or "").startswith("/api/"):
-            return jsonify({"ok": False, "error": "15-day demo period expired. Please activate license."}), 403
+            return jsonify({"ok": False, "error": f"{status['total_days']}-day demo period expired. Please activate license."}), 403
         return redirect(url_for("demo_expired"))
     return None
 
