@@ -26,7 +26,7 @@ import {
 } from "./exporters.js";
 
 // ─── Constants & State ──────────────────────────────────────────────────────
-const APP_VERSION = "2.3.1-PWA";
+const APP_VERSION = "3.0.0-PWA";
 const TRIAL_DAYS = 30;
 const VALID_KEYS = new Set(["ATTENDPRO-FULL-2026", "ATTENDPRO-PRO-UNLIMITED", "AP-2026-LICENSE-MASTER"]);
 const LS_PREFIX = IS_TEST_MODE ? "ohc_test_" : "ohc_";
@@ -216,7 +216,7 @@ async function verifyDeviceBiometric(user) {
     const cred = await navigator.credentials.create({
       publicKey: {
         challenge,
-        rp: { name: state.office.companyName || "OHC SERVICES", id: window.location.hostname },
+        rp: { name: state.office.companyName || "AttendPro", id: window.location.hostname },
         user: {
           id: new TextEncoder().encode(user.id),
           name: user.email || user.employeeCode,
@@ -473,7 +473,7 @@ function renderDonutSvg(slices, centerVal, centerLbl) {
 // ─── WhatsApp Share Helper (Shares Direct HTTPS PWA Link + Credentials!) ───
 function shareEmployeeOnWhatsApp(emp) {
   const appUrl = window.location.origin + window.location.pathname;
-  const company = state.office.companyName || "OHC SERVICES";
+  const company = state.office.companyName || "AttendPro";
   const msg =
     `*Welcome to ${company} Attendance App!*\n\n` +
     `Your login credentials are ready:\n` +
@@ -636,9 +636,9 @@ function renderLogin(trial) {
     <div class="app-shell" style="padding-bottom:24px">
       <div class="login-hero">
         <div class="row" style="gap:12px">
-          <img src="${ASSET_BASE}icon-192.png" alt="OHC" style="width:48px;height:48px;border-radius:12px;border:2px solid rgba(255,255,255,0.35)" />
+          <img src="${ASSET_BASE}icon-192.png" alt="AttendPro" style="width:48px;height:48px;border-radius:12px;border:2px solid rgba(255,255,255,0.35)" />
           <div>
-            <div style="font-size:22px;font-weight:800">${esc((state.office.companyName || "OHC SERVICES").toUpperCase())}</div>
+            <div style="font-size:22px;font-weight:800">${esc((state.office.companyName || "AttendPro").toUpperCase())}</div>
             <div style="font-size:12px;opacity:0.92">${IS_TEST_MODE ? "🧪 ISOLATED TEST SANDBOX (Client Data Separate)" : "Smart Attendance Portal (iPhone & Android)"}</div>
           </div>
         </div>
@@ -676,7 +676,7 @@ function renderLogin(trial) {
 
         ${!isStandalone ? `
           <div class="card teal stack" style="gap:8px">
-            <div class="bold" style="color:var(--primary-dark)">📲 Install OHC Services on Your Phone</div>
+            <div class="bold" style="color:var(--primary-dark)">📲 Install ${esc(state.office.companyName || "AttendPro")} on Your Phone</div>
             ${state.deferredInstallPrompt
               ? `<div class="small sec">Install directly to your Home Screen — works like a native app without Play Store or APK!</div>
                  <button id="btn-pwa-install" class="btn btn-primary btn-sm">Install App Now</button>`
@@ -1765,7 +1765,7 @@ function render() {
     <div class="drawer-backdrop ${state.drawerOpen ? "open" : ""}" id="drawer-bg"></div>
     <aside class="drawer-panel ${state.drawerOpen ? "open" : ""}">
       <div class="drawer-header">
-        <div style="font-size:17px;font-weight:800">${esc((state.office.companyName || "OHC SERVICES").toUpperCase())}</div>
+        <div style="font-size:17px;font-weight:800">${esc((state.office.companyName || "AttendPro").toUpperCase())}</div>
         <div style="font-size:11px;opacity:0.9">${esc(user.role)} Dashboard • ${esc(user.fullName)}</div>
       </div>
       ${drawerItems.map((it) => `
@@ -1776,7 +1776,7 @@ function render() {
       `).join("")}
       <div class="divider" style="margin:10px 0"></div>
       <button id="btn-drawer-logout" class="btn btn-red btn-full">🚪 LOGOUT</button>
-      <div class="xs muted center" style="margin-top:12px">© ${esc(state.office.companyName || "OHC Services")} • v${APP_VERSION}</div>
+      <div class="xs muted center" style="margin-top:12px">© ${esc(state.office.companyName || "AttendPro")} • v${APP_VERSION}</div>
     </aside>
 
     <div class="app-shell">
@@ -1789,7 +1789,7 @@ function render() {
           </div>
         </div>
         <div class="ohc-banner">
-          <h1>${esc((state.office.companyName || "OHC SERVICES").toUpperCase())} - ${esc(user.role)}</h1>
+          <h1>${esc((state.office.companyName || "AttendPro").toUpperCase())} - ${esc(user.role)}</h1>
           <p>${user.role === "ADMIN" ? "Admin Control Dashboard • GPS & Biometric Attendance" : "Smart GPS & Biometric Attendance Portal"}</p>
         </div>
       </header>
@@ -2071,11 +2071,11 @@ function bindAppEvents(user) {
   };
   document.getElementById("btn-dl-mon-excel")?.addEventListener("click", () => safeExport(() => {
     const recs = state.attendance.filter((r) => (r.date || "").startsWith(state.selectedMonth));
-    exportAttendanceExcel({ title: `Monthly Report ${state.selectedMonth}`, fileName: `OHC_Monthly_${state.selectedMonth}`, records: recs, usersMap: usersMap() });
+    exportAttendanceExcel({ title: `Monthly Report ${state.selectedMonth}`, fileName: `AttendPro_Monthly_${state.selectedMonth}`, records: recs, usersMap: usersMap() });
   }, "Downloaded Monthly Excel (.xlsx)!"));
   document.getElementById("btn-dl-mon-pdf")?.addEventListener("click", () => safeExport(() => {
     const recs = state.attendance.filter((r) => (r.date || "").startsWith(state.selectedMonth));
-    exportAttendancePdf({ companyName: state.office.companyName, title: `Monthly Attendance Report`, subtitle: state.selectedMonth, fileName: `OHC_Monthly_${state.selectedMonth}`, records: recs, usersMap: usersMap() });
+    exportAttendancePdf({ companyName: state.office.companyName, title: `Monthly Attendance Report`, subtitle: state.selectedMonth, fileName: `AttendPro_Monthly_${state.selectedMonth}`, records: recs, usersMap: usersMap() });
   }, "Downloaded Monthly PDF!"));
   document.getElementById("btn-dl-adv-excel")?.addEventListener("click", () => safeExport(() => {
     exportSalaryAdvanceExcel({ companyName: state.office.companyName, yearMonth: state.selectedMonth, advances: state.advances, usersMap: usersMap() });
@@ -2098,7 +2098,7 @@ function bindAppEvents(user) {
       }
       return true;
     });
-    const fn = `OHC_FromTo_${f}_to_${t}`;
+    const fn = `AttendPro_FromTo_${f}_to_${t}`;
     if (isPdf) {
       exportAttendancePdf({ companyName: state.office.companyName, title: `Attendance (${f} to ${t})`, subtitle: empId ? uMap[empId]?.fullName : "Filtered Staff", fileName: fn, records: recs, usersMap: uMap });
     } else {
@@ -2112,7 +2112,7 @@ function bindAppEvents(user) {
     safeExport(() => {
       const u = usersMap()[uid];
       const recs = state.attendance.filter((r) => r.userId === uid && (r.date || "").startsWith(state.selectedMonth));
-      exportAttendanceExcel({ title: u?.fullName, fileName: `OHC_${u?.employeeCode || "Emp"}_${state.selectedMonth}`, records: recs, usersMap: usersMap() });
+      exportAttendanceExcel({ title: u?.fullName, fileName: `AttendPro_${u?.employeeCode || "Emp"}_${state.selectedMonth}`, records: recs, usersMap: usersMap() });
     }, "Downloaded Employee Excel!");
   });
   document.getElementById("btn-emp-pdf")?.addEventListener("click", (e) => {
@@ -2120,7 +2120,7 @@ function bindAppEvents(user) {
     safeExport(() => {
       const u = usersMap()[uid];
       const recs = state.attendance.filter((r) => r.userId === uid && (r.date || "").startsWith(state.selectedMonth));
-      exportAttendancePdf({ companyName: state.office.companyName, title: `Attendance: ${u?.fullName}`, subtitle: `${u?.employeeCode} • ${state.selectedMonth}`, fileName: `OHC_${u?.employeeCode || "Emp"}_${state.selectedMonth}`, records: recs, usersMap: usersMap() });
+      exportAttendancePdf({ companyName: state.office.companyName, title: `Attendance: ${u?.fullName}`, subtitle: `${u?.employeeCode} • ${state.selectedMonth}`, fileName: `AttendPro_${u?.employeeCode || "Emp"}_${state.selectedMonth}`, records: recs, usersMap: usersMap() });
     }, "Downloaded Employee PDF!");
   });
 
@@ -2334,7 +2334,7 @@ function bindAppEvents(user) {
     e.preventDefault();
     await saveOfficeConfig({
       ...state.office,
-      companyName: document.getElementById("set-company").value.trim() || "OHC SERVICES",
+      companyName: document.getElementById("set-company").value.trim() || "AttendPro",
       officeName: document.getElementById("set-office").value.trim() || "Head Office",
       officeAddress: document.getElementById("set-addr").value.trim(),
       latitude: Number(document.getElementById("set-lat").value) || state.office.latitude,
@@ -2476,7 +2476,7 @@ function openQrModal(emp) {
     document.getElementById("m-close").onclick = closeModal;
     if (window.QRCode) {
       new window.QRCode(document.getElementById("qr-target"), {
-        text: `OHC|${emp.employeeCode}|${emp.fullName}|${emp.department}`,
+        text: `ATTENDPRO|${emp.employeeCode}|${emp.fullName}|${emp.department}`,
         width: 190,
         height: 190,
         colorDark: "#0F172A",
@@ -2550,7 +2550,7 @@ function openExportCenterModal() {
             : recs.filter((r) => r.status === sub);
       }
       const tag = `${cat}_${sub || "All"}`.replace(/[^A-Za-z0-9]+/g, "_");
-      const fn = `OHC_${tag}_${state.selectedMonth}`;
+      const fn = `AttendPro_${tag}_${state.selectedMonth}`;
       if (isPdf) {
         exportAttendancePdf({ companyName: state.office.companyName, title: `Report (${cat}${sub ? ": " + sub : ""})`, subtitle: formatMonthLabel(state.selectedMonth), fileName: fn, records: recs, usersMap: uMap });
       } else {

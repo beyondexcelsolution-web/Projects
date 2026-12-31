@@ -51,11 +51,11 @@ export const COLS = {
 };
 
 export const DEFAULT_OFFICE = {
-  companyName: "OHC SERVICES",
+  companyName: "AttendPro",
   officeName: "Head Office - Main Branch",
   officeAddress: "Corporate Park, Main Road",
-  latitude: 13.08665,
-  longitude: 80.1871861,
+  latitude: 19.0760,
+  longitude: 72.8777,
   radiusMeters: 100,
   shiftStartTime: "09:30",
   shiftEndTime: "18:30",
@@ -79,7 +79,7 @@ export async function fetchUsersAndOfficeFresh() {
   if (IS_TEST_MODE && users.length === 0) {
     const testOffice = {
       ...DEFAULT_OFFICE,
-      companyName: "OHC SERVICES (TEST)",
+      companyName: "AttendPro (TEST)",
       officeName: "Test Office - Sandbox",
       officeAddress: "Developer Test Location",
       updatedAt: Date.now()

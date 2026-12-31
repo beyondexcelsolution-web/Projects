@@ -1,4 +1,4 @@
-const CACHE_NAME = 'ohc-services-pwa-v1.0.2';
+const CACHE_NAME = 'attendpro-pwa-v3.0.0';
 const CORE_ASSETS = [
   './',
   './index.html',

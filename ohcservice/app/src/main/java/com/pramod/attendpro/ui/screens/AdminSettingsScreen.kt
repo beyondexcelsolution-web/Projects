@@ -373,7 +373,7 @@ fun AdminSettingsScreen(
                             onClick = {
                                 onSaveOfficeConfig(
                                     officeConfig.copy(
-                                        companyName = companyName.trim().ifBlank { "OHC Services" },
+                                        companyName = companyName.trim().ifBlank { "AttendPro" },
                                         officeName = officeName.trim().ifBlank { "Head Office" },
                                         officeAddress = officeAddress.trim(),
                                         latitude = latText.toDoubleOrNull() ?: officeConfig.latitude,

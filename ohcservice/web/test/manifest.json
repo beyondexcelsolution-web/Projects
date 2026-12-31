@@ -1,7 +1,7 @@
 {
-  "name": "OHC Services - TEST Sandbox",
-  "short_name": "OHC Test",
-  "description": "Isolated Developer Test Environment for OHC Services (Separate from Client Live Data)",
+  "name": "AttendPro - TEST Sandbox",
+  "short_name": "AttendPro Test",
+  "description": "Isolated Developer Test Environment for AttendPro (Separate from Client Live Data)",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

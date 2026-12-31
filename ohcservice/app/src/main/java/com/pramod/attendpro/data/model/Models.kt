@@ -168,7 +168,7 @@ data class MissedPunchRequest(
 
 data class OfficeConfig(
     val id: Int = 1,
-    val companyName: String = "OHC Services",
+    val companyName: String = "AttendPro",
     val officeName: String = "Corporate Headquarters",
     val officeAddress: String = "Business Park, Sector 18, Main Tower",
     val latitude: Double = 19.0760,

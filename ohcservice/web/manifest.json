@@ -1,7 +1,7 @@
 {
-  "name": "OHC Services - Smart Attendance",
-  "short_name": "OHC Services",
-  "description": "GPS Office Attendance, Face ID / Fingerprint Check-In & WFH Approval Portal for OHC Services",
+  "name": "AttendPro - Smart Attendance",
+  "short_name": "AttendPro",
+  "description": "GPS Office Attendance, Face ID / Fingerprint Check-In & WFH Approval Portal",
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",

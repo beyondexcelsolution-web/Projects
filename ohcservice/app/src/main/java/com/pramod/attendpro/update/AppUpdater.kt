@@ -90,7 +90,7 @@ class AppUpdater(private val context: Context) {
             requestMethod = "GET"
             connectTimeout = 10_000
             readTimeout = 10_000
-            setRequestProperty("User-Agent", "OHC-Services-Android/${BuildConfig.VERSION_NAME}")
+            setRequestProperty("User-Agent", "AttendPro-Android/${BuildConfig.VERSION_NAME}")
             setRequestProperty("Accept", "application/json")
             setRequestProperty("Cache-Control", "no-cache")
         }
@@ -170,7 +170,7 @@ class AppUpdater(private val context: Context) {
                     instanceFollowRedirects = true
                     connectTimeout = 15_000
                     readTimeout = 60_000
-                    setRequestProperty("User-Agent", "OHC-Services-Android/${BuildConfig.VERSION_NAME}")
+                    setRequestProperty("User-Agent", "AttendPro-Android/${BuildConfig.VERSION_NAME}")
                 }
                 val code = conn.responseCode
                 if (code != HttpURLConnection.HTTP_OK) {
@@ -227,7 +227,7 @@ class AppUpdater(private val context: Context) {
                 ).apply { addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) }
                 context.startActivity(settingsIntent)
                 return Result.failure(
-                    IllegalStateException("Please allow 'Install unknown apps' for OHC Services, then tap Download & Update again.")
+                    IllegalStateException("Please allow 'Install unknown apps' for AttendPro, then tap Download & Update again.")
                 )
             }
 

@@ -237,7 +237,7 @@ class AttendanceDbHelper(context: Context) :
         if (oldVersion < 3) {
             // Update default company name to OHC SERVICES matching client branding
             try {
-                val cv = ContentValues().apply { put("company_name", "OHC SERVICES") }
+                val cv = ContentValues().apply { put("company_name", "AttendPro") }
                 db.update(TABLE_OFFICE_CONFIG, cv, "id = 1", null)
             } catch (_: Exception) {}
         }
@@ -250,7 +250,7 @@ class AttendanceDbHelper(context: Context) :
                     put("api_key", DefaultFirebaseConfig.API_KEY)
                     put("app_id", DefaultFirebaseConfig.APP_ID)
                     put("auto_sync", 1)
-                    put("last_sync_summary", "Connected to OHC Services Cloud • Ready to sync")
+                    put("last_sync_summary", "Connected to AttendPro Cloud • Ready to sync")
                 }
                 db.update(TABLE_FIREBASE_CONFIG, fbCv, "id = 1 AND (project_id IS NULL OR project_id = '')", null)
             } catch (_: Exception) {}
@@ -266,7 +266,7 @@ class AttendanceDbHelper(context: Context) :
 
         val officeValues = ContentValues().apply {
             put("id", 1)
-            put("company_name", if (BuildConfig.IS_TEST_ENV) "OHC SERVICES (TEST)" else "OHC SERVICES")
+            put("company_name", if (BuildConfig.IS_TEST_ENV) "AttendPro (TEST)" else "AttendPro")
             put("office_name", if (BuildConfig.IS_TEST_ENV) "Test Office - Sandbox" else "Head Office - Main Branch")
             put("office_address", if (BuildConfig.IS_TEST_ENV) "Developer Test Location" else "Corporate Park, Sector 18, Main Road")
             put("latitude", 19.0760)
@@ -292,7 +292,7 @@ class AttendanceDbHelper(context: Context) :
             put("app_id", DefaultFirebaseConfig.APP_ID)
             put("auto_sync", 1)
             put("last_synced_at", 0L)
-            put("last_sync_summary", if (BuildConfig.IS_TEST_ENV) "Connected to OHC Test Sandbox (Isolated)" else "Connected to OHC Services Cloud • Live Sync Active")
+            put("last_sync_summary", if (BuildConfig.IS_TEST_ENV) "Connected to AttendPro Test Sandbox (Isolated)" else "Connected to AttendPro Cloud • Live Sync Active")
         }
         db.insertWithOnConflict(TABLE_FIREBASE_CONFIG, null, fbValues, SQLiteDatabase.CONFLICT_REPLACE)
 
@@ -324,7 +324,7 @@ class AttendanceDbHelper(context: Context) :
         // 1. Default Office Configuration
         val officeValues = ContentValues().apply {
             put("id", 1)
-            put("company_name", "OHC SERVICES")
+            put("company_name", "AttendPro")
             put("office_name", "Head Office - Main Branch")
             put("office_address", "Corporate Park, Sector 18, Main Road")
             put("latitude", 19.0760)
@@ -351,7 +351,7 @@ class AttendanceDbHelper(context: Context) :
             put("app_id", DefaultFirebaseConfig.APP_ID)
             put("auto_sync", 1)
             put("last_synced_at", 0L)
-            put("last_sync_summary", "Connected to OHC Services Cloud • Live Sync Active")
+            put("last_sync_summary", "Connected to AttendPro Cloud • Live Sync Active")
         }
         db.insertWithOnConflict(TABLE_FIREBASE_CONFIG, null, fbValues, SQLiteDatabase.CONFLICT_REPLACE)
 

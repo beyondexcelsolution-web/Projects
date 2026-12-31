@@ -96,7 +96,7 @@ fun LoginScreen(
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.LocationOn,
-                            contentDescription = "OHC Services Logo",
+                            contentDescription = "AttendPro Logo",
                             tint = Color.White,
                             modifier = Modifier.padding(10.dp).size(28.dp)
                         )

@@ -1,6 +1,6 @@
 {
   "hosting": {
-    "site": "ohcservices",
+    "site": "attendpro-portal",
     "public": "web",
     "ignore": [
       "firebase.json",

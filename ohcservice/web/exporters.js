@@ -140,7 +140,7 @@ export function exportSalaryAdvanceExcel({ companyName, yearMonth, advances, use
   const ws = window.XLSX.utils.json_to_sheet(rows.length ? rows : [{ Info: "No salary advance records." }]);
   const wb = window.XLSX.utils.book_new();
   window.XLSX.utils.book_append_sheet(wb, ws, "Salary Advance");
-  window.XLSX.writeFile(wb, `OHC_SalaryAdvance_${yearMonth}.xlsx`);
+  window.XLSX.writeFile(wb, `AttendPro_SalaryAdvance_${yearMonth}.xlsx`);
 }
 
 export function exportSalaryAdvancePdf({ companyName, yearMonth, advances, usersMap }) {
@@ -178,5 +178,5 @@ export function exportSalaryAdvancePdf({ companyName, yearMonth, advances, users
     alternateRowStyles: { fillColor: [248, 251, 253] }
   });
 
-  doc.save(`OHC_SalaryAdvance_${yearMonth}.pdf`);
+  doc.save(`AttendPro_SalaryAdvance_${yearMonth}.pdf`);
 }
