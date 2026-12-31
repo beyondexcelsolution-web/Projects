@@ -106,10 +106,11 @@
     .pharma-bill {
       width: 100% !important;
       max-width: 100% !important;
-      min-height: 0 !important;
+      min-height: 132mm !important;
       height: auto !important;
       margin: 0 !important;
-      display: block !important;
+      display: flex !important;
+      flex-direction: column !important;
       box-sizing: border-box !important;
       border: 1.3px solid #0F172A !important;
       font-size: 8.8px !important;
@@ -124,11 +125,12 @@
       page-break-inside: auto !important;
       break-inside: auto !important;
     }
-    .pb-top-strip { padding: 2.5px 7px !important; font-size: 10.5px !important; }
-    .pb-party-row { break-inside: avoid; page-break-inside: avoid; }
+    .pb-top-strip { padding: 2.5px 7px !important; font-size: 10.5px !important; flex-shrink: 0; }
+    .pb-party-row { flex-shrink: 0; break-inside: avoid; page-break-inside: avoid; }
     .pb-party-left, .pb-party-right { padding: 3.5px 7px !important; font-size: 8.8px !important; line-height: 1.24 !important; }
     .pb-firm-name { font-size: 11.5px !important; }
-    .pb-items-table { width: 100% !important; height: auto !important; font-size: 8px !important; table-layout: auto !important; }
+    .pb-items-table { width: 100% !important; flex: 1 1 auto !important; height: 100% !important; font-size: 8px !important; table-layout: auto !important; }
+    .pharma-bill.pb-multipage .pb-items-table { flex: 0 0 auto !important; height: auto !important; }
     .pb-items-table thead { display: table-header-group; }
     .pb-items-table th, .pb-items-table td {
       padding: 1.8px 2.5px !important;
@@ -138,8 +140,14 @@
     }
     .pb-items-table th.r, .pb-items-table td.r, .pb-items-table td.num { white-space: nowrap !important; }
     .pb-items-table tbody tr { break-inside: avoid; page-break-inside: avoid; }
-    .pb-items-table tr.pb-filler-row { display: none !important; }
-    .pb-summary-keep { break-inside: avoid; page-break-inside: avoid; }
+    .pb-items-table tbody tr:not(.pb-filler-row) { height: 1px !important; }
+    .pb-items-table tbody tr.pb-filler-row { display: table-row !important; height: 100% !important; }
+    .pb-items-table tr.pb-filler-row td {
+      border-bottom: none !important;
+      height: auto !important;
+      padding: 0 2.5px !important;
+    }
+    .pb-summary-keep { flex-shrink: 0; margin-top: auto; break-inside: avoid; page-break-inside: avoid; }
     .pb-bottom-grid { grid-template-columns: 1.55fr 0.8fr !important; break-inside: avoid; page-break-inside: avoid; }
     .pb-gst-table { font-size: 8px !important; }
     .pb-gst-table th, .pb-gst-table td { padding: 1.5px 3px !important; }
@@ -148,7 +156,7 @@
     .pb-words-bar { font-size: 8.5px !important; padding: 3px 6px !important; }
     .pb-tot-row { font-size: 8.5px !important; padding: 1.5px 6px !important; }
     .pb-tot-row.net { font-size: 10.5px !important; padding: 2.5px 6px !important; }
-    .pb-footer { font-size: 8px !important; padding: 3.5px 7px !important; break-inside: avoid; page-break-inside: avoid; }
+    .pb-footer { font-size: 8px !important; padding: 3.5px 7px !important; flex-shrink: 0; break-inside: avoid; page-break-inside: avoid; }
   }
 </style>
 {% endmacro %}
@@ -156,7 +164,7 @@
 {% macro render_pharma_bill(sale, items, gst_summary, words, company, copy_label="ORIGINAL", is_purchase=False, compact_two=False) %}
 {% set bdate = sale.purchase_date if is_purchase else sale.sale_date %}
 {% set total_disc = ((sale.discount_total or 0) + (sale.bill_discount or 0)) if is_purchase else (sale.discount_total or 0) %}
-<div class="pharma-bill{% if not compact_two and (items | length) > 11 %} pb-multipage{% endif %}">
+<div class="pharma-bill{% if not compact_two and (items | length) > 13 %} pb-multipage{% endif %}">
   <div class="pb-top-strip">
     <span>{{ 'CASH' if sale.payment_status == 'PAID' and sale.payment_mode == 'Cash' else ('PURCHASE' if is_purchase else 'CREDIT') }}</span>
     <span>{{ 'PURCHASE INVOICE' if is_purchase else 'GST INVOICE' }}</span>
@@ -257,7 +265,7 @@
         <td class="r num fw-700">{{ '%.2f'|format(it.line_total) }}</td>
       </tr>
       {% endfor %}
-      {% if not compact_two and (items | length) <= 11 %}
+      {% if not compact_two and (items | length) <= 13 %}
         <tr class="pb-filler-row">
           <td>&nbsp;</td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td>
         </tr>
