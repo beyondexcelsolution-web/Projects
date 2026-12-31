@@ -277,9 +277,9 @@ table.data-table tfoot td { padding: 7px 10px; background: #F8FAFC; border-top: 
 .a4-cut-line { border-top: 1.5px dashed #64748B; text-align: center; font-size: 9.5px; color: #475569; line-height: 1; margin: 2px 0; }
 .a4-cut-line span { background: #FFFFFF; padding: 0 8px; position: relative; top: -6px; }
 
-@page { size: A4 portrait; margin: 5mm; }
+@page { size: A4 portrait; margin: 5mm 6mm 5mm 8mm; }
 @media print {
-  @page { size: A4 portrait; margin: 5mm; }
+  @page { size: A4 portrait; margin: 5mm 6mm 5mm 8mm; }
   @page a4two { size: A4 portrait; margin: 5mm; }
   html, body, .app-shell, .main-area, .content {
     height: auto !important;
@@ -325,6 +325,7 @@ table.data-table tfoot td { padding: 7px 10px; background: #F8FAFC; border-top: 
     display: flex !important;
     flex-direction: column !important;
     box-sizing: border-box !important;
+    border: 1.6px solid #000000 !important;
     font-size: 8.8px !important;
     line-height: 1.2 !important;
     page-break-inside: avoid;
@@ -351,11 +352,12 @@ table.data-table tfoot td { padding: 7px 10px; background: #F8FAFC; border-top: 
   .pb-items-table tr.pb-filler-row td { height: auto !important; padding: 0 2.5px !important; border-bottom: none !important; color: transparent !important; }
   .pb-items-table th.r, .pb-items-table td.r, .pb-items-table td.num { white-space: nowrap !important; }
   .pb-summary-keep { flex-shrink: 0; margin-top: auto; break-inside: avoid; page-break-inside: avoid; }
-  .pb-bottom-grid { grid-template-columns: 1.55fr 0.8fr !important; break-inside: avoid; page-break-inside: avoid; }
+  .pb-bottom-grid { grid-template-columns: 1.56fr 0.78fr !important; break-inside: avoid; page-break-inside: avoid; }
+  .pb-gst-bank { grid-template-columns: 1.18fr 1.02fr !important; }
   .pb-gst-table { font-size: 8px !important; }
   .pb-gst-table th, .pb-gst-table td { padding: 1.5px 3px !important; }
-  .pb-qr-box { padding: 3px 5px !important; font-size: 8.2px !important; }
-  .pb-qr-img { width: 44px !important; height: 44px !important; }
+  .pb-qr-box { padding: 3px 6px !important; font-size: 8.4px !important; gap: 7px !important; }
+  .pb-qr-img { width: 66px !important; height: 66px !important; border: 1.2px solid #000000 !important; padding: 2px !important; }
   .pb-bank-box { font-size: 8.2px !important; padding: 3px 5px !important; }
   .pb-words-bar { font-size: 8.5px !important; padding: 3px 6px !important; }
   .pb-tot-row { font-size: 8.5px !important; padding: 1.5px 6px !important; }
@@ -3032,7 +3034,7 @@ function applyDemoPrintPaperMode(mode) {
   } else if (mode === "auto") {
     st.textContent = "@page { size: auto; margin: 5mm; } @media print { @page { size: auto; margin: 5mm; } }";
   } else {
-    st.textContent = "@page { size: A4 portrait; margin: 5mm; } @media print { @page { size: A4 portrait; margin: 5mm; } }";
+    st.textContent = "@page { size: A4 portrait; margin: 5mm 6mm 5mm 8mm; } @media print { @page { size: A4 portrait; margin: 5mm 6mm 5mm 8mm; } }";
   }
 }
 

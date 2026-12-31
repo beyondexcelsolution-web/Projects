@@ -1,28 +1,34 @@
 {
-  "version": "1.0.13",
-  "version_code": 113,
+  "version": "1.0.14",
+  "version_code": 114,
   "release_date": "31-Dec-2026",
-  "title": "v1.0.13 \u2014 Full A5 Sheet Coverage (Zero Bottom Gap & Zero Cutoff)",
-  "summary": "Fills the complete 210x148mm A5 / Half-A4 sheet cleanly down to 132mm height (even on 1-entry bills) so NET AMT and E.&O.E. always anchor at the bottom with vertical column lines extending all the way down and zero left/right/bottom clipping.",
+  "title": "v1.0.14 \u2014 Complete Left Border Line & Enlarged 66px UPI QR",
+  "summary": "Moves the left invoice margin cleanly inside the printer safe zone (8mm) with a bold 1.6px black outer border so the left line down QTY.+F/R never clips, and enlarges the SCAN & PAY (UPI) QR code from 44px to 66px for instant scanning.",
   "highlights": [
     {
       "category": "fix",
       "badge": "Fixed",
-      "title": "Full A5 / Half-A4 Page Cover (Zero Extra Blank Bottom Space)",
-      "detail": "Locks single-sheet bills (1 to 13 items) to 132mm minimum height with auto-extending vertical column lines so CLASS GST, UPI QR, NET AMT, and E.&O.E. always sit cleanly at the bottom edge with zero extra white gap."
+      "title": "Solid Left Outer Border Down QTY.+F/R (8mm Printer-Safe Margin)",
+      "detail": "Shifted print inset from 5mm to 8mm on the left edge with a crisp 1.6px black outer border so the vertical line along CREDIT, Firm Box, QTY.+F/R, and CLASS GST always prints complete."
     },
     {
       "category": "improvement",
       "badge": "Improved",
-      "title": "Exact 200mm Wide Framing & 2-Bills-Per-A4 Preserved",
-      "detail": "Maintains proven 200mm non-clipping print framing on Sales and Purchase invoices plus compact 2 Bills / 1 A4 pairing, F4 Purchase Cost, F5 Quick Batch, and existing SQLite data."
+      "title": "Enlarged 66px UPI QR Code for Instant Scanning",
+      "detail": "Increased UPI QR size by 50% (44px -> 66px) with a sharper border and balanced GST grid layout without affecting full-sheet A5/Half-A4 coverage."
     }
   ],
   "download_url": "https://raw.githubusercontent.com/beyondexcelsolution-web/Projects/main/MedicalWholesaler_7063347379/installer_output/MedicalWholesalerManagement_Setup.exe",
-  "filesize_bytes": 17941096,
+  "filesize_bytes": 17942563,
   "filesize_mb": "17.1 MB",
   "mandatory": false,
   "history": [
+    {
+      "version": "1.0.13",
+      "release_date": "31-Dec-2026",
+      "title": "v1.0.13 \u2014 Full A5 Sheet Coverage (Zero Bottom Gap & Zero Cutoff)",
+      "summary": "Locked single-sheet bills (1 to 13 items) to 132mm minimum height with zero extra bottom blank space."
+    },
     {
       "version": "1.0.12",
       "release_date": "30-Dec-2026",

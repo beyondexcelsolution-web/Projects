@@ -54,7 +54,7 @@ function applyPrintPaperMode(mode) {
   } else if (mode === "auto") {
     el.textContent = "@page { size: auto; margin: 5mm; } @media print { @page { size: auto; margin: 5mm; } }";
   } else {
-    el.textContent = "@page { size: A4 portrait; margin: 5mm; } @media print { @page { size: A4 portrait; margin: 5mm; } }";
+    el.textContent = "@page { size: A4 portrait; margin: 5mm 6mm 5mm 8mm; } @media print { @page { size: A4 portrait; margin: 5mm 6mm 5mm 8mm; } }";
   }
 }
 window.addEventListener("DOMContentLoaded", () => {

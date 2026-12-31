@@ -100,9 +100,9 @@
     height: 17px;
     color: transparent;
   }
-  @page { size: A4 portrait; margin: 5mm; }
+  @page { size: A4 portrait; margin: 5mm 6mm 5mm 8mm; }
   @media print {
-    @page { size: A4 portrait; margin: 5mm; }
+    @page { size: A4 portrait; margin: 5mm 6mm 5mm 8mm; }
     .pharma-bill {
       width: 100% !important;
       max-width: 100% !important;
@@ -112,7 +112,7 @@
       display: flex !important;
       flex-direction: column !important;
       box-sizing: border-box !important;
-      border: 1.3px solid #0F172A !important;
+      border: 1.6px solid #000000 !important;
       font-size: 8.8px !important;
       line-height: 1.2 !important;
       page-break-inside: avoid;
@@ -148,11 +148,12 @@
       padding: 0 2.5px !important;
     }
     .pb-summary-keep { flex-shrink: 0; margin-top: auto; break-inside: avoid; page-break-inside: avoid; }
-    .pb-bottom-grid { grid-template-columns: 1.55fr 0.8fr !important; break-inside: avoid; page-break-inside: avoid; }
+    .pb-bottom-grid { grid-template-columns: 1.56fr 0.78fr !important; break-inside: avoid; page-break-inside: avoid; }
+    .pb-gst-bank { grid-template-columns: 1.18fr 1.02fr !important; }
     .pb-gst-table { font-size: 8px !important; }
     .pb-gst-table th, .pb-gst-table td { padding: 1.5px 3px !important; }
-    .pb-qr-box { padding: 3px 5px !important; font-size: 8.2px !important; }
-    .pb-qr-img { width: 44px !important; height: 44px !important; }
+    .pb-qr-box { padding: 3px 6px !important; font-size: 8.4px !important; gap: 7px !important; }
+    .pb-qr-img { width: 66px !important; height: 66px !important; border: 1.2px solid #000000 !important; padding: 2px !important; }
     .pb-words-bar { font-size: 8.5px !important; padding: 3px 6px !important; }
     .pb-tot-row { font-size: 8.5px !important; padding: 1.5px 6px !important; }
     .pb-tot-row.net { font-size: 10.5px !important; padding: 2.5px 6px !important; }
