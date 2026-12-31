@@ -174,6 +174,7 @@ def _safe_add_columns():
         ("credit_work_entries", "stock_item_id", "INTEGER"),
         ("credit_work_entries", "recipe_rolls_json", "TEXT DEFAULT ''"),
         ("other_order_items", "stock_item_id", "INTEGER"),
+        ("customers", "dob", "DATE"),
     ]
     for table_name, col_name, col_def in migrations:
         try:
@@ -278,6 +279,18 @@ def _safe_add_columns():
               AND (COALESCE(roll_width_m, 0) != 0 OR COALESCE(roll_length_m, 0) != 0 OR COALESCE(roll_gap_inches, 0) != 0)
         """))
         db.session.commit()
+    except Exception:
+        db.session.rollback()
+
+    # Ensure BIRTHDAY_WISH WhatsApp template exists on upgraded databases
+    try:
+        if WhatsAppTemplate.query.first() and not WhatsAppTemplate.query.filter_by(template_key="BIRTHDAY_WISH").first():
+            db.session.add(WhatsAppTemplate(
+                template_key="BIRTHDAY_WISH",
+                title="Customer Birthday Wish",
+                body="Happy Birthday *{customer}*! *{company}* ki taraf se aapko janamdin ki dher saari shubhkamnayein. Aapka saal khushiyon aur safalta se bhara rahe!"
+            ))
+            db.session.commit()
     except Exception:
         db.session.rollback()
 
@@ -480,6 +493,11 @@ def seed_initial_data():
                 template_key="CREDIT_WORK",
                 title="Daily Credit Work Logged",
                 body="Namaste *{customer}*! Aapka credit job ({date}) *{company}* me log kar liya gaya hai. Amount: *Rs. {amount}*. Billing ke samay invoice share kar diya jayega."
+            ),
+            WhatsAppTemplate(
+                template_key="BIRTHDAY_WISH",
+                title="Customer Birthday Wish",
+                body="Happy Birthday *{customer}*! *{company}* ki taraf se aapko janamdin ki dher saari shubhkamnayein. Aapka saal khushiyon aur safalta se bhara rahe!"
             ),
         ]
         db.session.add_all(templates)

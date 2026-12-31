@@ -103,6 +103,11 @@
                             <i class="fa-solid fa-triangle-exclamation mr-1 text-rose-600"></i>{{ low_stock_count }} Low Stock
                         </a>
                         {% endif %}
+                        {% if birthday_alert_count and birthday_alert_count > 0 %}
+                        <a href="{{ url_for('customers_list', birthday='1') }}" class="hidden md:inline-flex items-center px-2.5 py-1.5 rounded-xl bg-pink-100 hover:bg-pink-200 border border-pink-300 text-pink-800 text-[11px] font-extrabold {{ 'animate-pulse' if birthday_today_count else '' }} transition" title="Client Birthdays Today / Next 7 Days — Click to Send Wish">
+                            <i class="fa-solid fa-cake-candles mr-1 text-pink-600"></i>{% if birthday_today_count %}{{ birthday_today_count }} Birthday Today{% else %}{{ birthday_alert_count }} Birthday Soon{% endif %}
+                        </a>
+                        {% endif %}
                     {% endif %}
 
                     <!-- 15-Day Trial Badge -->
@@ -270,6 +275,14 @@
                     {% if has_perm('users') %}
                     <a href="{{ url_for('extra.users_list') }}" class="flex items-center px-3 py-2 rounded-xl transition {% if 'user' in ep %}bg-gradient-to-r from-blue-600 to-indigo-600 text-white font-extrabold shadow-md{% else %}text-slate-200 hover:bg-white/10 hover:text-white{% endif %}">
                         <i class="fa-solid fa-user-lock w-5 text-violet-400"></i> Users &amp; Roles
+                    </a>
+                    {% endif %}
+                    {% if has_perm('deleted-logs') %}
+                    <a href="{{ url_for('extra.deleted_logs_page') }}" class="flex items-center justify-between px-3 py-2 rounded-xl transition {% if 'deleted_log' in ep %}bg-gradient-to-r from-blue-600 to-indigo-600 text-white font-extrabold shadow-md{% else %}text-slate-200 hover:bg-white/10 hover:text-white{% endif %}">
+                        <span><i class="fa-solid fa-trash-arrow-up w-5 text-amber-400"></i> Deleted Logs &amp; Restore</span>
+                        {% if deleted_pending_count is defined and deleted_pending_count > 0 %}
+                        <span class="px-1.5 py-0.5 rounded-full text-[9px] font-black bg-amber-400 text-slate-900">{{ deleted_pending_count }}</span>
+                        {% endif %}
                     </a>
                     {% endif %}
                     {% if has_perm('backup') %}

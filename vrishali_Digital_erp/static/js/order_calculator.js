@@ -195,6 +195,7 @@ function saveNewCustomerAJAX() {
     const group_id = document.getElementById('modal_cust_group').value;
     const custom_flex_rate = document.getElementById('modal_cust_rate').value;
     const gstin = document.getElementById('modal_cust_gstin').value.trim();
+    const dob = (document.getElementById('modal_cust_dob')?.value || '').trim();
 
     if (!name || !phone) {
         alert("Please provide both Name and Mobile Number.");
@@ -204,7 +205,7 @@ function saveNewCustomerAJAX() {
     fetch('/api/customers/quick-add', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ name, phone, group_id, custom_flex_rate, gstin })
+        body: JSON.stringify({ name, phone, group_id, custom_flex_rate, gstin, dob })
     })
     .then(r => r.json())
     .then(data => {
@@ -373,9 +374,17 @@ function escAttr(v) {
 function getMediaRecipeList(mediaName) {
     if (typeof MEDIA_RECIPES === 'undefined' || !MEDIA_RECIPES || !mediaName) return [];
     if (MEDIA_RECIPES[mediaName]) return MEDIA_RECIPES[mediaName];
+    const aliasMap = {
+        'visiting card box': 'visiting card premium (1000 pcs)',
+        'visiting card premium': 'visiting card premium (1000 pcs)',
+        'leaflet / pamphlet': 'pamphlet / leaflet a4',
+        'bill book': 'bill book (carbonless)',
+    };
     const target = String(mediaName).trim().toLowerCase();
+    const altTarget = aliasMap[target] || target;
     for (const k of Object.keys(MEDIA_RECIPES)) {
-        if (k.trim().toLowerCase() === target) return MEDIA_RECIPES[k];
+        const kl = k.trim().toLowerCase();
+        if (kl === target || kl === altTarget) return MEDIA_RECIPES[k];
     }
     return [];
 }
@@ -547,9 +556,11 @@ function calcLayerUsageAndCost(row, layer, stObj) {
     const wFt = row.unit === 'in' ? w / 12.0 : (row.unit === 'cm' ? w / 30.48 : w);
     const hFt = row.unit === 'in' ? h / 12.0 : (row.unit === 'cm' ? h / 30.48 : h);
     const printSqft = Math.round((wFt * hFt * q) * 100) / 100;
+    const ovrRaw = layer ? layer.media_cost_override : null;
+    const ovrRate = (ovrRaw !== null && ovrRaw !== undefined && parseFloat(ovrRaw) > 0) ? parseFloat(ovrRaw) : 0;
 
     if (stObj && stObj.type === 'Piece') {
-        const unitCost = parseFloat(stObj.cost || 0);
+        const unitCost = ovrRate > 0 ? ovrRate : parseFloat(stObj.cost || 0);
         const matCost = Math.round((q * unitCost) * 100) / 100;
         const pr = parseFloat(layer.print_rate) || 0;
         const ir = parseFloat(layer.ink_rate) || 0;
@@ -565,17 +576,30 @@ function calcLayerUsageAndCost(row, layer, stObj) {
     const rawCutSqft = Math.round((cwFt * chFt * q) * 100) / 100;
 
     if (!stObj) {
-        return { deductSqft: rawCutSqft, deductUnitLabel: `${rawCutSqft.toFixed(1)} sf`, wasteSqft: Math.max(0, Math.round((rawCutSqft - printSqft) * 100) / 100), wasteCost: 0, matCost: 0, procCost: 0, totalCost: 0 };
+        const wasteSqft = (printSqft > 0) ? Math.max(0, Math.round((rawCutSqft - printSqft) * 100) / 100) : 0;
+        const matCost = ovrRate > 0 ? Math.round((rawCutSqft * ovrRate) * 100) / 100 : 0;
+        const wasteCost = ovrRate > 0 ? Math.round((wasteSqft * ovrRate) * 100) / 100 : 0;
+        const pr = parseFloat(layer.print_rate) || 0;
+        const ir = parseFloat(layer.ink_rate) || 0;
+        const procCost = Math.round(((printSqft > 0 ? printSqft : rawCutSqft) * (pr + ir)) * 100) / 100;
+        return { deductSqft: rawCutSqft, deductUnitLabel: `${rawCutSqft.toFixed(1)} sf`, wasteSqft, wasteCost, matCost, procCost, totalCost: Math.round((matCost + procCost) * 100) / 100 };
     }
     const usage = calcFlexRowRollUsage({ width: cw, height: ch, unit: cutU, quantity: q }, stObj);
     const consumedSqft = (stObj.type === 'Roll') ? usage.consumedSqft : rawCutSqft;
     const wasteSqft = (printSqft > 0) ? Math.max(0, Math.round((consumedSqft - printSqft) * 100) / 100) : 0;
 
-    let unitSqftCost = parseFloat(stObj.cost || 0);
-    if (stObj.type === 'Sheet' && stObj.area_per_sheet > 0 && unitSqftCost > 0) {
-        unitSqftCost = unitSqftCost / stObj.area_per_sheet;
-    } else if (stObj.type === 'Roll' && stObj.unit === 'Meter' && stObj.roll_width_m > 0 && unitSqftCost > 0) {
-        unitSqftCost = unitSqftCost / (stObj.roll_width_m * 3.28084);
+    let unitSqftCost = 0;
+    if (ovrRate > 0) {
+        unitSqftCost = ovrRate;
+    } else if (parseFloat(stObj.cost_per_sqft || 0) > 0) {
+        unitSqftCost = parseFloat(stObj.cost_per_sqft || 0);
+    } else {
+        unitSqftCost = parseFloat(stObj.cost || 0);
+        if (stObj.type === 'Sheet' && stObj.area_per_sheet > 0 && unitSqftCost > 0) {
+            unitSqftCost = unitSqftCost / stObj.area_per_sheet;
+        } else if (stObj.type === 'Roll' && stObj.unit === 'Meter' && stObj.roll_width_m > 0 && unitSqftCost > 0) {
+            unitSqftCost = unitSqftCost / (stObj.roll_width_m * 3.28084);
+        }
     }
     const matCost = Math.round((consumedSqft * unitSqftCost) * 100) / 100;
     const wasteCost = Math.round((wasteSqft * unitSqftCost) * 100) / 100;
@@ -597,7 +621,8 @@ function initFlexMaterialLayersFromMedia(row) {
             if (layer.stock_item_id) cands.push(layer.stock_item_id);
             (layer.alt_stock_ids || []).forEach(id => cands.push(id));
             const picked = _pickBestRollCandidateJS(cands, rollsList, wFt0, hFt0);
-            const sid = picked ? String(picked.id) : (layer.stock_item_id ? String(layer.stock_item_id) : (lIdx === 0 ? getDefaultStockRollForMedia(row.media_name, wFt0, hFt0) : ''));
+            const hasRateOverride = layer.media_cost_override !== null && layer.media_cost_override !== undefined && parseFloat(layer.media_cost_override) > 0;
+            const sid = picked ? String(picked.id) : (layer.stock_item_id ? String(layer.stock_item_id) : ((lIdx === 0 && !hasRateOverride) ? getDefaultStockRollForMedia(row.media_name, wFt0, hFt0) : ''));
             return {
                 stock_item_id: sid || '',
                 cut_w: row.width || '',
@@ -1518,7 +1543,10 @@ function updateOtherRow(id, field, value) {
     const disc = parseFloat(row.discount) || 0;
     let base = 0;
     if (w > 0 && h > 0) {
-        row.total_sqft = Math.round((w * h * q) * 100) / 100;
+        const uLow = String(row.unit || 'ft').trim().toLowerCase();
+        const wFt = (uLow === 'in' || uLow === 'inch' || uLow === 'inches') ? (w / 12.0) : (uLow === 'cm' ? (w / 30.48) : w);
+        const hFt = (uLow === 'in' || uLow === 'inch' || uLow === 'inches') ? (h / 12.0) : (uLow === 'cm' ? (h / 30.48) : h);
+        row.total_sqft = Math.round((wFt * hFt * q) * 100) / 100;
         base = row.total_sqft * rt;
     } else {
         row.total_sqft = 0;
@@ -1829,11 +1857,13 @@ function recalculateLiveCosting(taxableAmount) {
         printedSqft += sqft;
         const layers = Array.isArray(r.material_layers) ? r.material_layers : [];
         if (layers.length > 0) {
-            let rowHasExplicitRates = layers.some(l => (parseFloat(l.print_rate) || 0) > 0 || (parseFloat(l.ink_rate) || 0) > 0);
+            let rowHasExplicitRates = layers.some(l => (parseFloat(l.print_rate) || 0) > 0 || (parseFloat(l.ink_rate) || 0) > 0 || (l.media_cost_override !== null && l.media_cost_override !== undefined && parseFloat(l.media_cost_override) > 0));
             let usedAny = false;
             layers.forEach((l, lIdx) => {
                 const st = l.stock_item_id ? rollsList.find(x => String(x.id) === String(l.stock_item_id)) : null;
-                if (!st) return;
+                const hasOvr = l.media_cost_override !== null && l.media_cost_override !== undefined && parseFloat(l.media_cost_override) > 0;
+                const hasLayerRates = (parseFloat(l.print_rate) || 0) > 0 || (parseFloat(l.ink_rate) || 0) > 0;
+                if (!st && !hasOvr && !hasLayerRates) return;
                 usedAny = true;
                 hasAnyRecipeCost = true;
                 const usage = calcLayerUsageAndCost(r, l, st);
@@ -1841,10 +1871,12 @@ function recalculateLiveCosting(taxableAmount) {
                     totalRollUsed += usage.deductSqft;
                     totalWasteSqft += usage.wasteSqft;
                 }
-                const gstPct = parseFloat(st.gst_rate ?? 18);
                 rawMedia += Math.max(0, usage.matCost - usage.wasteCost);
                 wasteCost += usage.wasteCost;
-                purGst += usage.matCost * (gstPct / 100.0);
+                if (st) {
+                    const gstPct = parseFloat(st.gst_rate ?? 18);
+                    purGst += usage.matCost * (gstPct / 100.0);
+                }
                 if (rowHasExplicitRates) {
                     explicitPrintCost += sqft * (parseFloat(l.print_rate) || 0);
                     explicitInkCost += sqft * (parseFloat(l.ink_rate) || 0);
@@ -1886,11 +1918,15 @@ function recalculateLiveCosting(taxableAmount) {
     });
     otherRows.forEach(oth => {
         const w = parseFloat(oth.width || 0), h = parseFloat(oth.height || 0), q = parseInt(oth.quantity || 1);
-        const a = (w > 0 && h > 0) ? (w * h * q) : 0;
+        const uLow = String(oth.unit || 'ft').trim().toLowerCase();
+        const wFt = (uLow === 'in' || uLow === 'inch' || uLow === 'inches') ? (w / 12.0) : (uLow === 'cm' ? (w / 30.48) : w);
+        const hFt = (uLow === 'in' || uLow === 'inch' || uLow === 'inches') ? (h / 12.0) : (uLow === 'cm' ? (h / 30.48) : h);
+        const a = (w > 0 && h > 0) ? (wFt * hFt * q) : 0;
         if (a > 0) printedSqft += a;
         const rec = getMediaRecipeList(oth.item_name);
         if (rec.length > 0) {
-            _applyRecipeCost(oth, rec, a, false);
+            const specs = rec.map((m, idx) => (idx === 0 && oth.stock_item_id) ? Object.assign({}, m, { stock_item_id: oth.stock_item_id }) : m);
+            _applyRecipeCost(oth, specs, a, false);
         } else {
             const oNameLow = String(oth.item_name || '').trim().toLowerCase();
             const stObj = oth.stock_item_id
@@ -2062,7 +2098,8 @@ if (mainOrderForm) {
                     cut_h: parseFloat(l.cut_h) || parseFloat(r.height) || 0,
                     unit: l.unit || r.unit || 'ft',
                     print_rate: parseFloat(l.print_rate) || 0,
-                    ink_rate: parseFloat(l.ink_rate) || 0
+                    ink_rate: parseFloat(l.ink_rate) || 0,
+                    media_cost_override: l.media_cost_override ?? null
                 }));
             }
             return copy;
@@ -2178,13 +2215,15 @@ document.addEventListener('DOMContentLoaded', function() {
         flexRows = (PRELOAD_DATA.flex || []).map(r => {
             const copy = Object.assign({}, r);
             if (Array.isArray(r.recipe_rolls) && r.recipe_rolls.length > 0 && typeof r.recipe_rolls[0] === 'object') {
-                copy.material_layers = r.recipe_rolls.map(l => ({
+                const rec = getMediaRecipeList(r.media_name);
+                copy.material_layers = r.recipe_rolls.map((l, lIdx) => ({
                     stock_item_id: l.stock_item_id ? String(l.stock_item_id) : '',
                     cut_w: l.cut_w || r.width || '',
                     cut_h: l.cut_h || r.height || '',
                     unit: l.unit || r.unit || 'ft',
                     print_rate: parseFloat(l.print_rate) || 0,
                     ink_rate: parseFloat(l.ink_rate) || 0,
+                    media_cost_override: (l.media_cost_override !== undefined && l.media_cost_override !== null) ? l.media_cost_override : (rec[lIdx] ? rec[lIdx].media_cost_override ?? null : null),
                     manual_size: (parseFloat(l.cut_w || 0) !== parseFloat(r.width || 0) || parseFloat(l.cut_h || 0) !== parseFloat(r.height || 0)),
                     manual_stock: !!l.stock_item_id
                 }));

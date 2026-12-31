@@ -7,12 +7,14 @@ from models import (
     PaymentReceipt, CustomerPayment, PaymentAllocation, CreditWorkEntry, Quotation,
     StockItem, StockTransaction, PhysicalRoll, RollMediaMapping, MediaMaster, MediaRecipeItem,
     Supplier, Purchase, SupplierPayment, Expense, CompanyProfile, WhatsAppTemplate, AuditLog,
-    Employee, SalaryPayout, EmployeeAdvance
+    Employee, Attendance, SalaryPayout, EmployeeAdvance,
+    DigitalSlabRate, OffsetBulkRate, MachineCounterLog, ProductPriceItem, DeletedRecord
 )
 from calculations import (
     D_ZERO, to_dec, round2, round4, f2,
-    calc_roll_consumption_breakdown, calc_roll_consumption_sqft, calc_weighted_avg_cost
+    calc_sqft, calc_roll_consumption_breakdown, calc_roll_consumption_sqft, calc_weighted_avg_cost
 )
+import recycle_bin
 
 
 def get_active_company_id() -> str:
@@ -250,14 +252,37 @@ def get_stock_item_metrics(item: StockItem):
                 outs_total += abs(q)
 
     wavg = calc_weighted_avg_cost(item.opening_qty, item.purchase_rate, in_list)
-    valuation = round2(max(D_ZERO, bal) * wavg)
-    is_low = float(bal) <= float(item.min_stock or 0)
     stype = infer_stock_type(item)
     canon_unit = get_canonical_stock_unit(item)
     area_per_sheet = float(to_dec(getattr(item, "sheet_width_ft", 0) or 0) * to_dec(getattr(item, "sheet_length_ft", 0) or 0))
     rw = getattr(item, "roll_width_m", 0) or 0
     rl = getattr(item, "roll_length_m", 0) or 0
     rw_ft = round(float(rw) * 3.28084, 2) if (rw > 0 and stype == "Roll") else 0.0
+
+    # Fallback when opening stock / IN txns had no cost recorded yet, using stored purchase_rate or Roll/Sheet unit_price
+    if wavg <= D_ZERO:
+        pr_dec = max(D_ZERO, to_dec(getattr(item, "purchase_rate", 0) or 0))
+        up_dec = max(D_ZERO, to_dec(getattr(item, "unit_price", 0) or 0))
+        if pr_dec > D_ZERO:
+            wavg = pr_dec
+        elif up_dec > D_ZERO:
+            if stype == "Roll":
+                if canon_unit.lower() == "meter" and to_dec(rl) > D_ZERO:
+                    wavg = round4(up_dec / to_dec(rl))
+                elif rw_ft > 0 and rl > 0:
+                    area_one = to_dec(rw_ft) * to_dec(rl) * Decimal("3.28084")
+                    if area_one > D_ZERO:
+                        wavg = round4(up_dec / area_one)
+                elif to_dec(getattr(item, "opening_pack_qty", 0) or 0) > D_ZERO and to_dec(item.opening_qty or 0) > D_ZERO:
+                    wavg = round4((up_dec * to_dec(item.opening_pack_qty)) / to_dec(item.opening_qty))
+            elif stype == "Liquid":
+                pack_l = max(Decimal("0.01"), to_dec(getattr(item, "pack_size_ltr", 1) or 1))
+                wavg = round4(up_dec / pack_l)
+            else:
+                wavg = up_dec
+
+    valuation = round2(max(D_ZERO, bal) * wavg)
+    is_low = float(bal) <= float(item.min_stock or 0)
     if stype == "Sheet":
         avail_sqft = float(round2(max(D_ZERO, bal) * to_dec(area_per_sheet)))
         spec = f"{getattr(item, 'thickness_mm', 0) or 0:g}mm · {getattr(item, 'sheet_width_ft', 0) or 0:g}×{getattr(item, 'sheet_length_ft', 0) or 0:g} ft" if (item.sheet_width_ft and item.sheet_length_ft) else "Sheet"
@@ -336,20 +361,34 @@ def get_active_stock_rolls_list() -> list:
 
 
 def _find_media_master_by_name(media_name: str, category: str = None):
-    """Finds matching MediaMaster by case-insensitive name (preferring exact category if given)."""
+    """Finds matching MediaMaster by case-insensitive name (with Offset/Preset alias support)."""
     m_name = (media_name or "").strip()
     if not m_name:
         return None
-    if category:
+    alias_map = {
+        "visiting card box": "Visiting Card Premium (1000 pcs)",
+        "visiting card premium": "Visiting Card Premium (1000 pcs)",
+        "leaflet / pamphlet": "Pamphlet / Leaflet A4",
+        "bill book": "Bill Book (Carbonless)",
+    }
+    candidates = [m_name]
+    aliased = alias_map.get(m_name.lower())
+    if aliased and aliased.lower() != m_name.lower():
+        candidates.append(aliased)
+    for cand in candidates:
+        if category:
+            med = MediaMaster.query.filter(
+                db.func.lower(MediaMaster.name) == cand.lower(),
+                MediaMaster.category == category
+            ).order_by(MediaMaster.is_active.desc(), MediaMaster.id.desc()).first()
+            if med:
+                return med
         med = MediaMaster.query.filter(
-            db.func.lower(MediaMaster.name) == m_name.lower(),
-            MediaMaster.category == category
+            db.func.lower(MediaMaster.name) == cand.lower()
         ).order_by(MediaMaster.is_active.desc(), MediaMaster.id.desc()).first()
         if med:
             return med
-    return MediaMaster.query.filter(
-        db.func.lower(MediaMaster.name) == m_name.lower()
-    ).order_by(MediaMaster.is_active.desc(), MediaMaster.id.desc()).first()
+    return None
 
 
 def _find_stock_item_by_name(item_name: str, co: str = None):
@@ -827,6 +866,11 @@ def _parse_explicit_flex_layers(fi: FlexOrderItem) -> list[dict]:
             if isinstance(item, dict):
                 sid_raw = item.get("stock_item_id")
                 sid = int(sid_raw) if str(sid_raw or "").strip().isdigit() else None
+                ovr_raw = item.get("media_cost_override")
+                try:
+                    ovr_val = float(ovr_raw) if (ovr_raw is not None and str(ovr_raw).strip() != "") else None
+                except Exception:
+                    ovr_val = None
                 out.append({
                     "stock_item_id": sid,
                     "cut_w": float(to_dec(item.get("cut_w") or 0)),
@@ -834,6 +878,7 @@ def _parse_explicit_flex_layers(fi: FlexOrderItem) -> list[dict]:
                     "unit": (item.get("unit") or getattr(fi, "unit", "ft") or "ft").strip(),
                     "print_rate": float(to_dec(item.get("print_rate") or 0)),
                     "ink_rate": float(to_dec(item.get("ink_rate") or 0)),
+                    "media_cost_override": ovr_val,
                 })
         return out
     except Exception:
@@ -863,8 +908,13 @@ def get_flex_execution_layers(fi: FlexOrderItem, co: str) -> list[dict]:
                 continue
             if idx == 0 and not getattr(fi, "stock_item_id", None):
                 fi.stock_item_id = st.id
-            r_meta = all_recipe[idx] if idx < len(all_recipe) else None
+            r_meta = next((rm for rm in all_recipe if rm.stock_item_id == st.id), None)
+            if not r_meta and idx < len(all_recipe):
+                r_meta = all_recipe[idx]
             default_basis = "per_qty" if infer_stock_type(st) in ("Piece", "Liquid") else "per_sqft"
+            m_ovr_val = el.get("media_cost_override")
+            if m_ovr_val is None and r_meta:
+                m_ovr_val = getattr(r_meta, "media_cost_override", None)
             resolved.append({
                 "stock": st,
                 "qty_per_unit": (r_meta.qty_per_unit or 1.0) if r_meta else 1.0,
@@ -875,7 +925,7 @@ def get_flex_execution_layers(fi: FlexOrderItem, co: str) -> list[dict]:
                 "cut_unit": el["unit"],
                 "print_rate": el["print_rate"],
                 "ink_rate": el["ink_rate"],
-                "media_cost_override": getattr(r_meta, "media_cost_override", None) if r_meta else None,
+                "media_cost_override": m_ovr_val,
                 "from_bill_layers": True,
             })
         if resolved:
@@ -1100,17 +1150,44 @@ def auto_consume_roll_stock(order: Order):
     flex_items = FlexOrderItem.query.filter_by(order_id=order.id).all()
     for fi in flex_items:
         sqft = to_dec(fi.total_sqft)
+        q_dec = to_dec(getattr(fi, "quantity", 1) or 1)
         med = _find_media_master_by_name(fi.media_name, category="flex")
+        explicit_all = _parse_explicit_flex_layers(fi)
+        unlinked_explicit = [el for el in explicit_all if not el.get("stock_item_id")]
         layers = get_flex_execution_layers(fi, co)
         has_liquid_ink = False
+        has_rate_only_media = any((el.get("media_cost_override") or 0) > 0 for el in unlinked_explicit) or bool(
+            med and any(getattr(r, "media_cost_override", None) is not None for r in (med.recipe_items or []))
+        )
         if layers:
             has_liquid_ink = _record_line_recipe(fi, fi.media_name, fi.id, layers)
-        elif not (med and any(getattr(r, "media_cost_override", None) is not None for r in (med.recipe_items or []))):
+        elif not has_rate_only_media:
             costing_complete = False
 
+        # Process any rate-only layers serialized directly on the invoice (no physical StockItem linked)
+        has_unlinked_rates = False
+        for el in unlinked_explicit:
+            cw, ch, cu = el.get("cut_w") or 0, el.get("cut_h") or 0, el.get("unit") or getattr(fi, "unit", "ft") or "ft"
+            if float(cw) > 0 and float(ch) > 0:
+                _, u_area = calc_sqft(cw, ch, cu, float(q_dec))
+                units = u_area
+            else:
+                units = sqft if sqft > D_ZERO else q_dec
+            m_ovr = el.get("media_cost_override")
+            if m_ovr is not None and float(m_ovr) > 0:
+                total_media_cost += round2(units * to_dec(m_ovr))
+                has_unlinked_rates = True
+            p_r = to_dec(el.get("print_rate") or 0)
+            i_r = to_dec(el.get("ink_rate") or 0)
+            if p_r > D_ZERO:
+                explicit_print_cost += round2((sqft if sqft > D_ZERO else q_dec) * p_r)
+                has_unlinked_rates = True
+            if i_r > D_ZERO:
+                explicit_ink_cost += round2((sqft if sqft > D_ZERO else q_dec) * i_r)
+                has_unlinked_rates = True
+
         if layers and layers[0].get("from_bill_layers"):
-            q_dec = to_dec(getattr(fi, "quantity", 1) or 1)
-            bill_has_rates = any(float(l.get("print_rate") or 0) > 0 or float(l.get("ink_rate") or 0) > 0 for l in layers)
+            bill_has_rates = any(float(l.get("print_rate") or 0) > 0 or float(l.get("ink_rate") or 0) > 0 for l in layers) or has_unlinked_rates
             if bill_has_rates:
                 for l in layers:
                     units = sqft if (l.get("basis", "per_sqft") == "per_sqft" and sqft > D_ZERO) else q_dec
@@ -1120,15 +1197,23 @@ def auto_consume_roll_stock(order: Order):
                         explicit_print_cost += round2(units * p_r)
                     if i_r > D_ZERO:
                         explicit_ink_cost += round2(units * i_r)
+                # Still apply any unlinked media_cost_override from master recipe if bill layers didn't explicitly carry unlinked rows
+                if med and not unlinked_explicit:
+                    for r in (med.recipe_items or []):
+                        if not (r.stock_item and r.stock_item.is_active) and not _parse_alt_stock_ids(getattr(r, "alt_stock_ids", "")):
+                            m_ovr = getattr(r, "media_cost_override", None)
+                            if m_ovr is not None and float(m_ovr) > 0:
+                                u_m = sqft if ((r.basis or "per_sqft") == "per_sqft" and sqft > D_ZERO) else q_dec
+                                total_media_cost += round2(u_m * to_dec(m_ovr))
                 used_custom_print, used_custom_ink = True, True
             else:
                 used_custom_print, used_custom_ink = _accumulate_per_layer_rates(med, fi, sqft, has_liquid_ink)
         else:
             used_custom_print, used_custom_ink = _accumulate_per_layer_rates(med, fi, sqft, has_liquid_ink)
 
-        if not used_custom_print:
+        if not used_custom_print and not has_unlinked_rates:
             fallback_print_sqft += sqft
-        if not used_custom_ink and not has_liquid_ink:
+        if not used_custom_ink and not has_liquid_ink and not has_unlinked_rates:
             fallback_ink_cost += round2(sqft * ink_cost_per_sqft)
 
     # Also auto-consume recipe materials, print charges & inks for Digital, Offset & Other items (or direct StockItem on Other)
@@ -1574,7 +1659,7 @@ def record_customer_payment(customer_id: int, amount, payment_mode="Cash", payme
     return cp
 
 
-def reverse_customer_payment(payment_id: int):
+def reverse_customer_payment(payment_id: int, archive: bool = True):
     """Permanently deletes a CustomerPayment/Deposit receipt and restores all linked invoice dues."""
     cp = CustomerPayment.query.get(payment_id)
     if not cp:
@@ -1582,6 +1667,17 @@ def reverse_customer_payment(payment_id: int):
 
     cust_id = cp.customer_id
     rno = cp.receipt_no
+    if archive:
+        cname = cp.customer.name if cp.customer else f"Customer #{cust_id}"
+        recycle_bin.archive_deleted_record(
+            "CustomerPayment",
+            cp,
+            title=f"{rno} — {cname}",
+            summary_info=f"{cp.payment_type or 'PAYMENT'} · {cp.payment_mode or 'Cash'} · {cp.payment_date.strftime('%d-%b-%Y') if cp.payment_date else ''}",
+            amount=float(cp.amount or 0),
+            company_id=cp.company_id or "CASH",
+            extra_children={"allocations": [recycle_bin.serialize_row(a) for a in cp.allocations]},
+        )
 
     for alloc in list(cp.allocations):
         if alloc.allocation_target == "ORDER" and alloc.order_id:
@@ -1777,7 +1873,7 @@ def void_cancel_order(order_id: int):
 
 
 # ----------------- PERMANENT DELETE ORDER -----------------
-def delete_order_permanently(order_id: int) -> str:
+def delete_order_permanently(order_id: int, archive: bool = True) -> str:
     """Permanently deletes an order/invoice row after reversing stock, allocations, credit work & quotation links."""
     order = Order.query.get(order_id)
     if not order:
@@ -1785,6 +1881,18 @@ def delete_order_permanently(order_id: int) -> str:
 
     cust_id = order.customer_id
     job_no = order.job_number
+    if archive:
+        cname = order.walkin_customer_name if order.is_walkin and order.walkin_customer_name else (order.customer.name if order.customer else f"Customer #{cust_id}")
+        dt_lbl = order.order_date.strftime("%d-%b-%Y") if order.order_date else ""
+        recycle_bin.archive_deleted_record(
+            "Order",
+            order,
+            title=f"{job_no} — {cname}",
+            summary_info=f"{order.document_type or 'Invoice'} · {dt_lbl} · {order.payment_status}",
+            amount=float(order.grand_total or 0),
+            company_id=order.company_id or "CASH",
+            extra_children=recycle_bin.snapshot_order_children(order),
+        )
 
     _reverse_order_links(order)
 
@@ -1800,19 +1908,32 @@ def delete_order_permanently(order_id: int) -> str:
     return job_no
 
 
-def delete_customer_permanently(customer_id: int) -> str:
+def delete_customer_permanently(customer_id: int, archive: bool = True) -> str:
     """Permanently deletes a customer along with all linked orders (restoring stock), payments, credit work, quotes & rates."""
     cust = Customer.query.get(customer_id)
     if not cust:
         raise ValueError("Customer not found.")
     cname = cust.name
+    if archive:
+        n_ords = len(list(cust.orders))
+        n_pays = len(list(cust.customer_payments))
+        recycle_bin.archive_deleted_record(
+            "Customer",
+            cust,
+            title=f"{cname}" + (f" ({cust.phone})" if cust.phone else ""),
+            summary_info=f"{n_ords} invoice(s), {n_pays} receipt(s) · Bal ₹{float(cust.current_balance or 0):,.2f}",
+            amount=float(cust.current_balance or 0),
+            company_id="ALL",
+            extra_children=recycle_bin.snapshot_customer_children(cust),
+        )
 
     for o in list(cust.orders):
-        delete_order_permanently(o.id)
+        delete_order_permanently(o.id, archive=False)
     PaymentAllocation.query.filter_by(customer_id=cust.id).delete(synchronize_session=False)
     for cp in list(cust.customer_payments):
         db.session.delete(cp)
     for cw in CreditWorkEntry.query.filter_by(customer_id=cust.id).all():
+        clear_credit_work_stock(cw.id, sync_rolls=False)
         db.session.delete(cw)
     for qt in Quotation.query.filter_by(customer_id=cust.id).all():
         db.session.delete(qt)
@@ -1824,12 +1945,24 @@ def delete_customer_permanently(customer_id: int) -> str:
     return cname
 
 
-def delete_purchase_permanently(purchase_id: int) -> str:
+def delete_purchase_permanently(purchase_id: int, archive: bool = True) -> str:
     """Permanently deletes a Purchase bill and reverses any Stock-IN transactions & PhysicalRoll quantities created by it."""
     pur = Purchase.query.get(purchase_id)
     if not pur:
         raise ValueError("Purchase entry not found.")
     p_no = pur.purchase_no
+    if archive:
+        sname = pur.supplier.name if pur.supplier else f"Supplier #{pur.supplier_id}"
+        dt_lbl = pur.purchase_date.strftime("%d-%b-%Y") if pur.purchase_date else ""
+        recycle_bin.archive_deleted_record(
+            "Purchase",
+            pur,
+            title=f"{p_no} — {sname}",
+            summary_info=f"Ref: {pur.bill_ref or '-'} · {dt_lbl} · {pur.description or ''}"[:280],
+            amount=float(pur.grand_total or 0),
+            company_id=pur.company_id or "CASH",
+            extra_children=recycle_bin.snapshot_purchase_children(pur),
+        )
 
     pur_txns = StockTransaction.query.filter(
         StockTransaction.ref_id == pur.id,
@@ -1851,27 +1984,47 @@ def delete_purchase_permanently(purchase_id: int) -> str:
     return p_no
 
 
-def delete_supplier_payment_permanently(sp_id: int) -> float:
+def delete_supplier_payment_permanently(sp_id: int, archive: bool = True) -> float:
     """Permanently deletes a SupplierPayment entry."""
     sp = SupplierPayment.query.get(sp_id)
     if not sp:
         raise ValueError("Supplier payment not found.")
     amt = float(sp.amount or 0)
     sup_id = sp.supplier_id
+    if archive:
+        sname = sp.supplier.name if sp.supplier else f"Supplier #{sup_id}"
+        recycle_bin.archive_deleted_record(
+            "SupplierPayment",
+            sp,
+            title=f"Supplier Pay — {sname}",
+            summary_info=f"{sp.payment_mode or 'Cash'} · {sp.payment_date.strftime('%d-%b-%Y') if sp.payment_date else ''}",
+            amount=amt,
+            company_id=sp.company_id or "CASH",
+        )
     db.session.delete(sp)
     db.session.flush()
     log_audit("DELETE_SUPPLIER_PAYMENT", "SupplierPayment", sp_id, f"Deleted Rs.{amt} for Supplier #{sup_id}")
     return amt
 
 
-def delete_supplier_permanently(supplier_id: int) -> str:
+def delete_supplier_permanently(supplier_id: int, archive: bool = True) -> str:
     """Permanently deletes a Supplier plus all linked purchases (reversing stock) and supplier payments."""
     sup = Supplier.query.get(supplier_id)
     if not sup:
         raise ValueError("Supplier not found.")
     sname = sup.name
+    if archive:
+        recycle_bin.archive_deleted_record(
+            "Supplier",
+            sup,
+            title=f"{sname}" + (f" ({sup.phone})" if sup.phone else ""),
+            summary_info=f"{len(list(sup.purchases))} purchase(s), {len(list(sup.payments))} payment(s)",
+            amount=0.0,
+            company_id="ALL",
+            extra_children=recycle_bin.snapshot_supplier_children(sup),
+        )
     for p in list(sup.purchases):
-        delete_purchase_permanently(p.id)
+        delete_purchase_permanently(p.id, archive=False)
     for sp in list(sup.payments):
         db.session.delete(sp)
     db.session.delete(sup)
@@ -1880,12 +2033,23 @@ def delete_supplier_permanently(supplier_id: int) -> str:
     return sname
 
 
-def delete_stock_item_permanently(item_id: int) -> str:
+def delete_stock_item_permanently(item_id: int, archive: bool = True) -> str:
     """Permanently deletes a StockItem and cleans/cascades dependent mappings, rolls & transactions."""
     it = StockItem.query.get(item_id)
     if not it:
         raise ValueError("Stock item not found.")
     iname = it.name
+    if archive:
+        m = get_stock_item_metrics(it)
+        recycle_bin.archive_deleted_record(
+            "StockItem",
+            it,
+            title=f"{iname} ({m['stock_type']})",
+            summary_info=f"Bal: {m['balance']} {m['stock_unit']} · {it.specification or ''}"[:280],
+            amount=float(m.get("valuation") or 0),
+            company_id=it.company_id or "CASH",
+            extra_children=recycle_bin.snapshot_stock_item_children(it),
+        )
     Purchase.query.filter_by(stock_item_id=it.id).update({"stock_item_id": None}, synchronize_session=False)
     MediaRecipeItem.query.filter_by(stock_item_id=it.id).update({"stock_item_id": None}, synchronize_session=False)
     FlexOrderItem.query.filter_by(stock_item_id=it.id).update({"stock_item_id": None}, synchronize_session=False)
@@ -1895,12 +2059,22 @@ def delete_stock_item_permanently(item_id: int) -> str:
     return iname
 
 
-def delete_stock_transaction_permanently(txn_id: int) -> int:
+def delete_stock_transaction_permanently(txn_id: int, archive: bool = True) -> int:
     """Permanently deletes a StockTransaction and syncs PhysicalRoll balance."""
     txn = StockTransaction.query.get(txn_id)
     if not txn:
         raise ValueError("Stock transaction not found.")
     sid = txn.stock_item_id
+    if archive:
+        st_nm = txn.stock_item.name if txn.stock_item else f"Stock #{sid}"
+        recycle_bin.archive_deleted_record(
+            "StockTransaction",
+            txn,
+            title=f"{txn.txn_type} — {st_nm}",
+            summary_info=f"Qty: {txn.quantity} · Source: {txn.source} · {txn.notes or ''}"[:280],
+            amount=float(txn.cost_amount or 0),
+            company_id=txn.company_id or "CASH",
+        )
     db.session.delete(txn)
     db.session.flush()
     if sid:
@@ -1909,12 +2083,21 @@ def delete_stock_transaction_permanently(txn_id: int) -> int:
     return sid
 
 
-def delete_salary_payout_permanently(payout_id: int) -> str:
+def delete_salary_payout_permanently(payout_id: int, archive: bool = True) -> str:
     """Permanently deletes a SalaryPayout and reverses any advance recovery made during that payout."""
     sp = SalaryPayout.query.get(payout_id)
     if not sp:
         raise ValueError("Salary payout not found.")
     emp_name = sp.employee.name if sp.employee else str(sp.employee_id)
+    if archive:
+        recycle_bin.archive_deleted_record(
+            "SalaryPayout",
+            sp,
+            title=f"Salary — {emp_name} ({sp.month_year})",
+            summary_info=f"Present: {sp.present_days}d · Adv Adj: ₹{float(sp.advance_adjusted or 0):,.2f}",
+            amount=float(sp.net_payable or 0),
+            company_id="ALL",
+        )
     adv_adj = round(float(sp.advance_adjusted or 0), 2)
     if adv_adj > 0:
         rem = adv_adj
@@ -1936,16 +2119,199 @@ def delete_salary_payout_permanently(payout_id: int) -> str:
     return emp_name
 
 
-def delete_employee_permanently(emp_id: int) -> str:
+def delete_employee_permanently(emp_id: int, archive: bool = True) -> str:
     """Permanently deletes an Employee along with Attendance, Advances, and SalaryPayouts."""
     emp = Employee.query.get(emp_id)
     if not emp:
         raise ValueError("Employee not found.")
     ename = emp.name
+    if archive:
+        recycle_bin.archive_deleted_record(
+            "Employee",
+            emp,
+            title=f"{ename} ({emp.role or 'Staff'})",
+            summary_info=f"Salary ₹{float(emp.monthly_salary or 0):,.2f} · {len(list(emp.salaries))} payout(s)",
+            amount=float(emp.monthly_salary or 0),
+            company_id="ALL",
+            extra_children=recycle_bin.snapshot_employee_children(emp),
+        )
     db.session.delete(emp)
     db.session.flush()
     log_audit("DELETE_EMPLOYEE", "Employee", ename, f"Permanently deleted employee #{emp_id}")
     return ename
+
+
+def delete_quotation_permanently(quote_id: int) -> str:
+    qt = Quotation.query.get(quote_id)
+    if not qt:
+        raise ValueError("Quotation not found.")
+    qno = qt.quote_number
+    cname = qt.customer.name if qt.customer else f"Customer #{qt.customer_id}"
+    recycle_bin.archive_deleted_record(
+        "Quotation", qt, title=f"{qno} — {cname}",
+        summary_info=f"{qt.quote_date.strftime('%d-%b-%Y') if qt.quote_date else ''} · {qt.status}",
+        amount=float(qt.grand_total or 0), company_id="ALL",
+        extra_children={"items": [recycle_bin.serialize_row(it) for it in (qt.items or [])]},
+    )
+    db.session.delete(qt)
+    db.session.flush()
+    log_audit("DELETE_QUOTATION", "Quotation", qno, f"Permanently deleted quotation {qno}")
+    return qno
+
+
+def delete_credit_work_permanently(entry_id: int) -> float:
+    cw = CreditWorkEntry.query.get(entry_id)
+    if not cw:
+        raise ValueError("Credit work entry not found.")
+    amt = float(cw.amount or 0)
+    cname = cw.walkin_customer_name if cw.is_walkin and cw.walkin_customer_name else (cw.customer.name if cw.customer else f"Customer #{cw.customer_id}")
+    recycle_bin.archive_deleted_record(
+        "CreditWorkEntry", cw, title=f"Credit Work — {cname} ({cw.media_name})",
+        summary_info=f"{cw.work_date.strftime('%d-%b-%Y') if cw.work_date else ''} · Qty {cw.quantity} · {cw.status}",
+        amount=amt, company_id=cw.company_id or "CASH",
+    )
+    clear_credit_work_stock(cw.id)
+    db.session.delete(cw)
+    db.session.flush()
+    log_audit("DELETE_CREDIT_WORK", "CreditWorkEntry", entry_id, f"Deleted entry Rs.{cw.amount}")
+    return amt
+
+
+def delete_expense_permanently(exp_id: int) -> float:
+    ex = Expense.query.get(exp_id)
+    if not ex:
+        raise ValueError("Expense not found.")
+    amt = float(ex.amount or 0)
+    recycle_bin.archive_deleted_record(
+        "Expense", ex, title=f"{ex.category} — {ex.description or 'Expense'}",
+        summary_info=f"{ex.expense_date.strftime('%d-%b-%Y') if ex.expense_date else ''} · {ex.payment_mode}",
+        amount=amt, company_id=ex.company_id or "CASH",
+    )
+    db.session.delete(ex)
+    db.session.flush()
+    log_audit("DELETE_EXPENSE", "Expense", exp_id, f"Deleted Rs.{amt}")
+    return amt
+
+
+def delete_media_permanently(media_id: int) -> str:
+    m = MediaMaster.query.get(media_id)
+    if not m:
+        raise ValueError("Media item not found.")
+    mname = m.name
+    recycle_bin.archive_deleted_record(
+        "MediaMaster", m, title=f"{mname} ({m.category})",
+        summary_info=f"Rate: ₹{float(m.default_rate or 0):,.2f}/{m.unit} · {len(list(m.recipe_items or []))} layer(s)",
+        amount=float(m.default_rate or 0), company_id="ALL",
+        extra_children={"recipe_items": [recycle_bin.serialize_row(r) for r in (m.recipe_items or [])]},
+    )
+    db.session.delete(m)
+    db.session.flush()
+    log_audit("DELETE_MEDIA", "MediaMaster", mname, f"Deleted media '{mname}'")
+    return mname
+
+
+def delete_employee_advance_permanently(adv_id: int) -> tuple:
+    adv = EmployeeAdvance.query.get(adv_id)
+    if not adv:
+        raise ValueError("Employee advance not found.")
+    emp_name = adv.employee.name if adv.employee else str(adv.employee_id)
+    amt = float(adv.amount or 0)
+    recycle_bin.archive_deleted_record(
+        "EmployeeAdvance", adv, title=f"Advance — {emp_name}",
+        summary_info=f"{adv.advance_date.strftime('%d-%b-%Y') if adv.advance_date else ''} · {adv.payment_mode} · {adv.notes or ''}"[:280],
+        amount=amt, company_id="ALL",
+    )
+    db.session.delete(adv)
+    db.session.flush()
+    log_audit("DELETE_EMPLOYEE_ADVANCE", "Employee", emp_name, f"Deleted advance Rs.{amt:,.2f}")
+    return emp_name, amt
+
+
+def delete_attendance_permanently(att_id: int) -> None:
+    rec = Attendance.query.get(att_id)
+    if not rec:
+        raise ValueError("Attendance record not found.")
+    ename = rec.employee.name if rec.employee else f"Employee #{rec.employee_id}"
+    recycle_bin.archive_deleted_record(
+        "Attendance", rec, title=f"Attendance — {ename} ({rec.att_date})",
+        summary_info=f"Status: {rec.status}", amount=0.0, company_id="ALL",
+    )
+    db.session.delete(rec)
+    db.session.flush()
+    log_audit("DELETE_ATTENDANCE", "Attendance", att_id, f"Deleted attendance for {ename}")
+
+
+def delete_machine_log_permanently(log_id: int) -> None:
+    ml = MachineCounterLog.query.get(log_id)
+    if not ml:
+        raise ValueError("Machine log not found.")
+    recycle_bin.archive_deleted_record(
+        "MachineCounterLog", ml, title=f"{ml.machine_name} ({ml.log_date})",
+        summary_info=f"Run: {ml.actual_run} · Billed: {ml.billed_impressions}",
+        amount=float(ml.actual_run or 0), company_id="ALL",
+    )
+    db.session.delete(ml)
+    db.session.flush()
+    log_audit("DELETE_MACHINE_LOG", "MachineCounterLog", log_id, "Deleted machine counter entry")
+
+
+def delete_price_list_item_permanently(item_id: int) -> str:
+    it = ProductPriceItem.query.get(item_id)
+    if not it:
+        raise ValueError("Price list item not found.")
+    pname = it.product_name
+    recycle_bin.archive_deleted_record(
+        "ProductPriceItem", it, title=f"{pname} ({it.category})",
+        summary_info=f"Spec: {it.size_or_spec} · Qty: {it.quantity_label}",
+        amount=float(it.price or 0), company_id="ALL",
+    )
+    db.session.delete(it)
+    db.session.flush()
+    log_audit("DELETE_PRICE_ITEM", "ProductPriceItem", pname, f"Deleted '{pname}' from Price List")
+    return pname
+
+
+def delete_digital_slab_permanently(slab_id: int) -> str:
+    s = DigitalSlabRate.query.get(slab_id)
+    if not s:
+        raise ValueError("Digital slab not found.")
+    mname = s.media_name
+    recycle_bin.archive_deleted_record(
+        "DigitalSlabRate", s, title=f"Digital Slab — {mname} ({s.min_qty}-{s.max_qty})",
+        summary_info=f"Single: ₹{s.rate_single_side} · Both: ₹{s.rate_both_side}",
+        amount=float(s.rate_single_side or 0), company_id="ALL",
+    )
+    db.session.delete(s)
+    db.session.flush()
+    return mname
+
+
+def delete_offset_bulk_permanently(rate_id: int) -> str:
+    o = OffsetBulkRate.query.get(rate_id)
+    if not o:
+        raise ValueError("Offset rate not found.")
+    iname = o.item_name
+    recycle_bin.archive_deleted_record(
+        "OffsetBulkRate", o, title=f"Offset — {iname} ({o.quantity} pcs)",
+        summary_info=f"{o.paper_gsm} · {o.size}", amount=float(o.total_price or 0), company_id="ALL",
+    )
+    db.session.delete(o)
+    db.session.flush()
+    return iname
+
+
+def restore_deleted_record(rec_id: int):
+    return recycle_bin.restore_deleted_record(rec_id)
+
+
+def purge_deleted_record(rec_id: int) -> str:
+    rec = DeletedRecord.query.get(rec_id)
+    if not rec:
+        raise ValueError("Deleted record not found.")
+    title = rec.title
+    db.session.delete(rec)
+    db.session.flush()
+    return title
 
 
 # ----------------- SUPPLIER LEDGER -----------------
@@ -2288,3 +2654,56 @@ def render_whatsapp_urls(template_key: str, phone: str, context: dict) -> dict:
 
 def render_whatsapp_url(template_key: str, phone: str, context: dict) -> str:
     return render_whatsapp_urls(template_key, phone, context)["wa_url"]
+
+
+def get_customer_birthday_alerts(days_ahead: int = 7, today_date: date = None) -> dict:
+    """Returns customers whose birthday is today or within the next `days_ahead` days, with prebuilt WhatsApp wish links."""
+    ref = today_date or date.today()
+    co = get_active_company_id()
+    custs = Customer.query.filter(Customer.dob.isnot(None)).order_by(Customer.name.asc()).all()
+    today_list = []
+    upcoming_list = []
+
+    def _safe_bday_for_year(dob_val: date, yr: int) -> date:
+        try:
+            return date(yr, dob_val.month, dob_val.day)
+        except ValueError:
+            return date(yr, 2, 28)
+
+    for c in custs:
+        if not c.dob:
+            continue
+        this_yr_bday = _safe_bday_for_year(c.dob, ref.year)
+        if this_yr_bday < ref:
+            next_bday = _safe_bday_for_year(c.dob, ref.year + 1)
+        else:
+            next_bday = this_yr_bday
+        days_left = (next_bday - ref).days
+        if 0 <= days_left <= max(0, int(days_ahead)):
+            wa_info = render_whatsapp_urls("BIRTHDAY_WISH", c.phone or "", {"customer": c.name, "company_id": co})
+            item = {
+                "customer": c,
+                "dob": c.dob,
+                "next_bday": next_bday,
+                "date_label": c.dob.strftime("%d-%b"),
+                "days_left": days_left,
+                "wa_url": wa_info["wa_url"],
+                "wa_app_url": wa_info["wa_app_url"],
+                "wa_web_url": wa_info["wa_web_url"],
+                "message": wa_info["text"],
+            }
+            if days_left == 0:
+                today_list.append(item)
+            else:
+                upcoming_list.append(item)
+
+    upcoming_list.sort(key=lambda x: (x["days_left"], (x["customer"].name or "").lower()))
+    all_alerts = today_list + upcoming_list
+    return {
+        "today": today_list,
+        "upcoming": upcoming_list,
+        "all_alerts": all_alerts,
+        "today_count": len(today_list),
+        "upcoming_count": len(upcoming_list),
+        "total_count": len(all_alerts),
+    }

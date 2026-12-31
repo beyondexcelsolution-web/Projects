@@ -43,6 +43,36 @@
     </div>
     {% endif %}
 
+    {% if birthday_alerts and birthday_alerts.total_count > 0 %}
+    <!-- Customer Birthday Alert & 1-Click Wish Banner -->
+    <div class="p-3 rounded-2xl bg-gradient-to-r from-pink-50 via-fuchsia-50 to-amber-50 border border-pink-300 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 text-xs shadow-sm">
+        <div class="flex items-start sm:items-center gap-2.5 text-pink-950 flex-wrap">
+            <span class="w-7 h-7 rounded-xl bg-pink-600 text-white flex items-center justify-center shrink-0 {{ 'animate-pulse' if birthday_alerts.today_count > 0 else '' }}"><i class="fa-solid fa-cake-candles"></i></span>
+            <div class="space-y-1">
+                <div>
+                    <strong class="font-extrabold">Client Birthday Alert ({{ birthday_alerts.today_count }} Today{% if birthday_alerts.upcoming_count %} · {{ birthday_alerts.upcoming_count }} Next 7 Days{% endif %}):</strong>
+                </div>
+                <div class="flex flex-wrap items-center gap-1.5">
+                    {% for ba in birthday_alerts.all_alerts[:6] %}
+                    <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-white/90 border {{ 'border-pink-400 shadow-xs' if ba.days_left == 0 else 'border-pink-200' }}">
+                        <span class="font-extrabold text-slate-900">{{ ba.customer.name }}</span>
+                        <span class="text-[10px] font-bold {{ 'text-pink-700 bg-pink-100 px-1.5 rounded-full' if ba.days_left == 0 else 'text-slate-500' }}">
+                            {{ 'TODAY!' if ba.days_left == 0 else ('In ' ~ ba.days_left ~ 'd (' ~ ba.date_label ~ ')') }}
+                        </span>
+                        <button type="button" onclick="sendCustomerBirthdayWish({{ ba.customer.id }}, '{{ ba.wa_url }}')" class="px-2 py-0.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[10px] font-extrabold transition" title="Send Birthday Wish on WhatsApp">
+                            <i class="fa-brands fa-whatsapp mr-0.5"></i>Wish
+                        </button>
+                    </span>
+                    {% endfor %}
+                </div>
+            </div>
+        </div>
+        <a href="{{ url_for('customers_list', birthday='1') }}" class="px-3.5 py-1.5 bg-pink-600 hover:bg-pink-700 text-white font-extrabold rounded-xl shadow-sm shrink-0 text-center">
+            <i class="fa-solid fa-gift mr-1"></i> View Birthdays
+        </a>
+    </div>
+    {% endif %}
+
     <!-- Book Strip & Export Bar (Clean Light Bar with Dark Accent Pill) -->
     <!-- Top Book Strip & Export Bar -->
     <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-4 py-2.5 rounded-2xl bg-gradient-to-r from-indigo-50/90 via-purple-50/80 to-pink-50/80 border border-indigo-200/70 shadow-sm">

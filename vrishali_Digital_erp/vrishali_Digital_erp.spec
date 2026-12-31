@@ -46,6 +46,7 @@ a = Analysis(
         'export_utils',
         'updater',
         'services',
+        'recycle_bin',
         'routes_extra',
         'wa_bridge',
         'wa_desktop_attach',

@@ -9,7 +9,7 @@ from models import (
     DigitalSlabRate, OffsetBulkRate, Order, FlexOrderItem,
     DigitalOrderItem, OffsetOrderItem, OtherOrderItem,
     PaymentReceipt, CustomerPayment, CreditWorkEntry,
-    StockItem, StockTransaction, RollMediaMapping, Supplier, Expense, MachineCounterLog, CompanyProfile, Quotation, ProductPriceItem
+    StockItem, StockTransaction, RollMediaMapping, Supplier, Expense, MachineCounterLog, CompanyProfile, Quotation, ProductPriceItem, DeletedRecord
 )
 from database import init_db
 from calculations import to_dec, round2, calc_sqft, calc_flex_item, calc_order_totals, calc_roll_consumption_breakdown
@@ -106,6 +106,19 @@ def inject_globals():
     except Exception:
         wa_bridge_status = {"session_saved": False, "bridge_open": False}
 
+    try:
+        bday_summary = services.get_customer_birthday_alerts(days_ahead=7)
+        birthday_today_count = bday_summary.get("today_count", 0)
+        birthday_alert_count = bday_summary.get("total_count", 0)
+    except Exception:
+        birthday_today_count = 0
+        birthday_alert_count = 0
+
+    try:
+        deleted_pending_count = DeletedRecord.query.filter(DeletedRecord.restored_at.is_(None)).count()
+    except Exception:
+        deleted_pending_count = 0
+
     return dict(
         trial=trial_manager.get_trial_status(),
         app_name=APP_DISPLAY_NAME,
@@ -125,6 +138,9 @@ def inject_globals():
         },
         quick_stocks=quick_stocks,
         low_stock_count=low_stock_count,
+        birthday_today_count=birthday_today_count,
+        birthday_alert_count=birthday_alert_count,
+        deleted_pending_count=deleted_pending_count,
         walkin_ca_name=services.get_walkin_ca_name(),
         order_buyer=services.get_order_customer_display,
         wa_bridge_status=wa_bridge_status
@@ -452,10 +468,12 @@ def dashboard():
     has_demo_data = Customer.query.filter(
         db.or_(Customer.name.ilike('%(Demo)%'), Customer.email.ilike('%@example.com'))
     ).count() > 0
+    birthday_alerts = services.get_customer_birthday_alerts(days_ahead=7)
 
     return render_template(
         'dashboard.html',
         has_demo_data=has_demo_data,
+        birthday_alerts=birthday_alerts,
         today_date_str=today.strftime('%Y-%m-%d'),
         today_sales=today_sales,
         today_count=today_count,
@@ -801,19 +819,29 @@ def new_order():
                 for l in raw_layers:
                     if isinstance(l, dict):
                         lsid = int(l.get('stock_item_id')) if str(l.get('stock_item_id') or '').strip().isdigit() else None
-                        if lsid:
+                        ovr_raw = l.get('media_cost_override')
+                        try:
+                            ovr_val = float(ovr_raw) if (ovr_raw is not None and str(ovr_raw).strip() != '') else None
+                        except Exception:
+                            ovr_val = None
+                        pr_val = float(to_dec(l.get('print_rate') or 0))
+                        ik_val = float(to_dec(l.get('ink_rate') or 0))
+                        if lsid or (ovr_val is not None and ovr_val > 0) or pr_val > 0 or ik_val > 0:
                             clean_layers.append({
-                                "stock_item_id": lsid,
+                                "stock_item_id": lsid or "",
                                 "cut_w": float(to_dec(l.get('cut_w') or 0)),
                                 "cut_h": float(to_dec(l.get('cut_h') or 0)),
                                 "unit": (l.get('unit') or item.get('unit') or 'ft').strip(),
-                                "print_rate": float(to_dec(l.get('print_rate') or 0)),
-                                "ink_rate": float(to_dec(l.get('ink_rate') or 0)),
+                                "print_rate": pr_val,
+                                "ink_rate": ik_val,
+                                "media_cost_override": ovr_val,
                             })
                     elif str(l or '').strip().isdigit():
                         clean_layers.append({"stock_item_id": int(l), "cut_w": 0, "cut_h": 0, "unit": item.get('unit', 'ft'), "print_rate": 0, "ink_rate": 0})
-                if not st_id and clean_layers:
-                    st_id = clean_layers[0]["stock_item_id"]
+                if not st_id:
+                    first_sid = next((cl["stock_item_id"] for cl in clean_layers if str(cl.get("stock_item_id") or "").isdigit()), None)
+                    if first_sid:
+                        st_id = int(first_sid)
                 db.session.add(FlexOrderItem(
                     order_id=order.id,
                     stock_item_id=st_id,
@@ -1156,9 +1184,20 @@ def update_job_status(order_id):
 
 
 # ----------------- CUSTOMERS -----------------
+def _parse_optional_dob(raw_val: str):
+    s = (raw_val or '').strip()
+    if not s:
+        return None
+    try:
+        return datetime.strptime(s, '%Y-%m-%d').date()
+    except ValueError:
+        return None
+
+
 @app.route('/customers')
 def customers_list():
     search = request.args.get('q', '').strip()
+    bday_only = request.args.get('birthday', '').strip() == '1'
     query = Customer.query
     if search:
         query = query.filter(
@@ -1172,6 +1211,12 @@ def customers_list():
             )
         )
     customers = query.order_by(Customer.name.asc()).all()
+    bday_data = services.get_customer_birthday_alerts(days_ahead=7)
+    birthday_map = {item["customer"].id: item for item in bday_data["all_alerts"]}
+    if bday_only:
+        with_dob = [c for c in customers if c.dob is not None]
+        with_dob.sort(key=lambda c: (0 if c.id in birthday_map else 1, birthday_map[c.id]["days_left"] if c.id in birthday_map else 999, (c.name or "").lower()))
+        customers = with_dob
     active_co = services.get_active_company_id()
     book_view = (request.args.get('book') or active_co or 'CASH').strip().upper()
     if book_view not in ('CASH', 'GST', 'ALL'):
@@ -1180,7 +1225,19 @@ def customers_list():
     summaries = {c.id: services.get_customer_ledger_summary(c.id, company_id=book_view) for c in customers}
     other_summaries = {c.id: services.get_customer_ledger_summary(c.id, company_id=other_co) for c in customers} if other_co else {}
     groups = CustomerGroup.query.all()
-    return render_template('customers/list.html', customers=customers, summaries=summaries, other_summaries=other_summaries, book_view=book_view, other_co=other_co, groups=groups, search=search)
+    return render_template(
+        'customers/list.html',
+        customers=customers,
+        summaries=summaries,
+        other_summaries=other_summaries,
+        book_view=book_view,
+        other_co=other_co,
+        groups=groups,
+        search=search,
+        bday_only=bday_only,
+        birthday_map=birthday_map,
+        bday_alert_count=bday_data["total_count"]
+    )
 
 
 @app.route('/customers/new', methods=['GET', 'POST'])
@@ -1204,6 +1261,7 @@ def new_customer():
             state=request.form.get('state', 'Maharashtra').strip(),
             state_code=request.form.get('state_code', '27').strip(),
             address=request.form.get('address', '').strip(),
+            dob=_parse_optional_dob(request.form.get('dob')),
             group_id=int(group_id) if group_id else None,
             custom_flex_rate=float(custom_flex_rate) if custom_flex_rate else None,
             credit_limit=float(round2(request.form.get('credit_limit', 0) or 0)),
@@ -1238,6 +1296,8 @@ def edit_customer(id):
         cust.state = request.form.get('state', 'Maharashtra').strip()
         cust.state_code = request.form.get('state_code', '27').strip()
         cust.address = request.form.get('address', '').strip()
+        if 'dob' in request.form:
+            cust.dob = _parse_optional_dob(request.form.get('dob'))
         group_id = request.form.get('group_id')
         cust.group_id = int(group_id) if group_id else None
         custom_flex_rate = request.form.get('custom_flex_rate')
@@ -1466,6 +1526,7 @@ def api_quick_add_customer():
         phone=phone,
         company_name=company,
         gstin=gstin,
+        dob=_parse_optional_dob(data.get('dob')),
         group_id=int(group_id) if group_id else None,
         custom_flex_rate=float(custom_rate) if custom_rate else None
     )

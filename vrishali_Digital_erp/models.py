@@ -59,6 +59,7 @@ class Customer(db.Model):
 
     legacy_ledger_balance_shown = db.Column(db.Float, nullable=True)
     notes = db.Column(db.String(255), default='')
+    dob = db.Column(db.Date, nullable=True)
     current_balance = db.Column(db.Float, default=0.0)
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
 
@@ -692,6 +693,24 @@ class AuditLog(db.Model):
     entity_id = db.Column(db.String(50), default='')
     details = db.Column(db.Text, default='')
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
+
+
+class DeletedRecord(db.Model):
+    """Recycle-bin / Trash Log storing full JSON snapshots of deleted rows for 1-click recovery."""
+    __tablename__ = 'deleted_records'
+    id = db.Column(db.Integer, primary_key=True)
+    entity_type = db.Column(db.String(50), nullable=False, index=True)
+    original_id = db.Column(db.Integer, nullable=True)
+    company_id = db.Column(db.String(10), default='CASH', index=True)
+    title = db.Column(db.String(200), nullable=False)
+    summary_info = db.Column(db.String(300), default='')
+    amount = db.Column(db.Float, default=0.0)
+    payload_json = db.Column(db.Text, nullable=False)
+    deleted_by = db.Column(db.String(80), default='admin')
+    deleted_at = db.Column(db.DateTime, default=datetime.utcnow, index=True)
+    restored_at = db.Column(db.DateTime, nullable=True)
+    restored_by = db.Column(db.String(80), default='')
+    restored_new_id = db.Column(db.Integer, nullable=True)
 
 
 class ImportLog(db.Model):

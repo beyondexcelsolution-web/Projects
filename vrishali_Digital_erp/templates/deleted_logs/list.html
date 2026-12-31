@@ -1,0 +1,137 @@
+{% extends 'base.html' %}
+{% block title %}Deleted Logs &amp; Restore - vrishali_Digital_erp{% endblock %}
+{% block content %}
+<div class="space-y-5">
+
+    <!-- Header -->
+    <div class="aesthetic-card p-5 bg-gradient-to-r from-white via-amber-50/40 to-indigo-50/30 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div>
+            <div class="flex items-center space-x-2 mb-1">
+                <span class="px-2.5 py-0.5 rounded-full text-[10px] font-extrabold uppercase bg-amber-100 text-amber-800 border border-amber-200">
+                    <i class="fa-solid fa-recycle mr-1"></i> Recycle Bin &amp; Recovery Log
+                </span>
+                <span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-700 border border-emerald-200">
+                    1-Click Restore Mistakes Safely
+                </span>
+            </div>
+            <h1 class="text-2xl font-black text-slate-900 tracking-tight">Deleted Logs &amp; Restore</h1>
+            <p class="text-xs text-slate-600 mt-0.5">Har delete kiya hua Invoice, Purchase, Customer, Payment, Stock ya Expense yahan save hota hai — galti se delete hone par 1 click me wapas restore karein.</p>
+        </div>
+        {% if restored_count > 0 %}
+        <form method="POST" action="{{ url_for('extra.clear_restored_logs') }}" onsubmit="return confirm('Clear all already-restored log entries?');">
+            <button type="submit" class="px-3.5 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs rounded-xl transition">
+                <i class="fa-solid fa-broom mr-1.5"></i> Clear Restored History ({{ restored_count }})
+            </button>
+        </form>
+        {% endif %}
+    </div>
+
+    <!-- Summary Cards -->
+    <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+        <div class="aesthetic-card p-4 border-l-4 border-l-amber-500">
+            <span class="text-[10px] font-extrabold uppercase text-slate-500 block">Restorable (Deleted Items)</span>
+            <strong class="text-2xl font-black text-amber-600">{{ pending_count }}</strong>
+        </div>
+        <div class="aesthetic-card p-4 border-l-4 border-l-emerald-500">
+            <span class="text-[10px] font-extrabold uppercase text-slate-500 block">Restored Back</span>
+            <strong class="text-2xl font-black text-emerald-600">{{ restored_count }}</strong>
+        </div>
+        <div class="aesthetic-card p-4 border-l-4 border-l-indigo-500">
+            <span class="text-[10px] font-extrabold uppercase text-slate-500 block">Total Logged Deletes</span>
+            <strong class="text-2xl font-black text-slate-900">{{ total_count }}</strong>
+        </div>
+    </div>
+
+    <!-- Filter Bar -->
+    <form method="GET" action="{{ url_for('extra.deleted_logs_page') }}" class="aesthetic-card p-4 flex flex-wrap items-center gap-3 text-xs">
+        <input type="text" name="q" value="{{ q }}" placeholder="Search invoice no, customer, supplier, item, user..." class="flex-1 min-w-[220px] px-3 py-2 bg-slate-50 border border-slate-300 rounded-xl font-semibold outline-none focus:border-indigo-500">
+        <select name="entity_type" class="px-3 py-2 bg-slate-50 border border-slate-300 rounded-xl font-bold outline-none">
+            <option value="ALL" {% if entity_filter == 'ALL' %}selected{% endif %}>All Modules</option>
+            {% for et in entity_types %}
+            <option value="{{ et }}" {% if entity_filter == et %}selected{% endif %}>{{ et }}</option>
+            {% endfor %}
+        </select>
+        <select name="status" class="px-3 py-2 bg-slate-50 border border-slate-300 rounded-xl font-bold outline-none">
+            <option value="PENDING" {% if status_filter == 'PENDING' %}selected{% endif %}>Restorable Only</option>
+            <option value="RESTORED" {% if status_filter == 'RESTORED' %}selected{% endif %}>Already Restored</option>
+            <option value="ALL" {% if status_filter == 'ALL' %}selected{% endif %}>All Logs</option>
+        </select>
+        <button type="submit" class="px-4 py-2 bg-slate-900 hover:bg-slate-800 text-white font-extrabold rounded-xl transition">Filter</button>
+    </form>
+
+    <!-- Deleted Records Table -->
+    <div class="aesthetic-card overflow-hidden">
+        <div class="overflow-x-auto">
+            <table class="w-full text-left text-xs border-collapse">
+                <thead>
+                    <tr class="bg-slate-50 text-slate-600 uppercase text-[10px] font-extrabold border-b border-slate-200">
+                        <th class="py-3 px-3">Deleted On</th>
+                        <th class="py-3 px-3">Module</th>
+                        <th class="py-3 px-3">Book</th>
+                        <th class="py-3 px-3">Record / Details</th>
+                        <th class="py-3 px-3 text-right">Amount ₹</th>
+                        <th class="py-3 px-3">Deleted By</th>
+                        <th class="py-3 px-3 text-center">Status</th>
+                        <th class="py-3 px-3 text-right">Actions</th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-100 bg-white">
+                    {% for rec in logs %}
+                    <tr class="hover:bg-slate-50/70 transition">
+                        <td class="py-2.5 px-3 whitespace-nowrap text-slate-500 font-medium">
+                            {{ rec.deleted_at.strftime('%d-%b-%Y %H:%M') if rec.deleted_at else '-' }}
+                        </td>
+                        <td class="py-2.5 px-3 whitespace-nowrap">
+                            <span class="px-2 py-0.5 rounded-lg text-[10px] font-extrabold uppercase bg-indigo-50 text-indigo-700 border border-indigo-200">{{ rec.entity_type }}</span>
+                        </td>
+                        <td class="py-2.5 px-3 whitespace-nowrap">
+                            <span class="px-2 py-0.5 rounded text-[10px] font-bold {{ 'bg-indigo-100 text-indigo-800' if rec.company_id == 'GST' else ('bg-amber-100 text-amber-800' if rec.company_id == 'CASH' else 'bg-slate-100 text-slate-700') }}">{{ rec.company_id }}</span>
+                        </td>
+                        <td class="py-2.5 px-3">
+                            <strong class="text-slate-900 block">{{ rec.title }}</strong>
+                            {% if rec.summary_info %}
+                            <span class="text-[11px] text-slate-500">{{ rec.summary_info }}</span>
+                            {% endif %}
+                        </td>
+                        <td class="py-2.5 px-3 text-right font-black text-slate-900 whitespace-nowrap">
+                            {% if (rec.amount or 0) > 0 %}₹{{ "{:,.2f}".format(rec.amount) }}{% else %}—{% endif %}
+                        </td>
+                        <td class="py-2.5 px-3 font-semibold text-slate-700">{{ rec.deleted_by or 'admin' }}</td>
+                        <td class="py-2.5 px-3 text-center whitespace-nowrap">
+                            {% if rec.restored_at %}
+                            <span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-emerald-100 text-emerald-800">Restored</span>
+                            <span class="block text-[9px] text-slate-400 mt-0.5">{{ rec.restored_at.strftime('%d-%b %H:%M') }}</span>
+                            {% else %}
+                            <span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-amber-100 text-amber-800">Deleted</span>
+                            {% endif %}
+                        </td>
+                        <td class="py-2.5 px-3 text-right whitespace-nowrap space-x-1">
+                            {% if not rec.restored_at %}
+                            <form method="POST" action="{{ url_for('extra.restore_deleted_log', rec_id=rec.id) }}" class="inline">
+                                <button type="submit" class="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold rounded-lg text-[11px] shadow-xs transition">
+                                    <i class="fa-solid fa-rotate-left mr-1"></i> Restore
+                                </button>
+                            </form>
+                            {% endif %}
+                            <form method="POST" action="{{ url_for('extra.purge_deleted_log', rec_id=rec.id) }}" onsubmit="return confirm('Delete this entry permanently from log? It cannot be restored afterwards.');" class="inline">
+                                <button type="submit" class="p-1.5 bg-rose-50 text-rose-600 hover:bg-rose-100 rounded-lg transition" title="Purge Forever">
+                                    <i class="fa-solid fa-trash-can"></i>
+                                </button>
+                            </form>
+                        </td>
+                    </tr>
+                    {% else %}
+                    <tr>
+                        <td colspan="8" class="py-10 text-center text-slate-400">
+                            <i class="fa-solid fa-circle-check text-emerald-400 text-2xl mb-2 block"></i>
+                            No deleted records found for this filter.
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+</div>
+{% endblock %}

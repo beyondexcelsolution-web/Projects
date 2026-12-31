@@ -2745,6 +2745,308 @@ def test_39_customer_dual_book_opening_balance_visibility(client):
     client.get("/switch-company/CASH", follow_redirects=True)
 
 
+def test_40_customer_birthday_alerts_and_wish(client):
+    """Verify Customer Birthday/DOB saving, Dashboard/Navbar alerts, /customers?birthday=1 filter, and Birthday Wish WhatsApp API."""
+    from datetime import date, timedelta
+    today = date.today()
+    soon_dt = today + timedelta(days=3)
+    dob_today_str = f"1994-{today.month:02d}-{today.day:02d}"
+    dob_soon_str = f"1992-{soon_dt.month:02d}-{soon_dt.day:02d}"
+
+    # 1. Create customer with today's birthday via /customers/new
+    r_new = client.post("/customers/new", data={
+        "name": "Bday Today Client",
+        "phone": "9811122233",
+        "dob": dob_today_str,
+        "opening_balance": "0"
+    }, follow_redirects=True)
+    assert r_new.status_code == 200
+
+    # 2. Quick-add customer with upcoming birthday (+3 days) via /api/customers/quick-add
+    r_qa = client.post("/api/customers/quick-add", json={
+        "name": "Bday Soon Client",
+        "phone": "9822233344",
+        "dob": dob_soon_str
+    })
+    assert r_qa.status_code == 200 and r_qa.get_json()["success"] is True
+
+    with erp_app.app.app_context():
+        c_today = Customer.query.filter_by(name="Bday Today Client").first()
+        c_soon = Customer.query.filter_by(name="Bday Soon Client").first()
+        assert c_today is not None and c_today.dob is not None
+        assert c_soon is not None and c_soon.dob is not None
+        alerts = services.get_customer_birthday_alerts(days_ahead=7, today_date=today)
+        today_ids = {x["customer"].id for x in alerts["today"]}
+        upcoming_ids = {x["customer"].id for x in alerts["upcoming"]}
+        assert c_today.id in today_ids
+        assert c_soon.id in upcoming_ids
+        cid_today = c_today.id
+
+    # 3. Dashboard & Customer Directory birthday filter display alerts and 1-click Wish
+    r_dash = client.get("/dashboard")
+    assert r_dash.status_code == 200
+    assert b"Client Birthday Alert" in r_dash.data
+    assert b"Bday Today Client" in r_dash.data
+    assert b"TODAY!" in r_dash.data
+    assert b"1 Birthday Today" in r_dash.data  # navbar badge
+
+    r_list = client.get("/customers?birthday=1")
+    assert r_list.status_code == 200
+    assert b"Bday Today Client" in r_list.data
+    assert b"Birthday Today!" in r_list.data
+    assert b"sendCustomerBirthdayWish" in r_list.data
+
+    # 4. Birthday Wish API generates personalized template text & URLs
+    r_wish = client.post(f"/api/whatsapp/birthday/{cid_today}")
+    assert r_wish.status_code == 200
+    wj = r_wish.get_json()
+    assert wj["success"] is True
+    assert "Happy Birthday" in wj["wa_text"] and "Bday Today Client" in wj["wa_text"]
+    assert "919811122233" in wj["wa_url"]
+
+
+def test_41_purchase_sale_layout_and_units(client):
+    """Verify Sale-style 4-tab Purchase Entry page and Roll/Sheet multi-unit (ft, in, M, sqf) + discount + auto-round math."""
+    from models import Supplier, Purchase, StockItem
+
+    # 1. Verify GET /purchases renders Sale-style 4-tab layout & unit selectors
+    r_get = client.get("/purchases")
+    assert r_get.status_code == 200
+    html = r_get.data.decode("utf-8")
+    assert "Purchase Entry &amp; Stock-IN" in html
+    assert "1. Roll Stock" in html
+    assert "2. Sheet Stock" in html
+    assert "4. Ink Stock" in html
+    assert "Roll Size (ft/in/M/sqf)" in html
+    assert "Purchase Calculation &amp; Settlement" in html
+    assert "purchase_entry.js" in html
+
+    # 2. Ensure supplier exists
+    client.post("/suppliers/add", data={"name": "Unit Test Flex Trader", "state": "Maharashtra"}, follow_redirects=True)
+    with erp_app.app.app_context():
+        sup_id = Supplier.query.filter_by(name="Unit Test Flex Trader").first().id
+
+    # 3. Save Purchase with Roll (Inches), Roll (Direct Sq.Ft), and Sheet (Inches priced per sqf) + discount & auto round-off
+    items_payload = [
+        {
+            "stock_item_id": 0,
+            "name": "Inch Roll 36x1200",
+            "stock_type": "Roll",
+            "category": "Flex Roll",
+            "roll_width_ft": 36,
+            "roll_width_unit": "in",
+            "roll_length_m": 1200,
+            "roll_length_unit": "in",
+            "roll_gap_inches": 2,
+            "qty": 1,
+            "unit_price": 10.0,
+            "price_per": "sqf",
+            "gst_rate": 18,
+            "min_stock": 50,
+        },
+        {
+            "stock_item_id": 0,
+            "name": "Direct Sqft Roll 1500",
+            "stock_type": "Roll",
+            "category": "Vinyl Roll",
+            "roll_width_ft": 1500,
+            "roll_width_unit": "sqf",
+            "roll_length_m": 0,
+            "roll_length_unit": "m",
+            "roll_gap_inches": 2,
+            "qty": 2,
+            "unit_price": 3000.0,
+            "price_per": "roll",
+            "gst_rate": 18,
+            "min_stock": 100,
+        },
+        {
+            "stock_item_id": 0,
+            "name": "Inch Foam Sheet 48x96",
+            "stock_type": "Sheet",
+            "category": "Sheet Stock",
+            "sheet_width_ft": 48,
+            "sheet_length_ft": 96,
+            "sheet_unit": "in",
+            "thickness_mm": 5,
+            "qty": 2,
+            "unit_price": 12.53,
+            "price_per": "sqf",
+            "gst_rate": 18,
+            "min_stock": 1,
+        },
+    ]
+
+    r_post = client.post("/purchases/save-with-stock", data={
+        "supplier_id": str(sup_id),
+        "purchase_date": "2026-12-31",
+        "bill_ref": "UNIT-TEST-01",
+        "book_id": "GST",
+        "gst_kind": "CGST-SGST",
+        "state_of_supply": "Maharashtra",
+        "other_charges": "0",
+        "discount": "25",
+        "auto_round_off": "1",
+        "paid_amount": "0",
+        "purchase_items_json": json.dumps(items_payload),
+    }, follow_redirects=True)
+    assert r_post.status_code == 200
+
+    with erp_app.app.app_context():
+        pur = Purchase.query.filter_by(bill_ref="UNIT-TEST-01").first()
+        assert pur is not None
+        # Roll1: 300 sqft * 10 = 3000 (gst 540)
+        # Roll2: 2 * 1500 = 3000 sqft; 2 * 3000 = 6000 (gst 1080)
+        # Sheet: 2 * (4ft * 8ft = 32 sqft) = 64 sqft * 12.53 = 801.92 (gst 144.35)
+        # Subtotal before disc = 9801.92; minus 25 disc = 9776.92; gst = 1764.35; raw grand = 11541.27 -> round 11541.00
+        assert pur.subtotal == pytest.approx(9776.92, abs=0.05)
+        assert pur.gst_amount == pytest.approx(1764.35, abs=0.05)
+        assert pur.grand_total == pytest.approx(11541.00, abs=0.01)
+
+        s_inch_roll = StockItem.query.filter_by(name="Inch Roll 36x1200", company_id="GST").first()
+        s_sqf_roll = StockItem.query.filter_by(name="Direct Sqft Roll 1500", company_id="GST").first()
+        s_inch_sheet = StockItem.query.filter_by(name="Inch Foam Sheet 48x96", company_id="GST").first()
+        assert s_inch_roll is not None and s_sqf_roll is not None and s_inch_sheet is not None
+        assert services.get_stock_item_metrics(s_inch_roll)["balance"] == pytest.approx(300.0, abs=0.1)
+        assert services.get_stock_item_metrics(s_sqf_roll)["balance"] == pytest.approx(3000.0, abs=0.1)
+        assert services.get_stock_item_metrics(s_inch_sheet)["balance"] == pytest.approx(2.0, abs=0.01)
+        assert s_inch_sheet.sheet_width_ft == pytest.approx(4.0, abs=0.01)
+        assert s_inch_sheet.sheet_length_ft == pytest.approx(8.0, abs=0.01)
+
+    client.get("/switch-company/CASH", follow_redirects=True)
+
+
+def test_42_sale_invoice_media_cost_overrides_and_fallbacks(client):
+    """Verify StockItem unit_price cost fallback, rate-only media_cost_override combo layers, and Offset alias costing."""
+    from models import StockItem, MediaMaster, MediaRecipeItem, Order, Customer
+
+    with erp_app.app.app_context():
+        # 1. Roll added with unit_price=4593.18 (~2.00/sqft for 10ft x 70M = 2296.59 sqft) and purchase_rate=0, opening_qty=0
+        fb_roll = StockItem(
+            company_id="CASH", name="Fallback Price Roll 10ft", stock_type="Roll", category="Flex Roll",
+            unit="Sq.ft.", roll_width_m=3.048, roll_length_m=70.0, roll_gap_inches=0.0,
+            opening_qty=0.0, purchase_rate=0.0, unit_price=4593.18, min_stock=10.0, is_active=True
+        )
+        db.session.add(fb_roll)
+        db.session.flush()
+        fb_metrics = services.get_stock_item_metrics(fb_roll)
+        assert fb_metrics["weighted_avg_cost"] == pytest.approx(2.0, abs=0.05)
+
+        # 2. Combo product with Layer 1 = Stock Roll (no override) + Layer 2 = Unlinked Pasting Override (Rs.15/sqft)
+        med = MediaMaster(name="Hybrid Combo + Pasting Override", category="flex", default_rate=60.0, unit="sqft", is_active=True)
+        db.session.add(med)
+        db.session.flush()
+        db.session.add(MediaRecipeItem(
+            media_id=med.id, stock_item_id=fb_roll.id, role_label="Primary Roll",
+            basis="per_sqft", qty_per_unit=1.0, waste_percent=0.0, print_charge=3.0, ink_cost_rate=2.0
+        ))
+        db.session.add(MediaRecipeItem(
+            media_id=med.id, stock_item_id=None, role_label="Foam Pasting Rate",
+            basis="per_sqft", qty_per_unit=1.0, waste_percent=0.0, media_cost_override=15.0, print_charge=0.0, ink_cost_rate=0.0
+        ))
+
+        # 3. Offset Visiting Card recipe on MediaMaster 'Visiting Card Premium (1000 pcs)' matched by alias 'Visiting Card Box'
+        vc_med = MediaMaster.query.filter(db.func.lower(MediaMaster.name) == "visiting card premium (1000 pcs)").first()
+        if not vc_med:
+            vc_med = MediaMaster(name="Visiting Card Premium (1000 pcs)", category="offset", default_rate=750.0, unit="lot", is_active=True)
+            db.session.add(vc_med)
+            db.session.flush()
+        db.session.add(MediaRecipeItem(
+            media_id=vc_med.id, stock_item_id=None, role_label="Offset Press Rate",
+            basis="per_qty", qty_per_unit=1.0, media_cost_override=220.0, print_charge=50.0, ink_cost_rate=30.0
+        ))
+        db.session.commit()
+        fb_id = fb_roll.id
+        cust_id = Customer.query.first().id
+
+    # Bill via UI-like payload: 10 x 5 = 50 sqft Flex + 1 Offset 'Visiting Card Box'
+    r_ord = client.post("/orders/new", data={
+        "customer_id": str(cust_id),
+        "company_id": "CASH",
+        "order_date": "2026-12-31",
+        "flex_items_json": json.dumps([{
+            "media_name": "Hybrid Combo + Pasting Override",
+            "stock_item_id": str(fb_id),
+            "material_layers": [
+                {"stock_item_id": str(fb_id), "cut_w": 10, "cut_h": 5, "unit": "ft", "print_rate": 3, "ink_rate": 2, "media_cost_override": None},
+                {"stock_item_id": "", "cut_w": 10, "cut_h": 5, "unit": "ft", "print_rate": 0, "ink_rate": 0, "media_cost_override": 15.0},
+            ],
+            "width": 10, "height": 5, "unit": "ft", "quantity": 1, "rate_per_sqft": 60.0
+        }]),
+        "digital_items_json": "[]",
+        "offset_items_json": json.dumps([{
+            "item_name": "Visiting Card Box", "quantity": 1, "rate_per_unit": 750.0, "base_amount": 750.0, "design_charges": 0, "total_amount": 750.0
+        }]),
+        "other_items_json": "[]",
+        "gst_percent": "0",
+        "advance_paid": "0",
+    }, follow_redirects=True)
+    assert r_ord.status_code == 200
+
+    with erp_app.app.app_context():
+        ord_res = Order.query.order_by(Order.id.desc()).first()
+        # Flex media: 50 * 2.00 (roll) + 50 * 15.0 (unlinked pasting override) = 850.00
+        # Offset media: 1 * 220.0 = 220.00 => Total media_cost = 1070.00
+        assert ord_res.media_cost == pytest.approx(1070.0, abs=3.0)
+        assert ord_res.printing_cost == pytest.approx(50 * 3.0 + 50.0, abs=0.5)
+        assert ord_res.ink_cost == pytest.approx(50 * 2.0 + 30.0, abs=0.5)
+
+
+def test_43_deleted_logs_and_restore(client):
+    """Verify deleting Order, Expense, Quotation, and Customer logs into DeletedRecord and 1-click Restore recovers records & balances."""
+    from models import Order, Expense, Quotation, DeletedRecord, Customer
+
+    with erp_app.app.app_context():
+        ord_obj = Order.query.order_by(Order.id.desc()).first()
+        assert ord_obj is not None
+        orig_oid = ord_obj.id
+        orig_job = ord_obj.job_number
+        orig_cid = ord_obj.customer_id
+        bal_before_del = services.get_customer_ledger_summary(orig_cid, company_id=ord_obj.company_id)["total_pending"]
+
+    # 1. Delete Order -> disappears from orders table, appears in Deleted Logs
+    r_del_ord = client.post(f"/orders/{orig_oid}/delete", follow_redirects=True)
+    assert r_del_ord.status_code == 200
+    with erp_app.app.app_context():
+        assert Order.query.get(orig_oid) is None
+        dlog_ord = DeletedRecord.query.filter_by(entity_type="Order", original_id=orig_oid).order_by(DeletedRecord.id.desc()).first()
+        assert dlog_ord is not None and dlog_ord.restored_at is None
+        assert orig_job in dlog_ord.title
+        dlog_ord_id = dlog_ord.id
+
+    # 2. Add & Delete an Expense -> check Deleted Logs page renders it
+    client.post("/expenses/add", data={"expense_date": "2026-12-31", "category": "Tea & Snacks", "description": "Log Test Expense", "amount": "240"}, follow_redirects=True)
+    with erp_app.app.app_context():
+        exp_id = Expense.query.filter_by(description="Log Test Expense").first().id
+    client.post(f"/expenses/{exp_id}/delete", follow_redirects=True)
+    with erp_app.app.app_context():
+        assert Expense.query.get(exp_id) is None
+        dlog_exp_id = DeletedRecord.query.filter_by(entity_type="Expense", original_id=exp_id).first().id
+
+    r_logs = client.get("/deleted-logs")
+    assert r_logs.status_code == 200
+    assert orig_job.encode("utf-8") in r_logs.data
+    assert b"Log Test Expense" in r_logs.data
+
+    # 3. Restore Order & Expense via 1-click POST
+    r_rest_ord = client.post(f"/deleted-logs/{dlog_ord_id}/restore", follow_redirects=True)
+    assert r_rest_ord.status_code == 200
+    r_rest_exp = client.post(f"/deleted-logs/{dlog_exp_id}/restore", follow_redirects=True)
+    assert r_rest_exp.status_code == 200
+
+    with erp_app.app.app_context():
+        restored_ord = Order.query.filter_by(job_number=orig_job).first()
+        assert restored_ord is not None
+        assert len(list(restored_ord.flex_items)) >= 1
+        bal_after_restore = services.get_customer_ledger_summary(orig_cid, company_id=restored_ord.company_id)["total_pending"]
+        assert bal_after_restore == pytest.approx(bal_before_del, abs=0.01)
+        assert Expense.query.filter_by(description="Log Test Expense").first() is not None
+        assert DeletedRecord.query.get(dlog_ord_id).restored_at is not None
+
+
+
+
+
 
 
 

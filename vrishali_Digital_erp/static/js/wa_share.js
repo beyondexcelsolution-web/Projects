@@ -696,3 +696,22 @@ function openWaConnectModal() {
             _connectWaStart(document.getElementById('waConnectStartBtn'));
         });
 }
+
+function sendCustomerBirthdayWish(custId, fallbackUrl) {
+    fetch(`/api/whatsapp/birthday/${custId}`, { method: 'POST' })
+        .then(r => r.json())
+        .then(res => {
+            if (!res.success) {
+                alert(res.message || 'Could not prepare Birthday Wish');
+                return;
+            }
+            if (res.launched === 'app') {
+                if (typeof showToast === 'function') showToast(`Birthday Wish opened in WhatsApp App for ${res.customer_name}!`, 'success');
+                return;
+            }
+            window.open(res.wa_web_url || res.wa_url || fallbackUrl, '_blank', 'noopener');
+        })
+        .catch(() => {
+            if (fallbackUrl) window.open(fallbackUrl, '_blank', 'noopener');
+        });
+}

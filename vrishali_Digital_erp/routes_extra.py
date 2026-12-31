@@ -23,7 +23,7 @@ from models import (
     StockItem, StockTransaction, RollMediaMapping, PhysicalRoll,
     ExpenseCategory, Expense,
     Employee, Attendance, SalaryPayout, EmployeeAdvance,
-    WhatsAppTemplate, AuditLog, ImportLog, CompanyProfile, MachineCounterLog, ProductPriceItem
+    WhatsAppTemplate, AuditLog, ImportLog, CompanyProfile, MachineCounterLog, ProductPriceItem, DeletedRecord
 )
 from calculations import D_ZERO, to_dec, round2, calc_sqft, calc_flex_item, calc_order_totals, calc_prorata_salary
 import services
@@ -52,6 +52,7 @@ ALL_PERMISSION_MODULES = [
     ("excel-import", "Excel Import / Export"),
     ("machine", "Machine Tracker"),
     ("whatsapp", "WhatsApp Templates"),
+    ("deleted-logs", "Deleted Logs & Restore"),
 ]
 
 
@@ -548,19 +549,29 @@ def edit_order(order_id):
                 for l in raw_layers:
                     if isinstance(l, dict):
                         lsid = int(l.get('stock_item_id')) if str(l.get('stock_item_id') or '').strip().isdigit() else None
-                        if lsid:
+                        ovr_raw = l.get('media_cost_override')
+                        try:
+                            ovr_val = float(ovr_raw) if (ovr_raw is not None and str(ovr_raw).strip() != '') else None
+                        except Exception:
+                            ovr_val = None
+                        pr_val = float(to_dec(l.get('print_rate') or 0))
+                        ik_val = float(to_dec(l.get('ink_rate') or 0))
+                        if lsid or (ovr_val is not None and ovr_val > 0) or pr_val > 0 or ik_val > 0:
                             clean_layers.append({
-                                "stock_item_id": lsid,
+                                "stock_item_id": lsid or "",
                                 "cut_w": float(to_dec(l.get('cut_w') or 0)),
                                 "cut_h": float(to_dec(l.get('cut_h') or 0)),
                                 "unit": (l.get('unit') or item.get('unit') or 'ft').strip(),
-                                "print_rate": float(to_dec(l.get('print_rate') or 0)),
-                                "ink_rate": float(to_dec(l.get('ink_rate') or 0)),
+                                "print_rate": pr_val,
+                                "ink_rate": ik_val,
+                                "media_cost_override": ovr_val,
                             })
                     elif str(l or '').strip().isdigit():
                         clean_layers.append({"stock_item_id": int(l), "cut_w": 0, "cut_h": 0, "unit": item.get('unit', 'ft'), "print_rate": 0, "ink_rate": 0})
-                if not st_id and clean_layers:
-                    st_id = clean_layers[0]["stock_item_id"]
+                if not st_id:
+                    first_sid = next((cl["stock_item_id"] for cl in clean_layers if str(cl.get("stock_item_id") or "").isdigit()), None)
+                    if first_sid:
+                        st_id = int(first_sid)
                 fi = FlexOrderItem(
                     order_id=order.id,
                     stock_item_id=st_id,
@@ -1442,12 +1453,9 @@ def add_credit_work():
 
 @extra_bp.route('/credit-work/<int:entry_id>/delete', methods=['POST'])
 def delete_credit_work(entry_id):
-    cw = CreditWorkEntry.query.get_or_404(entry_id)
-    services.clear_credit_work_stock(cw.id)
-    db.session.delete(cw)
-    services.log_audit("DELETE_CREDIT_WORK", "CreditWorkEntry", entry_id, f"Deleted entry Rs.{cw.amount}")
+    services.delete_credit_work_permanently(entry_id)
     db.session.commit()
-    flash("Credit work entry deleted permanently.", "success")
+    flash("Credit work entry moved to Deleted Logs (can be restored anytime).", "success")
     return redirect(url_for('extra.credit_work_list', tab='register'))
 
 
@@ -1765,12 +1773,9 @@ def convert_quotation(quote_id):
 
 @extra_bp.route('/quotations/<int:quote_id>/delete', methods=['POST'])
 def delete_quotation(quote_id):
-    qt = Quotation.query.get_or_404(quote_id)
-    qno = qt.quote_number
-    db.session.delete(qt)
-    services.log_audit("DELETE_QUOTATION", "Quotation", qno, f"Permanently deleted quotation {qno}")
+    qno = services.delete_quotation_permanently(quote_id)
     db.session.commit()
-    flash(f"Quotation {qno} deleted permanently.", "success")
+    flash(f"Quotation {qno} deleted (saved in Deleted Logs for restore).", "success")
     return redirect(url_for('extra.quotations_list'))
 
 
@@ -1955,29 +1960,70 @@ def _upsert_stock_from_purchase_line(co, row, gst_enabled=True):
 
     if stype == 'Roll':
         rw_unit = (row.get('roll_width_unit') or 'ft').strip().lower()
+        rl_unit = (row.get('roll_length_unit') or 'm').strip().lower()
         rw_raw = float(round2(row.get('roll_width_ft', 0) or row.get('roll_width', 0) or 0))
         rw_m_val = float(round2(row.get('roll_width_m', 0) or 0))
-        if rw_unit == 'm':
+        if rw_unit == 'sqf':
+            rw_ft_val = 0.0
+            rw_m_val = 0.0
+        elif rw_unit == 'm':
             if rw_m_val <= 0 and rw_raw > 0:
                 rw_m_val = rw_raw
             rw_ft_val = round(rw_m_val * 3.28084, 2) if rw_m_val > 0 else 0.0
+        elif rw_unit == 'in':
+            rw_ft_val = round(rw_raw / 12.0, 4) if rw_raw > 0 else 0.0
+            rw_m_val = round(rw_ft_val / 3.28084, 4) if rw_ft_val > 0 else 0.0
         else:
             rw_ft_val = rw_raw
             if rw_m_val <= 0 and rw_ft_val > 0:
                 rw_m_val = round(rw_ft_val / 3.28084, 4)
             elif rw_ft_val <= 0 and rw_m_val > 0:
                 rw_ft_val = round(rw_m_val * 3.28084, 2)
-        rl_m_val = float(round2(row.get('roll_length_m', 0) or 0))
+
+        rl_raw = float(round2(row.get('roll_length_m', 0) or row.get('roll_length', 0) or 0))
+        if rw_unit == 'sqf':
+            rl_m_val = 0.0
+            rl_ft_val = 0.0
+        elif rl_unit == 'ft':
+            rl_ft_val = rl_raw
+            rl_m_val = round(rl_ft_val / 3.28084, 4) if rl_ft_val > 0 else 0.0
+        elif rl_unit == 'in':
+            rl_ft_val = round(rl_raw / 12.0, 4) if rl_raw > 0 else 0.0
+            rl_m_val = round(rl_ft_val / 3.28084, 4) if rl_ft_val > 0 else 0.0
+        else:
+            rl_m_val = rl_raw
+            rl_ft_val = round(rl_m_val * 3.28084, 4) if rl_m_val > 0 else 0.0
         gap_in = float(round2(row.get('roll_gap_inches', 2) or 0))
     else:
         rw_unit = 'ft'
+        rl_unit = 'm'
+        rw_raw = 0.0
+        rl_raw = 0.0
         rw_ft_val = 0.0
         rw_m_val = 0.0
         rl_m_val = 0.0
+        rl_ft_val = 0.0
         gap_in = 0.0
 
-    sw_ft = float(round2(row.get('sheet_width_ft', 0) or 0)) if stype == 'Sheet' else 0.0
-    sl_ft = float(round2(row.get('sheet_length_ft', 0) or 0)) if stype == 'Sheet' else 0.0
+    sh_unit = (row.get('sheet_unit') or 'ft').strip().lower()
+    sh_w_raw = float(round2(row.get('sheet_width_ft', 0) or 0))
+    sh_l_raw = float(round2(row.get('sheet_length_ft', 0) or 0))
+    if stype == 'Sheet':
+        if sh_unit == 'in':
+            sw_ft = float(round2(to_dec(sh_w_raw) / to_dec(12)))
+            sl_ft = float(round2(to_dec(sh_l_raw) / to_dec(12)))
+        elif sh_unit == 'm':
+            sw_ft = float(round2(to_dec(sh_w_raw) * to_dec('3.28084')))
+            sl_ft = float(round2(to_dec(sh_l_raw) * to_dec('3.28084')))
+        elif sh_unit == 'sqf':
+            sw_ft = float(round2(to_dec(sh_w_raw)))
+            sl_ft = 1.0 if sw_ft > 0 else 0.0
+        else:
+            sw_ft = sh_w_raw
+            sl_ft = sh_l_raw
+    else:
+        sw_ft = 0.0
+        sl_ft = 0.0
     th_mm = float(round2(row.get('thickness_mm', 0) or 0)) if stype == 'Sheet' else 0.0
     pack_ltr = max(0.01, float(round2(row.get('pack_size_ltr', 1) or 1))) if stype == 'Liquid' else 1.0
     pack_qty = float(round2(row.get('qty', 0) or row.get('opening_pack_qty', 0) or 0))
@@ -1995,12 +2041,17 @@ def _upsert_stock_from_purchase_line(co, row, gst_enabled=True):
 
     area_one = 0.0
     if stype == 'Roll':
-        if rw_m_val <= 0 or rl_m_val <= 0:
-            raise ValueError(f"Enter valid Roll Width & Length (Mtr) for '{name}'.")
-        if rw_unit == 'm':
-            area_one = float(round(float(to_dec(rw_m_val) * to_dec(rl_m_val) * to_dec('10.76391'))))
+        if rw_unit == 'sqf':
+            if rw_raw <= 0:
+                raise ValueError(f"Enter valid Sq.Ft per Roll for '{name}'.")
+            area_one = float(round2(rw_raw))
         else:
-            area_one = float(round2(to_dec(rw_ft_val) * to_dec(rl_m_val) * to_dec('3.28084')))
+            if rw_m_val <= 0 or rl_m_val <= 0:
+                raise ValueError(f"Enter valid Roll Width & Length for '{name}'.")
+            if rw_unit == 'm' and rl_unit == 'm':
+                area_one = float(round(float(to_dec(rw_m_val) * to_dec(rl_m_val) * to_dec('10.76391'))))
+            else:
+                area_one = float(round2(to_dec(rw_ft_val) * to_dec(rl_ft_val)))
         native_qty = float(round2(to_dec(area_one) * to_dec(pack_qty)))
         if price_per == 'sqf':
             unit_cost = unit_price_in
@@ -2010,15 +2061,29 @@ def _upsert_stock_from_purchase_line(co, row, gst_enabled=True):
             unit_cost = float(round2(to_dec(roll_price) / to_dec(area_one))) if area_one > 0 else 0.0
         line_sub = float(round2(to_dec(native_qty) * to_dec(unit_cost))) if price_per == 'sqf' else float(round2(to_dec(roll_price) * to_dec(pack_qty)))
         if not spec_in:
-            spec_in = f"{rw_m_val:g} M x {rl_m_val:g} M" if rw_unit == 'm' else f"{rw_ft_val:g} ft x {rl_m_val:g} Mtr"
+            if rw_unit == 'sqf':
+                spec_in = f"{area_one:g} sq.ft / Roll"
+            elif rw_unit == 'm' and rl_unit == 'm':
+                spec_in = f"{rw_m_val:g} M x {rl_m_val:g} M"
+            else:
+                w_lbl = f"{rw_raw:g} {rw_unit}"
+                l_lbl = f"{rl_raw:g} {'Mtr' if rl_unit == 'm' else rl_unit}"
+                spec_in = f"{w_lbl} x {l_lbl}"
         stored_unit_price = roll_price
     elif stype == 'Sheet':
+        area_sh = float(round2(to_dec(sw_ft) * to_dec(sl_ft)))
         native_qty = pack_qty
-        unit_cost = unit_price_in
-        line_sub = float(round2(to_dec(pack_qty) * to_dec(unit_price_in)))
-        if not spec_in and th_mm > 0:
-            spec_in = f"{th_mm:g} MM"
-        stored_unit_price = unit_price_in
+        if price_per == 'sqf' and area_sh > 0:
+            unit_cost = float(round2(to_dec(unit_price_in) * to_dec(area_sh)))
+        else:
+            unit_cost = unit_price_in
+        line_sub = float(round2(to_dec(pack_qty) * to_dec(unit_cost)))
+        if not spec_in:
+            if sh_unit == 'sqf' and sh_w_raw > 0:
+                spec_in = f"{sh_w_raw:g} sq.ft" + (f" ({th_mm:g} MM)" if th_mm > 0 else "")
+            elif th_mm > 0:
+                spec_in = f"{th_mm:g} MM"
+        stored_unit_price = unit_cost
     elif stype == 'Liquid':
         native_qty = float(round2(to_dec(pack_qty) * to_dec(pack_ltr)))
         unit_cost = float(round2(to_dec(unit_price_in) / to_dec(pack_ltr))) if pack_ltr > 0 else 0.0
@@ -2093,12 +2158,21 @@ def _upsert_stock_from_purchase_line(co, row, gst_enabled=True):
 def purchases_page():
     co = services.get_active_company_id()
     suppliers = Supplier.query.order_by(Supplier.name.asc()).all()
+    sup_meta = {
+        s.id: {
+            "payable": services.get_supplier_ledger(s.id, company_id=co).get("payable_balance", 0.0),
+            "gstin": s.gstin or "",
+            "state": s.state or "Maharashtra",
+        }
+        for s in suppliers
+    }
     purchases = Purchase.query.filter_by(company_id=co).order_by(Purchase.id.desc()).limit(50).all()
     stock_items = StockItem.query.filter_by(is_active=True).order_by(StockItem.name.asc()).all()
     stock_meta_json = json.dumps(_serialize_stock_meta(stock_items))
     return render_template(
         'purchases/list.html',
         suppliers=suppliers,
+        sup_meta_json=json.dumps(sup_meta),
         purchases=purchases,
         stock_items=stock_items,
         stock_meta_json=stock_meta_json,
@@ -2121,7 +2195,9 @@ def save_purchase_with_stock():
         default_state = (services.get_book_profile(co) or {}).get('state') or 'Maharashtra'
         state_sup = request.form.get('state_of_supply', '').strip() or (sup_obj.state or default_state)
         other_c = float(round2(request.form.get('other_charges', 0) or 0))
+        disc_in = float(round2(request.form.get('discount', 0) or 0))
         round_off_in = float(round2(request.form.get('round_off', 0) or 0))
+        auto_round_off = (request.form.get('auto_round_off') in ('1', 'on', 'true'))
         paid_now = float(round2(request.form.get('paid_amount', 0) or 0))
         notes = request.form.get('notes', '').strip()
 
@@ -2137,9 +2213,11 @@ def save_purchase_with_stock():
                 "roll_width_ft": request.form.get('roll_width_ft', 0),
                 "roll_width_unit": request.form.get('roll_width_unit', 'ft'),
                 "roll_length_m": request.form.get('roll_length_m', 0),
+                "roll_length_unit": request.form.get('roll_length_unit', 'm'),
                 "roll_gap_inches": request.form.get('roll_gap_inches', 2),
                 "sheet_width_ft": request.form.get('sheet_width_ft', 0),
                 "sheet_length_ft": request.form.get('sheet_length_ft', 0),
+                "sheet_unit": request.form.get('sheet_unit', 'ft'),
                 "thickness_mm": request.form.get('thickness_mm', 0),
                 "pack_size_ltr": request.form.get('pack_size_ltr', 1),
                 "qty": request.form.get('opening_pack_qty', 0) or request.form.get('qty', 0),
@@ -2170,7 +2248,7 @@ def save_purchase_with_stock():
             gst_rates_seen.append(calc["gst_pct"])
             desc_parts.append(f"{it.name} ({calc['pack_qty']:g} {calc['stype']})")
 
-        sub_val = float(round2(sub_tot))
+        sub_val = float(round2(max(to_dec(0), sub_tot - to_dec(disc_in))))
         gst_val = float(round2(gst_tot)) if gst_enabled else 0.0
         if gst_val > 0 and gst_kind == 'IGST':
             cgst_v = sgst_v = 0.0
@@ -2180,7 +2258,10 @@ def save_purchase_with_stock():
             sgst_v = float(round2(to_dec(gst_val) - to_dec(cgst_v)))
             igst_v = 0.0
         eff_gst_pct = round(sum(gst_rates_seen) / len(gst_rates_seen), 2) if (gst_enabled and gst_rates_seen) else 0.0
-        grand_tot = float(round2(to_dec(sub_val) + to_dec(gst_val) + to_dec(other_c) + to_dec(round_off_in)))
+        raw_grand = to_dec(sub_val) + to_dec(gst_val) + to_dec(other_c)
+        if auto_round_off:
+            round_off_in = float(round2(to_dec(round(float(raw_grand))) - raw_grand))
+        grand_tot = float(round2(max(to_dec(0), raw_grand + to_dec(round_off_in))))
         due_val = float(round2(max(to_dec(0), to_dec(grand_tot) - to_dec(paid_now))))
 
         p_no = services.get_next_sequence(f"PUR-{co[0]}", Purchase, Purchase.purchase_no)
@@ -3377,11 +3458,9 @@ def edit_expense(exp_id):
 
 @extra_bp.route('/expenses/<int:exp_id>/delete', methods=['POST'])
 def delete_expense(exp_id):
-    ex = Expense.query.get_or_404(exp_id)
-    db.session.delete(ex)
-    services.log_audit("DELETE_EXPENSE", "Expense", exp_id, f"Deleted Rs.{ex.amount}")
+    services.delete_expense_permanently(exp_id)
     db.session.commit()
-    flash("Expense deleted permanently.", "success")
+    flash("Expense deleted (saved in Deleted Logs for restore).", "success")
     return redirect(url_for('extra.expenses_page'))
 
 
@@ -3826,13 +3905,9 @@ def add_employee_advance():
 
 @extra_bp.route('/hr/advance/<int:adv_id>/delete', methods=['POST'])
 def delete_employee_advance(adv_id):
-    adv = EmployeeAdvance.query.get_or_404(adv_id)
-    emp_name = adv.employee.name if adv.employee else str(adv.employee_id)
-    amt = float(adv.amount or 0)
-    db.session.delete(adv)
-    services.log_audit("DELETE_EMPLOYEE_ADVANCE", "Employee", emp_name, f"Deleted advance Rs.{amt:,.2f}")
+    emp_name, amt = services.delete_employee_advance_permanently(adv_id)
     db.session.commit()
-    flash(f"Deleted advance entry of Rs.{amt:,.2f} for {emp_name}.", "success")
+    flash(f"Deleted advance entry of Rs.{amt:,.2f} for {emp_name} (saved in Deleted Logs).", "success")
     return redirect(url_for('extra.hr_page'))
 
 
@@ -3862,20 +3937,17 @@ def delete_salary_payout(payout_id):
 
 @extra_bp.route('/hr/attendance/<int:att_id>/delete', methods=['POST'])
 def delete_attendance_record(att_id):
-    rec = Attendance.query.get_or_404(att_id)
-    db.session.delete(rec)
+    services.delete_attendance_permanently(att_id)
     db.session.commit()
-    flash("Attendance record deleted permanently.", "success")
+    flash("Attendance record deleted (saved in Deleted Logs).", "success")
     return redirect(request.referrer or url_for('extra.hr_page'))
 
 
 @extra_bp.route('/machine-counter/<int:log_id>/delete', methods=['POST'])
 def delete_machine_log(log_id):
-    ml = MachineCounterLog.query.get_or_404(log_id)
-    db.session.delete(ml)
-    services.log_audit("DELETE_MACHINE_LOG", "MachineCounterLog", log_id, "Deleted machine counter entry")
+    services.delete_machine_log_permanently(log_id)
     db.session.commit()
-    flash("Machine counter log deleted permanently.", "success")
+    flash("Machine counter log deleted (saved in Deleted Logs).", "success")
     return redirect(url_for('machine_counter'))
 
 
@@ -4471,10 +4543,9 @@ def media_toggle_item(media_id):
 
 @extra_bp.route('/media/<int:media_id>/delete', methods=['POST'])
 def media_delete_item(media_id):
-    m = MediaMaster.query.get_or_404(media_id)
-    db.session.delete(m)
+    mname = services.delete_media_permanently(media_id)
     db.session.commit()
-    flash(f"Media '{m.name}' deleted.", "info")
+    flash(f"Media '{mname}' deleted (saved in Deleted Logs for restore).", "info")
     return redirect(request.referrer or url_for('extra.media_master_page'))
 
 
@@ -4509,10 +4580,9 @@ def settings_toggle_media(media_id):
 
 @extra_bp.route('/settings/media/<int:media_id>/delete', methods=['POST'])
 def settings_delete_media(media_id):
-    m = MediaMaster.query.get_or_404(media_id)
-    db.session.delete(m)
+    mname = services.delete_media_permanently(media_id)
     db.session.commit()
-    flash(f"Media '{m.name}' deleted permanently.", "success")
+    flash(f"Media '{mname}' deleted (saved in Deleted Logs for restore).", "success")
     return redirect(url_for('settings'))
 
 
@@ -4535,10 +4605,9 @@ def settings_add_digital_slab():
 
 @extra_bp.route('/settings/digital-slab/<int:slab_id>/delete', methods=['POST'])
 def settings_delete_digital_slab(slab_id):
-    s = DigitalSlabRate.query.get_or_404(slab_id)
-    db.session.delete(s)
+    services.delete_digital_slab_permanently(slab_id)
     db.session.commit()
-    flash("Digital slab removed permanently.", "success")
+    flash("Digital slab removed (saved in Deleted Logs).", "success")
     return redirect(url_for('settings'))
 
 
@@ -4561,10 +4630,9 @@ def settings_add_offset_bulk():
 
 @extra_bp.route('/settings/offset-bulk/<int:rate_id>/delete', methods=['POST'])
 def settings_delete_offset_bulk(rate_id):
-    o = OffsetBulkRate.query.get_or_404(rate_id)
-    db.session.delete(o)
+    services.delete_offset_bulk_permanently(rate_id)
     db.session.commit()
-    flash("Offset bulk rate removed permanently.", "success")
+    flash("Offset bulk rate removed (saved in Deleted Logs).", "success")
     return redirect(url_for('settings'))
 
 
@@ -4663,20 +4731,17 @@ def api_bulk_delete(entity):
 
         elif entity == 'credit_work':
             for wid in ids:
-                cw = CreditWorkEntry.query.get(wid)
-                if cw:
-                    services.clear_credit_work_stock(cw.id)
-                    db.session.delete(cw)
+                if CreditWorkEntry.query.get(wid):
+                    services.delete_credit_work_permanently(wid)
                     affected += 1
-            msg = f"Permanently deleted {affected} credit work entry(s)."
+            msg = f"Deleted {affected} credit work entry(s) (saved in Deleted Logs)."
 
         elif entity == 'quotations':
             for qid in ids:
-                qt = Quotation.query.get(qid)
-                if qt:
-                    db.session.delete(qt)
+                if Quotation.query.get(qid):
+                    services.delete_quotation_permanently(qid)
                     affected += 1
-            msg = f"Permanently deleted {affected} quotation(s)."
+            msg = f"Deleted {affected} quotation(s) (saved in Deleted Logs)."
 
         elif entity == 'suppliers':
             for sid in ids:
@@ -4701,11 +4766,10 @@ def api_bulk_delete(entity):
 
         elif entity == 'expenses':
             for eid in ids:
-                ex = Expense.query.get(eid)
-                if ex:
-                    db.session.delete(ex)
+                if Expense.query.get(eid):
+                    services.delete_expense_permanently(eid)
                     affected += 1
-            msg = f"Permanently deleted {affected} expense entry(s)."
+            msg = f"Deleted {affected} expense entry(s) (saved in Deleted Logs)."
 
         elif entity == 'hr':
             for emp_id in ids:
@@ -4716,11 +4780,10 @@ def api_bulk_delete(entity):
 
         elif entity == 'machine_counter':
             for mid in ids:
-                ml = MachineCounterLog.query.get(mid)
-                if ml:
-                    db.session.delete(ml)
+                if MachineCounterLog.query.get(mid):
+                    services.delete_machine_log_permanently(mid)
                     affected += 1
-            msg = f"Permanently deleted {affected} machine counter log(s)."
+            msg = f"Deleted {affected} machine counter log(s) (saved in Deleted Logs)."
 
         else:
             return jsonify({'success': False, 'message': f'Unknown entity: {entity}'}), 400
@@ -5093,10 +5156,9 @@ def add_price_list_item():
 
 @extra_bp.route('/price-list/<int:item_id>/delete', methods=['POST'])
 def delete_price_list_item(item_id):
-    it = ProductPriceItem.query.get_or_404(item_id)
-    db.session.delete(it)
+    pname = services.delete_price_list_item_permanently(item_id)
     db.session.commit()
-    flash(f"Removed '{it.product_name}' permanently from Price List.", "success")
+    flash(f"Removed '{pname}' from Price List (saved in Deleted Logs).", "success")
     return redirect(url_for('extra.price_list_page'))
 
 
@@ -5705,5 +5767,110 @@ def prepare_whatsapp_pdf(kind, obj_id):
         })
     except Exception as e:
         return jsonify({"success": False, "message": str(e)}), 500
+
+
+@extra_bp.route('/api/whatsapp/birthday/<int:cust_id>', methods=['POST'])
+def api_whatsapp_birthday(cust_id):
+    try:
+        cust = Customer.query.get_or_404(cust_id)
+        co = services.get_active_company_id()
+        wa_info = services.render_whatsapp_urls("BIRTHDAY_WISH", cust.phone or "", {"customer": cust.name, "company_id": co})
+        env = _detect_whatsapp_environment()
+        launched = False
+        if not current_app.config.get("TESTING") and env.get("app_installed") and wa_info["wa_app_url"].startswith("whatsapp://"):
+            try:
+                os.startfile(wa_info["wa_app_url"])
+                launched = True
+            except OSError:
+                launched = False
+        return jsonify({
+            "success": True,
+            "launched": "app" if launched else "web",
+            "customer_name": cust.name,
+            "phone": wa_info["phone"],
+            "wa_url": wa_info["wa_url"],
+            "wa_web_url": wa_info["wa_web_url"],
+            "wa_app_url": wa_info["wa_app_url"],
+            "wa_text": wa_info["text"],
+        })
+    except Exception as e:
+        return jsonify({"success": False, "message": str(e)}), 500
+
+
+# =========================================================
+# 22. DELETED LOGS & 1-CLICK RESTORE (RECYCLE BIN)
+# =========================================================
+@extra_bp.route('/deleted-logs')
+def deleted_logs_page():
+    entity_filter = (request.args.get('entity_type') or 'ALL').strip()
+    status_filter = (request.args.get('status') or 'PENDING').strip().upper()
+    q = (request.args.get('q') or '').strip()
+
+    query = DeletedRecord.query
+    if entity_filter and entity_filter != 'ALL':
+        query = query.filter(DeletedRecord.entity_type == entity_filter)
+    if status_filter == 'PENDING':
+        query = query.filter(DeletedRecord.restored_at.is_(None))
+    elif status_filter == 'RESTORED':
+        query = query.filter(DeletedRecord.restored_at.isnot(None))
+    if q:
+        like = f"%{q}%"
+        query = query.filter(db.or_(
+            DeletedRecord.title.ilike(like),
+            DeletedRecord.summary_info.ilike(like),
+            DeletedRecord.entity_type.ilike(like),
+            DeletedRecord.deleted_by.ilike(like),
+        ))
+
+    logs = query.order_by(DeletedRecord.deleted_at.desc(), DeletedRecord.id.desc()).limit(300).all()
+    total_count = DeletedRecord.query.count()
+    pending_count = DeletedRecord.query.filter(DeletedRecord.restored_at.is_(None)).count()
+    restored_count = total_count - pending_count
+    entity_types = [r[0] for r in db.session.query(DeletedRecord.entity_type).distinct().order_by(DeletedRecord.entity_type.asc()).all()]
+
+    return render_template(
+        'deleted_logs/list.html',
+        logs=logs,
+        entity_filter=entity_filter,
+        status_filter=status_filter,
+        q=q,
+        total_count=total_count,
+        pending_count=pending_count,
+        restored_count=restored_count,
+        entity_types=entity_types,
+    )
+
+
+@extra_bp.route('/deleted-logs/<int:rec_id>/restore', methods=['POST'])
+def restore_deleted_log(rec_id):
+    try:
+        rec = services.restore_deleted_record(rec_id)
+        db.session.commit()
+        flash(f"Restored '{rec.title}' ({rec.entity_type}) successfully!", "success")
+    except Exception as e:
+        db.session.rollback()
+        flash(f"Restore failed: {str(e)}", "danger")
+    return redirect(request.referrer or url_for('extra.deleted_logs_page'))
+
+
+@extra_bp.route('/deleted-logs/<int:rec_id>/purge', methods=['POST'])
+def purge_deleted_log(rec_id):
+    try:
+        title = services.purge_deleted_record(rec_id)
+        db.session.commit()
+        flash(f"Removed '{title}' permanently from Deleted Logs.", "info")
+    except Exception as e:
+        db.session.rollback()
+        flash(f"Purge failed: {str(e)}", "danger")
+    return redirect(request.referrer or url_for('extra.deleted_logs_page'))
+
+
+@extra_bp.route('/deleted-logs/clear-restored', methods=['POST'])
+def clear_restored_logs():
+    cnt = DeletedRecord.query.filter(DeletedRecord.restored_at.isnot(None)).delete(synchronize_session=False)
+    db.session.commit()
+    flash(f"Cleared {cnt} already-restored log entry(s).", "info")
+    return redirect(url_for('extra.deleted_logs_page'))
+
 
 
