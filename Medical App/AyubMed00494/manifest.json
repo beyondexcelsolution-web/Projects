@@ -1,0 +1,19 @@
+{
+  "name": "MedStore — AyubMed00494",
+  "short_name": "MedStore",
+  "description": "Medical Store Billing, Stock, Purchases & AI Bill Scanner",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#E3F1EA",
+  "theme_color": "#06433C",
+  "orientation": "any",
+  "icons": [
+    {
+      "src": "./icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

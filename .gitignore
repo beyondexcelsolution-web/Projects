@@ -15,6 +15,7 @@ installer_output/*
 !ShriShyamPlywood/installer_output/ShriShyamPly.apk
 !MedicalWholesaler_7063347379/installer_output/MedicalWholesalerManagement_Setup.exe
 !BricksManagement/Rajaven16699/installer_output/*.exe
+!Medical App/AyubMed00494/installer_output/AyubMed00494.apk
 *.log
 .env
 .idea/
