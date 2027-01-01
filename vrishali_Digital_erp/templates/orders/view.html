@@ -368,6 +368,8 @@
                     {% endif %}
                     {% if order.flex_items and not order.costing_complete %}
                     <div class="text-[10px] font-semibold text-amber-800 bg-amber-50 px-2 py-1 rounded-lg border border-amber-200">Stock not linked for one or more items — click Edit to select Stock Roll.</div>
+                    {% elif raw_media_c <= 0 and order.flex_items %}
+                    <div class="text-[10px] font-semibold text-amber-800 bg-amber-50 px-2 py-1 rounded-lg border border-amber-200">Media cost is ₹0.00 because selected roll/sheet has ₹0.00 purchase rate — verify Purchase Entry (<code>sq.ft</code> vs <code>Roll</code>) or update rate in Stock Master.</div>
                     {% elif est_margin < 0 %}
                     <div class="text-[10px] font-semibold text-amber-800 bg-amber-50 px-2 py-1 rounded-lg border border-amber-200">Cost exceeds selling price — check roll purchase rate in Stock Master or Ink/Print Overhead in Settings.</div>
                     {% endif %}

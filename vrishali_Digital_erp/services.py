@@ -301,7 +301,7 @@ def get_stock_item_metrics(item: StockItem):
         "in_qty": float(round2(ins_total)),
         "out_qty": float(round2(outs_total)),
         "balance": float(round2(bal)),
-        "weighted_avg_cost": float(round2(wavg)),
+        "weighted_avg_cost": float(round4(wavg)),
         "landed_cost_incl_gst": landed_cost,
         "gst_rate": gst_pct,
         "valuation": float(valuation),

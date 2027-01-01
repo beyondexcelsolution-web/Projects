@@ -2818,8 +2818,17 @@ def test_41_purchase_sale_layout_and_units(client):
     assert "2. Sheet Stock" in html
     assert "4. Ink Stock" in html
     assert "Roll Size (ft/in/M/sqf)" in html
+    assert "Roll Total ₹" in html
+    assert "Sheet Total ₹" in html
     assert "Purchase Calculation &amp; Settlement" in html
     assert "purchase_entry.js" in html
+
+    r_js = client.get("/static/js/purchase_entry.js")
+    assert r_js.status_code == 200
+    js_src = r_js.data.decode("utf-8")
+    assert "p-base-tot" in js_src
+    assert "onPurBaseTotalInput" in js_src
+    assert "p.price_per || 'sqf'" in js_src
 
     # 2. Ensure supplier exists
     client.post("/suppliers/add", data={"name": "Unit Test Flex Trader", "state": "Maharashtra"}, follow_redirects=True)
@@ -2912,6 +2921,67 @@ def test_41_purchase_sale_layout_and_units(client):
         assert services.get_stock_item_metrics(s_inch_sheet)["balance"] == pytest.approx(2.0, abs=0.01)
         assert s_inch_sheet.sheet_width_ft == pytest.approx(4.0, abs=0.01)
         assert s_inch_sheet.sheet_length_ft == pytest.approx(8.0, abs=0.01)
+
+    # 4. Same item brand entered across multiple roll sizes (10 ft x 70 M & 8 ft x 70 M @ 2.50/sqf) creates two separate StockItems
+    multi_size_payload = [
+        {
+            "stock_item_id": 0,
+            "name": "Uni sign L2 Flex",
+            "stock_type": "Roll",
+            "category": "Flex Roll",
+            "roll_width_ft": 10,
+            "roll_width_unit": "ft",
+            "roll_length_m": 70,
+            "roll_length_unit": "m",
+            "roll_gap_inches": 2,
+            "qty": 2,
+            "unit_price": 2.50,
+            "price_per": "sqf",
+            "gst_rate": 18,
+            "min_stock": 1,
+        },
+        {
+            "stock_item_id": 0,
+            "name": "Uni sign L2 Flex",
+            "stock_type": "Roll",
+            "category": "Flex Roll",
+            "roll_width_ft": 8,
+            "roll_width_unit": "ft",
+            "roll_length_m": 70,
+            "roll_length_unit": "m",
+            "roll_gap_inches": 2,
+            "qty": 2,
+            "unit_price": 2.50,
+            "price_per": "sqf",
+            "gst_rate": 18,
+            "min_stock": 1,
+        },
+    ]
+    r_multi = client.post("/purchases/save-with-stock", data={
+        "supplier_id": str(sup_id),
+        "purchase_date": "2027-01-01",
+        "bill_ref": "UNI-SIZE-SPLIT",
+        "book_id": "GST",
+        "gst_kind": "CGST-SGST",
+        "state_of_supply": "Maharashtra",
+        "other_charges": "0",
+        "discount": "0",
+        "auto_round_off": "1",
+        "paid_amount": "0",
+        "purchase_items_json": json.dumps(multi_size_payload),
+    }, follow_redirects=True)
+    assert r_multi.status_code == 200
+    with erp_app.app.app_context():
+        uni_items = StockItem.query.filter_by(name="Uni sign L2 Flex", is_active=True).order_by(StockItem.id.asc()).all()
+        assert len(uni_items) == 2
+        assert uni_items[0].roll_width_m == pytest.approx(3.048, abs=0.05)
+        assert uni_items[1].roll_width_m == pytest.approx(2.4384, abs=0.05)
+        assert services.get_stock_item_metrics(uni_items[0])["balance"] == pytest.approx(4593.18, abs=0.5)
+        assert services.get_stock_item_metrics(uni_items[1])["balance"] == pytest.approx(3674.54, abs=0.5)
+        pur_uni = Purchase.query.filter_by(bill_ref="UNI-SIZE-SPLIT").first()
+        assert pur_uni is not None
+        assert pur_uni.subtotal == pytest.approx(20669.30, abs=0.2)
+        assert pur_uni.grand_total == pytest.approx(24390.0, abs=1.0)
 
     client.get("/switch-company/CASH", follow_redirects=True)
 

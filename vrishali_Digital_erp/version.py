@@ -1,11 +1,12 @@
 APP_NAME = "vrishali_Digital_erp"
 APP_DISPLAY_NAME = "vrishali_Digital_erp"
-APP_VERSION = "2.14.0"
+APP_VERSION = "2.15.0"
 DEFAULT_GITHUB_REPO = "beyondexcelsolution-web/Projects"
 RELEASE_TAG_PREFIX = "vderp-v"
 INSTALLER_ASSET_KEYWORD = "vrishali_Digital_erp"
 
 CURRENT_VERSION_CHANGES = [
+    "Purchase Roll Total & Sheet Total Columns + Zero Right-Edge Clipping + Default Sq.Ft Rate + Same-Brand Multi-Size Stock Separation + Order Media Cost Precision & Alert.",
     "Customer Birthday / DOB Alerts & 1-Click WhatsApp Wish, Sale-Style 4-Tab Purchase Entry with ft/in/M/sqf Units, Sale Invoice Media Cost Override & Fallback Fix, and Deleted Logs & 1-Click Restore (Recycle Bin) Across All Modules.",
     "Bill-Wise Inventory & Credit Work Stock Deduction + Dual-Book Opening Balances + UI Fixes: Manual WhatsApp on save, unclipped Invoice/Quotation Action buttons, Credit Work immediate Roll/Material deduction with seamless Invoice handoff, clean Piece/Sheet/Ink Stock Deduct & Custom tab Stock Deduct, and Cash/GST/Combined Customer Ledger ?book= & Opening Balance visibility.",
     "Permanent Delete Across All ERP Modules & Roles + Walk-in Entries via Credit Register (Consolidate Multiple Daily Walk-in Activities into 1 Single Invoice/Ledger Row) + Native Windows WhatsApp Desktop App & PDF Auto-Attach.",

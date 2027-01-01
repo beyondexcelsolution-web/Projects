@@ -94,21 +94,21 @@ function addPurRow(stype, prefill) {
 
     if (stype === 'Roll') {
         tr.innerHTML = `
-            <td class="py-2 px-2">
+            <td class="py-2 pl-2.5 pr-1">
                 <input type="hidden" class="p-sid" value="${p.stock_item_id || 0}">
-                <input type="text" list="dl_Roll" value="${_escHtml(p.name)}" placeholder="Type / select roll name..." oninput="onPurNameInput(this)" class="p-name w-full px-2.5 py-1.5 bg-white border border-slate-300 rounded-lg font-bold text-slate-900 text-xs outline-none focus:border-pink-500">
+                <input type="text" list="dl_Roll" value="${_escHtml(p.name)}" placeholder="Type / select roll name..." oninput="onPurNameInput(this)" class="p-name w-full px-2 py-1.5 bg-white border border-slate-300 rounded-lg font-bold text-slate-900 text-xs outline-none focus:border-pink-500">
                 <div class="flex gap-1 mt-1">
-                    <input type="text" value="${_escHtml(p.category || 'Flex Roll')}" placeholder="Group" class="p-cat w-1/2 px-2 py-0.5 bg-slate-50 border border-slate-200 rounded text-[10px] font-semibold text-slate-600 outline-none">
-                    <input type="text" value="${_escHtml(p.hsn_sac || '')}" placeholder="HSN" class="p-hsn w-1/2 px-2 py-0.5 bg-slate-50 border border-slate-200 rounded text-[10px] font-mono text-slate-600 outline-none">
+                    <input type="text" value="${_escHtml(p.category || 'Flex Roll')}" placeholder="Group" class="p-cat w-1/2 px-1.5 py-0.5 bg-slate-50 border border-slate-200 rounded text-[10px] font-semibold text-slate-600 outline-none">
+                    <input type="text" value="${_escHtml(p.hsn_sac || '')}" placeholder="HSN" class="p-hsn w-1/2 px-1.5 py-0.5 bg-slate-50 border border-slate-200 rounded text-[10px] font-mono text-slate-600 outline-none">
                 </div>
                 <input type="hidden" class="p-gap" value="${p.roll_gap_inches ?? defGap}">
                 <input type="hidden" class="p-min" value="${p.min_stock ?? defMin}">
                 <input type="hidden" class="p-spec" value="${_escHtml(p.specification || '')}">
             </td>
-            <td class="py-2 px-1.5">
+            <td class="py-2 px-1">
                 <div class="flex">
-                    <input type="number" step="0.01" min="0" value="${p.roll_width_ft ?? 10}" oninput="recalcPurAll()" class="p-rw w-16 px-2 py-1.5 bg-white border border-slate-300 rounded-l-lg font-bold text-center text-xs outline-none">
-                    <select onchange="onPurRowUnitChange(this); recalcPurAll()" class="p-rw-u px-1.5 py-1.5 bg-slate-100 border border-l-0 border-slate-300 rounded-r-lg font-extrabold text-[11px] text-slate-700 outline-none">
+                    <input type="number" step="0.01" min="0" value="${p.roll_width_ft ?? 10}" oninput="recalcPurAll()" class="p-rw w-12 px-1 py-1.5 bg-white border border-slate-300 rounded-l-lg font-bold text-center text-xs outline-none">
+                    <select onchange="onPurRowUnitChange(this); recalcPurAll()" class="p-rw-u px-1 py-1.5 bg-slate-100 border border-l-0 border-slate-300 rounded-r-lg font-extrabold text-[11px] text-slate-700 outline-none">
                         <option value="ft" ${(p.roll_width_unit || 'ft') === 'ft' ? 'selected' : ''}>ft</option>
                         <option value="in" ${p.roll_width_unit === 'in' ? 'selected' : ''}>in</option>
                         <option value="m" ${p.roll_width_unit === 'm' ? 'selected' : ''}>M</option>
@@ -116,59 +116,63 @@ function addPurRow(stype, prefill) {
                     </select>
                 </div>
             </td>
-            <td class="py-2 px-1.5">
+            <td class="py-2 px-1">
                 <div class="flex p-rl-wrap">
-                    <input type="number" step="0.01" min="0" value="${p.roll_length_m ?? 70}" oninput="recalcPurAll()" class="p-rl w-16 px-2 py-1.5 bg-white border border-slate-300 rounded-l-lg font-bold text-center text-xs outline-none">
-                    <select onchange="recalcPurAll()" class="p-rl-u px-1.5 py-1.5 bg-slate-100 border border-l-0 border-slate-300 rounded-r-lg font-extrabold text-[11px] text-slate-700 outline-none">
+                    <input type="number" step="0.01" min="0" value="${p.roll_length_m ?? 70}" oninput="recalcPurAll()" class="p-rl w-12 px-1 py-1.5 bg-white border border-slate-300 rounded-l-lg font-bold text-center text-xs outline-none">
+                    <select onchange="recalcPurAll()" class="p-rl-u px-1 py-1.5 bg-slate-100 border border-l-0 border-slate-300 rounded-r-lg font-extrabold text-[11px] text-slate-700 outline-none">
                         <option value="m" ${(p.roll_length_unit || 'm') === 'm' ? 'selected' : ''}>M</option>
                         <option value="ft" ${p.roll_length_unit === 'ft' ? 'selected' : ''}>ft</option>
                         <option value="in" ${p.roll_length_unit === 'in' ? 'selected' : ''}>in</option>
                     </select>
                 </div>
             </td>
-            <td class="py-2 px-1.5">
-                <input type="number" step="0.01" min="0" value="${p.qty ?? 1}" oninput="recalcPurAll()" class="p-qty w-14 px-2 py-1.5 bg-white border border-slate-300 rounded-lg font-extrabold text-center text-xs outline-none">
+            <td class="py-2 px-1">
+                <input type="number" step="0.01" min="0" value="${p.qty ?? 1}" oninput="recalcPurAll()" class="p-qty w-11 px-1 py-1.5 bg-white border border-slate-300 rounded-lg font-extrabold text-center text-xs outline-none">
             </td>
-            <td class="py-2 px-1.5 text-right whitespace-nowrap">
+            <td class="py-2 px-1 text-right whitespace-nowrap">
                 <div class="p-sqft-disp font-extrabold text-emerald-700 text-xs">0 sq.ft</div>
                 <div class="p-persqf-disp text-[10px] text-slate-400 font-semibold">₹0.00/sf</div>
             </td>
-            <td class="py-2 px-1.5">
+            <td class="py-2 px-1">
                 <div class="flex">
-                    <input type="number" step="0.01" min="0" value="${p.unit_price ?? 0}" oninput="recalcPurAll()" class="p-rate w-20 px-2 py-1.5 bg-white border border-slate-300 rounded-l-lg font-bold text-right text-xs outline-none">
-                    <select onchange="recalcPurAll()" class="p-pper px-1.5 py-1.5 bg-slate-100 border border-l-0 border-slate-300 rounded-r-lg font-extrabold text-[11px] text-slate-700 outline-none">
-                        <option value="roll" ${(p.price_per || 'roll') === 'roll' ? 'selected' : ''}>Roll</option>
-                        <option value="sqf" ${p.price_per === 'sqf' ? 'selected' : ''}>sqf</option>
+                    <input type="number" step="0.01" min="0" value="${p.unit_price ?? 0}" oninput="recalcPurAll()" class="p-rate w-14 px-1.5 py-1.5 bg-white border border-slate-300 rounded-l-lg font-bold text-right text-xs outline-none">
+                    <select onchange="recalcPurAll()" class="p-pper px-1 py-1.5 bg-slate-100 border border-l-0 border-slate-300 rounded-r-lg font-extrabold text-[11px] text-slate-700 outline-none">
+                        <option value="sqf" ${(p.price_per || 'sqf') === 'sqf' ? 'selected' : ''}>sq.ft</option>
+                        <option value="roll" ${(p.price_per || 'sqf') === 'roll' ? 'selected' : ''}>Roll</option>
                     </select>
                 </div>
             </td>
-            <td class="py-2 px-1.5">
-                <select onchange="recalcPurAll()" class="p-gst w-full px-1.5 py-1.5 bg-white border border-slate-300 rounded-lg font-bold text-center text-xs outline-none">
+            <td class="py-2 px-1 text-right">
+                <input type="number" step="0.01" min="0" value="0" oninput="onPurBaseTotalInput(this)" onblur="recalcPurAll()" title="Taxable Roll Total Price (Excl. GST) - edit to auto-calc Rate" class="p-base-tot w-20 px-1.5 py-1.5 bg-slate-50 border border-slate-300 rounded-lg font-extrabold text-right text-slate-800 text-xs outline-none focus:bg-white focus:border-pink-500">
+                <div class="p-unit-tot-disp text-[10px] text-slate-400 font-semibold whitespace-nowrap"></div>
+            </td>
+            <td class="py-2 px-1">
+                <select onchange="recalcPurAll()" class="p-gst w-14 px-1 py-1.5 bg-white border border-slate-300 rounded-lg font-bold text-center text-xs outline-none">
                     ${_purGstOptionsHtml(p.gst_rate ?? 18)}
                 </select>
             </td>
-            <td class="py-2 px-2 text-right font-black text-slate-900 whitespace-nowrap p-tot-disp">₹0.00</td>
-            <td class="py-2 px-1.5 text-center">
-                <button type="button" onclick="removePurRow(this)" class="p-1.5 text-slate-400 hover:text-rose-600 transition" title="Remove row"><i class="fa-solid fa-trash-can"></i></button>
+            <td class="py-2 px-1 text-right font-black text-slate-900 whitespace-nowrap p-tot-disp">₹0.00</td>
+            <td class="py-2 pl-1 pr-2 text-center">
+                <button type="button" onclick="removePurRow(this)" class="p-1 text-slate-400 hover:text-rose-600 transition" title="Remove row"><i class="fa-solid fa-trash-can"></i></button>
             </td>
         `;
     } else if (stype === 'Sheet') {
         tr.innerHTML = `
-            <td class="py-2 px-2">
+            <td class="py-2 pl-2.5 pr-1">
                 <input type="hidden" class="p-sid" value="${p.stock_item_id || 0}">
-                <input type="text" list="dl_Sheet" value="${_escHtml(p.name)}" placeholder="Type / select sheet name..." oninput="onPurNameInput(this)" class="p-name w-full px-2.5 py-1.5 bg-white border border-slate-300 rounded-lg font-bold text-slate-900 text-xs outline-none focus:border-emerald-500">
+                <input type="text" list="dl_Sheet" value="${_escHtml(p.name)}" placeholder="Type / select sheet name..." oninput="onPurNameInput(this)" class="p-name w-full px-2 py-1.5 bg-white border border-slate-300 rounded-lg font-bold text-slate-900 text-xs outline-none focus:border-emerald-500">
                 <div class="flex gap-1 mt-1">
-                    <input type="text" value="${_escHtml(p.category || 'Sheet Stock')}" placeholder="Group" class="p-cat w-1/2 px-2 py-0.5 bg-slate-50 border border-slate-200 rounded text-[10px] font-semibold text-slate-600 outline-none">
-                    <input type="number" step="0.1" value="${p.thickness_mm || 0}" placeholder="mm" class="p-thick w-1/4 px-1.5 py-0.5 bg-slate-50 border border-slate-200 rounded text-[10px] text-center outline-none" title="Thickness mm">
-                    <input type="text" value="${_escHtml(p.hsn_sac || '')}" placeholder="HSN" class="p-hsn w-1/4 px-1.5 py-0.5 bg-slate-50 border border-slate-200 rounded text-[10px] font-mono text-slate-600 outline-none">
+                    <input type="text" value="${_escHtml(p.category || 'Sheet Stock')}" placeholder="Group" class="p-cat w-1/2 px-1.5 py-0.5 bg-slate-50 border border-slate-200 rounded text-[10px] font-semibold text-slate-600 outline-none">
+                    <input type="number" step="0.1" value="${p.thickness_mm || 0}" placeholder="mm" class="p-thick w-1/4 px-1 py-0.5 bg-slate-50 border border-slate-200 rounded text-[10px] text-center outline-none" title="Thickness mm">
+                    <input type="text" value="${_escHtml(p.hsn_sac || '')}" placeholder="HSN" class="p-hsn w-1/4 px-1 py-0.5 bg-slate-50 border border-slate-200 rounded text-[10px] font-mono text-slate-600 outline-none">
                 </div>
                 <input type="hidden" class="p-min" value="${p.min_stock ?? defMin}">
                 <input type="hidden" class="p-spec" value="${_escHtml(p.specification || '')}">
             </td>
-            <td class="py-2 px-1.5">
+            <td class="py-2 px-1">
                 <div class="flex">
-                    <input type="number" step="0.01" min="0" value="${p.sheet_width_ft ?? 8}" oninput="recalcPurAll()" class="p-shw w-16 px-2 py-1.5 bg-white border border-slate-300 rounded-l-lg font-bold text-center text-xs outline-none">
-                    <select onchange="onPurSheetUnitChange(this); recalcPurAll()" class="p-shu px-1.5 py-1.5 bg-slate-100 border border-l-0 border-slate-300 rounded-r-lg font-extrabold text-[11px] text-slate-700 outline-none">
+                    <input type="number" step="0.01" min="0" value="${p.sheet_width_ft ?? 8}" oninput="recalcPurAll()" class="p-shw w-12 px-1 py-1.5 bg-white border border-slate-300 rounded-l-lg font-bold text-center text-xs outline-none">
+                    <select onchange="onPurSheetUnitChange(this); recalcPurAll()" class="p-shu px-1 py-1.5 bg-slate-100 border border-l-0 border-slate-300 rounded-r-lg font-extrabold text-[11px] text-slate-700 outline-none">
                         <option value="ft" ${(p.sheet_unit || 'ft') === 'ft' ? 'selected' : ''}>ft</option>
                         <option value="in" ${p.sheet_unit === 'in' ? 'selected' : ''}>in</option>
                         <option value="m" ${p.sheet_unit === 'm' ? 'selected' : ''}>M</option>
@@ -176,54 +180,58 @@ function addPurRow(stype, prefill) {
                     </select>
                 </div>
             </td>
-            <td class="py-2 px-1.5">
-                <input type="number" step="0.01" min="0" value="${p.sheet_length_ft ?? 4}" oninput="recalcPurAll()" class="p-shl w-20 px-2 py-1.5 bg-white border border-slate-300 rounded-lg font-bold text-center text-xs outline-none">
+            <td class="py-2 px-1">
+                <input type="number" step="0.01" min="0" value="${p.sheet_length_ft ?? 4}" oninput="recalcPurAll()" class="p-shl w-12 px-1 py-1.5 bg-white border border-slate-300 rounded-lg font-bold text-center text-xs outline-none">
             </td>
-            <td class="py-2 px-1.5">
-                <input type="number" step="0.01" min="0" value="${p.qty ?? 1}" oninput="recalcPurAll()" class="p-qty w-14 px-2 py-1.5 bg-white border border-slate-300 rounded-lg font-extrabold text-center text-xs outline-none">
+            <td class="py-2 px-1">
+                <input type="number" step="0.01" min="0" value="${p.qty ?? 1}" oninput="recalcPurAll()" class="p-qty w-11 px-1 py-1.5 bg-white border border-slate-300 rounded-lg font-extrabold text-center text-xs outline-none">
             </td>
-            <td class="py-2 px-1.5 text-right whitespace-nowrap">
+            <td class="py-2 px-1 text-right whitespace-nowrap">
                 <div class="p-sqft-disp font-extrabold text-emerald-700 text-xs">0 sq.ft</div>
                 <div class="p-persqf-disp text-[10px] text-slate-400 font-semibold">₹0.00/sf</div>
             </td>
-            <td class="py-2 px-1.5">
+            <td class="py-2 px-1">
                 <div class="flex">
-                    <input type="number" step="0.01" min="0" value="${p.unit_price ?? 0}" oninput="recalcPurAll()" class="p-rate w-20 px-2 py-1.5 bg-white border border-slate-300 rounded-l-lg font-bold text-right text-xs outline-none">
-                    <select onchange="recalcPurAll()" class="p-pper px-1.5 py-1.5 bg-slate-100 border border-l-0 border-slate-300 rounded-r-lg font-extrabold text-[11px] text-slate-700 outline-none">
-                        <option value="sheet" ${(p.price_per || 'sheet') === 'sheet' ? 'selected' : ''}>Sheet</option>
-                        <option value="sqf" ${p.price_per === 'sqf' ? 'selected' : ''}>sqf</option>
+                    <input type="number" step="0.01" min="0" value="${p.unit_price ?? 0}" oninput="recalcPurAll()" class="p-rate w-14 px-1.5 py-1.5 bg-white border border-slate-300 rounded-l-lg font-bold text-right text-xs outline-none">
+                    <select onchange="recalcPurAll()" class="p-pper px-1 py-1.5 bg-slate-100 border border-l-0 border-slate-300 rounded-r-lg font-extrabold text-[11px] text-slate-700 outline-none">
+                        <option value="sqf" ${(p.price_per || 'sqf') === 'sqf' ? 'selected' : ''}>sq.ft</option>
+                        <option value="sheet" ${(p.price_per || 'sqf') === 'sheet' ? 'selected' : ''}>Sheet</option>
                     </select>
                 </div>
             </td>
-            <td class="py-2 px-1.5">
-                <select onchange="recalcPurAll()" class="p-gst w-full px-1.5 py-1.5 bg-white border border-slate-300 rounded-lg font-bold text-center text-xs outline-none">
+            <td class="py-2 px-1 text-right">
+                <input type="number" step="0.01" min="0" value="0" oninput="onPurBaseTotalInput(this)" onblur="recalcPurAll()" title="Taxable Sheet Total Price (Excl. GST) - edit to auto-calc Rate" class="p-base-tot w-20 px-1.5 py-1.5 bg-slate-50 border border-slate-300 rounded-lg font-extrabold text-right text-slate-800 text-xs outline-none focus:bg-white focus:border-emerald-500">
+                <div class="p-unit-tot-disp text-[10px] text-slate-400 font-semibold whitespace-nowrap"></div>
+            </td>
+            <td class="py-2 px-1">
+                <select onchange="recalcPurAll()" class="p-gst w-14 px-1 py-1.5 bg-white border border-slate-300 rounded-lg font-bold text-center text-xs outline-none">
                     ${_purGstOptionsHtml(p.gst_rate ?? 18)}
                 </select>
             </td>
-            <td class="py-2 px-2 text-right font-black text-slate-900 whitespace-nowrap p-tot-disp">₹0.00</td>
-            <td class="py-2 px-1.5 text-center">
-                <button type="button" onclick="removePurRow(this)" class="p-1.5 text-slate-400 hover:text-rose-600 transition" title="Remove row"><i class="fa-solid fa-trash-can"></i></button>
+            <td class="py-2 px-1 text-right font-black text-slate-900 whitespace-nowrap p-tot-disp">₹0.00</td>
+            <td class="py-2 pl-1 pr-2 text-center">
+                <button type="button" onclick="removePurRow(this)" class="p-1 text-slate-400 hover:text-rose-600 transition" title="Remove row"><i class="fa-solid fa-trash-can"></i></button>
             </td>
         `;
     } else if (stype === 'Piece') {
         tr.innerHTML = `
-            <td class="py-2 px-2">
+            <td class="py-2 pl-2.5 pr-1">
                 <input type="hidden" class="p-sid" value="${p.stock_item_id || 0}">
-                <input type="text" list="dl_Piece" value="${_escHtml(p.name)}" placeholder="Type / select piece item..." oninput="onPurNameInput(this)" class="p-name w-full px-2.5 py-1.5 bg-white border border-slate-300 rounded-lg font-bold text-slate-900 text-xs outline-none focus:border-violet-500">
+                <input type="text" list="dl_Piece" value="${_escHtml(p.name)}" placeholder="Type / select piece item..." oninput="onPurNameInput(this)" class="p-name w-full px-2 py-1.5 bg-white border border-slate-300 rounded-lg font-bold text-slate-900 text-xs outline-none focus:border-violet-500">
                 <input type="hidden" class="p-min" value="${p.min_stock ?? defMin}">
             </td>
-            <td class="py-2 px-1.5">
+            <td class="py-2 px-1">
                 <input type="text" value="${_escHtml(p.specification || p.category || '')}" placeholder="Spec / Category" class="p-spec w-full px-2 py-1.5 bg-white border border-slate-300 rounded-lg text-xs outline-none">
                 <input type="hidden" class="p-cat" value="${_escHtml(p.category || 'Piece')}">
             </td>
-            <td class="py-2 px-1.5">
-                <input type="text" value="${_escHtml(p.hsn_sac || '')}" placeholder="HSN" class="p-hsn w-20 px-2 py-1.5 bg-slate-50 border border-slate-300 rounded-lg font-mono text-xs outline-none">
+            <td class="py-2 px-1">
+                <input type="text" value="${_escHtml(p.hsn_sac || '')}" placeholder="HSN" class="p-hsn w-16 px-1.5 py-1.5 bg-slate-50 border border-slate-300 rounded-lg font-mono text-xs outline-none">
             </td>
-            <td class="py-2 px-1.5">
-                <input type="number" step="0.01" min="0" value="${p.qty ?? 1}" oninput="recalcPurAll()" class="p-qty w-16 px-2 py-1.5 bg-white border border-slate-300 rounded-lg font-extrabold text-center text-xs outline-none">
+            <td class="py-2 px-1">
+                <input type="number" step="0.01" min="0" value="${p.qty ?? 1}" oninput="recalcPurAll()" class="p-qty w-14 px-1.5 py-1.5 bg-white border border-slate-300 rounded-lg font-extrabold text-center text-xs outline-none">
             </td>
-            <td class="py-2 px-1.5">
-                <select class="p-unit w-20 px-1.5 py-1.5 bg-slate-50 border border-slate-300 rounded-lg font-bold text-xs outline-none">
+            <td class="py-2 px-1">
+                <select class="p-unit w-16 px-1 py-1.5 bg-slate-50 border border-slate-300 rounded-lg font-bold text-xs outline-none">
                     <option value="Piece" ${(p.unit || 'Piece') === 'Piece' ? 'selected' : ''}>Piece</option>
                     <option value="Box" ${p.unit === 'Box' ? 'selected' : ''}>Box</option>
                     <option value="Set" ${p.unit === 'Set' ? 'selected' : ''}>Set</option>
@@ -231,55 +239,55 @@ function addPurRow(stype, prefill) {
                     <option value="Kg" ${p.unit === 'Kg' ? 'selected' : ''}>Kg</option>
                 </select>
             </td>
-            <td class="py-2 px-1.5">
-                <input type="number" step="0.01" min="0" value="${p.unit_price ?? 0}" oninput="recalcPurAll()" class="p-rate w-24 px-2 py-1.5 bg-white border border-slate-300 rounded-lg font-bold text-right text-xs outline-none">
+            <td class="py-2 px-1">
+                <input type="number" step="0.01" min="0" value="${p.unit_price ?? 0}" oninput="recalcPurAll()" class="p-rate w-20 px-1.5 py-1.5 bg-white border border-slate-300 rounded-lg font-bold text-right text-xs outline-none">
             </td>
-            <td class="py-2 px-1.5">
-                <select onchange="recalcPurAll()" class="p-gst w-full px-1.5 py-1.5 bg-white border border-slate-300 rounded-lg font-bold text-center text-xs outline-none">
+            <td class="py-2 px-1">
+                <select onchange="recalcPurAll()" class="p-gst w-14 px-1 py-1.5 bg-white border border-slate-300 rounded-lg font-bold text-center text-xs outline-none">
                     ${_purGstOptionsHtml(p.gst_rate ?? 18)}
                 </select>
             </td>
-            <td class="py-2 px-2 text-right font-black text-slate-900 whitespace-nowrap p-tot-disp">₹0.00</td>
-            <td class="py-2 px-1.5 text-center">
-                <button type="button" onclick="removePurRow(this)" class="p-1.5 text-slate-400 hover:text-rose-600 transition" title="Remove row"><i class="fa-solid fa-trash-can"></i></button>
+            <td class="py-2 px-1 text-right font-black text-slate-900 whitespace-nowrap p-tot-disp">₹0.00</td>
+            <td class="py-2 pl-1 pr-2 text-center">
+                <button type="button" onclick="removePurRow(this)" class="p-1 text-slate-400 hover:text-rose-600 transition" title="Remove row"><i class="fa-solid fa-trash-can"></i></button>
             </td>
         `;
     } else {
         // Liquid / Ink Stock
         tr.innerHTML = `
-            <td class="py-2 px-2">
+            <td class="py-2 pl-2.5 pr-1">
                 <input type="hidden" class="p-sid" value="${p.stock_item_id || 0}">
-                <input type="text" list="dl_Liquid" value="${_escHtml(p.name)}" placeholder="Type / select ink name..." oninput="onPurNameInput(this)" class="p-name w-full px-2.5 py-1.5 bg-white border border-slate-300 rounded-lg font-bold text-slate-900 text-xs outline-none focus:border-amber-500">
+                <input type="text" list="dl_Liquid" value="${_escHtml(p.name)}" placeholder="Type / select ink name..." oninput="onPurNameInput(this)" class="p-name w-full px-2 py-1.5 bg-white border border-slate-300 rounded-lg font-bold text-slate-900 text-xs outline-none focus:border-amber-500">
                 <input type="hidden" class="p-min" value="${p.min_stock ?? defMin}">
             </td>
-            <td class="py-2 px-1.5">
+            <td class="py-2 px-1">
                 <input type="text" value="${_escHtml(p.specification || p.category || '')}" placeholder="e.g. Eco Solvent C/M/Y/K" class="p-spec w-full px-2 py-1.5 bg-white border border-slate-300 rounded-lg text-xs outline-none">
                 <div class="flex gap-1 mt-1">
                     <input type="text" value="${_escHtml(p.category || 'Ink Stock')}" placeholder="Group" class="p-cat w-1/2 px-1.5 py-0.5 bg-slate-50 border border-slate-200 rounded text-[10px] font-semibold text-slate-600 outline-none">
                     <input type="text" value="${_escHtml(p.hsn_sac || '')}" placeholder="HSN" class="p-hsn w-1/2 px-1.5 py-0.5 bg-slate-50 border border-slate-200 rounded text-[10px] font-mono text-slate-600 outline-none">
                 </div>
             </td>
-            <td class="py-2 px-1.5">
-                <input type="number" step="0.1" min="0" value="${p.pack_size_ltr ?? 1}" oninput="recalcPurAll()" class="p-pack w-20 px-2 py-1.5 bg-white border border-slate-300 rounded-lg font-bold text-center text-xs outline-none">
+            <td class="py-2 px-1">
+                <input type="number" step="0.1" min="0" value="${p.pack_size_ltr ?? 1}" oninput="recalcPurAll()" class="p-pack w-16 px-1.5 py-1.5 bg-white border border-slate-300 rounded-lg font-bold text-center text-xs outline-none">
             </td>
-            <td class="py-2 px-1.5">
-                <input type="number" step="0.01" min="0" value="${p.qty ?? 1}" oninput="recalcPurAll()" class="p-qty w-16 px-2 py-1.5 bg-white border border-slate-300 rounded-lg font-extrabold text-center text-xs outline-none">
+            <td class="py-2 px-1">
+                <input type="number" step="0.01" min="0" value="${p.qty ?? 1}" oninput="recalcPurAll()" class="p-qty w-14 px-1.5 py-1.5 bg-white border border-slate-300 rounded-lg font-extrabold text-center text-xs outline-none">
             </td>
-            <td class="py-2 px-1.5 text-right whitespace-nowrap">
+            <td class="py-2 px-1 text-right whitespace-nowrap">
                 <div class="p-sqft-disp font-extrabold text-amber-700 text-xs">1.00 Ltr</div>
                 <div class="p-persqf-disp text-[10px] text-slate-400 font-semibold">₹0.00/Ltr</div>
             </td>
-            <td class="py-2 px-1.5">
-                <input type="number" step="0.01" min="0" value="${p.unit_price ?? 0}" oninput="recalcPurAll()" class="p-rate w-24 px-2 py-1.5 bg-white border border-slate-300 rounded-lg font-bold text-right text-xs outline-none">
+            <td class="py-2 px-1">
+                <input type="number" step="0.01" min="0" value="${p.unit_price ?? 0}" oninput="recalcPurAll()" class="p-rate w-20 px-1.5 py-1.5 bg-white border border-slate-300 rounded-lg font-bold text-right text-xs outline-none">
             </td>
-            <td class="py-2 px-1.5">
-                <select onchange="recalcPurAll()" class="p-gst w-full px-1.5 py-1.5 bg-white border border-slate-300 rounded-lg font-bold text-center text-xs outline-none">
+            <td class="py-2 px-1">
+                <select onchange="recalcPurAll()" class="p-gst w-14 px-1 py-1.5 bg-white border border-slate-300 rounded-lg font-bold text-center text-xs outline-none">
                     ${_purGstOptionsHtml(p.gst_rate ?? 18)}
                 </select>
             </td>
-            <td class="py-2 px-2 text-right font-black text-slate-900 whitespace-nowrap p-tot-disp">₹0.00</td>
-            <td class="py-2 px-1.5 text-center">
-                <button type="button" onclick="removePurRow(this)" class="p-1.5 text-slate-400 hover:text-rose-600 transition" title="Remove row"><i class="fa-solid fa-trash-can"></i></button>
+            <td class="py-2 px-1 text-right font-black text-slate-900 whitespace-nowrap p-tot-disp">₹0.00</td>
+            <td class="py-2 pl-1 pr-2 text-center">
+                <button type="button" onclick="removePurRow(this)" class="p-1 text-slate-400 hover:text-rose-600 transition" title="Remove row"><i class="fa-solid fa-trash-can"></i></button>
             </td>
         `;
     }
@@ -354,11 +362,24 @@ function onPurNameInput(inp) {
     const specEl = tr.querySelector('.p-spec');
     const rateEl = tr.querySelector('.p-rate');
     const gstEl = tr.querySelector('.p-gst');
+    const pperEl = tr.querySelector('.p-pper');
     if (catEl && match.category) catEl.value = match.category;
     if (hsnEl && match.hsn_sac) hsnEl.value = match.hsn_sac;
     if (minEl) minEl.value = String(match.min_stock || 100);
     if (specEl && match.specification) specEl.value = match.specification;
-    if (rateEl) rateEl.value = String(match.unit_price || match.purchase_rate || 0);
+    if ((stype === 'Roll' || stype === 'Sheet') && pperEl) {
+        if ((match.purchase_rate || 0) > 0) {
+            pperEl.value = 'sqf';
+            if (rateEl) rateEl.value = String(match.purchase_rate);
+        } else if ((match.unit_price || 0) > 0) {
+            pperEl.value = (stype === 'Roll') ? 'roll' : 'sheet';
+            if (rateEl) rateEl.value = String(match.unit_price);
+        } else if (rateEl) {
+            rateEl.value = '0';
+        }
+    } else if (rateEl) {
+        rateEl.value = String(match.unit_price || match.purchase_rate || 0);
+    }
     if (gstEl) gstEl.value = String(Math.round(match.gst_rate ?? 18));
 
     if (stype === 'Roll') {
@@ -399,6 +420,31 @@ function onPurNameInput(inp) {
     recalcPurAll();
 }
 
+function onPurBaseTotalInput(inp) {
+    const tr = inp.closest('tr');
+    if (!tr) return;
+    const bookId = document.getElementById('pur_book_id')?.value || 'CASH';
+    const baseTotal = Math.max(0, parseFloat(inp.value || 0) || 0);
+    const qty = parseFloat(tr.querySelector('.p-qty')?.value || 0) || 0;
+    const info = _readPurRow(tr, bookId);
+    const denom = (info.pricePer === 'sqf') ? (info.totalSqft || info.nativeStock || 0) : qty;
+    let newRate = 0;
+    if (denom > 0) {
+        newRate = baseTotal / denom;
+    }
+    const rateInp = tr.querySelector('.p-rate');
+    if (rateInp) {
+        if (newRate <= 0) {
+            rateInp.value = '0';
+        } else {
+            const r2 = Number(newRate.toFixed(2));
+            const r4 = Number(newRate.toFixed(4));
+            rateInp.value = String(Math.abs(r2 * denom - baseTotal) > 0.02 ? r4 : r2);
+        }
+    }
+    recalcPurAll();
+}
+
 function _readPurRow(tr, bookId) {
     const stype = tr.dataset.stype;
     const name = (tr.querySelector('.p-name')?.value || '').trim();
@@ -412,10 +458,12 @@ function _readPurRow(tr, bookId) {
     let spec = (tr.querySelector('.p-spec')?.value || '').trim();
 
     let nativeStock = qty;
+    let totalSqft = 0;
     let baseAmt = rate * qty;
     let pricePer = 'roll';
     let stockDisp = '';
     let perUnitDisp = '';
+    let unitBaseDisp = '';
     const extra = {};
 
     if (stype === 'Roll') {
@@ -436,11 +484,17 @@ function _readPurRow(tr, bookId) {
                 oneSqft = _toFt(rw, rwU) * _toFt(rl, rlU);
             }
         }
-        nativeStock = oneSqft * qty;
-        baseAmt = (pricePer === 'sqf') ? (rate * nativeStock) : (rate * qty);
+        totalSqft = oneSqft * qty;
+        nativeStock = totalSqft;
+        baseAmt = (pricePer === 'sqf') ? (rate * totalSqft) : (rate * qty);
         const costPerSqft = (pricePer === 'sqf') ? rate : (oneSqft > 0 ? rate / oneSqft : 0);
         stockDisp = `${nativeStock.toLocaleString('en-IN', { maximumFractionDigits: 2 })} sq.ft`;
         perUnitDisp = `₹${costPerSqft.toFixed(2)}/sf`;
+        if (qty > 1) {
+            unitBaseDisp = `1 Roll: ₹${(baseAmt / qty).toFixed(2)}`;
+        } else if (pricePer === 'sqf') {
+            unitBaseDisp = `1 Roll: ₹${baseAmt.toFixed(2)}`;
+        }
         if (!spec && oneSqft > 0) {
             spec = (rwU === 'sqf') ? `${rw} Sq.Ft Roll` : `${rw} ${rwU} x ${rl} ${rlU}`;
         }
@@ -465,12 +519,17 @@ function _readPurRow(tr, bookId) {
         } else if (shw > 0 && shl > 0) {
             oneSqft = _toFt(shw, shu) * _toFt(shl, shu);
         }
-        const totalSqft = oneSqft * qty;
+        totalSqft = oneSqft * qty;
         nativeStock = qty; // Sheet balance is stored in sheets, metrics convert to sqft
         baseAmt = (pricePer === 'sqf') ? (rate * totalSqft) : (rate * qty);
         const costPerSqft = (pricePer === 'sqf') ? rate : (oneSqft > 0 ? rate / oneSqft : 0);
         stockDisp = `${totalSqft.toLocaleString('en-IN', { maximumFractionDigits: 2 })} sq.ft`;
         perUnitDisp = `₹${costPerSqft.toFixed(2)}/sf`;
+        if (qty > 1) {
+            unitBaseDisp = `1 Sheet: ₹${(baseAmt / qty).toFixed(2)}`;
+        } else if (pricePer === 'sqf') {
+            unitBaseDisp = `1 Sheet: ₹${baseAmt.toFixed(2)}`;
+        }
         if (!spec && oneSqft > 0) {
             spec = (shu === 'sqf') ? `${shw} Sq.Ft Sheet` : `${shw} x ${shl} ${shu}`;
         }
@@ -509,6 +568,9 @@ function _readPurRow(tr, bookId) {
         isFilled,
         stockDisp,
         perUnitDisp,
+        unitBaseDisp,
+        pricePer,
+        totalSqft,
         nativeStock,
         baseAmt,
         gstAmt,
@@ -554,9 +616,15 @@ function recalcPurAll() {
             const info = _readPurRow(tr, bookId);
             const sqEl = tr.querySelector('.p-sqft-disp');
             const psEl = tr.querySelector('.p-persqf-disp');
+            const baseInp = tr.querySelector('.p-base-tot');
+            const unitTotEl = tr.querySelector('.p-unit-tot-disp');
             const totEl = tr.querySelector('.p-tot-disp');
             if (sqEl) sqEl.textContent = info.stockDisp || '—';
             if (psEl) psEl.textContent = info.perUnitDisp || '';
+            if (baseInp && document.activeElement !== baseInp) {
+                baseInp.value = info.baseAmt > 0 ? info.baseAmt.toFixed(2) : '0.00';
+            }
+            if (unitTotEl) unitTotEl.textContent = info.unitBaseDisp || '';
             if (totEl) totEl.textContent = '₹' + info.lineTot.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
             if (info.isFilled) {

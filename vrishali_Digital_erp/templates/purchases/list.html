@@ -119,18 +119,19 @@
 
             <!-- Panel 1: Roll Stock -->
             <div id="purPanel_Roll" class="pur-tab-panel overflow-x-auto">
-                <table class="w-full text-left text-xs border-collapse min-w-[820px]">
+                <table class="w-full text-left text-xs border-collapse">
                     <thead>
                         <tr class="bg-slate-50 text-slate-500 uppercase text-[10px] font-extrabold border-b border-slate-200">
-                            <th class="py-2 px-2.5 w-[24%]">Item Name / Group / HSN</th>
-                            <th class="py-2 px-1.5 w-[14%]">Roll Size (ft/in/M/sqf)</th>
-                            <th class="py-2 px-1.5 w-[13%]">Length (M/ft/in)</th>
-                            <th class="py-2 px-1.5 w-[7%] text-center">Qty</th>
-                            <th class="py-2 px-1.5 w-[11%] text-right">Sq.Ft</th>
-                            <th class="py-2 px-1.5 w-[14%]">Rate ₹ / Per</th>
-                            <th class="py-2 px-1.5 w-[7%] text-center">GST %</th>
-                            <th class="py-2 px-2 w-[8%] text-right">Total (₹)</th>
-                            <th class="py-2 px-1.5 w-[2%] text-center">Del</th>
+                            <th class="py-2 pl-2.5 pr-1">Item Name / Group / HSN</th>
+                            <th class="py-2 px-1">Roll Size (ft/in/M/sqf)</th>
+                            <th class="py-2 px-1">Length (M/ft/in)</th>
+                            <th class="py-2 px-1 text-center">Qty</th>
+                            <th class="py-2 px-1 text-right">Sq.Ft</th>
+                            <th class="py-2 px-1">Rate ₹ / Per</th>
+                            <th class="py-2 px-1 text-right">Roll Total ₹</th>
+                            <th class="py-2 px-1 text-center">GST %</th>
+                            <th class="py-2 px-1 text-right">Total (₹)</th>
+                            <th class="py-2 pl-1 pr-2 text-center">Del</th>
                         </tr>
                     </thead>
                     <tbody id="purRows_Roll" class="divide-y divide-slate-100 bg-white"></tbody>
@@ -139,18 +140,19 @@
 
             <!-- Panel 2: Sheet Stock -->
             <div id="purPanel_Sheet" class="pur-tab-panel overflow-x-auto hidden">
-                <table class="w-full text-left text-xs border-collapse min-w-[820px]">
+                <table class="w-full text-left text-xs border-collapse">
                     <thead>
                         <tr class="bg-slate-50 text-slate-500 uppercase text-[10px] font-extrabold border-b border-slate-200">
-                            <th class="py-2 px-2.5 w-[24%]">Sheet Name / Group / mm</th>
-                            <th class="py-2 px-1.5 w-[14%]">Width / Unit (ft/in/M/sqf)</th>
-                            <th class="py-2 px-1.5 w-[11%] text-center">Height</th>
-                            <th class="py-2 px-1.5 w-[8%] text-center">Sheets (Qty)</th>
-                            <th class="py-2 px-1.5 w-[12%] text-right">Sq.Ft</th>
-                            <th class="py-2 px-1.5 w-[14%]">Rate ₹ / Per</th>
-                            <th class="py-2 px-1.5 w-[7%] text-center">GST %</th>
-                            <th class="py-2 px-2 w-[8%] text-right">Total (₹)</th>
-                            <th class="py-2 px-1.5 w-[2%] text-center">Del</th>
+                            <th class="py-2 pl-2.5 pr-1">Sheet Name / Group / mm</th>
+                            <th class="py-2 px-1">Width / Unit (ft/in/M/sqf)</th>
+                            <th class="py-2 px-1 text-center">Height</th>
+                            <th class="py-2 px-1 text-center">Qty</th>
+                            <th class="py-2 px-1 text-right">Sq.Ft</th>
+                            <th class="py-2 px-1">Rate ₹ / Per</th>
+                            <th class="py-2 px-1 text-right">Sheet Total ₹</th>
+                            <th class="py-2 px-1 text-center">GST %</th>
+                            <th class="py-2 px-1 text-right">Total (₹)</th>
+                            <th class="py-2 pl-1 pr-2 text-center">Del</th>
                         </tr>
                     </thead>
                     <tbody id="purRows_Sheet" class="divide-y divide-slate-100 bg-white"></tbody>
@@ -159,18 +161,18 @@
 
             <!-- Panel 3: Piece / Consumable -->
             <div id="purPanel_Piece" class="pur-tab-panel overflow-x-auto hidden">
-                <table class="w-full text-left text-xs border-collapse min-w-[780px]">
+                <table class="w-full text-left text-xs border-collapse">
                     <thead>
                         <tr class="bg-slate-50 text-slate-500 uppercase text-[10px] font-extrabold border-b border-slate-200">
-                            <th class="py-2 px-2.5 w-[26%]">Item Name</th>
-                            <th class="py-2 px-1.5 w-[20%]">Spec / Category</th>
-                            <th class="py-2 px-1.5 w-[10%]">HSN</th>
-                            <th class="py-2 px-1.5 w-[9%] text-center">Qty</th>
-                            <th class="py-2 px-1.5 w-[10%]">Unit</th>
-                            <th class="py-2 px-1.5 w-[11%] text-right">Rate ₹</th>
-                            <th class="py-2 px-1.5 w-[6%] text-center">GST %</th>
-                            <th class="py-2 px-2 w-[6%] text-right">Total (₹)</th>
-                            <th class="py-2 px-1.5 w-[2%] text-center">Del</th>
+                            <th class="py-2 pl-2.5 pr-1">Item Name</th>
+                            <th class="py-2 px-1">Spec / Category</th>
+                            <th class="py-2 px-1">HSN</th>
+                            <th class="py-2 px-1 text-center">Qty</th>
+                            <th class="py-2 px-1">Unit</th>
+                            <th class="py-2 px-1 text-right">Rate ₹</th>
+                            <th class="py-2 px-1 text-center">GST %</th>
+                            <th class="py-2 px-1 text-right">Total (₹)</th>
+                            <th class="py-2 pl-1 pr-2 text-center">Del</th>
                         </tr>
                     </thead>
                     <tbody id="purRows_Piece" class="divide-y divide-slate-100 bg-white"></tbody>
@@ -179,18 +181,18 @@
 
             <!-- Panel 4: Ink Stock -->
             <div id="purPanel_Liquid" class="pur-tab-panel overflow-x-auto hidden">
-                <table class="w-full text-left text-xs border-collapse min-w-[780px]">
+                <table class="w-full text-left text-xs border-collapse">
                     <thead>
                         <tr class="bg-slate-50 text-slate-500 uppercase text-[10px] font-extrabold border-b border-slate-200">
-                            <th class="py-2 px-2.5 w-[24%]">Ink Name</th>
-                            <th class="py-2 px-1.5 w-[22%]">Spec / Group / HSN</th>
-                            <th class="py-2 px-1.5 w-[10%] text-center">Pack (Ltr)</th>
-                            <th class="py-2 px-1.5 w-[9%] text-center">Bottles</th>
-                            <th class="py-2 px-1.5 w-[11%] text-right">Total Ltr</th>
-                            <th class="py-2 px-1.5 w-[10%] text-right">Bottle Rate ₹</th>
-                            <th class="py-2 px-1.5 w-[6%] text-center">GST %</th>
-                            <th class="py-2 px-2 w-[6%] text-right">Total (₹)</th>
-                            <th class="py-2 px-1.5 w-[2%] text-center">Del</th>
+                            <th class="py-2 pl-2.5 pr-1">Ink Name</th>
+                            <th class="py-2 px-1">Spec / Group / HSN</th>
+                            <th class="py-2 px-1 text-center">Pack (Ltr)</th>
+                            <th class="py-2 px-1 text-center">Bottles</th>
+                            <th class="py-2 px-1 text-right">Total Ltr</th>
+                            <th class="py-2 px-1 text-right">Bottle Rate ₹</th>
+                            <th class="py-2 px-1 text-center">GST %</th>
+                            <th class="py-2 px-1 text-right">Total (₹)</th>
+                            <th class="py-2 pl-1 pr-2 text-center">Del</th>
                         </tr>
                     </thead>
                     <tbody id="purRows_Liquid" class="divide-y divide-slate-100 bg-white"></tbody>
@@ -438,5 +440,5 @@
     window.PUR_STOCK_META = {{ stock_meta_json | safe }};
     window.PUR_SUP_META = {{ sup_meta_json | safe }};
 </script>
-<script src="{{ url_for('static', filename='js/purchase_entry.js') }}"></script>
+<script src="{{ url_for('static', filename='js/purchase_entry.js', v=asset_v) }}"></script>
 {% endblock %}

@@ -1946,17 +1946,11 @@ def _upsert_stock_from_purchase_line(co, row, gst_enabled=True):
     unit = (row.get('unit') or default_unit).strip() or default_unit
     name = (row.get('name') or '').strip()
     it_id = int(row.get('stock_item_id') or 0)
-
-    it = StockItem.query.get(it_id) if it_id > 0 else None
-    if not it and name:
-        it = StockItem.query.filter(
-            db.func.lower(StockItem.name) == name.lower(),
-            StockItem.is_active == True
-        ).first()
-    if not it and not name:
+    cand_by_id = StockItem.query.get(it_id) if it_id > 0 else None
+    if not name and cand_by_id:
+        name = cand_by_id.name
+    if not name:
         raise ValueError("Please select an existing item or enter a new Item Name.")
-    if not name and it:
-        name = it.name
 
     if stype == 'Roll':
         rw_unit = (row.get('roll_width_unit') or 'ft').strip().lower()
@@ -2096,6 +2090,42 @@ def _upsert_stock_from_purchase_line(co, row, gst_enabled=True):
         stored_unit_price = unit_price_in
 
     line_gst = float(round2(to_dec(line_sub) * to_dec(gst_pct) / to_dec(100))) if gst_pct > 0 else 0.0
+
+    def _stock_size_matches(cand):
+        if not cand or not cand.is_active:
+            return False
+        if (cand.stock_type or '').strip().title() != stype:
+            return False
+        if stype == 'Roll':
+            cw = float(cand.roll_width_m or 0)
+            cl = float(cand.roll_length_m or 0)
+            if cw <= 0 and cl <= 0:
+                return True
+            if rw_unit == 'sqf':
+                cspec = (cand.specification or '').strip().lower()
+                return cspec.startswith(f"{rw_raw:g} sq.ft") or abs((cw * cl * 10.76391) - area_one) < 1.0
+            return abs(cw - rw_m_val) <= 0.08 and abs(cl - rl_m_val) <= 0.35
+        if stype == 'Sheet':
+            cw = float(cand.sheet_width_ft or 0)
+            cl = float(cand.sheet_length_ft or 0)
+            if cw <= 0 and cl <= 0:
+                return True
+            return abs(cw - sw_ft) <= 0.1 and abs(cl - sl_ft) <= 0.1
+        if stype == 'Liquid':
+            return abs(float(getattr(cand, 'pack_size_ltr', 1) or 1) - pack_ltr) <= 0.05
+        return True
+
+    it = cand_by_id if (cand_by_id and _stock_size_matches(cand_by_id)) else None
+    if not it and name:
+        cands = StockItem.query.filter(
+            db.func.lower(StockItem.name) == name.lower(),
+            StockItem.stock_type == stype,
+            StockItem.is_active == True
+        ).order_by(StockItem.id.asc()).all()
+        for c in cands:
+            if _stock_size_matches(c):
+                it = c
+                break
 
     if not it:
         it = StockItem(

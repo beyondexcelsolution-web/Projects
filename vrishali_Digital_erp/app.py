@@ -93,7 +93,7 @@ def inject_globals():
     try:
         mtimes = [
             int(os.path.getmtime(os.path.join(app.root_path, 'static', 'js', f)))
-            for f in ('order_calculator.js', 'wa_share.js', 'table_tools.js')
+            for f in ('order_calculator.js', 'purchase_entry.js', 'wa_share.js', 'table_tools.js')
             if os.path.exists(os.path.join(app.root_path, 'static', 'js', f))
         ]
         asset_v = f"{APP_VERSION}.{max(mtimes) if mtimes else 0}"
