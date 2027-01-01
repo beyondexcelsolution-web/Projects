@@ -1,4 +1,4 @@
-const CACHE_NAME = 'medstore-ayubmed-v1.0.1';
+const CACHE_NAME = 'medstore-ayubmed-v1.0.2';
 const CORE_ASSETS = ['./', './index.html', './manifest.json', './icon.svg', './sql-wasm.wasm'];
 
 self.addEventListener('install', (event) => {

@@ -1,10 +1,28 @@
 {
-  "version": "1.0.1",
-  "versionCode": 3,
+  "version": "1.0.2",
+  "versionCode": 4,
   "released_at": "2027-01-01",
+  "base_url": "https://medstore-billing.web.app/",
   "changes": [
-    "Added 'Clear Dummy Data (Start Fresh)' option in Settings for Admin to wipe all sample data safely while keeping Store Profile, Logo, Bank, AI Key & Admin Login intact",
-    "Clears demo data across both local SQLite and live Firebase cloud sync so dummy records never return"
+    "True seamless In-App OTA Updates: downloads inside the open app with live progress bar and opens the new version automatically (no Chrome, no Downloads folder, no GitHub link)",
+    "Added 'Clear Dummy Data (Start Fresh)' option in Settings for Admin",
+    "All local SQLite and cloud data stay 100% preserved during updates"
   ],
-  "apk_url": "https://github.com/beyondexcelsolution-web/Projects/raw/main/Medical%20App/AyubMed00494/installer_output/AyubMed00494.apk"
+  "files": [
+    "assets/html2canvas.esm-B0tyYwQk.js",
+    "assets/index-ByJOOJS1.js",
+    "assets/index-IGOV9c8f.css",
+    "assets/index.es-DxLk8L-r.js",
+    "assets/purify.es-BwoZCkIS.js",
+    "assets/web-BhwM591a.js",
+    "assets/web-CK-ycOUS.js",
+    "assets/web-Dlnkj0bN.js",
+    "icon.svg",
+    "index.html",
+    "manifest.json",
+    "pdf.worker.min.mjs",
+    "sql-wasm.wasm",
+    "sw.js",
+    "version.json"
+  ]
 }
