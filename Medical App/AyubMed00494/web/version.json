@@ -3,11 +3,12 @@
   "versionCode": 2,
   "released_at": "2027-01-01",
   "changes": [
+    "Hosted live on Firebase Hosting (https://medstore-billing.web.app/)",
     "Real-time two-way cloud sync between Laptop & Mobile (Firebase RTDB + offline SQLite)",
     "Installable PWA for Admin & Employees with WhatsApp invite link",
     "Granular per-page Read, Write, Edit & Delete employee permission checkboxes",
     "15-day demo trial with instant activation key unlock",
     "AI Purchase Bill Scanner updated to gemini-3.5-flash-lite with automatic fallback"
   ],
-  "apk_url": "https://github.com/beyondexcelsolution-web/Projects/raw/main/Medical%20App/AyubMed00494/installer_output/AyubMed00494.apk"
+  "apk_url": "https://medstore-billing.web.app/AyubMed00494.apk"
 }
