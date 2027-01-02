@@ -1,22 +1,21 @@
 {
-  "version": "1.0.2",
-  "versionCode": 4,
-  "released_at": "2027-01-01",
+  "version": "1.0.3",
+  "versionCode": 5,
+  "released_at": "2027-01-02",
   "base_url": "https://medstore-billing.web.app/",
   "changes": [
-    "True seamless In-App OTA Updates: downloads inside the open app with live progress bar and opens the new version automatically (no Chrome, no Downloads folder, no GitHub link)",
-    "Added 'Clear Dummy Data (Start Fresh)' option in Settings for Admin",
-    "All local SQLite and cloud data stay 100% preserved during updates"
+    "Fixed AI Scanner sync across all client & staff devices (brand-new devices now automatically pull saved Gemini AI config & store settings from cloud immediately)",
+    "Added instant live cloud key fallback inside Bill Scanner so scanning works on the very first try on any phone or laptop"
   ],
   "files": [
     "assets/html2canvas.esm-B0tyYwQk.js",
-    "assets/index-ByJOOJS1.js",
+    "assets/index-CPNCVyYI.js",
     "assets/index-IGOV9c8f.css",
-    "assets/index.es-DxLk8L-r.js",
+    "assets/index.es-BPhoehCl.js",
     "assets/purify.es-BwoZCkIS.js",
-    "assets/web-BhwM591a.js",
-    "assets/web-CK-ycOUS.js",
-    "assets/web-Dlnkj0bN.js",
+    "assets/web-B-xy7MrW.js",
+    "assets/web-Dfa-IBo8.js",
+    "assets/web-Djsg0UO2.js",
     "icon.svg",
     "index.html",
     "manifest.json",
